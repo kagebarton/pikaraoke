@@ -1,12 +1,10 @@
 """Flask application entry point and server initialization."""
 
-from gevent import monkey, spawn
-
-monkey.patch_all()
-
 import logging
 import os
+import re
 import sys
+from threading import Thread
 from urllib.parse import quote
 
 import flask_babel
@@ -17,20 +15,12 @@ from flask_socketio import SocketIO
 from pikaraoke import VERSION, karaoke
 from pikaraoke.constants import LANGUAGES
 from pikaraoke.lib.args import parse_pikaraoke_args
-from pikaraoke.lib.browser import Browser
 from pikaraoke.lib.current_app import get_karaoke_instance
 from pikaraoke.lib.ffmpeg import is_ffmpeg_installed
-from pikaraoke.lib.file_resolver import delete_tmp_dir
-from pikaraoke.lib.get_platform import (
-    get_data_directory,
-    get_platform,
-    has_js_runtime,
-    is_windows,
-)
+from pikaraoke.lib.get_platform import has_js_runtime
 from pikaraoke.lib.song_manager import SongManager
 from pikaraoke.lib.youtube_dl import upgrade_youtubedl
 from pikaraoke.routes.admin import admin_bp
-from pikaraoke.routes.background_music import background_music_bp
 from pikaraoke.routes.batch_song_renamer import batch_song_renamer_bp
 from pikaraoke.routes.controller import controller_bp
 from pikaraoke.routes.files import files_bp
@@ -43,15 +33,25 @@ from pikaraoke.routes.preferences import preferences_bp
 from pikaraoke.routes.queue import queue_bp
 from pikaraoke.routes.search import search_bp
 from pikaraoke.routes.socket_events import setup_socket_events
-from pikaraoke.routes.splash import splash_bp
-from pikaraoke.routes.stream import stream_bp
 
 _ = flask_babel.gettext
 
-from gevent.pywsgi import WSGIServer
+
+class _NoGetFilter(logging.Filter):
+    """Suppress werkzeug HTTP access log lines for GET and noisy POST requests."""
+
+    def filter(self, record: logging.LogRecord) -> bool:
+        msg = record.getMessage()
+        return not (
+            ("GET " in msg or "POST " in msg)
+            and re.search(r'" [23]\d\d \S+\s*$', msg)  # 2xx/3xx access line only
+        )
+
+
+logging.getLogger("werkzeug").addFilter(_NoGetFilter())
 
 args = parse_pikaraoke_args()
-socketio = SocketIO(async_mode="gevent", cors_allowed_origins=args.url)
+socketio = SocketIO(async_mode="threading", cors_allowed_origins=args.url)
 babel = Babel()
 
 
@@ -84,10 +84,8 @@ _api_blueprints = [
     preferences_bp,
     admin_bp,
     controller_bp,
-    background_music_bp,
     images_bp,
     nowplaying_bp,
-    stream_bp,
     metadata_bp,
 ]
 
@@ -95,7 +93,6 @@ _api_blueprints = [
 _internal_blueprints = [
     home_bp,
     info_bp,
-    splash_bp,
     batch_song_renamer_bp,
 ]
 
@@ -143,8 +140,6 @@ def main() -> None:
     Initializes the Flask server, Karaoke engine, and splash screen.
     Blocks until the application is terminated.
     """
-    platform = get_platform()
-
     args = parse_pikaraoke_args()
 
     # --- LOGGING SETUP ---
@@ -177,28 +172,15 @@ def main() -> None:
         log_level=args.log_level,
         volume=args.volume,
         normalize_audio=args.normalize_audio,
-        complete_transcode_before_play=args.complete_transcode_before_play,
-        buffer_size=args.buffer_size,
         hide_url=args.hide_url,
         hide_notifications=args.hide_notifications,
-        hide_splash_screen=args.hide_splash_screen,
         high_quality=args.high_quality,
         logo_path=args.logo_path,
-        hide_overlay=args.hide_overlay,
-        show_splash_clock=args.show_splash_clock,
+        hide_now_playing_overlay=args.hide_now_playing_overlay,
+        hide_clock=args.hide_clock,
         url=args.url,
-        prefer_hostname=args.prefer_hostname,
-        disable_bg_music=args.disable_bg_music,
-        bg_music_volume=args.bg_music_volume,
-        bg_music_path=args.bg_music_path,
-        disable_bg_video=args.disable_bg_video,
-        bg_video_path=args.bg_video_path,
-        disable_score=args.disable_score,
         limit_user_songs_by=args.limit_user_songs_by,
-        avsync=float(args.avsync) if args.avsync is not None else None,
         config_file_path=args.config_file_path,
-        cdg_pixel_scaling=args.cdg_pixel_scaling,
-        streaming_format=args.streaming_format,
         additional_ytdl_args=getattr(args, "ytdl_args", None),
         socketio=socketio,
         preferred_language=args.preferred_language,
@@ -209,48 +191,39 @@ def main() -> None:
         app.config["KARAOKE_INSTANCE"] = k
 
     # expose shared configuration variables to the flask app
-    app.config["ADMIN_PASSWORD"] = args.admin_password
+    app.config["ADMIN_PASSWORD"] = k.admin_password or None
     app.config["SITE_NAME"] = "PiKaraoke"
 
     # Expose some functions to jinja templates
     app.jinja_env.globals.update(filename_from_path=SongManager.filename_from_path)
     app.jinja_env.globals.update(url_escape=quote)
 
-    spawn(upgrade_youtubedl)
-
-    server = WSGIServer(("0.0.0.0", int(args.port)), app, log=None, error_log=logging.getLogger())
-    server.start()
-
-    # Handle sigterm, apparently cherrypy won't shut down without explicit handling
-    # signal.signal(signal.SIGTERM, lambda signum, stack_frame: k.stop())
-
-    # force headless mode when on Android
-    if (platform == "android") and not args.hide_splash_screen:
-        args.hide_splash_screen = True
-        logging.info("Forced to run headless mode in Android")
-
-    # Start the splash screen browser
-    if not args.hide_splash_screen:
-        browser = Browser(k, args.window_size, args.external_monitor)
-        browser.launch_splash_screen()
-        if not browser:
-            logging.error("Failed to launch splash screen browser")
-            sys.exit()
-    else:
-        browser = None
+    Thread(target=upgrade_youtubedl, daemon=True).start()
 
     if args.enable_swagger:
         logging.info(f"Swagger API docs enabled at {k.url}/apidocs")
 
-    # Start the karaoke process
-    k.run()
+    # Run the karaoke polling loop in a background thread so socketio.run()
+    # can stay on the main thread to handle SIGINT cleanly.
+    Thread(target=k.run, daemon=True).start()
 
-    # Close running browser when done
-    if browser is not None:
-        browser.close()
+    try:
+        socketio.run(
+            app,
+            host="0.0.0.0",
+            port=int(args.port),
+            log_output=False,
+            use_reloader=False,
+            allow_unsafe_werkzeug=True,
+        )
+    finally:
+        k.stop()
 
-    delete_tmp_dir()
-    sys.exit()
+        import shutil
+
+        if k.temp_dir and os.path.exists(k.temp_dir):
+            shutil.rmtree(k.temp_dir, ignore_errors=True)
+        sys.exit()
 
 
 if __name__ == "__main__":
