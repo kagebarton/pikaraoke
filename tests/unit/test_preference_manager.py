@@ -266,11 +266,14 @@ def test_preference_manager_defaults_exist():
         "volume",
         "normalize_audio",
         "hide_now_playing_overlay",
+        "overlay_scale",
         "limit_user_songs_by",
         "enable_fair_queue",
         "browse_results_per_page",
         "hide_clock",
         "subtitle_delay",
+        "subtitle_scale",
+        "subtitle_pos_offset",
         "audio_delay",
         "temp_dir",
         "blocked_processing_words",
@@ -305,6 +308,7 @@ def test_preference_manager_defaults_types():
     # Float preferences
     assert isinstance(defaults["volume"], float)
     assert isinstance(defaults["vocal_volume"], float)
+    assert isinstance(defaults["overlay_scale"], float)
 
     # String preferences
     assert isinstance(defaults["temp_dir"], str)

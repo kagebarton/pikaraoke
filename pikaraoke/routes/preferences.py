@@ -20,7 +20,7 @@ class ChangePreferenceQuery(Schema):
     val = fields.String(required=True, metadata={"description": "New value for the preference"})
 
 
-_OVERLAY_PREFS = {"hide_url", "hide_now_playing_overlay", "hide_clock"}
+_OVERLAY_PREFS = {"hide_url", "hide_now_playing_overlay", "hide_clock", "overlay_scale"}
 
 
 @preferences_bp.route("/change_preferences", methods=["GET"])
@@ -38,6 +38,11 @@ def change_preferences(query):
                 k.playback_controller.refresh_overlays()
             if preference == "audio_delay":
                 k.mpv_controller.set_audio_delay(float(val))
+            if preference in ("subtitle_scale", "subtitle_pos_offset"):
+                k.playback_controller.set_subtitle_style(
+                    float(k.preferences.get_or_default("subtitle_scale")),
+                    float(k.preferences.get_or_default("subtitle_pos_offset")),
+                )
         return jsonify([success, message])
     else:
         # MSG: Message shown after trying to change preferences without admin permissions.
