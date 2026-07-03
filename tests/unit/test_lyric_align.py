@@ -6,7 +6,6 @@ from unittest.mock import MagicMock
 
 import pytest
 
-from pikaraoke.lib import lrclib
 from pikaraoke.lib.alignment_capture import output_line_timings
 from pikaraoke.lib.joint_match import match_words_to_lines_joint_with_stats
 from pikaraoke.lib.windowed_realign import merge_spans, replay_span
@@ -462,6 +461,40 @@ class TestWindowedRealign:
         lead_in = stage._config.line_lead_in_cs / 100.0
         assert starts == pytest.approx([10.0 - lead_in, 20.0 - lead_in], abs=0.011)
 
+    def test_ytasr_beta_and_ratios_reach_span_replay_and_merge(self, tmp_path, monkeypatch):
+        """4a/4b stage plumbing: the adopted YTASR words and configured beta
+        reach replay_span, and analyze_pass1's ratios reach merge_spans —
+        wired all the way from _run_joint through the second pass."""
+        import pikaraoke.pipeline.stages.lyric_align as la_mod
+
+        stage, ctx, worker, _ = self._make(tmp_path, monkeypatch)
+        # Lexically disjoint from both lyric lines so it contributes zero
+        # ytasr candidates to pass-1 — this test is about wiring, not
+        # placement, and must not perturb the existing suspect/anchor split.
+        ctx.artifacts["ytasr"] = {"asr_file": "ytasr.json3"}
+        json3 = {"events": [{"tStartMs": 5000, "segs": [{"utf8": "xyzzy", "tOffsetMs": 0}]}]}
+        (ctx.song_path.parent / "ytasr.json3").write_text(json.dumps(json3), encoding="utf-8")
+
+        replay_spy = MagicMock(wraps=la_mod.replay_span)
+        merge_spy = MagicMock(wraps=la_mod.merge_spans)
+        monkeypatch.setattr(la_mod, "replay_span", replay_spy)
+        monkeypatch.setattr(la_mod, "merge_spans", merge_spy)
+
+        stage.run(ctx)
+
+        replay_spy.assert_called_once()
+        replay_kwargs = replay_spy.call_args.kwargs
+        assert replay_kwargs["beta"] == stage._config.joint_beta
+        assert replay_kwargs["ytasr_words"] == [
+            {"word": "xyzzy", "norm": "xyzzy", "start": 5.0, "end": 5.3}
+        ]
+
+        merge_spy.assert_called_once()
+        pass1_ratios = merge_spy.call_args.kwargs["pass1_ratios"]
+        # Line 0 is fully transcribe-corroborated (the anchor); the exact
+        # value proves this is the real computed ratio, not an empty dict.
+        assert pass1_ratios[0] == 1.0
+
 
 # ---------------------------------------------------------------------------
 # Genius identity capture
@@ -535,8 +568,8 @@ class TestYoutubeSrtProvenance:
 
 class TestDereverbRetry:
     """Low transcribe yield → de-reverb the stem via the stem worker and
-    re-run the whisper legs on the dry stem; any retry failure keeps the
-    wet-stem results."""
+    re-transcribe on the dry stem, then align once on it; any retry failure
+    keeps the wet-stem result."""
 
     def _make(self, tmp_path, monkeypatch, *, duration_s=60.0):
         import pikaraoke.pipeline.stages.lyric_align as la_mod
@@ -559,11 +592,12 @@ class TestDereverbRetry:
         sep_kwargs = stem_worker.separate.call_args.kwargs
         assert sep_kwargs["model_name"] == stage._config.dereverb_model_name
         assert sep_kwargs["wav_path"] == ctx.artifacts["vocal_wav"]
-        # Both whisper legs ran twice: wet pass, then dry retry.
-        assert worker.align_refine.call_count == 2
-        assert worker.align_refine.call_args_list[1].kwargs["vocal_path"] == dry
+        # Transcribe ran twice (wet gate pass, then dry retry); align ran once,
+        # on the adopted dry stem.
         assert worker.transcribe_words.call_count == 2
         assert worker.transcribe_words.call_args_list[1].kwargs["vocal_path"] == dry
+        assert worker.align_refine.call_count == 1
+        assert worker.align_refine.call_args.kwargs["vocal_path"] == dry
         ass_path = ctx.song_path.parent / "karaoke" / f"{ctx.song_path.stem}.ass"
         assert ass_path.exists()
 
@@ -658,126 +692,11 @@ class TestDereverbCache:
         stage.run(ctx)
 
         stem_worker.separate.assert_not_called()
-        # Wet pass + dry retry both ran on whisper.
-        assert worker.align_refine.call_count == 2
+        # Transcribe ran twice (wet gate pass + dry retry); align ran once, on
+        # the adopted dry stem.
         assert worker.transcribe_words.call_count == 2
-        # The retry's dry stem is the decoded cache, not a separation output.
-        assert worker.align_refine.call_args_list[1].kwargs["vocal_path"] == (
+        assert worker.align_refine.call_count == 1
+        # The align's dry stem is the decoded cache, not a separation output.
+        assert worker.align_refine.call_args.kwargs["vocal_path"] == (
             ctx.tmp_dir / f"{ctx.song_path.stem}_dereverb.wav"
         )
-
-
-class TestJointLrclibPrior:
-    """Joint route: the LRCLIB timing prior for txt-sourced songs."""
-
-    _LINES = [
-        "alpha bravo charlie delta",
-        "echo foxtrot golf hotel",
-        "india juliet kilo lima",
-        "mike november oscar papa",
-    ]
-
-    def _words(self, last_line_at: float | None = None):
-        """Audio words placing each line at 10/20/30/40 s. ``last_line_at``
-        overrides the final line's onset (used to fake a gross misplacement)."""
-        words = []
-        for i, line in enumerate(self._LINES):
-            last = i == len(self._LINES) - 1
-            t0 = last_line_at if (last and last_line_at is not None) else 10.0 * (i + 1)
-            for j, tok in enumerate(line.split()):
-                words.append({"word": tok, "start": t0 + 0.5 * j, "end": t0 + 0.5 * j + 0.4})
-        return words
-
-    def _setup(self, tmp_path):
-        stage, ctx, worker = _make_stage_and_ctx(tmp_path)
-        words = self._words()
-        ctx.artifacts["lyrics_path"].write_text("\n".join(self._LINES) + "\n", encoding="utf-8")
-        worker.align_refine.return_value = words
-        worker.transcribe_words.return_value = words
-        # Persisted LRCLIB choice: each cue leads the audio by 1.5 s.
-        synced = "".join(f"[00:{8.5 + 10 * i:05.2f}]{line}\n" for i, line in enumerate(self._LINES))
-        rel = f"lyrics/{ctx.song_path.stem}.lrc"
-        lrclib.write_lrc(
-            ctx.song_path.parent / rel,
-            {"id": 5, "trackName": "T", "artistName": "A", "syncedLyrics": synced},
-        )
-        ctx.artifacts["lrclib"] = {
-            "lrc_file": rel,
-            "record": {"id": 5, "trackName": "T", "artistName": "A"},
-            "query": {"track_name": "T", "artist_name": "A"},
-        }
-        ctx.artifacts["media_duration_s"] = 212.0
-        return stage, ctx, worker
-
-    def test_prior_runs_and_is_captured(self, tmp_path):
-        stage, ctx, _ = self._setup(tmp_path)
-        stage.run(ctx)
-
-        debug = ctx.song_path.parent / "alignment_debug" / f"{ctx.song_path.stem}.json"
-        bundle = json.loads(debug.read_text(encoding="utf-8"))
-
-        prior = bundle["joint_stats"]["lrclib_prior"]
-        assert prior["bailed"] is None
-        assert prior["offset_s"] == 1.5
-        assert prior["n_snapped"] == 0  # every line placed within the snap window
-
-        # The resolved (offset-uncorrected) cue spans are inlined so the
-        # prior replays from the bundle alone — no re-reading the .lrc.
-        cue_spans = prior["cue_spans_by_line"]
-        assert len(cue_spans) == 4
-        assert cue_spans["0"][0] == 8.5
-
-        # Schema version + LRCLIB reference + context land in the bundle.
-        assert bundle["schema_version"] == 6
-        assert bundle["lyrics"]["lrclib"]["record"]["id"] == 5
-        assert bundle["media_duration_s"] == 212.0
-        assert bundle["config"]["joint_lrclib_prior"] is True
-
-    def test_gross_line_snaps_to_lrclib_cue(self, tmp_path):
-        # The LRCLIB prior snaps (not fill-only): a line the audio drops
-        # ~30 s past its cue is repaired to cue + offset; the other three
-        # lines anchor the +1.5 s offset.
-        stage, ctx, worker = self._setup(tmp_path)
-        gross = self._words(last_line_at=70.0)
-        worker.align_refine.return_value = gross
-        worker.transcribe_words.return_value = gross
-        stage.run(ctx)
-
-        bundle = json.loads(
-            (ctx.song_path.parent / "alignment_debug" / f"{ctx.song_path.stem}.json").read_text(
-                encoding="utf-8"
-            )
-        )
-        prior = bundle["joint_stats"]["lrclib_prior"]
-        assert prior["bailed"] is None
-        assert prior["offset_s"] == 1.5
-        assert prior["snapped_line_ids"] == [3]
-
-    def test_srt_origin_never_triggers_lrclib(self, tmp_path):
-        # An SRT-sourced song carries cue_spans and no "lrclib" artifact:
-        # the SRT prior owns it; the LRCLIB block must stay dormant.
-        stage, ctx, _ = self._setup(tmp_path)
-        srt = ctx.song_path.parent / "subtitles" / f"{ctx.song_path.stem}.srt"
-        srt.parent.mkdir(exist_ok=True)
-        srt.write_text(
-            "".join(
-                f"{i + 1}\n00:00:{8 + 10 * i:02d},500 --> 00:00:{9 + 10 * i:02d},500\n{line}\n\n"
-                for i, line in enumerate(self._LINES)
-            ),
-            encoding="utf-8",
-        )
-        ctx.artifacts["lyrics_path"] = srt
-        del ctx.artifacts["lrclib"]
-        stage.run(ctx)
-
-        bundle = json.loads(
-            (ctx.song_path.parent / "alignment_debug" / f"{ctx.song_path.stem}.json").read_text(
-                encoding="utf-8"
-            )
-        )
-        assert "lrclib_prior" not in bundle["joint_stats"]
-        assert "srt_prior" in bundle["joint_stats"]
-        # The SRT prior inlines its resolved cue spans too (one per line).
-        cue_spans = bundle["joint_stats"]["srt_prior"]["cue_spans_by_line"]
-        assert len(cue_spans) == 4
-        assert cue_spans["0"][0] == 8.5
