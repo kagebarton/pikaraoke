@@ -8,6 +8,7 @@ import pytest
 
 from pikaraoke.lib.alignment_capture import output_line_timings
 from pikaraoke.lib.joint_match import match_words_to_lines_joint_with_stats
+from pikaraoke.lib.srt_provenance import is_generated, mark_generated
 from pikaraoke.lib.windowed_realign import merge_spans, replay_span
 from pikaraoke.pipeline.config import PipelineConfig
 from pikaraoke.pipeline.stages.lyric_align import LyricAlignStage
@@ -115,6 +116,18 @@ class TestShouldWriteSrt:
         subs.mkdir()
         (subs / "Song---abc123.srt").write_text("existing")
         assert LyricAlignStage._should_write_srt(song) is False
+
+    def test_marked_generated_srt_returns_true(self, tmp_path):
+        # The only on-disk SRT is the pipeline's own prior output (marked),
+        # not a real caption — a regen must refresh it, not skip.
+        song = tmp_path / "Song---abc123.mp4"
+        song.touch()
+        subs = tmp_path / "subtitles"
+        subs.mkdir()
+        srt_path = subs / "Song---abc123.srt"
+        srt_path.write_text("existing")
+        mark_generated(srt_path)
+        assert LyricAlignStage._should_write_srt(song) is True
 
 
 # ---------------------------------------------------------------------------
@@ -497,6 +510,68 @@ class TestWindowedRealign:
 
 
 # ---------------------------------------------------------------------------
+# Cue-align route (SRT songs)
+# ---------------------------------------------------------------------------
+
+
+class TestCueAlignRoute:
+    """SRT songs route through the cue-anchored windowed aligner, not the
+    joint matcher; the de-reverb gate is shared with the joint route."""
+
+    def _make_srt(self, tmp_path, monkeypatch):
+        import pikaraoke.pipeline.stages.lyric_align as la_mod
+
+        stage, ctx, worker = _make_stage_and_ctx(tmp_path)
+        subs = ctx.song_path.parent / "subtitles"
+        subs.mkdir()
+        srt_path = subs / f"{ctx.song_path.stem}.en.srt"
+        srt_path.write_text(
+            "1\n00:00:10,000 --> 00:00:12,000\nglowing river\n"
+            "\n2\n00:00:13,000 --> 00:00:15,000\nphantom parade\n",
+            encoding="utf-8",
+        )
+        ctx.artifacts["lyrics_path"] = srt_path
+        ctx.artifacts["lyrics_origin"] = "srt"
+        # One section (1 s inter-cue gap < 1.5 s). Slice-relative words land on
+        # the cues after the +t0 (=9.25 s) shift: glowing@10, river@11,
+        # phantom@13, parade@14.
+        worker.align_refine.return_value = [
+            {"word": "glowing", "start": 0.75, "end": 1.15},
+            {"word": "river", "start": 1.75, "end": 2.15},
+            {"word": "phantom", "start": 3.75, "end": 4.15},
+            {"word": "parade", "start": 4.75, "end": 5.15},
+        ]
+        monkeypatch.setattr(la_mod, "run_ffmpeg", lambda cmd, _ctx, _phase: None)
+        monkeypatch.setattr(la_mod, "_wav_duration", lambda _p: 30.0)
+        return stage, ctx, worker, la_mod
+
+    def test_srt_routes_cue_align_not_joint(self, tmp_path, monkeypatch):
+        stage, ctx, worker, la_mod = self._make_srt(tmp_path, monkeypatch)
+        joint = MagicMock()
+        monkeypatch.setattr(la_mod, "match_words_to_lines_joint_with_stats", joint)
+
+        stage.run(ctx)
+
+        joint.assert_not_called()
+        # Section slice force-aligned once; no re-pace realign needed (clean).
+        worker.align_refine.assert_called_once()
+        assert (
+            worker.align_refine.call_args.kwargs["lyrics_text"] == "glowing river\nphantom parade"
+        )
+        ass_path = ctx.song_path.parent / "karaoke" / f"{ctx.song_path.stem}.ass"
+        assert ass_path.exists()
+        assert ass_path.read_text(encoding="utf-8").count("Dialogue:") == 2
+        assert ctx.artifacts["lyric_method"] == "srt+cue_align"
+
+    def test_srt_shares_dereverb_gate(self, tmp_path, monkeypatch):
+        # Gate transcribes once even though the cue route never uses the words.
+        stage, ctx, worker, _ = self._make_srt(tmp_path, monkeypatch)
+        stage.run(ctx)
+        worker.transcribe_words.assert_called_once()
+        assert worker.transcribe_words.call_args.kwargs["refine"] is False
+
+
+# ---------------------------------------------------------------------------
 # Genius identity capture
 # ---------------------------------------------------------------------------
 
@@ -534,15 +609,36 @@ class TestYoutubeSrtProvenance:
 
     def test_generated_srt_not_counted_as_caption(self, tmp_path):
         # No caption on disk -> the stage generates subtitles/song.srt itself.
-        # That file must NOT be reported back as a YouTube caption.
+        # That file must NOT be reported back as a YouTube caption, and the
+        # write site leaves a provenance marker next to it.
         stage, ctx, _ = _make_stage_and_ctx(tmp_path)
         stage.run(ctx)
 
         generated = ctx.song_path.parent / "subtitles" / f"{ctx.song_path.stem}.srt"
         assert generated.is_file()  # the stage did write its own SRT
+        assert is_generated(generated)
         gt = self._gt(ctx)
         assert gt["youtube_srt_present"] is False
         assert gt["youtube_srt_path"] is None
+
+    def test_stale_marked_srt_on_second_run_not_counted_as_caption(self, tmp_path):
+        # Second-run regression: a marked SRT from a prior run is already on
+        # disk. The probe must still record no real caption, and the stale
+        # sidecar must be refreshed (rewritten + re-marked), not adopted.
+        stage, ctx, _ = _make_stage_and_ctx(tmp_path)
+        subs = ctx.song_path.parent / "subtitles"
+        subs.mkdir()
+        stale_srt = subs / f"{ctx.song_path.stem}.srt"
+        stale_srt.write_text("1\n00:00:01,000 --> 00:00:02,000\nstale\n", encoding="utf-8")
+        mark_generated(stale_srt)
+
+        stage.run(ctx)
+
+        gt = self._gt(ctx)
+        assert gt["youtube_srt_present"] is False
+        assert gt["youtube_srt_path"] is None
+        assert is_generated(stale_srt)
+        assert "stale" not in stale_srt.read_text(encoding="utf-8")
 
     def test_real_caption_counted(self, tmp_path):
         # A caption already on disk -> the stage skips generation and records
