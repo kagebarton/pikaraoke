@@ -9,8 +9,11 @@ import importlib.util
 import json
 import sys
 from pathlib import Path
+from types import SimpleNamespace
+from unittest.mock import MagicMock
 
 from pikaraoke.lib.alignment_capture import SCHEMA_VERSION
+from pikaraoke.pipeline.config import PipelineConfig
 
 # scripts/ is not a package — load the module straight from its file. It must
 # be registered in sys.modules before exec so @dataclass can resolve its own
@@ -345,7 +348,11 @@ class TestClearOutputFolders:
         regen.clear_output_folders(tmp_path)
         assert not (tmp_path / "subtitles" / "x").exists()
         assert not (tmp_path / "karaoke").exists()
-        assert not (tmp_path / "lyrics").exists()
+        # lyrics/ is now content-spared like subtitles/ (an .lrc is a
+        # non-regenerable input, see TestClearOutputFolders below), not
+        # wholesale-removed like karaoke/ -- the non-.lrc file inside it
+        # still gets wiped.
+        assert not (tmp_path / "lyrics" / "x").exists()
         assert (tmp_path / "vocal" / f"{YT_STEM}---vocal.m4a").exists()
 
     def test_preserves_asr_captions_wipes_the_rest(self, tmp_path):
@@ -362,5 +369,136 @@ class TestClearOutputFolders:
         assert not (subs / f"{YT_STEM}.srt").exists()
         assert not (subs / f"{YT_STEM}.en.srt").exists()
 
+    def test_preserves_lrc_variants_wipes_the_rest(self, tmp_path):
+        # LRCLIB variants (E1 gated fill) are non-regenerable fetch-time
+        # inputs -- they must survive the reset wipe like ASR captions do.
+        lyrics = tmp_path / "lyrics"
+        lyrics.mkdir()
+        lrc = lyrics / f"{YT_STEM}.lrc"
+        lrc.write_text("[00:01.00]hi\n", encoding="utf-8")
+        (lyrics / f"{YT_STEM}.txt").write_text("stale reuse txt", encoding="utf-8")
+        regen.clear_output_folders(tmp_path)
+        assert lrc.exists()
+        assert not (lyrics / f"{YT_STEM}.txt").exists()
+
     def test_missing_folders_is_noop(self, tmp_path):
         regen.clear_output_folders(tmp_path)  # does not raise
+
+
+# ---------------------------------------------------------------------------
+# execute_lrclib_backfill — LRCLIB variants for genius reuse plans (E1)
+# ---------------------------------------------------------------------------
+
+
+class TestExecuteLrclibBackfill:
+    def _reuse_job(self, tmp_path, stem="s", lines=("hello", "world")):
+        bundle = {
+            "lyrics": {
+                "origin": "genius",
+                "lines": list(lines),
+                "genius": {"id": 9, "title": "H", "artist": "W"},
+            },
+            "media_duration_s": 200.0,
+        }
+        job = _job(tmp_path, stem, bundle)
+        job.plan = regen.resolve_plan(job, reset=False)
+        assert job.plan.kind == "seed"
+        assert job.plan.seed["lyrics_origin"] == "genius"
+        return job
+
+    def test_calls_ensure_lrc_for_a_genius_reuse_plan(self, tmp_path, monkeypatch):
+        job = self._reuse_job(tmp_path)
+        mock = MagicMock(return_value=None)
+        monkeypatch.setattr(regen.lrclib, "ensure_lrc", mock)
+
+        regen.execute_lrclib_backfill([job], PipelineConfig())
+
+        mock.assert_called_once_with(job.song_path, "H", "W", ["hello", "world"], 200.0)
+
+    def test_knob_off_skips_entirely(self, tmp_path, monkeypatch):
+        job = self._reuse_job(tmp_path)
+        mock = MagicMock()
+        monkeypatch.setattr(regen.lrclib, "ensure_lrc", mock)
+
+        regen.execute_lrclib_backfill([job], PipelineConfig(lrclib_fill=False))
+
+        mock.assert_not_called()
+
+    def test_sidecar_plan_is_never_touched(self, tmp_path, monkeypatch):
+        # A fresh Genius selection resolves via LyricsFetchStage when it
+        # runs -- one call site per plan kind, no double-fetch here.
+        job = _job(tmp_path, YT_STEM, None)
+        job.plan = regen.Plan(kind="sidecar", genius_id=123, label="prompt -> genius")
+        mock = MagicMock()
+        monkeypatch.setattr(regen.lrclib, "ensure_lrc", mock)
+
+        regen.execute_lrclib_backfill([job], PipelineConfig())
+
+        mock.assert_not_called()
+
+    def test_srt_reuse_plan_is_never_touched(self, tmp_path, monkeypatch):
+        _make_srt(tmp_path, "plain")
+        job = _job(tmp_path, "plain", {"lyrics": {"origin": "srt"}})
+        job.plan = regen.resolve_plan(job, reset=False)
+        assert job.plan.seed.get("lyrics_origin") == "srt"
+        mock = MagicMock()
+        monkeypatch.setattr(regen.lrclib, "ensure_lrc", mock)
+
+        regen.execute_lrclib_backfill([job], PipelineConfig())
+
+        mock.assert_not_called()
+
+    def test_one_failing_song_does_not_abort_the_batch(self, tmp_path, monkeypatch):
+        bad = self._reuse_job(tmp_path, stem="bad")
+        good = self._reuse_job(tmp_path, stem="good")
+        mock = MagicMock(side_effect=[OSError("disk full"), None])
+        monkeypatch.setattr(regen.lrclib, "ensure_lrc", mock)
+
+        regen.execute_lrclib_backfill([bad, good], PipelineConfig())
+
+        assert mock.call_count == 2  # the OSError on "bad" didn't stop "good"
+
+
+# ---------------------------------------------------------------------------
+# _prepare_lyrics — LRCLIB resolve for the no-YouTube-id Genius fallback
+# ---------------------------------------------------------------------------
+
+
+class TestPrepareLyricsNoIdSidecar:
+    """A Genius pick on a song without a YouTube id bypasses
+    LyricsFetchStage (and its LRCLIB leg), so _prepare_lyrics resolves the
+    variant itself — knob-gated and never fatal to the song's run."""
+
+    def _run(self, tmp_path, monkeypatch, config, resolve_error=None):
+        job = _job(tmp_path, "noid", None)
+        job.plan = regen.Plan(kind="sidecar", genius_id=123, label="prompt -> genius")
+        genius = MagicMock()
+        genius.fetch_song.return_value = SimpleNamespace(title="H", artist="W", text="hello\nworld")
+        ensure = MagicMock(return_value=None, side_effect=resolve_error)
+        monkeypatch.setattr(regen.lrclib, "ensure_lrc", ensure)
+        monkeypatch.setattr(regen, "probe_duration", MagicMock(return_value=200.0))
+        lyrics_dir = tmp_path / "lyrics"
+        lyrics_dir.mkdir(exist_ok=True)
+        result = regen._prepare_lyrics(job, genius, lyrics_dir, config)
+        return ensure, result, job
+
+    def test_resolves_lrclib_variant(self, tmp_path, monkeypatch):
+        ensure, (lyrics_path, stage), job = self._run(tmp_path, monkeypatch, PipelineConfig())
+
+        ensure.assert_called_once_with(job.song_path, "H", "W", ["hello", "world"], 200.0)
+        assert lyrics_path is not None
+        assert stage is not None
+
+    def test_knob_off_skips_resolve(self, tmp_path, monkeypatch):
+        ensure, _, _ = self._run(tmp_path, monkeypatch, PipelineConfig(lrclib_fill=False))
+
+        ensure.assert_not_called()
+
+    def test_resolve_failure_is_not_fatal(self, tmp_path, monkeypatch):
+        ensure, (lyrics_path, stage), _ = self._run(
+            tmp_path, monkeypatch, PipelineConfig(), resolve_error=OSError("disk full")
+        )
+
+        ensure.assert_called_once()
+        assert lyrics_path is not None
+        assert stage is not None
