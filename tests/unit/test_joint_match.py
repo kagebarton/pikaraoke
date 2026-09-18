@@ -996,3 +996,130 @@ class TestInterpolation:
         # Interpolated line lives between line 0's end and line 2's start.
         assert objs[1]["start"] >= objs[0]["end"]
         assert objs[1]["end"] <= objs[2]["start"]
+        # Interp placeholders carry no evidence key — the veto never sees them.
+        assert "evidence" not in objs[1]
+
+
+# ---------------------------------------------------------------------------
+# Winning-candidate evidence rides on every materialised object
+# ---------------------------------------------------------------------------
+
+
+class TestEvidenceAttach:
+    """Every placed object carries its winning candidate's evidence terms so
+    the downstream vocal-energy veto can read corroboration off the object."""
+
+    def test_uncorroborated_align_object_is_zero_evidence(self):
+        # Align places the only line; no transcribe, no ytasr overlap. The
+        # object is zero-zero — exactly what the veto tests against silence.
+        lines = ["hello world"]
+        align_words = _aw_seq("hello", "world", t0=0.0, dt=1.0)
+        objs, stats = match_words_to_lines_joint_with_stats(
+            align_words, [], lines, lines, alpha=4.0
+        )
+        assert stats["selected_source"] == ["align"]
+        assert objs[0]["evidence"] == {"transcribe_match": 0.0, "ytasr_agreement": 0.0}
+
+    def test_align_and_ytasr_objects_carry_their_terms(self):
+        # Recovery shape: transcribe corroborates the align-won intro, ytasr
+        # wins line 1 on its own agreement.
+        lines = ["intro line here", "no worries today"]
+        align_words = _aw_seq("intro", "line", "here", t0=0.0, dt=1.0) + _aw_seq(
+            "no", "worries", "today", t0=3.0, dt=1.0
+        )
+        transcribe_words = _aw_seq("intro", "line", "here", t0=0.0, dt=1.0) + _aw_seq(
+            "hello", "there", "friend", t0=3.0, dt=1.0
+        )
+        ytasr_words = _ytw_seq("no", "worries", "today", t0=15.0, dt=1.0)
+
+        objs, stats = match_words_to_lines_joint_with_stats(
+            align_words,
+            transcribe_words,
+            lines,
+            lines,
+            alpha=4.0,
+            beta=4.0,
+            ytasr_words=ytasr_words,
+        )
+
+        assert stats["selected_source"] == ["align", "ytasr"]
+        assert objs[0]["evidence"]["transcribe_match"] > 0
+        assert objs[1]["evidence"]["ytasr_agreement"] > 0
+
+    def test_transcribe_won_object_carries_positive_transcribe_match(self):
+        lines = ["intro line here", "no worries for the rest of your days"]
+        align_words = _aw_seq("intro", "line", "here", t0=0.0, dt=1.0) + _aw_seq(
+            "no", "worries", "for", "the", "rest", "of", "your", "days", t0=3.0, dt=0.75
+        )
+        transcribe_words = _aw_seq("intro", "line", "here", t0=0.0, dt=1.0) + _aw_seq(
+            "no", "worries", "for", "the", "rest", "of", "your", "days", t0=15.0, dt=0.5
+        )
+
+        objs, stats = match_words_to_lines_joint_with_stats(
+            align_words, transcribe_words, lines, lines, alpha=4.0
+        )
+
+        assert stats["selected_source"][1] == "transcribe"
+        assert objs[1]["evidence"]["transcribe_match"] > 0
+
+
+# ---------------------------------------------------------------------------
+# Phase 4 telemetry: what the monotonic line-order constraint costs
+# ---------------------------------------------------------------------------
+
+
+class TestMonotoneTelemetry:
+    """Stats-only blocks measuring the DP's reordering defence.
+
+    The monotonic constraint deliberately refuses out-of-order placements;
+    these report what that refusal discards, without changing any placement.
+    """
+
+    LINES = ["alpha bravo charlie delta", "echo foxtrot golf hotel"]
+    _L0 = ("alpha", "bravo", "charlie", "delta")
+    _L1 = ("echo", "foxtrot", "golf", "hotel")
+
+    def test_monotone_stream_reports_no_discard_or_inversions(self):
+        words = _aw_seq(*self._L0, t0=0.0) + _aw_seq(*self._L1, t0=10.0)
+
+        _, stats = match_words_to_lines_joint_with_stats([], words, self.LINES, self.LINES)
+
+        assert stats["monotone_discard"]["sum_gap"] == 0.0
+        assert stats["monotone_discard"]["n_lines_with_gap"] == 0
+        assert stats["monotone_discard"]["lines"] == []
+        assert stats["inversions"]["n_inversions"] == 0
+        assert stats["inversions"]["max_inversion_span_s"] == 0.0
+
+    def test_reordered_stream_reports_inversion_and_discard(self):
+        # Line 1 sung ten seconds before line 0: the constraint can keep only
+        # one of the two best candidates, so the other's score is discarded.
+        words = _aw_seq(*self._L1, t0=0.0) + _aw_seq(*self._L0, t0=10.0)
+
+        _, stats = match_words_to_lines_joint_with_stats([], words, self.LINES, self.LINES)
+
+        discard = stats["monotone_discard"]
+        assert discard["n_lines_with_gap"] == 1
+        assert discard["sum_gap"] > 0.0
+        dropped = discard["lines"][0]
+        assert dropped["line_id"] == 1
+        assert dropped["best_t0"] == 0.0
+        # Unplaced, so the gap is the full unconstrained best score.
+        assert dropped["selected_t0"] is None
+        assert dropped["gap"] == discard["sum_gap"]
+
+        inversions = stats["inversions"]
+        assert inversions["n_inversions"] == 1
+        assert inversions["max_inversion_span_s"] == 10.0
+        pair = inversions["pairs"][0]
+        assert (pair["earlier_line_id"], pair["later_line_id"]) == (0, 1)
+        assert pair["earlier_t0"] > pair["later_t0"]
+
+    def test_keys_present_with_no_words(self):
+        _, stats = match_words_to_lines_joint_with_stats([], [], self.LINES, self.LINES)
+
+        assert stats["monotone_discard"] == {"sum_gap": 0.0, "n_lines_with_gap": 0, "lines": []}
+        assert stats["inversions"] == {
+            "n_inversions": 0,
+            "max_inversion_span_s": 0.0,
+            "pairs": [],
+        }
