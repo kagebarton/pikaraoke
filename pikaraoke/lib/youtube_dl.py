@@ -123,7 +123,9 @@ def upgrade_youtubedl() -> str:
 
     upgrade_success = False
     if "pip" in output.lower():
-        pip_cmd = [sys.executable, "-m", "pip", "install", "--upgrade", "yt-dlp"]
+        # [default] carries yt-dlp-ejs (YouTube's JS challenge solver), which each
+        # yt-dlp release pins to an exact version; upgrading bare yt-dlp leaves it stale.
+        pip_cmd = [sys.executable, "-m", "pip", "install", "--upgrade", "yt-dlp[default]"]
 
         # Outside a venv, pip requires --break-system-packages on modern Python
         if sys.prefix == sys.base_prefix:
@@ -257,6 +259,11 @@ def get_preview_info(video_url: str) -> tuple[str | None, bool]:
             "url",
             "--print",
             "%(subtitles)j",
+            # yt-dlp's default client (visionos as of 2026.08) offers only
+            # split audio/video streams; mweb still serves the combined
+            # format 18 a browser can preview.
+            "--extractor-args",
+            "youtube:player_client=default,mweb",
         ]
         + _js_runtime_args()
         + _impersonate_args()
