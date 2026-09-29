@@ -34,16 +34,55 @@ _STRIP_NONWORD_RE = re.compile(r"[^\w]", re.UNICODE)
 
 # Cyrillic lookalikes of Latin letters. Lyric sites watermark fetched
 # text with these ("wеre" with U+0435), which silently breaks token
-# equality against whisper output.
-_CONFUSABLES = str.maketrans("аеіоруѕсхј", "aeiopyscxj")
+# equality against whisper output. Capitals are listed separately: some
+# Cyrillic letters pass for Latin only in upper case (В/B, Н/H), and
+# folding their lower case (в, н) would be wrong.
+_CONFUSABLE_PAIRS = {
+    **dict(zip("аеіоруѕсхј", "aeiopyscxj")),
+    **dict(zip("АЕІОРУЅСХЈ", "AEIOPYSCXJ")),
+    **dict(zip("ВНМКТ", "BHMKT")),
+}
+_CONFUSABLES = str.maketrans(_CONFUSABLE_PAIRS)
+_LETTER_RUN_RE = re.compile(r"[^\W\d_]+", re.UNICODE)
+_ASCII_LETTER_RE = re.compile(r"[A-Za-z]")
+
+
+def fold_homoglyphs(text: str) -> str:
+    """Replace Cyrillic watermark letters with their Latin twins, keeping case.
+
+    For lyric text on its way to the aligner and the screen, where
+    :func:`fold_to_ascii` would be too destructive — a watermark must not
+    reach whisper as a foreign token, but the accents of a genuinely
+    non-English lyric must survive.
+
+    A line with no ASCII letter at all is real Cyrillic and is left alone,
+    or a Russian lyric would be corrupted letter by letter. Within a Latin
+    line, a word is folded when it holds an ASCII letter ("wеre") or when
+    every letter it has is a lookalike — English's one-letter words, "I"
+    and "a", are both lookalikes and carry no ASCII letter of their own,
+    and an apostrophe ends a word, so "І'm" and "it'ѕ" reach here as bare
+    lookalike runs. A word mixing real Cyrillic with lookalikes is a
+    foreign word in a bilingual line, and keeps its spelling.
+    """
+    if not _ASCII_LETTER_RE.search(text):
+        return text
+
+    def fold_word(match: re.Match[str]) -> str:
+        word = match.group(0)
+        if _ASCII_LETTER_RE.search(word) or all(ch in _CONFUSABLE_PAIRS for ch in word):
+            return word.translate(_CONFUSABLES)
+        return word
+
+    return _LETTER_RUN_RE.sub(fold_word, text)
 
 
 def fold_to_ascii(text: str) -> str:
     """Fold homoglyphs and diacritics to plain ASCII letters.
 
     Whisper writes accented words unaccented ("souffle" for "soufflé"),
-    so both comparison sides are folded before matching. Expects
-    lowercased input (the confusable table is lowercase-only).
+    so both comparison sides are folded before matching. Lyric text is
+    already homoglyph-folded at ingest, but whisper and LRCLIB text is
+    not, so the folding stays here too.
     """
     text = unicodedata.normalize("NFKD", text.translate(_CONFUSABLES))
     return "".join(ch for ch in text if not unicodedata.combining(ch))

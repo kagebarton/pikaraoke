@@ -59,6 +59,58 @@ class TestParseLyricLines:
         result = parse_lyric_lines(text)
         assert [r["text"] for r in result] == ["Hello", "World"]
 
+    def test_wrapped_bracket_attribution_dropped(self):
+        """Genius splits a bracket attribution across physical lines, so
+        neither bracket defence (both need a closing ']') fires and the
+        fragments render as sung lyrics. Rejoining restores the header."""
+        text = "Now I really wish that I knew how to swim!\n[SHANG & \nSOLDIERS\n]\nBe a man\n"
+        result = parse_lyric_lines(text)
+        assert [r["text"] for r in result] == [
+            "Now I really wish that I knew how to swim!",
+            "Be a man",
+        ]
+
+    def test_wrapped_paren_line_rejoined(self):
+        """A paren wrap is a real lyric split mid-line, not dirt — it
+        rejoins rather than dropping, and the leftover ')' line goes away."""
+        text = "(\nBe a man\n) We must be swift as the coursing river\n"
+        result = parse_lyric_lines(text)
+        assert [r["text"] for r in result] == ["(Be a man) We must be swift as the coursing river"]
+        assert result[0]["align_text"] == "Be a man We must be swift as the coursing river"
+
+    def test_wrapped_paren_fragment_rejoined(self):
+        """The wrap replaced nothing, so fragments concatenate with no
+        separator: 'Between you and I (' + 'I' + ')' is one lyric line."""
+        text = "Right here for this moment\nBetween you and I (\nI\n)\nEverything is happenin'\n"
+        result = parse_lyric_lines(text)
+        assert [r["text"] for r in result] == [
+            "Right here for this moment",
+            "Between you and I (I)",
+            "Everything is happenin'",
+        ]
+
+    def test_stray_open_delimiter_leaves_its_neighbours_alone(self):
+        """A delimiter that never closes is not a wrap: the join is
+        discarded and every line is emitted as written."""
+        text = "Ooh (yeah\nStill this stanza\n\nNext stanza\n"
+        result = parse_lyric_lines(text)
+        assert [r["text"] for r in result] == ["Ooh (yeah", "Still this stanza", "Next stanza"]
+
+    def test_stray_delimiter_cannot_swallow_a_stored_sheet(self):
+        """The regen tool replays a stored sheet, which has no blank lines
+        to bound a join. A '(' whose closing fragment was already dropped
+        used to read on to the end of the song (NSYNC - Paradise)."""
+        stored = ["Between you and I (", "I", "Everything is happenin'", "And it's just what"]
+        assert [r["text"] for r in parse_lyric_lines("\n".join(stored))] == stored
+
+    def test_blank_separated_replay_keeps_a_stray_delimiter_inert(self):
+        """How the replay writers pass a stored sheet back: a stray '('
+        cannot reach an unrelated ')' below it, which a bare join still
+        would (balance is only a count)."""
+        stored = ["No one mourns the wicked (", "Wicked", "Ooh) ahh", "No one cries"]
+        assert [r["text"] for r in parse_lyric_lines("\n".join(stored))] != stored
+        assert [r["text"] for r in parse_lyric_lines("\n\n".join(stored))] == stored
+
     def test_inline_html_and_notes_stripped(self):
         """Defensive: HTML tags / musical notes / stage-direction
         brackets shouldn't reach align or display."""
@@ -104,6 +156,21 @@ class TestNormalizeLyricLine:
     def test_normalizes_curly_quotes(self):
         assert normalize_lyric_line("I don’t know") == "I don't know"
         assert normalize_lyric_line("“hello”") == '"hello"'
+
+    def test_normalizes_prime_used_as_apostrophe(self):
+        assert normalize_lyric_line("I′M GOING UNDER") == "I'M GOING UNDER"
+
+    def test_folds_cyrillic_watermark_letters(self):
+        """Lyric-site watermark (U+0435 for "e"): the aligner reads this
+        text, so the lookalike must not survive to reach whisper."""
+        assert normalize_lyric_line("As it did when we wеre young") == (
+            "As it did when we were young"
+        )
+        assert normalize_lyric_line("Givеs the real world a try") == "Gives the real world a try"
+
+    def test_keeps_accents_of_non_english_lyrics(self):
+        """Only lookalikes are folded here — a real accent is sung text."""
+        assert normalize_lyric_line("Je t'aimerai à jamais") == "Je t'aimerai à jamais"
 
     def test_preserves_parens(self):
         """Parens are source-dependent: Genius parens are sung backing

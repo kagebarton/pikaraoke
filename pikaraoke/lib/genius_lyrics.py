@@ -17,7 +17,8 @@ musical-note glyphs, ``[stage directions]``, and SRT's 2-line wraps;
 Speaker diarization from bracket headers was removed: Genius lyrics are
 now fetched with ``remove_section_headers=True``, so no header parsing
 is required upstream. Any stray bracket-only lines that still slip
-through are silently skipped here.
+through are silently skipped here — including the ones Genius wraps
+across several physical lines, which are rejoined before parsing.
 
 Also contains :func:`clean_genius_query` — a light query cleaner for the
 ``/lyrics_search`` route that preserves parenthetical and bracketed
@@ -29,6 +30,7 @@ from __future__ import annotations
 import re
 
 from pikaraoke.lib.metadata_parser import EMOJI_PATTERN, NOISE_PATTERN
+from pikaraoke.lib.token_align import fold_homoglyphs
 
 _HEADER_RE = re.compile(r"^\s*\[[^\]]*\]\s*$")
 
@@ -37,7 +39,83 @@ _BRACKET_CONTENT_RE = re.compile(r"\[[^\]]*\]")
 _PAREN_CONTENT_RE = re.compile(r"\([^)]*\)")
 _MUSICAL_NOTE_RE = re.compile(r"[♪♫♬♩]")
 _HAS_LETTER_RE = re.compile(r"[^\W\d_]")  # any Unicode letter (keeps non-Latin lyrics)
-_CURLY_QUOTES_TABLE = str.maketrans({"‘": "'", "’": "'", "“": '"', "”": '"'})
+_QUOTES_TABLE = str.maketrans(
+    {
+        "‘": "'",
+        "’": "'",
+        "“": '"',
+        "”": '"',
+        "′": "'",  # prime: some captions type it for an apostrophe (I′M)
+    }
+)
+
+
+# Genius breaks a wrapped line at the edges of one annotated span, so the
+# fragments that follow it are few ("[SHANG & " / "SOLDIERS" / "]").
+_MAX_WRAP_FRAGMENTS = 3
+
+
+def _has_unclosed_bracket(text: str) -> bool:
+    """True if ``text`` leaves a ``[`` or ``(`` open."""
+    return text.count("[") > text.count("]") or text.count("(") > text.count(")")
+
+
+def _join_wrapped_lines(lyrics_text: str) -> list[str]:
+    """Undo Genius's mid-line wraps.
+
+    Genius splits one lyric line across several physical lines around an
+    annotated or styled span, breaking the line at the span's edges::
+
+        [SHANG &            ->  [SHANG & SOLDIERS]
+        SOLDIERS
+        ]
+        (                   ->  (Be a man) We must be swift as the coursing river
+        Be a man
+        ) We must be swift as the coursing river
+
+    An unclosed ``[`` or ``(`` marks the break: the logical line continues
+    until the delimiter balances. Fragments are concatenated with no
+    separator — the wrap replaced nothing, and the source carries the real
+    word spacing (``"[SHANG & "``).
+
+    A join is only kept when the delimiter actually balances within
+    ``_MAX_WRAP_FRAGMENTS`` following lines; otherwise the line is emitted
+    as written and its neighbours get their own turn. That bounds a stray
+    ``(``: it used to read on to the end of its stanza, which swallowed an
+    entire song when a stored sheet was replayed with no blank lines in it
+    (NSYNC - Paradise, 65 lines to 17). It does not make this idempotent —
+    balance is only a count, so a stray ``(`` can still be satisfied by an
+    unrelated ``)`` a line or two below and fuse two real lyric lines. The
+    replay writers therefore separate stored lines with a blank line
+    (``regen_alignment_bundles``, ``backfill_artifacts``), which is what
+    keeps a parsed sheet stable; the bound here is the second line of
+    defence, for raw lyrics text.
+
+    Without this the fragments reach the matcher as lyrics: both bracket
+    defences (``_HEADER_RE`` and ``_BRACKET_CONTENT_RE``) require a closing
+    ``]``, so ``[SHANG &`` is kept and rendered as a sung line.
+    """
+    lines = lyrics_text.split("\n")
+    joined: list[str] = []
+    i = 0
+    while i < len(lines):
+        run = lines[i]
+        end = i + 1
+        while (
+            _has_unclosed_bracket(run)
+            and end - i <= _MAX_WRAP_FRAGMENTS
+            and end < len(lines)
+            and lines[end].strip()
+        ):
+            run += lines[end]
+            end += 1
+        if _has_unclosed_bracket(run):
+            joined.append(lines[i])
+            i += 1
+            continue
+        joined.append(run)
+        i = end
+    return joined
 
 
 def normalize_lyric_line(text: str) -> str:
@@ -45,16 +123,20 @@ def normalize_lyric_line(text: str) -> str:
 
     Collapses SRT's 2-line wraps to single spaces, strips HTML tags
     (``<i>``, ``<b>``…), strips ``[stage direction]`` content, removes
-    musical-note glyphs (``♪`` / ``♫``), and normalizes curly quotes to
-    ASCII. Does NOT touch parens — Genius parens carry sung backing
-    vocals (see :func:`parse_lyric_lines`); SRT parens are stage
-    directions and should be cleaned via :func:`clean_srt_line` instead.
+    musical-note glyphs (``♪`` / ``♫``), normalizes curly quotes
+    and apostrophe-primes to ASCII, and folds the Cyrillic lookalike
+    letters lyric sites watermark with — this text is both the aligner's
+    input and the karaoke's display, so a watermark left in reaches
+    whisper as a foreign token. Does NOT touch parens — Genius
+    parens carry sung backing vocals (see :func:`parse_lyric_lines`);
+    SRT parens are stage directions and should be cleaned via
+    :func:`clean_srt_line` instead.
     """
     text = text.replace("\n", " ")
     text = _HTML_TAG_RE.sub("", text)
     text = _BRACKET_CONTENT_RE.sub("", text)
     text = _MUSICAL_NOTE_RE.sub("", text)
-    text = text.translate(_CURLY_QUOTES_TABLE)
+    text = fold_homoglyphs(text.translate(_QUOTES_TABLE))
     return " ".join(text.split())
 
 
@@ -76,6 +158,9 @@ def clean_srt_line(text: str) -> str:
 def parse_lyric_lines(lyrics_text: str) -> list[dict]:
     """Split lyrics into per-line ``{text, align_text}`` dicts.
 
+    - Genius's mid-line wraps are rejoined first (see
+      :func:`_join_wrapped_lines`), so a split ``[SHANG & / SOLDIERS / ]``
+      attribution is seen as the bracket-only line it is.
     - Blank lines and bracket-only lines are dropped.
     - Each line is passed through :func:`normalize_lyric_line` (drops
       HTML, musical notes, inline ``[stage directions]``, curly-quote
@@ -90,7 +175,7 @@ def parse_lyric_lines(lyrics_text: str) -> list[dict]:
       would otherwise become empty matcher lines).
     """
     result: list[dict] = []
-    for line in lyrics_text.split("\n"):
+    for line in _join_wrapped_lines(lyrics_text):
         stripped = line.strip()
         if not stripped:
             continue
