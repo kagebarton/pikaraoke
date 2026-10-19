@@ -3,6 +3,22 @@
 Standalone CLI tools that run from the repo root against a live PiKaraoke
 song library.
 
+## Shared core and the web UI
+
+`regen_alignment_bundles.py` and `add_songs.py` keep their command lines, but
+the work they share with the app lives in `pikaraoke/lib/`:
+
+- `library_regen.py` — regen plans, the caption gate, backup and wipe, and
+  per-song pipeline prep.
+- `library_links.py` — URL classification, playlist expansion, and whether a
+  video in the library has been processed.
+
+The web UI does the same jobs: Processing → Library tools (Update stale
+songs, Reset all, Add playlist) and a song's Song Info page (Regenerate,
+Repair lyrics). `pikaraoke/lib/library_tools.py` is the app service that
+queues them in the processing manager. The CLI runs its own GPU workers, so
+it still needs the app stopped.
+
 ## backfill_artifacts.py
 
 Scans the song folder for video files and generates any missing
@@ -12,7 +28,7 @@ same pipeline stages as the running app.
 ### Usage
 
 ```bash
-python scripts/backfill_artifacts.py [folder] [--dry-run] [--yes] \
+python scripts/backfill_artifacts.py [folder] [--song PATTERN]... [--dry-run] [--yes] \
     [--use-bundle-lyrics]
 ```
 
@@ -23,6 +39,16 @@ post-report confirmation prompt. Alignment uses the joint matcher
 `--use-bundle-lyrics` reuses cleaned `lyrics.align_lines` from a saved
 `alignment_debug/<stem>.json` bundle instead of prompting Genius (see
 "Lyrics resolution" below); songs without a bundle still prompt.
+
+`--song PATTERN` (repeatable) limits the scan to one or more songs, named
+by YouTube ID, file name, or a case-insensitive part of it
+(`scripts/song_select.py`, shared with `regen_alignment_bundles.py`); an
+exact ID or file name wins over a partial match, so `Hello` selects
+`Hello.mp4` even when `Adele - Hello.mp4` is also in the library. Each
+pattern must match exactly one song. Unlike regen's `--song`, this does
+**not** force a run: a selected song with nothing missing is reported as
+`<name>: nothing missing (use regen --song to reprocess)` and skipped —
+backfill only ever fills in what's absent.
 
 ### Flow
 
@@ -102,15 +128,106 @@ align path reuse the cached separator output instead of re-running
 Tradeoff: whisper sees AAC-decoded audio rather than the raw separator
 WAV. Acceptable for alignment (whisper resamples to 16k mono anyway).
 
+## regen_alignment_bundles.py
+
+Re-runs the lyric-alignment stage over library songs so
+`alignment_debug/<stem>.json` reflects the current matcher and schema.
+Default mode touches only songs whose bundle is missing or older than the
+current schema, reusing each one's recorded lyric source; `--reset`
+re-resolves every song's lyric source from scratch. See the module
+docstring for the full default/`--reset` flow.
+
+### Usage
+
+```bash
+python scripts/regen_alignment_bundles.py [folder] [--reset] [--song PATTERN]... [--dry-run] [--yes]
+```
+
+`--song PATTERN` (repeatable) limits the run to one or more songs, named by
+YouTube ID, file name, or a case-insensitive part of it
+(`scripts/song_select.py`); an exact ID or file name wins over a partial
+match. Each pattern must match exactly one song. A
+selected song runs even if its bundle is already current, and both the
+pre-run backup and (with `--reset`) the output wipe are scoped to the
+selected songs only — every other song's files are untouched.
+
+**Eyeball session — reprocess one song on current code:**
+
+```bash
+python scripts/regen_alignment_bundles.py --song <YouTube-ID-or-part-of-name> --yes
+```
+
+Reuses the song's recorded lyric source (add `--reset` to re-resolve it
+from scratch instead).
+
+## add_songs.py
+
+Downloads YouTube videos or playlists into the library and runs the
+pipeline on them, without the app UI.
+
+### Usage
+
+```bash
+python scripts/add_songs.py URL [URL ...] [--folder PATH] [--dry-run] [--yes]
+```
+
+Default `folder` = `get_default_dl_dir()`, as in the other tools. A link to
+one video downloads only that video, even when it carries `list=`; paste
+the playlist page link (`playlist?list=`) to get the whole list.
+`--dry-run` prints the report and exits.
+
+### Flow
+
+1. **Classify** each URL as a video or a playlist, expanding playlists via
+   `yt-dlp --flat-playlist`.
+2. **Dedupe** the resulting ids and skip any already in `--folder` (a
+   song file of any type the app recognises whose `extract_youtube_id`
+   matches). A video with neither an alignment bundle nor a karaoke file
+   is one an earlier run downloaded but never processed: it isn't
+   downloaded again, but it is handed off in step 5.
+3. **Report** a table (id, source URL, `new` / `already in library` /
+   `in library, not processed`) and confirm, unless `--yes`.
+4. **Download** the new ids serially through a real `DownloadManager` —
+   the same code path the app UI uses, so the uploader caption and the
+   YTASR `.en.asr.json3` are fetched exactly as they would be from the
+   app. A download that raises is logged, counted as failed, and the next
+   one still runs (Ctrl+C still stops the tool). The tool never writes
+   the app's library database.
+5. **Hand off to `regen_alignment_bundles`:** each downloaded song, then
+   each unprocessed one, goes through regen's run path with no prior
+   bundle. The caption the download already saved (the download manager
+   files it to `subtitles/<stem>.srt` before `add_songs` ever sees it)
+   goes through the same words-per-minute gate right there — there's no
+   second fetch for a song that already has one. Then regen runs: the
+   Genius prompt for any song without a usable caption, and the
+   pipeline. No backup is needed; a song handed off has no bundle and no
+   karaoke file, so it has no finished outputs to lose.
+
+`--help` says when to be at the keyboard (the Genius prompts, not the
+downloads or the pipeline) and why to run it while the app is idle.
+
+**After it finishes:** the app doesn't know about the new songs until its
+next library sync (startup, or the admin "sync library" action) — the
+tool prints a reminder.
+
+### Not the app's yt-dlp settings
+
+The app's `youtubedl_proxy` and `additional_ytdl_args` are command-line
+flags to the app, not preferences, so this tool doesn't read them; only
+`high_quality` (a real preference) applies. `blocked_processing_words`
+filtering is also out of scope.
+
 ## Architecture notes
 
-### Why a separate script, not a Flask route?
+### Why a script as well as the web UI?
 
-This is a maintenance tool intended to run interactively against an
-idle library — typically with the main app stopped (to free GPU
-memory). It doesn't need PTY streaming, queue management, or any of
-the live-app machinery; it can talk to `stdin`/`stdout` directly and
-use `PipelineOrchestrator.run_one()` synchronously.
+Regen and add-songs have a web UI now (see "Shared core and the web UI"), and
+both run on the same core. The scripts stay for working on a library with the
+app stopped: they run their own workers (the app must be stopped to free GPU
+memory), talk to `stdin`/`stdout` directly, and use
+`PipelineOrchestrator.run_one()` synchronously, with no PTY streaming, queue
+management, or other live-app machinery. The web UI queues the same work in
+the app's processing manager instead.
 
 ### Reuse vs duplication
 

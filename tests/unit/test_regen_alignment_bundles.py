@@ -12,6 +12,8 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import MagicMock
 
+import pytest
+
 from pikaraoke.lib.alignment_capture import SCHEMA_VERSION
 from pikaraoke.pipeline.config import PipelineConfig
 
@@ -60,6 +62,40 @@ def _is_srt_plan(plan) -> bool:
     return plan.kind == "seed" and plan.seed.get("lyrics_origin") == "srt"
 
 
+def _scoped_library(folder: Path) -> None:
+    """A library for the ``--song`` scoping tests: ``Song``, ``Song.live``, ``Other``.
+
+    ``Song.live`` is a real library video too, so it must win ownership of its
+    own files over the shorter ``Song`` stem.
+    """
+    for stem in ("Song", "Song.live", "Other"):
+        _touch_video(folder, stem)
+
+    subs = folder / "subtitles"
+    subs.mkdir()
+    (subs / "Song.srt").write_text("song", encoding="utf-8")
+    (subs / "Song.srt.generated").write_text("marker", encoding="utf-8")
+    (subs / f"Song{regen.ASR_JSON3_SUFFIX}").write_text("{}", encoding="utf-8")
+    (subs / "Song.live.srt").write_text("live", encoding="utf-8")
+    (subs / "Other.srt").write_text("other", encoding="utf-8")
+
+    karaoke = folder / "karaoke"
+    karaoke.mkdir()
+    (karaoke / "Song.ass").write_text("song ass", encoding="utf-8")
+    (karaoke / "Other.ass").write_text("other ass", encoding="utf-8")
+
+    lyrics = folder / "lyrics"
+    lyrics.mkdir()
+    (lyrics / "Song.txt").write_text("stale reuse", encoding="utf-8")
+    (lyrics / "Song.lrc").write_text("[00:01.00]hi\n", encoding="utf-8")
+    (lyrics / "Other.txt").write_text("other reuse", encoding="utf-8")
+
+    debug = folder / "alignment_debug"
+    debug.mkdir()
+    (debug / "Song.json").write_text("{}", encoding="utf-8")
+    (debug / "Other.json").write_text("{}", encoding="utf-8")
+
+
 # A stem with a real 11-char YouTube id, so extract_youtube_id picks it up.
 YT_STEM = "Song---dQw4w9WgXcQ"
 
@@ -100,6 +136,19 @@ class TestScanFolder:
         (tmp_path / "notes.txt").write_text("x", encoding="utf-8")
         jobs = regen.scan_folder(tmp_path, include_all=True)
         assert jobs == []
+
+
+class TestScanFolderSelection:
+    def test_selected_current_song_included_unselected_stale_excluded(self, tmp_path):
+        _touch_video(tmp_path, "current")
+        _touch_video(tmp_path, "stale")
+        _write_bundle(tmp_path, "current", {"schema_version": SCHEMA_VERSION})
+        _write_bundle(tmp_path, "stale", {"schema_version": SCHEMA_VERSION - 1})
+
+        jobs = regen.scan_folder(tmp_path, include_all=False, songs=[tmp_path / "current.mp4"])
+
+        assert [j.song_path.stem for j in jobs] == ["current"]
+        assert jobs[0].stale_reason == "selected"
 
 
 # ---------------------------------------------------------------------------
@@ -276,6 +325,37 @@ def _gap_bundle(media_duration_s: float | None = None) -> dict:
     return bundle
 
 
+class TestAdoptCaption:
+    def _fetch_job(self, tmp_path, bundle=None):
+        job = _job(tmp_path, YT_STEM, bundle)
+        job.plan = regen.resolve_plan(job, reset=False)
+        assert job.plan.kind == "fetch"
+        return job
+
+    def test_sparse_caption_deleted_and_falls_back(self, tmp_path):
+        job = self._fetch_job(tmp_path, _gap_bundle(media_duration_s=60.0))
+        fallback = job.plan.fallback
+        srt = _make_srt(tmp_path, f"{YT_STEM}.en", n_words=3)  # 3 wpm over 60s
+
+        regen.adopt_caption(job, srt)
+
+        assert job.plan is fallback
+        assert not srt.exists()
+
+    def test_dense_caption_already_at_stem_srt_kept_and_seeded(self, tmp_path):
+        job = self._fetch_job(tmp_path, _gap_bundle(media_duration_s=60.0))
+        # Already at the playback-matched name (what _find_local_srt hands
+        # add_songs' handoff after the download manager's own move) -- no
+        # os.replace needed, and the file must survive untouched.
+        srt = _make_srt(tmp_path, YT_STEM, n_words=60)  # 60 wpm over 60s
+
+        regen.adopt_caption(job, srt)
+
+        assert _is_srt_plan(job.plan)
+        assert job.plan.lyrics_path == srt
+        assert srt.exists()
+
+
 class TestExecuteFetches:
     def _fetch_job(self, tmp_path, bundle=None):
         job = _job(tmp_path, YT_STEM, bundle)
@@ -334,6 +414,38 @@ class TestExecuteFetches:
 
 
 # ---------------------------------------------------------------------------
+# backup_text_folders — scoped backup for --song
+# ---------------------------------------------------------------------------
+
+
+class TestBackupTextFoldersScoped:
+    def test_copies_only_selected_songs_files(self, tmp_path):
+        _scoped_library(tmp_path)
+
+        backup = regen.backup_text_folders(tmp_path, stems=["Song"])
+
+        assert backup is not None
+        assert (backup / "subtitles" / "Song.srt").exists()
+        assert (backup / "subtitles" / "Song.srt.generated").exists()
+        assert (backup / "karaoke" / "Song.ass").exists()
+        assert (backup / "alignment_debug" / "Song.json").exists()
+        # The longer-stem sibling and the other song are never claimed.
+        assert not (backup / "subtitles" / "Song.live.srt").exists()
+        assert not (backup / "subtitles" / "Other.srt").exists()
+        assert not (backup / "karaoke" / "Other.ass").exists()
+        assert not (backup / "alignment_debug" / "Other.json").exists()
+
+    def test_unscoped_backup_is_unchanged(self, tmp_path):
+        _scoped_library(tmp_path)
+
+        backup = regen.backup_text_folders(tmp_path)
+
+        assert (backup / "subtitles" / "Song.live.srt").exists()
+        assert (backup / "subtitles" / "Other.srt").exists()
+        assert (backup / "karaoke" / "Other.ass").exists()
+
+
+# ---------------------------------------------------------------------------
 # clear_output_folders — reset wipes the regenerable outputs (after backup)
 # ---------------------------------------------------------------------------
 
@@ -383,6 +495,282 @@ class TestClearOutputFolders:
 
     def test_missing_folders_is_noop(self, tmp_path):
         regen.clear_output_folders(tmp_path)  # does not raise
+
+
+class TestClearOutputFoldersScoped:
+    def test_removes_only_selected_songs_regenerable_files(self, tmp_path):
+        _scoped_library(tmp_path)
+
+        regen.clear_output_folders(tmp_path, stems=["Song"])
+
+        # Selected song's regenerable output is gone.
+        assert not (tmp_path / "subtitles" / "Song.srt").exists()
+        assert not (tmp_path / "karaoke" / "Song.ass").exists()
+        assert not (tmp_path / "lyrics" / "Song.txt").exists()
+        # Non-regenerable inputs for the selected song survive.
+        assert (tmp_path / "subtitles" / f"Song{regen.ASR_JSON3_SUFFIX}").exists()
+        assert (tmp_path / "lyrics" / "Song.lrc").exists()
+        # The longer-stem sibling and every other song's files are untouched.
+        assert (tmp_path / "subtitles" / "Song.live.srt").exists()
+        assert (tmp_path / "subtitles" / "Other.srt").exists()
+        assert (tmp_path / "karaoke" / "Other.ass").exists()
+        assert (tmp_path / "lyrics" / "Other.txt").exists()
+        # Never a whole-folder wipe: the folders themselves survive.
+        assert (tmp_path / "karaoke").is_dir()
+
+
+# ---------------------------------------------------------------------------
+# _owner / _remove — the shared ownership rule and the delete helper
+# ---------------------------------------------------------------------------
+
+
+class TestOwner:
+    STEMS = {"Song", "Song.live", "Other"}
+
+    def test_entry_belongs_to_its_stem(self):
+        assert regen._owner("Song.srt", self.STEMS) == "Song"
+        assert regen._owner("Song.srt.generated", self.STEMS) == "Song"
+        assert regen._owner("Song", self.STEMS) == "Song"
+
+    def test_longest_claiming_stem_wins(self):
+        assert regen._owner("Song.live.srt", self.STEMS) == "Song.live"
+        assert regen._owner("Song.live", self.STEMS) == "Song.live"
+
+    def test_a_prefix_without_a_dot_is_not_a_claim(self):
+        assert regen._owner("Songs.srt", self.STEMS) is None
+
+    def test_unclaimed_entry_has_no_owner(self):
+        assert regen._owner("Unknown.srt", self.STEMS) is None
+
+
+class TestOwnedByAny:
+    def test_entry_of_a_selected_stem(self):
+        assert regen._owned_by_any("Song.srt", ["Song"], {"Song", "Other"})
+
+    def test_longer_stem_sibling_is_not_owned_by_the_shorter_selection(self):
+        assert not regen._owned_by_any("Song.live.srt", ["Song"], {"Song", "Song.live"})
+
+    def test_unclaimed_name_is_rejected_without_scanning_the_library(self, monkeypatch):
+        def scan(name, all_stems):
+            raise AssertionError("full ownership scan for a name no selected stem claims")
+
+        monkeypatch.setattr(regen, "_owner", scan)
+
+        assert not regen._owned_by_any("Unknown.srt", ["Song"], {"Song", "Other"})
+
+
+class TestRemove:
+    def test_removes_a_file_and_a_tree(self, tmp_path):
+        file = tmp_path / "a.txt"
+        file.write_text("x", encoding="utf-8")
+        tree = tmp_path / "tree"
+        (tree / "sub").mkdir(parents=True)
+        (tree / "sub" / "b.txt").write_text("y", encoding="utf-8")
+
+        regen._remove(file)
+        regen._remove(tree)
+
+        assert not file.exists()
+        assert not tree.exists()
+
+    def test_missing_path_is_a_noop(self, tmp_path):
+        regen._remove(tmp_path / "nope")  # does not raise
+
+    def test_file_that_cannot_be_removed_raises(self, tmp_path, monkeypatch):
+        # A file that survives a reset could be mistaken for a current caption,
+        # so unlike a tree it stops the reset instead of being warned about.
+        file = tmp_path / "locked.srt"
+        file.write_text("x", encoding="utf-8")
+        real_unlink = Path.unlink
+
+        def unlink(self, missing_ok=False):
+            if self == file:
+                raise PermissionError(13, "in use", str(self))
+            real_unlink(self, missing_ok=missing_ok)
+
+        monkeypatch.setattr(Path, "unlink", unlink)
+
+        with pytest.raises(OSError):
+            regen._remove(file)
+
+    def test_tree_that_cannot_be_removed_is_warned_about(self, tmp_path, monkeypatch, caplog):
+        tree = tmp_path / "tree"
+        tree.mkdir()
+
+        def boom(path):
+            raise OSError("locked")
+
+        monkeypatch.setattr(regen.shutil, "rmtree", boom)
+
+        regen._remove(tree)  # does not raise
+
+        assert "Could not fully remove" in caplog.text
+        assert "locked" in caplog.text
+
+
+# ---------------------------------------------------------------------------
+# print_report / main — --song --reset wiring
+# ---------------------------------------------------------------------------
+
+
+class TestPrintReportScope:
+    def test_selected_with_reset_says_reset(self, tmp_path, capsys):
+        regen.print_report([], tmp_path, reset=True, selected=True)
+
+        assert "Selection: selected songs (reset)" in capsys.readouterr().out
+
+    def test_selected_without_reset_does_not(self, tmp_path, capsys):
+        regen.print_report([], tmp_path, reset=False, selected=True)
+
+        out = capsys.readouterr().out
+        assert "Selection: selected songs\n" in out
+        assert "(reset)" not in out
+
+
+class TestMainSongReset:
+    """``--song <x> --reset`` backs up and wipes only the selected song's files.
+
+    The helpers' scoping is tested above; this drives ``main()`` so the wiring
+    between selection, backup and wipe is covered too. Siblings that must stay
+    untouched: a longer-stem video (``Mr.live``), an ``.mp3`` whose stem also
+    starts with ``Mr.`` (the app plays it, regen never processes it) and an
+    unrelated video.
+    """
+
+    SELECTED = "Mr"
+    UNTOUCHED = ("Mr.live", "Mr. Brightside---abcdefghijk", "Other")
+
+    def _setup_library(self, tmp_path):
+        _touch_video(tmp_path, "Mr")
+        _touch_video(tmp_path, "Mr.live")
+        _touch_video(tmp_path, "Other")
+        (tmp_path / "Mr. Brightside---abcdefghijk.mp3").touch()
+        for sub, ext in (
+            ("subtitles", ".srt"),
+            ("subtitles", ".srt.generated"),
+            ("karaoke", ".ass"),
+            ("lyrics", ".txt"),
+            ("alignment_debug", ".json"),
+        ):
+            (tmp_path / sub).mkdir(exist_ok=True)
+            for stem in (self.SELECTED, *self.UNTOUCHED):
+                content = "{}" if ext == ".json" else stem
+                (tmp_path / sub / f"{stem}{ext}").write_text(content, encoding="utf-8")
+
+    def test_only_the_selected_songs_files_are_backed_up_and_wiped(
+        self, tmp_path, monkeypatch, capsys
+    ):
+        self._setup_library(tmp_path)
+        monkeypatch.setenv("PYTORCH_CUDA_ALLOC_CONF", "expandable_segments:True")
+        monkeypatch.setattr(
+            sys,
+            "argv",
+            ["regen", str(tmp_path), "--song", "Mr", "--reset", "--yes"],
+        )
+        mock_run = MagicMock(return_value=0)
+        monkeypatch.setattr(regen, "resolve_and_run", mock_run)
+
+        assert regen.main() == 0
+
+        # Only the selected song is handed to the run path.
+        jobs = mock_run.call_args.args[0]
+        assert [j.song_path.name for j in jobs] == ["Mr.mp4"]
+
+        # Backed up: the selected song's files, and nothing of the siblings'.
+        (backup,) = tmp_path.glob("regen_backup_*")
+        for sub, ext in (
+            ("subtitles", ".srt"),
+            ("subtitles", ".srt.generated"),
+            ("karaoke", ".ass"),
+            ("lyrics", ".txt"),
+            ("alignment_debug", ".json"),
+        ):
+            assert (backup / sub / f"Mr{ext}").exists()
+            for stem in self.UNTOUCHED:
+                assert not (backup / sub / f"{stem}{ext}").exists()
+
+        # Wiped: the selected song's regenerable outputs (never its bundle).
+        for sub, ext in (
+            ("subtitles", ".srt"),
+            ("subtitles", ".srt.generated"),
+            ("karaoke", ".ass"),
+            ("lyrics", ".txt"),
+        ):
+            assert not (tmp_path / sub / f"Mr{ext}").exists()
+        assert (tmp_path / "alignment_debug" / "Mr.json").exists()
+
+        # Untouched: every sibling's files, in every folder.
+        for sub, ext in (
+            ("subtitles", ".srt"),
+            ("subtitles", ".srt.generated"),
+            ("karaoke", ".ass"),
+            ("lyrics", ".txt"),
+            ("alignment_debug", ".json"),
+        ):
+            for stem in self.UNTOUCHED:
+                assert (tmp_path / sub / f"{stem}{ext}").exists()
+
+        out = capsys.readouterr().out
+        assert "Selection: selected songs (reset)" in out
+        assert "for the selected songs" in out
+
+    def test_a_reset_that_cannot_remove_a_file_stops_with_a_message(
+        self, tmp_path, monkeypatch, capsys
+    ):
+        self._setup_library(tmp_path)
+        monkeypatch.setenv("PYTORCH_CUDA_ALLOC_CONF", "expandable_segments:True")
+        monkeypatch.setattr(
+            sys,
+            "argv",
+            ["regen", str(tmp_path), "--song", "Mr", "--reset", "--yes"],
+        )
+        locked = tmp_path / "subtitles" / "Mr.srt"
+        monkeypatch.setattr(
+            regen,
+            "clear_output_folders",
+            MagicMock(side_effect=PermissionError(13, "in use", str(locked))),
+        )
+        mock_run = MagicMock(return_value=0)
+        monkeypatch.setattr(regen, "resolve_and_run", mock_run)
+
+        assert regen.main() == 1
+
+        mock_run.assert_not_called()
+        err = capsys.readouterr().err
+        assert "Reset stopped" in err
+        assert "in use" in err
+
+
+class TestResolveAndRunSetup:
+    """``resolve_and_run`` builds its own config and Genius client, so both CLIs share it."""
+
+    def test_warns_when_no_genius_token(self, monkeypatch, capsys):
+        monkeypatch.setattr(regen, "_make_genius", lambda: SimpleNamespace(_token=""))
+        monkeypatch.setattr(regen, "execute_fetches", lambda jobs: None)
+        monkeypatch.setattr(regen, "execute_lrclib_backfill", lambda jobs, config: None)
+        monkeypatch.setattr(regen, "prompt_jobs", lambda jobs, genius: None)
+
+        assert regen.resolve_and_run([]) == 0
+
+        assert "no genius_token in preferences" in capsys.readouterr().out
+
+    def test_hands_the_run_a_config_and_the_genius_client(self, tmp_path, monkeypatch):
+        genius = SimpleNamespace(_token="tok")
+        monkeypatch.setattr(regen, "_make_genius", lambda: genius)
+        monkeypatch.setattr(regen, "get_temp_directory", lambda: str(tmp_path))
+        monkeypatch.setattr(regen, "execute_fetches", lambda jobs: None)
+        monkeypatch.setattr(regen, "execute_lrclib_backfill", lambda jobs, config: None)
+        monkeypatch.setattr(regen, "prompt_jobs", lambda jobs, genius: None)
+        job = _job(tmp_path, "s", None)
+        job.plan = regen.Plan(kind="fetch", label="x")
+        mock_run = MagicMock(return_value=(1, 0, 0))
+        monkeypatch.setattr(regen, "run_jobs", mock_run)
+
+        assert regen.resolve_and_run([job]) == 0
+
+        _, config, passed_genius = mock_run.call_args.args
+        assert config.intermediate_dir == str(tmp_path)
+        assert passed_genius is genius
 
 
 # ---------------------------------------------------------------------------

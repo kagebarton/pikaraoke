@@ -32,9 +32,12 @@ track is sent to the Genius prompt instead of aligned as lyrics.
 Before overwriting outputs, the ``subtitles/``, ``karaoke/``, ``lyrics/`` and
 ``alignment_debug/`` folders are copied once into ``<folder>/regen_backup_<UTC>/``.
 
+With ``--song``, only the selected songs run, and the backup and the ``--reset``
+wipe touch only those songs' own files.
+
 Run from the repo root::
 
-    python scripts/regen_alignment_bundles.py [folder] [--reset] [--dry-run] [--yes]
+    python scripts/regen_alignment_bundles.py [folder] [--reset] [--song PATTERN]... [--dry-run] [--yes]
 """
 
 from __future__ import annotations
@@ -46,6 +49,7 @@ import os
 import shutil
 import sys
 import tempfile
+from collections.abc import Callable, Collection
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from pathlib import Path
@@ -75,6 +79,7 @@ from pikaraoke.lib.metadata_parser import (  # noqa: E402
     youtube_id_suffix,
 )
 from pikaraoke.lib.preference_manager import PreferenceManager  # noqa: E402
+from pikaraoke.lib.song_list import SongList  # noqa: E402
 from pikaraoke.lib.srt_cues import cue_spans_from_srt  # noqa: E402
 from pikaraoke.lib.srt_provenance import (  # noqa: E402
     clear_generated_marker,
@@ -101,6 +106,7 @@ from pikaraoke.pipeline.stages.lyrics_fetch import LyricsFetchStage  # noqa: E40
 from pikaraoke.pipeline.stages.stem_separation import StemSeparationStage  # noqa: E402
 from pikaraoke.pipeline.workers.stem_worker import StemWorker  # noqa: E402
 from pikaraoke.pipeline.workers.whisper_worker import WhisperWorker  # noqa: E402
+from scripts.song_select import select_songs  # noqa: E402
 
 logger = logging.getLogger(__name__)
 
@@ -192,16 +198,26 @@ def _read_bundle(folder: Path, stem: str) -> dict | None:
         return None
 
 
-def scan_folder(folder: Path, include_all: bool) -> list[SongJob]:
+def _list_videos(folder: Path) -> list[Path]:
+    """Every video file directly in ``folder``, sorted."""
+    return sorted(p for p in folder.iterdir() if p.is_file() and p.suffix.lower() in VIDEO_EXTS)
+
+
+def scan_folder(folder: Path, include_all: bool, songs: list[Path] | None = None) -> list[SongJob]:
     """Return jobs for the videos in scope.
 
     Default: bundle missing or ``schema_version < SCHEMA_VERSION``.
     ``include_all``: every video, regardless of bundle state.
+    ``songs``: only these videos (from :func:`select_songs`), regardless of
+    bundle state or ``include_all`` -- each job gets ``stale_reason="selected"``.
     """
+    if songs is not None:
+        return [
+            SongJob(song_path=p, bundle=_read_bundle(folder, p.stem), stale_reason="selected")
+            for p in songs
+        ]
     jobs: list[SongJob] = []
-    for path in sorted(folder.iterdir()):
-        if not path.is_file() or path.suffix.lower() not in VIDEO_EXTS:
-            continue
+    for path in _list_videos(folder):
         bundle = _read_bundle(folder, path.stem)
         if include_all:
             reason = "all"
@@ -370,8 +386,13 @@ def _caption_wpm(srt_path: Path, job: SongJob) -> float | None:
 # ---------------------------------------------------------------------------
 
 
-def print_report(jobs: list[SongJob], folder: Path, reset: bool) -> None:
-    scope = "all songs (reset)" if reset else "missing/stale bundles"
+def print_report(jobs: list[SongJob], folder: Path, reset: bool, selected: bool = False) -> None:
+    if selected:
+        scope = "selected songs (reset)" if reset else "selected songs"
+    elif reset:
+        scope = "all songs (reset)"
+    else:
+        scope = "missing/stale bundles"
     print(f"\nScanned: {folder}")
     print(f"Selection: {scope}")
     print(f"Songs to regenerate: {len(jobs)}\n")
@@ -456,16 +477,46 @@ def _prompt_one(song: Path, genius: GeniusClient) -> Plan:
 # ---------------------------------------------------------------------------
 
 
+def adopt_caption(job: SongJob, srt_path: Path) -> None:
+    """Gate an on-disk caption and set the job's plan from it.
+
+    Applies the words-per-minute gate (``MIN_CAPTION_WPM``): too sparse to be
+    lyrics discards ``srt_path`` and reverts the job to its fallback (a Genius
+    prompt). Dense enough promotes it to the playback-matched
+    ``subtitles/<stem>.srt`` -- the same normalization
+    ``download_manager._move_downloaded_subtitle`` applies in the live app,
+    skipped when ``srt_path`` already is that file -- and sets a seed-srt plan.
+    """
+    song = job.song_path
+    fallback = job.plan.fallback or Plan(kind="prompt", label="fetch failed -> genius")
+    wpm = _caption_wpm(srt_path, job)
+    if wpm is not None and wpm < MIN_CAPTION_WPM:
+        logger.info("Fetched caption for %s too sparse (%.0f wpm); discarding", song.name, wpm)
+        srt_path.unlink(missing_ok=True)
+        job.plan = fallback
+        return
+    # Playback (_find_subtitles) and the pipeline's _should_write_srt both key
+    # on subtitles/<stem>.srt.
+    playback_srt = srt_path.with_name(f"{song.stem}.srt")
+    if srt_path != playback_srt:
+        os.replace(srt_path, playback_srt)
+    clear_generated_marker(playback_srt)
+    job.plan = Plan(
+        kind="seed",
+        lyrics_path=playback_srt,
+        seed={"lyrics_origin": "srt"},
+        label="fetched srt (from video)",
+    )
+
+
 def execute_fetches(jobs: list[SongJob]) -> None:
     """Resolve every ``kind == "fetch"`` job by downloading the video caption.
 
     For each fetch-marked song this downloads YouTube's manual English caption
-    into ``subtitles/<stem>.en.srt`` (one network call per song). The caption is
-    adopted as a seed-srt reuse only when it exists and is dense enough to be
-    lyrics (``MIN_CAPTION_WPM``); an adopted caption is promoted to the
-    playback-matched ``subtitles/<stem>.srt``. Otherwise the song reverts to its
-    fallback (a Genius prompt). Runs on a real pass only, after the backup, so a
-    discarded download never clobbers a backed-up caption.
+    into ``subtitles/<stem>.en.srt`` (one network call per song) and hands it to
+    :func:`adopt_caption` for the length gate and promotion. Runs on a real pass
+    only, after the backup, so a discarded download never clobbers a backed-up
+    caption.
     """
     targets = [j for j in jobs if j.plan and j.plan.kind == "fetch"]
     if not targets:
@@ -473,34 +524,14 @@ def execute_fetches(jobs: list[SongJob]) -> None:
     print(f"Fetching video captions for {len(targets)} song(s) via yt-dlp...")
     for job in targets:
         song = job.song_path
-        fallback = job.plan.fallback or Plan(kind="prompt", label="fetch failed -> genius")
         yt_id = extract_youtube_id(str(song))
         url = f"https://www.youtube.com/watch?v={yt_id}"
         result = download_manual_en_subs(url, str(song.parent / "subtitles"), song.stem)
         if result is None:
             logger.info("No downloadable caption for %s; will prompt", song.name)
-            job.plan = fallback
+            job.plan = job.plan.fallback or Plan(kind="prompt", label="fetch failed -> genius")
             continue
-        srt_path = Path(result)
-        wpm = _caption_wpm(srt_path, job)
-        if wpm is not None and wpm < MIN_CAPTION_WPM:
-            logger.info("Fetched caption for %s too sparse (%.0f wpm); discarding", song.name, wpm)
-            srt_path.unlink(missing_ok=True)
-            job.plan = fallback
-            continue
-        # Promote yt-dlp's <stem>.en.srt to the playback-matched <stem>.srt — the
-        # same normalization download_manager._move_downloaded_subtitle applies in
-        # the live app. Playback (_find_subtitles) and the pipeline's
-        # _should_write_srt both key on subtitles/<stem>.srt.
-        playback_srt = srt_path.with_name(f"{song.stem}.srt")
-        os.replace(srt_path, playback_srt)
-        clear_generated_marker(playback_srt)
-        job.plan = Plan(
-            kind="seed",
-            lyrics_path=playback_srt,
-            seed={"lyrics_origin": "srt"},
-            label="fetched srt (from video)",
-        )
+        adopt_caption(job, Path(result))
 
 
 # ---------------------------------------------------------------------------
@@ -698,63 +729,154 @@ OUTPUT_DIRS = ("subtitles", "karaoke", "lyrics")
 BACKUP_DIRS = OUTPUT_DIRS + ("alignment_debug",)
 
 
-def backup_text_folders(folder: Path) -> Path | None:
+def _all_stems(folder: Path) -> set[str]:
+    """Every song file's stem in ``folder``, regardless of selection or staleness.
+
+    Counts every file type the app plays (``.mp3`` and ``.zip`` too, not just
+    videos), so a song regen never processes still owns its own files.
+    """
+    return {
+        p.stem
+        for p in folder.iterdir()
+        if p.is_file() and p.suffix.lower() in SongList.VALID_EXTENSIONS
+    }
+
+
+def _claims(stem: str, name: str) -> bool:
+    """Whether ``stem`` claims the folder entry ``name``.
+
+    ``name`` equals the stem or starts with ``stem + "."`` (catching
+    ``<stem>.srt.generated``).
+    """
+    return name == stem or name.startswith(stem + ".")
+
+
+def _owner(name: str, all_stems: set[str]) -> str | None:
+    """The song stem a folder entry named ``name`` belongs to, or None.
+
+    The longest claiming stem owns it, so ``Song.live`` owns ``Song.live.srt``
+    and ``Song`` never claims a file that belongs to ``Song.live``.
+    """
+    claimants = [s for s in all_stems if _claims(s, name)]
+    return max(claimants, key=len, default=None)
+
+
+def _owned_by_any(name: str, stems: Collection[str], all_stems: set[str]) -> bool:
+    """Whether ``name`` belongs to one of ``stems``.
+
+    The same answer as ``_owner(name, all_stems) in stems``, since the owner
+    always claims ``name``, but a name no selected stem claims is rejected
+    without scanning every stem in the library.
+    """
+    return any(_claims(s, name) for s in stems) and _owner(name, all_stems) in stems
+
+
+def backup_text_folders(folder: Path, stems: list[str] | None = None) -> Path | None:
     """Snapshot the regenerable output folders into ``regen_backup_<UTC>/``.
 
-    Returns the backup root, or None when none of the folders exist.
+    ``stems``: copy only those songs' own files (see :func:`_owner`) from
+    each folder instead of the whole folder.
+
+    Returns the backup root, or None when nothing was copied.
     """
     ts = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
     backup_root = folder / f"regen_backup_{ts}"
     copied: list[str] = []
+
+    if stems is None:
+        for sub in BACKUP_DIRS:
+            src = folder / sub
+            if src.is_dir():
+                shutil.copytree(src, backup_root / sub)
+                copied.append(sub)
+        return backup_root if copied else None
+
+    all_stems = _all_stems(folder)
     for sub in BACKUP_DIRS:
         src = folder / sub
-        if src.is_dir():
-            shutil.copytree(src, backup_root / sub)
-            copied.append(sub)
-    if not copied:
-        return None
-    return backup_root
+        if not src.is_dir():
+            continue
+        entries = [e for e in src.iterdir() if _owned_by_any(e.name, stems, all_stems)]
+        if not entries:
+            continue
+        dest = backup_root / sub
+        dest.mkdir(parents=True, exist_ok=True)
+        for e in entries:
+            if e.is_dir():
+                shutil.copytree(e, dest / e.name)
+            else:
+                shutil.copy2(e, dest / e.name)
+        copied.append(sub)
+    return backup_root if copied else None
 
 
-def clear_output_folders(folder: Path) -> None:
+# Non-regenerable inputs a reset keeps inside the folders it otherwise wipes --
+# fetched once and reused, not outputs the pipeline rebuilds:
+#
+# - ``subtitles/<stem>.en.asr.json3`` YouTube-ASR captions (fetched by the
+#   download manager on first add). Wiping them would silently drop the joint
+#   matcher's third source from every genius song on the next run.
+# - ``lyrics/<stem>.lrc`` LRCLIB variants (fetched by
+#   :func:`execute_lrclib_backfill` / ``LyricsFetchStage``, per E1's gated
+#   fill). Wiping them would force a re-fetch of every genius song's variant on
+#   the next run for no benefit -- ``ensure_lrc`` already reuses an on-disk
+#   file unconditionally.
+KEEP_ON_RESET = {"subtitles": ASR_JSON3_SUFFIX, "lyrics": ".lrc"}
+
+
+def clear_output_folders(folder: Path, stems: list[str] | None = None) -> None:
     """Delete the regenerable output folders (reset mode, after the backup).
 
     The pipeline rebuilds subtitles/karaoke/lyrics for every song reset
     reprocesses, so wiping them first guarantees no stale file (e.g. an old
     generated SRT) survives. Stems and bundles live elsewhere and are untouched.
+    :data:`KEEP_ON_RESET` names what survives inside ``subtitles/`` and
+    ``lyrics/``. A file it can't remove raises ``OSError``.
 
-    Two exceptions -- both non-regenerable inputs fetched once and reused,
-    not outputs the pipeline rebuilds:
-
-    - ``subtitles/<stem>.en.asr.json3`` YouTube-ASR captions (fetched by the
-      download manager on first add). Wiping them would silently drop the
-      joint matcher's third source from every genius song on the next run.
-    - ``lyrics/<stem>.lrc`` LRCLIB variants (fetched by
-      :func:`execute_lrclib_backfill` / ``LyricsFetchStage``, per E1's gated
-      fill). Wiping them would force a re-fetch of every genius song's
-      variant on the next run for no benefit -- ``ensure_lrc`` already
-      reuses an on-disk file unconditionally.
+    ``stems``: scope the wipe to those songs' own files (see :func:`_owner`)
+    instead of clearing whole folders -- the folders themselves are never
+    removed and every other song's files are untouched.
     """
+    all_stems = _all_stems(folder) if stems is not None else set()
+
+    def selected(name: str) -> bool:
+        return stems is None or _owned_by_any(name, stems, all_stems)
+
     for sub in OUTPUT_DIRS:
-        if sub == "subtitles":
-            _clear_except_suffix(folder / sub, ASR_JSON3_SUFFIX)
-        elif sub == "lyrics":
-            _clear_except_suffix(folder / sub, ".lrc")
+        keep_suffix = KEEP_ON_RESET.get(sub)
+        if stems is None and keep_suffix is None:
+            _remove(folder / sub)
         else:
-            shutil.rmtree(folder / sub, ignore_errors=True)
+            _clear_dir(folder / sub, keep_suffix, selected)
 
 
-def _clear_except_suffix(dir_path: Path, suffix: str) -> None:
-    """Remove everything in ``dir_path`` except files ending in ``suffix``."""
+def _clear_dir(dir_path: Path, keep_suffix: str | None, selected: Callable[[str], bool]) -> None:
+    """Remove the ``selected`` entries of ``dir_path`` (never the folder itself).
+
+    Files ending in ``keep_suffix`` are kept.
+    """
     if not dir_path.is_dir():
         return
     for entry in list(dir_path.iterdir()):
-        if entry.is_file() and entry.name.endswith(suffix):
+        if keep_suffix and entry.is_file() and entry.name.endswith(keep_suffix):
             continue
-        if entry.is_dir():
-            shutil.rmtree(entry, ignore_errors=True)
-        else:
-            entry.unlink(missing_ok=True)
+        if selected(entry.name):
+            _remove(entry)
+
+
+def _remove(path: Path) -> None:
+    """Delete a file or a directory tree.
+
+    A file that can't be removed raises, so a reset never goes on past a stale
+    caption. A tree that can't be fully removed is warned about.
+    """
+    if not path.is_dir():
+        path.unlink(missing_ok=True)
+        return
+    try:
+        shutil.rmtree(path)
+    except OSError as e:
+        logger.warning("Could not fully remove %s: %s", path, e)
 
 
 # ---------------------------------------------------------------------------
@@ -779,6 +901,20 @@ def _make_genius() -> GeniusClient:
 # ---------------------------------------------------------------------------
 
 
+def setup_process() -> None:
+    """Process-wide setup both CLIs' ``main()`` run first: allocator env, logging."""
+    # Match processing_manager: reduce CUDA allocator fragmentation so the
+    # separator and whisper models can coexist on a single GPU.
+    os.environ.setdefault("PYTORCH_CUDA_ALLOC_CONF", "expandable_segments:True")
+
+    logging.basicConfig(
+        level=logging.INFO,
+        format="%(asctime)s %(levelname)s %(name)s: %(message)s",
+        datefmt="%H:%M:%S",
+    )
+    logging.getLogger("pikaraoke.pipeline.stages.lyric_align").setLevel(logging.INFO)
+
+
 def parse_args() -> argparse.Namespace:
     default_folder = os.path.expanduser(get_default_dl_dir(get_platform()))
     p = argparse.ArgumentParser(description=__doc__.splitlines()[0])
@@ -794,8 +930,17 @@ def parse_args() -> argparse.Namespace:
         help="Rebuild every song's lyric source from scratch (ignore the "
         "recorded provenance): wipe subtitles/karaoke/lyrics after the backup, "
         "download each video's manual English caption, and prompt for a Genius "
-        "pick when none exists. Default touches only missing/stale bundles and "
-        "reuses their recorded source.",
+        "pick when none exists. With --song, the backup and the wipe touch only "
+        "the selected songs' files. Default touches only missing/stale bundles "
+        "and reuses their recorded source.",
+    )
+    p.add_argument(
+        "--song",
+        action="append",
+        metavar="PATTERN",
+        help="Limit to one song: a YouTube ID, the file name, or part of it; "
+        "an exact match wins. Repeatable. Each pattern must match exactly one "
+        "song. Selected songs run even if their bundle is current.",
     )
     p.add_argument(
         "--dry-run",
@@ -810,40 +955,13 @@ def parse_args() -> argparse.Namespace:
     return p.parse_args()
 
 
-def main() -> int:
-    # Match processing_manager: reduce CUDA allocator fragmentation so the
-    # separator and whisper models can coexist on a single GPU.
-    os.environ.setdefault("PYTORCH_CUDA_ALLOC_CONF", "expandable_segments:True")
+def resolve_and_run(jobs: list[SongJob]) -> int:
+    """Resolve caption fetches and Genius prompts, then run the pipeline.
 
-    logging.basicConfig(
-        level=logging.INFO,
-        format="%(asctime)s %(levelname)s %(name)s: %(message)s",
-        datefmt="%H:%M:%S",
-    )
-    logging.getLogger("pikaraoke.pipeline.stages.lyric_align").setLevel(logging.INFO)
-
-    args = parse_args()
-    folder = Path(args.folder).expanduser().resolve()
-    if not folder.is_dir():
-        print(f"Folder not found: {folder}", file=sys.stderr)
-        return 2
-
-    jobs = scan_folder(folder, args.reset)
-    for job in jobs:
-        job.plan = resolve_plan(job, reset=args.reset)
-    print_report(jobs, folder, args.reset)
-    if not jobs:
-        return 0
-
-    if args.dry_run:
-        return 0
-
-    if not args.yes:
-        reply = input(f"Proceed with {len(jobs)} song(s)? [y/N] ").strip().lower()
-        if reply not in ("y", "yes"):
-            print("Aborted.")
-            return 0
-
+    Builds the pipeline config and the Genius client itself, so both CLIs
+    share one setup. Returns the process exit code: 0 on success (including
+    nothing left to run after prompts), 1 if any job failed.
+    """
     config = PipelineConfig()
     config.intermediate_dir = get_temp_directory()
     genius = _make_genius()
@@ -852,19 +970,6 @@ def main() -> int:
             "WARNING: no genius_token in preferences; Genius searches will "
             "return no hits. Use [t] (transcribe) or [s] (local SRT) only.\n"
         )
-
-    # Back up before any destructive step (folder wipe, caption download, regen).
-    backup = backup_text_folders(folder)
-    if backup is not None:
-        print(f"Backed up subtitles/karaoke/lyrics/alignment_debug to: {backup}\n")
-    else:
-        print("No subtitles/karaoke/lyrics/alignment_debug folders to back up.\n")
-
-    # Reset rebuilds every output, so wipe the folders up front — no stale
-    # caption or transcript survives to be mistaken for current.
-    if args.reset:
-        clear_output_folders(folder)
-        print("Cleared subtitles/karaoke/lyrics (reset); the pipeline rebuilds them.\n")
 
     # Download captions before prompting so a fetch failure falls through to the
     # Genius prompt (and a success skips it).
@@ -879,6 +984,69 @@ def main() -> int:
     succeeded, failed, skipped = run_jobs(jobs, config, genius)
     print(f"\nDone. succeeded={succeeded} failed={failed} skipped={skipped}")
     return 0 if failed == 0 else 1
+
+
+def main() -> int:
+    setup_process()
+
+    args = parse_args()
+    folder = Path(args.folder).expanduser().resolve()
+    if not folder.is_dir():
+        print(f"Folder not found: {folder}", file=sys.stderr)
+        return 2
+
+    selected: list[Path] | None = None
+    if args.song:
+        try:
+            selected = select_songs(_list_videos(folder), args.song)
+        except ValueError as e:
+            print(str(e), file=sys.stderr)
+            return 2
+
+    jobs = scan_folder(folder, args.reset, songs=selected)
+    for job in jobs:
+        job.plan = resolve_plan(job, reset=args.reset)
+    print_report(jobs, folder, args.reset, selected=selected is not None)
+    if not jobs:
+        return 0
+
+    if args.dry_run:
+        return 0
+
+    if not args.yes:
+        reply = input(f"Proceed with {len(jobs)} song(s)? [y/N] ").strip().lower()
+        if reply not in ("y", "yes"):
+            print("Aborted.")
+            return 0
+
+    stems = [p.stem for p in selected] if selected is not None else None
+    scope_note = " for the selected songs" if stems is not None else ""
+
+    # Back up before any destructive step (folder wipe, caption download, regen).
+    backup = backup_text_folders(folder, stems=stems)
+    if backup is not None:
+        print(f"Backed up subtitles/karaoke/lyrics/alignment_debug{scope_note} to: {backup}\n")
+    else:
+        print(f"No subtitles/karaoke/lyrics/alignment_debug folders to back up{scope_note}.\n")
+
+    # Reset rebuilds every output, so wipe the folders up front — no stale
+    # caption or transcript survives to be mistaken for current.
+    if args.reset:
+        try:
+            clear_output_folders(folder, stems=stems)
+        except OSError as e:
+            print(
+                f"Reset stopped: {e}. Nothing was processed. Close whatever has the "
+                "file open (the app, a player) and rerun; the backup above holds the "
+                "files as they were.",
+                file=sys.stderr,
+            )
+            return 1
+        print(
+            f"Cleared subtitles/karaoke/lyrics{scope_note} (reset); the pipeline rebuilds them.\n"
+        )
+
+    return resolve_and_run(jobs)
 
 
 if __name__ == "__main__":
