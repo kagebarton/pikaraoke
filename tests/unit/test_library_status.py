@@ -118,6 +118,32 @@ class TestTimedBy:
         assert status.method == "joint"
         assert status.timed_by == {"aligner": 30, "transcription": 5, "captions": 2}
 
+    def test_lines_the_evidence_veto_dropped_are_not_the_aligners(self, tmp_path):
+        video = make_video(tmp_path)
+        write_bundle(
+            tmp_path,
+            video.stem,
+            pipeline_decisions={"method_used": "joint"},
+            joint_stats={
+                "align_won": 22,
+                "transcribe_won": 0,
+                "ytasr_won": 0,
+                "evidence_veto": {"n_vetoed": 4},
+            },
+            **summary(line_count=42, lines_timed=18),
+        )
+        assert library_status.song_status(video).timed_by["aligner"] == 18
+
+    def test_the_veto_cannot_take_the_aligner_below_zero(self, tmp_path):
+        video = make_video(tmp_path)
+        write_bundle(
+            tmp_path,
+            video.stem,
+            pipeline_decisions={"method_used": "joint"},
+            joint_stats={"align_won": 1, "evidence_veto": {"n_vetoed": 3}},
+        )
+        assert library_status.song_status(video).timed_by["aligner"] == 0
+
     def test_cue_align_song_has_no_split(self, tmp_path):
         video = make_video(tmp_path)
         write_bundle(tmp_path, video.stem, pipeline_decisions={"method_used": "cue_align"})
@@ -172,6 +198,14 @@ class TestLrclibState:
         lrc = tmp_path / "lyrics" / f"{video.stem}.lrc"
         lrc.parent.mkdir()
         lrc.write_text("[00:01.00]hello\n", encoding="utf-8")
+        assert library_status.song_status(video).lrclib_state == "rejected"
+
+    def test_an_lrc_that_is_not_utf8_reads_like_any_other_lrc(self, tmp_path):
+        video = self.genius_bundle(tmp_path, lrclib_meta={"lrc_file": "x.lrc", "id": 5})
+        lrc = tmp_path / "lyrics" / f"{video.stem}.lrc"
+        lrc.parent.mkdir()
+        lrc.write_bytes("[ti:Caf\xe9]\n[00:01.00]hello\n".encode("cp1252"))
+
         assert library_status.song_status(video).lrclib_state == "rejected"
 
     def test_a_marker_reference_is_not_a_match(self, tmp_path):

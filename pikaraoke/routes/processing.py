@@ -10,6 +10,8 @@ from flask import jsonify, render_template, request
 from flask_smorest import Blueprint
 
 from pikaraoke.lib.current_app import get_karaoke_instance, is_admin
+from pikaraoke.lib.library_status import POOR_GUESSED_SHARE
+from pikaraoke.routes.song_info import posted_song
 
 _ = flask_babel.gettext
 
@@ -27,6 +29,7 @@ def processing():
         or "PiKaraoke",
         title="Processing",
         admin=is_admin(),
+        poor_share=round(POOR_GUESSED_SHARE * 100),
     )
 
 
@@ -39,6 +42,33 @@ def processing_status():
         user=request.cookies.get("user", ""),
     )
     return json.dumps(items)
+
+
+@processing_bp.route("/processing/attention")
+def processing_attention():
+    """Songs the database says never finished processing (admin only; guests get none)."""
+    if not is_admin():
+        return jsonify([])
+    k = get_karaoke_instance()
+    return jsonify(k.library_tools.attention_rows(k.pipeline_tracker.tracked_paths()))
+
+
+@processing_bp.route("/processing/song/retry", methods=["POST"])
+def retry_song():
+    """Process a library song that has no job row, such as one left unfinished (admin only)."""
+    if not is_admin():
+        return jsonify({"success": False, "error": _("Admin only")}), 403
+    k = get_karaoke_instance()
+    song = posted_song(k)
+    if song is None:
+        return jsonify({"success": False, "error": _("Not a song in the library")}), 400
+    if k.library_tools.is_busy(song):
+        return (
+            jsonify({"success": False, "error": _("This song is already waiting or running.")}),
+            400,
+        )
+    k.processing_manager.enqueue(song)
+    return jsonify({"success": True})
 
 
 @processing_bp.route("/processing/user/cancel", methods=["POST"])
