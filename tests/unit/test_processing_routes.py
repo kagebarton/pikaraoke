@@ -1578,6 +1578,137 @@ class TestPoorSongNumbers:
 
 
 # ---------------------------------------------------------------------------
+# A download waiting for the admin to pick its lyrics
+# ---------------------------------------------------------------------------
+
+DOWNLOAD_PATH = "/songs/Fresh Song---abcdefghijk.mp4"
+
+
+def _waiting_for_pick(tracker, path=DOWNLOAD_PATH):
+    """A download whose caption failed the check, the way the events leave its row."""
+    item = _download_row(tracker, "Fresh Song", url=f"https://x/{path}", song_path=path)
+    tracker._events.emit("needs_pick", path)
+    return item
+
+
+class TestNeedsPick:
+    def test_the_event_sets_the_rows_status_and_pushes_an_update(self):
+        tracker = _make_tracker()
+        tracker._on_change = MagicMock()
+        item = _download_row(tracker, "Fresh Song", song_path=DOWNLOAD_PATH)
+
+        tracker._events.emit("needs_pick", DOWNLOAD_PATH)
+
+        assert item.processing_status == "needs_pick"
+        tracker._on_change.assert_called()
+
+    def test_a_status_read_keeps_the_status_unless_the_song_is_queued(self):
+        tracker = _make_tracker()
+        _waiting_for_pick(tracker)
+
+        [row] = tracker.get_status(admin=True)
+        assert row["processing_status"] == "needs_pick"
+
+        tracker._processing_manager.pending_jobs = [DOWNLOAD_PATH]
+        [row] = tracker.get_status(admin=True)
+        assert row["processing_status"] == "pending"
+        tracker._processing_manager.pending_jobs = []
+        tracker._processing_manager.get_active_job.return_value = DOWNLOAD_PATH
+        [row] = tracker.get_status(admin=True)
+        assert row["processing_status"] == "active"
+
+    def test_the_pick_queues_the_same_row(self):
+        tracker = _make_tracker()
+        item = _waiting_for_pick(tracker)
+
+        tracker._events.emit("processing_queued", DOWNLOAD_PATH)
+
+        assert [i.id for i in tracker._items] == [item.id]
+        assert item.processing_status == "waiting"
+
+    def test_an_admin_finds_it_in_attention_with_a_way_to_pick(self):
+        tracker = _make_tracker()
+        _waiting_for_pick(tracker)
+
+        [row] = tracker.get_status(admin=True)
+
+        assert row["group"] == "attention"
+        assert row["actions"] == ["remove", "pick", "song_info"]
+
+    def test_a_guest_sees_only_a_waiting_song_not_a_problem(self):
+        tracker = _make_tracker()
+        queued = _download_row(tracker, "Queued", song_path="/songs/Q---qqq.mp4")
+        tracker._processing_manager.pending_jobs = [queued.song_path]
+        _waiting_for_pick(tracker)
+
+        rows = tracker.get_status(admin=False, user="Alice")
+
+        assert [(r["title"], r["group"]) for r in rows] == [
+            ("Queued", "active"),
+            ("Fresh Song", "active"),
+        ]
+        assert "pick" not in rows[1]["actions"]
+
+    def test_remove_deletes_the_song_without_a_cancel(self):
+        tracker = _make_tracker()
+        item = _waiting_for_pick(tracker)
+
+        assert tracker.remove(item.id) is True
+
+        tracker._song_manager.delete.assert_called_once_with(DOWNLOAD_PATH)
+        assert tracker._items == []
+
+    def test_finishing_marks_the_row_done(self):
+        tracker = _make_tracker()
+        item = _waiting_for_pick(tracker)
+
+        tracker._events.emit("processing_complete", {"song_path": DOWNLOAD_PATH})
+
+        assert item.processing_status == "complete"
+
+    def test_a_song_with_no_row_changes_nothing(self):
+        tracker = _make_tracker()
+
+        tracker._events.emit("needs_pick", DOWNLOAD_PATH)
+
+        assert tracker._items == []
+
+    def test_a_status_read_during_the_caption_check_does_not_hide_the_pick(self):
+        tracker = _make_tracker()
+        events = tracker._events
+        url = "https://www.youtube.com/watch?v=dQw4w9WgXcQ"
+        events.emit("download_queued", {"title": "Fresh", "video_url": url, "user": "Alice"})
+        path = "/songs/Fresh---dQw4w9WgXcQ.mp4"
+        events.emit("song_downloaded", path)
+        # The caption check runs now; a push refresh, the poll or another viewer reads the status.
+        [read] = tracker.get_status(admin=True)
+        assert read["processing_status"] == "complete"
+        events.emit("needs_pick", path)
+
+        [admin_row] = tracker.get_status(admin=True)
+        [guest_row] = tracker.get_status(admin=False, user="Alice")
+
+        assert (admin_row["processing_status"], admin_row["group"]) == ("needs_pick", "attention")
+        assert "pick" in admin_row["actions"]
+        assert (guest_row["processing_status"], guest_row["group"]) == ("needs_pick", "active")
+        assert "pick" not in guest_row["actions"]
+        [item] = tracker._items
+        assert item.finished_at is None
+
+    def test_a_row_a_complete_event_finished_is_left_alone(self):
+        tracker = _make_tracker()
+        item = _download_row(tracker, "Fresh Song", song_path=DOWNLOAD_PATH)
+        tracker._events.emit("processing_complete", {"song_path": DOWNLOAD_PATH})
+        finished_at = item.finished_at
+        assert finished_at is not None
+
+        tracker._events.emit("needs_pick", DOWNLOAD_PATH)
+
+        assert item.processing_status == "complete"
+        assert item.finished_at == finished_at
+
+
+# ---------------------------------------------------------------------------
 # Routes: attention list and retrying a song with no row
 # ---------------------------------------------------------------------------
 
@@ -1611,6 +1742,8 @@ def library_env():
         "/songs",
         MagicMock(),
         Path("/songs/library_tools_state.json"),
+        EventSystem(),
+        MagicMock(),
     )
     return karaoke, paths
 
@@ -1654,6 +1787,42 @@ class TestAttentionRoute:
         rows = json.loads(client.get("/processing/attention").data)
 
         assert [r["song_path"] for r in rows] == [paths[1]]
+
+    @pytest.mark.parametrize(
+        "source, reason, words",
+        [
+            ("playlist", "no_caption", "Playlist · no caption"),
+            ("playlist", "sparse_caption", "Playlist · caption too sparse"),
+            ("download", "no_caption", "Download · no caption"),
+            ("download", "sparse_caption", "Download · caption too sparse"),
+        ],
+    )
+    @patch("pikaraoke.routes.library._", side_effect=lambda x: x)
+    @patch(f"{ROUTE_PREFIX}.is_admin", return_value=True)
+    @patch(f"{ROUTE_PREFIX}.get_karaoke_instance")
+    def test_a_song_waiting_for_a_pick_carries_where_it_came_from_and_why_in_words(
+        self,
+        mock_get_instance,
+        mock_is_admin,
+        mock_gettext,
+        client,
+        library_env,
+        source,
+        reason,
+        words,
+    ):
+        from pikaraoke.lib.library_tools import _NeedsPick
+
+        karaoke, paths = library_env
+        mock_get_instance.return_value = karaoke
+        karaoke.library_tools._needs_pick[paths[2]] = _NeedsPick(paths[2], reason, source, 1.0)
+
+        rows = json.loads(client.get("/processing/attention").data)
+
+        [row] = [r for r in rows if r["state"] == "needs_pick"]
+        assert (row["song_path"], row["subline"]) == (paths[2], words)
+        assert row["actions"] == ["pick", "song_info", "delete"]
+        assert all("subline" not in r for r in rows if r["state"] != "needs_pick")
 
 
 class TestRetrySongRoute:

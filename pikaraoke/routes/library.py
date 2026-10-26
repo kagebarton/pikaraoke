@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
+from urllib.parse import quote
+
 import flask_babel
-from flask import abort, flash, jsonify, redirect, render_template, request, url_for
+from flask import flash, jsonify, redirect, render_template, request, url_for
 from flask_smorest import Blueprint
 
 from pikaraoke.lib.current_app import get_karaoke_instance, get_site_name, is_admin
@@ -14,15 +16,6 @@ _ = flask_babel.gettext
 ngettext = flask_babel.ngettext
 
 library_bp = Blueprint("library", __name__)
-
-
-def _list_title(name: str) -> str:
-    return {
-        "behind": _("Songs behind the current version"),
-        "poor": _("Songs that look poor"),
-        "no_lyrics": _("Songs with no lyrics"),
-        "all": _("All songs"),
-    }[name]
 
 
 def _subline(name: str, status: SongStatus) -> str:
@@ -54,28 +47,23 @@ def overview():
 
 @library_bp.route("/library/songs")
 def songs():
-    """The songs behind one of the overview counts, each linking to its Song Info."""
+    """The songs behind one of the overview counts, each with its Song Info link."""
     if not is_admin():
-        flash(_("You don't have permission to view the library tools"), "is-danger")
-        return redirect(url_for("files.browse"))
+        return _error(_("Admin only"), 403)
     name = request.args.get("list", "")
     if name not in SONG_LISTS:
-        abort(400)
+        return _error(_("Not a song list"), 400)
     k = get_karaoke_instance()
+    info = url_for("song_info.song_info")
     rows = [
         {
-            "path": path,
             "name": k.song_manager.filename_from_path(path),
             "subline": _subline(name, status),
+            "info_url": f"{info}?song={quote(path.encode('utf-8', 'surrogateescape'))}",
         }
         for path, status in k.library_tools.songs_in_list(name)
     ]
-    return render_template(
-        "library_songs.html",
-        site_title=get_site_name(),
-        title=_list_title(name),
-        rows=rows,
-    )
+    return jsonify({"success": True, "rows": rows})
 
 
 def _error(message: str, status: int):
@@ -85,6 +73,11 @@ def _error(message: str, status: int):
 def _to_tools_tab():
     """Where a run page goes when no run is open: the Library tools tab."""
     return redirect(url_for("processing.processing") + "#tools")
+
+
+def _not_admin_page():
+    flash(_("You don't have permission to view the library tools"), "is-danger")
+    return redirect(url_for("files.browse"))
 
 
 def _run_title(mode: str) -> str:
@@ -142,8 +135,7 @@ def _run_page(template: str, *, after_checks: bool = False):
     shows the progress.
     """
     if not is_admin():
-        flash(_("You don't have permission to view the library tools"), "is-danger")
-        return redirect(url_for("files.browse"))
+        return _not_admin_page()
     view = get_karaoke_instance().library_tools.run_view()
     if view is None:
         return _to_tools_tab()
@@ -270,3 +262,126 @@ def run_discard():
         return _error(_("Admin only"), 403)
     get_karaoke_instance().library_tools.discard_run()
     return jsonify({"success": True})
+
+
+def needs_pick_subline(source: str, reason: str) -> str:
+    """Where a song waiting for a lyrics pick came from and why it waits, in words."""
+    sources = {"playlist": _("Playlist"), "download": _("Download")}
+    reasons = {"no_caption": _("no caption"), "sparse_caption": _("caption too sparse")}
+    return f"{sources[source]} · {reasons[reason]}"
+
+
+def _needs_pick_json(view: dict) -> dict:
+    """The needs-a-pick list for the pick page: each song's source and reason in words."""
+    for song in view["songs"]:
+        song["now"] = needs_pick_subline(song["now"]["source"], song["now"]["reason"])
+    return view
+
+
+@library_bp.route("/library/picks")
+def picks_page():
+    """Songs downloaded without a usable caption, to pick lyrics for."""
+    if not is_admin():
+        return _not_admin_page()
+    view = get_karaoke_instance().library_tools.needs_pick_view()
+    return render_template(
+        "pick_pass.html",
+        site_title=get_site_name(),
+        title=_("Pick lyrics"),
+        list_mode=True,
+        run=_needs_pick_json(view),
+    )
+
+
+@library_bp.route("/library/needs_pick/pick", methods=["POST"])
+def needs_pick_pick():
+    """Pick lyrics for a listed song and queue it: ``{"song", "pick": {"kind": ...}}``."""
+    if not is_admin():
+        return _error(_("Admin only"), 403)
+    body = request.get_json(silent=True)
+    song = body.get("song") if isinstance(body, dict) else None
+    if not isinstance(song, str):
+        return _error(_("Not a song waiting for a pick"), 400)
+    tools = get_karaoke_instance().library_tools
+    try:
+        tools.pick_lyrics(song, body.get("pick"))
+    except RegenError as e:
+        return _error(str(e), 400)
+    return jsonify({"success": True, "run": _needs_pick_json(tools.needs_pick_view())})
+
+
+@library_bp.route("/library/playlist")
+def playlist_page():
+    """The Add playlist page; its script checks the link in the query."""
+    if not is_admin():
+        return _not_admin_page()
+    return render_template(
+        "playlist.html",
+        site_title=get_site_name(),
+        title=_("Add playlist"),
+        url=request.args.get("url", "").strip(),
+    )
+
+
+@library_bp.route("/library/playlist/check", methods=["POST"])
+def playlist_check():
+    """Read a playlist link and say what is new: ``{"url"}``."""
+    if not is_admin():
+        return _error(_("Admin only"), 403)
+    body = request.get_json(silent=True)
+    url = body.get("url") if isinstance(body, dict) else None
+    try:
+        playlist = get_karaoke_instance().library_tools.check_playlist(url)
+    except RegenError as e:
+        return _error(str(e), 400)
+    return jsonify({"success": True, "playlist": playlist})
+
+
+@library_bp.route("/library/playlist/add", methods=["POST"])
+def playlist_add():
+    """Download the chosen videos and process the chosen songs: ``{"videos", "unprocessed"}``."""
+    if not is_admin():
+        return _error(_("Admin only"), 403)
+    body = request.get_json(silent=True)
+    if not isinstance(body, dict):
+        return _error(_("Not a playlist selection"), 400)
+    try:
+        result = get_karaoke_instance().library_tools.add_playlist(
+            body.get("videos"), body.get("unprocessed")
+        )
+    except RegenError as e:
+        return _error(str(e), 400)
+    downloads, processing, listed = result["downloads"], result["processing"], result["listed"]
+    parts = []
+    if downloads:
+        parts.append(
+            ngettext(
+                "Added %(n)d video to the download queue.",
+                "Added %(n)d videos to the download queue.",
+                downloads,
+                n=downloads,
+            )
+        )
+    if processing:
+        parts.append(
+            ngettext(
+                "%(n)d song sent to processing.",
+                "%(n)d songs sent to processing.",
+                processing,
+                n=processing,
+            )
+        )
+    if listed:
+        parts.append(
+            ngettext(
+                "%(n)d song needs a lyrics pick.",
+                "%(n)d songs need a lyrics pick.",
+                listed,
+                n=listed,
+            )
+        )
+    if parts:
+        flash(" ".join(parts), "is-success")
+    else:
+        flash(_("Nothing to add: those songs are already in the library or waiting."), "is-warning")
+    return jsonify({"success": True, **result})

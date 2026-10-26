@@ -23,7 +23,9 @@ if not hasattr(werkzeug, "__version__"):
 import pikaraoke
 from pikaraoke.lib import lrclib
 from pikaraoke.lib.alignment_capture import SCHEMA_VERSION
-from pikaraoke.lib.genius import GeniusSong, GeniusUnavailable
+from pikaraoke.lib.events import EventSystem
+from pikaraoke.lib.genius import GeniusSong, GeniusUnavailable, read_choice
+from pikaraoke.lib.library_links import Playlist, PlaylistVideo
 from pikaraoke.lib.library_regen import CaptionCheck
 from pikaraoke.lib.library_tools import LibraryTools
 from pikaraoke.lib.song_list import SongList
@@ -111,12 +113,19 @@ class Env:
         song_manager.filename_from_path = SongManager.filename_from_path
         self.k = MagicMock()
         self.k.song_manager = song_manager
+        self.processing.is_blocked.return_value = False
+        self.downloads = MagicMock()
+        self.downloads.pending_downloads = []
+        self.downloads.active_url = None
+        self.events = EventSystem()
         self.k.library_tools = LibraryTools(
             self.processing,
             song_manager,
             str(tmp_path),
             self.genius,
             tmp_path / "library_tools_state.json",
+            self.events,
+            self.downloads,
         )
 
         pkg_dir = os.path.dirname(pikaraoke.__file__)
@@ -466,21 +475,30 @@ class TestOverviewRoute:
         assert response.get_json()["success"] is False
 
 
+def song_list(env, name: str) -> list[dict]:
+    response = env.client.get("/library/songs", query_string={"list": name})
+    assert response.status_code == 200
+    assert response.get_json()["success"] is True
+    return response.get_json()["rows"]
+
+
 class TestSongListsRoute:
-    def test_each_row_links_to_song_info_with_its_subline(self, env):
-        env.add_song("A---aaaaaaaaaaa.mp4", poor_genius_bundle())
+    def test_each_row_has_its_name_subline_and_song_info_link(self, env):
+        song = env.add_song("A---aaaaaaaaaaa.mp4", poor_genius_bundle())
         env.add_song("B---bbbbbbbbbbb.mp4", caption_bundle())
 
-        poor = text(env.client.get("/library/songs?list=poor"))
-        assert "Songs that look poor" in poor
-        assert "38 of 89 lines guessed" in poor
-        assert '<span class="ls-name">A</span>' in poor  # the display name drops the id
-        assert "/song_info?song=" in poor and "aaaaaaaaaaa.mp4" in poor
-        assert "bbbbbbbbbbb" not in poor
+        poor = song_list(env, "poor")
+        assert poor == [
+            {
+                "name": "A",  # the display name drops the id
+                "subline": "38 of 89 lines guessed",
+                "info_url": "/song_info?song=" + quote(song),
+            }
+        ]
 
-        everything = text(env.client.get("/library/songs?list=all"))
-        assert "Up to date" in everything
-        assert "aaaaaaaaaaa.mp4" in everything and "bbbbbbbbbbb.mp4" in everything
+        everything = song_list(env, "all")
+        assert [row["name"] for row in everything] == ["A", "B"]
+        assert everything[1]["subline"] == "Up to date"
 
     def test_sublines_for_the_other_lists(self, env):
         env.add_song("A---aaaaaaaaaaa.mp4", {**caption_bundle(), "schema_version": 9})
@@ -489,30 +507,44 @@ class TestSongListsRoute:
         (env.folder / "karaoke" / "B---bbbbbbbbbbb.ass").write_text("", encoding="utf-8")
         env.add_song("C---ccccccccccc.mp4")
 
-        assert "Version 9" in text(env.client.get("/library/songs?list=behind"))
-        assert "Transcribed" in text(env.client.get("/library/songs?list=no_lyrics"))
-        everything = text(env.client.get("/library/songs?list=all"))
-        assert "Behind (v9)" in everything
-        assert "No lyrics" in everything
-        assert "Not processed" in everything
+        assert [row["subline"] for row in song_list(env, "behind")] == ["Version 9"]
+        assert [row["subline"] for row in song_list(env, "no_lyrics")] == ["Transcribed"]
+        assert [row["subline"] for row in song_list(env, "all")] == [
+            "Behind (v9)",
+            "No lyrics",
+            "Not processed",
+        ]
         assert Path(song).exists()
 
-    def test_an_empty_list_says_so(self, env):
+    def test_an_empty_list_has_no_rows(self, env):
         env.add_song("A---aaaaaaaaaaa.mp4", caption_bundle())
 
-        assert "No songs in this list." in text(env.client.get("/library/songs?list=behind"))
+        assert song_list(env, "behind") == []
 
-    def test_an_unknown_list_is_rejected(self, env):
-        assert env.client.get("/library/songs?list=bogus").status_code == 400
-        assert env.client.get("/library/songs").status_code == 400
+    def test_an_unknown_or_missing_list_is_rejected(self, env):
+        for response in (
+            env.client.get("/library/songs?list=bogus"),
+            env.client.get("/library/songs"),
+        ):
+            assert response.status_code == 400
+            assert response.get_json()["success"] is False
 
-    def test_a_guest_is_sent_back_to_the_browser(self, env):
+    def test_a_guest_gets_403_json(self, env):
         env.admin = False
 
         response = env.client.get("/library/songs?list=all")
 
-        assert response.status_code == 302
-        assert response.headers["Location"].endswith("/__stub/files.browse")
+        assert response.status_code == 403
+        assert response.get_json()["success"] is False
+
+    def test_the_song_info_link_survives_a_name_with_url_characters(self, env):
+        env.add_song("Rock & Roll #1 100% Café---aaaaaaaaaaa.mp4", caption_bundle())
+
+        (row,) = song_list(env, "all")
+        page = env.client.get(row["info_url"])
+
+        assert page.status_code == 200
+        assert "Rock &amp; Roll #1 100% Café" in text(page)
 
 
 LYRICS = "Line one here\nLine two here\nLine three here\nLine four here"
@@ -1422,3 +1454,385 @@ class TestRunQueueRoute:
         env.processing.enqueue_regen.assert_not_called()
         assert not self.flashes(env)
         assert env.client.get("/library/run/status").get_json()["open"] is True
+
+
+# ---------------------------------------------------------------------------
+# Songs downloaded without a usable caption: the pick page and its route
+# ---------------------------------------------------------------------------
+
+
+@pytest.fixture
+def listed_song(env, tmp_path, monkeypatch):
+    """A fresh download with no caption, waiting for a pick (its choice file goes to tmp_path).
+
+    A song handed to ``enqueue`` waits in ``pending_jobs``, as in the processing manager.
+    """
+    monkeypatch.setattr("pikaraoke.lib.genius.get_temp_directory", lambda *a: str(tmp_path / "tmp"))
+    env.processing.enqueue.side_effect = lambda path: env.processing.pending_jobs.append(path)
+    song = env.add_song("Fresh Song---aaaaaaaaaaa.mp4")
+    env.k.library_tools.on_song_downloaded(song)
+    return song
+
+
+def post_pick(env, **body):
+    return env.client.post("/library/needs_pick/pick", json=body)
+
+
+class TestPicksPage:
+    def test_a_guest_is_sent_back_to_the_browser(self, env, listed_song):
+        env.admin = False
+
+        response = env.client.get("/library/picks")
+
+        assert response.status_code == 302
+        assert response.headers["Location"].endswith("/__stub/files.browse")
+
+    def test_the_page_lists_the_song_with_where_it_came_from_and_why_it_waits(
+        self, env, listed_song
+    ):
+        response = env.client.get("/library/picks")
+        html = text(response)
+
+        assert response.status_code == 200
+        assert "<h1>Pick lyrics</h1>" in html
+        assert "Fresh Song" in html
+        assert "Download \\u00b7 no caption" in html  # tojson escapes the dot
+        assert '"needs_pick": true' in html
+        assert 'href="/__stub/processing.processing#jobs"' in html
+
+    def test_it_is_the_pick_pass_without_the_run_controls(self, env, listed_song):
+        html = text(env.client.get("/library/picks"))
+
+        assert "var LIST = true;" in html
+        assert 'id="pp-keep-all"' not in html and 'id="pp-queue"' not in html
+        assert 'data-filter="poor"' not in html
+        assert 'data-filter="topick"' in html and 'data-filter="picked"' in html
+        assert "/library/needs_pick/pick" in html
+
+    def test_a_runs_pick_pass_keeps_its_controls(self, env, run):
+        html = text(env.client.get("/library/run/picks"))
+
+        assert "var LIST = false;" in html
+        assert 'id="pp-keep-all"' in html and 'id="pp-queue"' in html
+        assert 'data-filter="poor"' in html
+
+    def test_with_nothing_listed_the_page_says_so(self, env):
+        response = env.client.get("/library/picks")
+
+        assert response.status_code == 200
+        assert '"songs": []' in text(response)
+
+    def test_a_picked_song_cannot_be_opened_or_changed(self, env, listed_song):
+        code = page_script(text(env.client.get("/library/picks")))
+
+        assert "if (!(LIST && song.pick)) toggle(song);" in code
+        assert "if (!LIST) {" in code  # Change and Skip song are for a run only
+        assert "if (LIST) return T.pickedProcessing;" in code
+        assert "Picked \\u00b7 processing" in code
+
+    def test_text_from_songs_goes_in_as_text_never_as_markup(self, env, listed_song):
+        html = text(env.client.get("/library/picks"))
+        code = page_script(html) + shared_script()
+
+        assert ".html(" not in code and ".innerHTML" not in code
+        assert_loads_shared_helpers(html, page_script(html))
+
+
+class TestNeedsPickRoute:
+    def test_a_guest_cannot_pick(self, env, listed_song):
+        env.admin = False
+
+        response = post_pick(env, song=listed_song, pick={"kind": "transcribe"})
+
+        assert response.status_code == 403
+        assert response.get_json()["success"] is False
+        env.processing.enqueue.assert_not_called()
+
+    def test_a_pick_queues_the_song_and_the_list_comes_back_with_it_picked(self, env, listed_song):
+        response = post_pick(env, song=listed_song, pick={"kind": "genius", "genius_id": 42})
+
+        answer = response.get_json()
+        assert response.status_code == 200 and answer["success"] is True
+        assert (answer["run"]["to_pick"], answer["run"]["picked"]) == (1, 1)
+        assert answer["run"]["songs"][0]["now"] == "Download · no caption"
+        env.processing.enqueue.assert_called_once_with(listed_song)
+        assert read_choice("aaaaaaaaaaa") == {"genius_id": 42, "yt_id": "aaaaaaaaaaa"}
+
+    def test_transcribe_is_a_pick_too(self, env, listed_song):
+        response = post_pick(env, song=listed_song, pick={"kind": "transcribe"})
+
+        assert response.status_code == 200
+        assert read_choice("aaaaaaaaaaa") == {"mode": "raw", "yt_id": "aaaaaaaaaaa"}
+
+    @pytest.mark.parametrize("song", [None, 5, ["x"]])
+    def test_a_request_without_a_song_is_refused(self, env, listed_song, song):
+        response = post_pick(env, song=song, pick={"kind": "transcribe"})
+
+        assert response.status_code == 400
+        env.processing.enqueue.assert_not_called()
+
+    def test_a_body_that_is_not_json_is_refused(self, env, listed_song):
+        response = env.client.post("/library/needs_pick/pick", data="nope")
+
+        assert response.status_code == 400
+
+    def test_a_song_that_is_not_listed_is_refused_with_the_reason(self, env, listed_song):
+        other = env.add_song("Other---bbbbbbbbbbb.mp4")
+
+        response = post_pick(env, song=other, pick={"kind": "transcribe"})
+
+        assert response.status_code == 400
+        assert "isn't waiting for a pick" in response.get_json()["error"]
+        env.processing.enqueue.assert_not_called()
+
+    def test_a_pick_that_is_not_a_choice_is_refused_and_the_song_stays_to_pick(
+        self, env, listed_song
+    ):
+        response = post_pick(env, song=listed_song, pick={"kind": "skip"})
+
+        assert response.status_code == 400
+        env.processing.enqueue.assert_not_called()
+        assert env.k.library_tools.needs_pick_view()["picked"] == 0
+
+
+# ---------------------------------------------------------------------------
+# Playlists
+# ---------------------------------------------------------------------------
+
+PLAYLIST_LINK = "https://www.youtube.com/playlist?list=PLabc"
+
+
+class TestPlaylistPage:
+    def test_a_guest_is_sent_back_to_the_browser(self, env):
+        env.admin = False
+
+        response = env.client.get("/library/playlist")
+
+        assert response.status_code == 302
+        assert response.headers["Location"].endswith("/__stub/files.browse")
+
+    def test_the_page_opens_with_the_link_the_tools_tab_passed(self, env):
+        response = env.client.get("/library/playlist", query_string={"url": f" {PLAYLIST_LINK} "})
+        html = text(response)
+
+        assert response.status_code == 200
+        assert "<h1>Add playlist</h1>" in html
+        assert f'value="{PLAYLIST_LINK}"' in html
+        assert "/library/playlist/check" in html and "/library/playlist/add" in html
+
+    def test_a_link_goes_into_the_page_as_text_never_as_markup(self, env):
+        html = text(env.client.get("/library/playlist", query_string={"url": '"><b>x</b>'}))
+
+        assert "<b>x</b>" not in html
+        assert "&#34;&gt;&lt;b&gt;x&lt;/b&gt;" in html
+
+    def test_the_page_shows_the_three_steps_and_takes_its_helpers_from_the_shared_file(self, env):
+        html = text(env.client.get("/library/playlist"))
+        code = html[html.rindex("<script>", 0, html.index("var URLS")) :]
+        code = code[: code.index("</script>")]
+
+        assert "Videos download one at a time" in html
+        assert 'under "Attention" on the Processing page' in html
+        assert ".html(" not in code and ".innerHTML" not in code
+        assert_loads_shared_helpers(html, code)
+
+    def test_a_waiting_video_has_a_section_with_no_box_and_is_not_counted_to_process(self, env):
+        html = text(env.client.get("/library/playlist"))
+
+        assert "Already waiting ({n})" in html
+        assert "Downloading, queued for processing, or waiting for a lyrics pick." in html
+        assert "return noteRow(video, T.waitingNote, null);" in html  # no box, no tag
+        assert "var m = withStatus('not_processed').length;" in html
+        assert "$.map(withStatus('not_processed'), function (video) { return video.song; })" in html
+
+    def test_the_button_follows_the_boxes_and_is_disabled_at_zero(self, env):
+        html = text(env.client.get("/library/playlist"))
+
+        assert "var k = takenNew().length;" in html
+        assert "prop('disabled', (k + m) === 0 || state.sending)" in html
+        assert "Download %(k)s and process %(m)s" not in html  # the slots reach the page as {k}
+        assert "Download {k} and process {m}" in html
+
+
+class TestPlaylistCheckRoute:
+    @staticmethod
+    def read_as(monkeypatch, playlist):
+        monkeypatch.setattr("pikaraoke.lib.library_tools.read_playlist", lambda url: playlist)
+
+    def test_a_guest_cannot_check(self, env, monkeypatch):
+        env.admin = False
+        self.read_as(monkeypatch, Playlist("x", []))
+
+        response = env.client.post("/library/playlist/check", json={"url": PLAYLIST_LINK})
+
+        assert response.status_code == 403
+
+    def test_it_answers_with_each_videos_status(self, env, monkeypatch):
+        env.add_song("Have---bbbbbbbbbbb.mp4", poor_genius_bundle())
+        self.read_as(
+            monkeypatch,
+            Playlist(
+                "Hits", [PlaylistVideo("aaaaaaaaaaa", "New"), PlaylistVideo("bbbbbbbbbbb", "Have")]
+            ),
+        )
+
+        response = env.client.post("/library/playlist/check", json={"url": PLAYLIST_LINK})
+
+        playlist = response.get_json()["playlist"]
+        assert playlist["title"] == "Hits"
+        assert [(v["id"], v["status"]) for v in playlist["videos"]] == [
+            ("aaaaaaaaaaa", "new"),
+            ("bbbbbbbbbbb", "in_library"),
+        ]
+
+    @pytest.mark.parametrize(
+        "body, message",
+        [
+            ({"url": "https://youtu.be/dQw4w9WgXcQ"}, "Use the search page to add single videos."),
+            ({"url": "https://youtu.be/dQw4w9WgXcQ?list=PLabc"}, "Paste the playlist page link"),
+            ({"url": "not a link"}, "Paste a YouTube playlist link."),
+            ({}, "Paste a YouTube playlist link."),
+            ({"url": 5}, "Paste a YouTube playlist link."),
+        ],
+    )
+    def test_a_link_that_is_not_a_playlist_gets_its_message(self, env, body, message):
+        response = env.client.post("/library/playlist/check", json=body)
+
+        assert response.status_code == 400
+        assert message in response.get_json()["error"]
+
+    def test_a_body_that_is_not_json_gets_the_same_message(self, env):
+        response = env.client.post("/library/playlist/check", data="nope")
+
+        assert response.status_code == 400
+        assert "Paste a YouTube playlist link." in response.get_json()["error"]
+
+    def test_a_playlist_that_cannot_be_read_says_so(self, env, monkeypatch):
+        def fail(url):
+            raise ValueError("not json")
+
+        monkeypatch.setattr("pikaraoke.lib.library_tools.read_playlist", fail)
+
+        response = env.client.post("/library/playlist/check", json={"url": PLAYLIST_LINK})
+
+        assert response.status_code == 400
+        assert response.get_json()["error"] == "Couldn't read that playlist."
+
+
+class TestPlaylistAddRoute:
+    def flashes(self, env) -> list:
+        with env.client.session_transaction() as session:
+            return session.get("_flashes", [])
+
+    def add(self, env, **body):
+        return env.client.post("/library/playlist/add", json=body)
+
+    def test_a_guest_cannot_add(self, env):
+        env.admin = False
+
+        response = self.add(env, videos=[{"id": "aaaaaaaaaaa", "title": "x"}], unprocessed=[])
+
+        assert response.status_code == 403
+        env.downloads.queue_download.assert_not_called()
+
+    def test_the_chosen_videos_are_queued_and_a_note_is_left_for_the_processing_page(self, env):
+        response = self.add(
+            env,
+            videos=[{"id": "aaaaaaaaaaa", "title": "One"}, {"id": "bbbbbbbbbbb", "title": "Two"}],
+            unprocessed=[],
+        )
+
+        assert response.get_json() == {
+            "success": True,
+            "downloads": 2,
+            "processing": 0,
+            "listed": 0,
+        }
+        assert env.downloads.queue_download.call_count == 2
+        [(category, message)] = self.flashes(env)
+        assert (category, message) == ("is-success", "Added 2 videos to the download queue.")
+
+    def test_the_note_counts_the_songs_sent_to_processing_too(self, env, tmp_path, monkeypatch):
+        monkeypatch.setattr(
+            "pikaraoke.lib.genius.get_temp_directory", lambda *a: str(tmp_path / "tmp")
+        )
+        monkeypatch.setattr("pikaraoke.lib.library_regen.probe_duration", lambda path: 60.0)
+        song = env.add_song("Old---ddddddddddd.mp4")  # downloaded earlier, never processed
+        subtitles = env.folder / "subtitles"
+        subtitles.mkdir()
+        (subtitles / "Old---ddddddddddd.srt").write_text(
+            "1\n00:00:01,000 --> 00:00:04,000\n" + " ".join(["la"] * 60) + "\n", encoding="utf-8"
+        )
+
+        response = self.add(env, videos=[{"id": "ccccccccccc", "title": "One"}], unprocessed=[song])
+
+        assert response.get_json() == {
+            "success": True,
+            "downloads": 1,
+            "processing": 1,
+            "listed": 0,
+        }
+        env.processing.enqueue.assert_called_once_with(song)
+        [(_category, message)] = self.flashes(env)
+        assert message == "Added 1 video to the download queue. 1 song sent to processing."
+
+    @pytest.mark.parametrize(
+        "counts, message",
+        [
+            ((0, 0, 1), "1 song needs a lyrics pick."),
+            ((0, 0, 3), "3 songs need a lyrics pick."),
+            ((2, 0, 1), "Added 2 videos to the download queue. 1 song needs a lyrics pick."),
+            ((0, 1, 2), "1 song sent to processing. 2 songs need a lyrics pick."),
+            (
+                (1, 2, 3),
+                "Added 1 video to the download queue. 2 songs sent to processing. "
+                "3 songs need a lyrics pick.",
+            ),
+        ],
+    )
+    def test_the_note_says_what_each_kind_of_song_did(self, env, monkeypatch, counts, message):
+        downloads, processing, listed = counts
+        answer = {"downloads": downloads, "processing": processing, "listed": listed}
+        monkeypatch.setattr(env.k.library_tools, "add_playlist", lambda videos, unprocessed: answer)
+
+        response = self.add(env, videos=[], unprocessed=[])
+
+        assert response.get_json() == {"success": True, **answer}
+        assert self.flashes(env) == [("is-success", message)]
+
+    def test_a_song_whose_check_fails_does_not_fail_the_request(self, env, monkeypatch):
+        def fail(job):
+            raise RuntimeError("boom")
+
+        monkeypatch.setattr("pikaraoke.lib.library_tools.gate_on_disk_caption", fail)
+        song = env.add_song("Old---ddddddddddd.mp4")
+
+        response = self.add(env, videos=[{"id": "ccccccccccc", "title": "One"}], unprocessed=[song])
+
+        assert response.status_code == 200
+        assert response.get_json() == {
+            "success": True,
+            "downloads": 1,
+            "processing": 1,
+            "listed": 0,
+        }
+        env.processing.enqueue.assert_called_once_with(song)
+
+    def test_a_selection_with_nothing_to_take_says_so(self, env):
+        response = self.add(env, videos=[{"id": "short", "title": "x"}], unprocessed=[])
+
+        assert response.get_json()["downloads"] == 0
+        [(category, message)] = self.flashes(env)
+        assert category == "is-warning" and message.startswith("Nothing to add")
+
+    @pytest.mark.parametrize("body", [{}, {"videos": []}, {"videos": "a", "unprocessed": []}])
+    def test_a_request_that_is_not_two_lists_is_refused(self, env, body):
+        response = self.add(env, **body)
+
+        assert response.status_code == 400
+        assert not self.flashes(env)
+
+    def test_a_body_that_is_not_json_is_refused(self, env):
+        response = env.client.post("/library/playlist/add", data="nope")
+
+        assert response.status_code == 400

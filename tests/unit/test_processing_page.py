@@ -92,12 +92,14 @@ class TestProcessingPage:
             assert f'data-filter="{chip}"' in body
         assert 'id="pr-now"' in body and 'id="pr-clear"' in body
 
-    def test_the_library_tab_links_the_four_song_lists(self, env):
+    def test_the_library_tab_opens_the_four_song_lists_in_place(self, env):
         body = get(env, "/processing", admin=True).get_data(as_text=True)
 
         for name in ("behind", "poor", "no_lyrics", "all"):
-            assert f'href="/library/songs?list={name}"' in body
+            assert f'<button type="button" class="pr-link" data-list="{name}"' in body
             assert f'data-count="{name}"' in body
+        assert body.count('class="pr-link" data-list=') == 4
+        assert 'href="/library/songs' not in body
 
     def test_the_library_tab_offers_the_three_bulk_runs_with_their_counts(self, env):
         body = get(env, "/processing", admin=True).get_data(as_text=True)
@@ -123,6 +125,36 @@ class TestProcessingPage:
         assert 'id="pr-run-banner"' in body and 'id="pr-run-continue"' in body
         assert 'href="/library/run"' in body
         assert 'id="pr-run-confirm"' in body and "Discard this run and its picks?" in body
+
+    def test_the_library_tab_has_the_add_playlist_card_that_waits_for_a_link(self, env):
+        body = get(env, "/processing", admin=True).get_data(as_text=True)
+
+        assert 'id="pr-playlist-url"' in body and 'type="url"' in body
+        button = body[body.index('id="pr-playlist-check"') :].split("</button>")[0]
+        assert "disabled" in button and "Check playlist" in button
+        assert '"/library/playlist"' in body
+
+    def test_a_row_waiting_for_a_pick_has_a_tag_and_a_way_to_the_pick_page(self, env):
+        body = get(env, "/processing", admin=True).get_data(as_text=True)
+
+        assert '"Needs a pick"' in body and '"Pick lyrics"' in body
+        assert '"/library/picks"' in body
+        assert "if (has('pick'))" in body
+        assert "needspick: 'is-warning is-light'" in body
+
+    def test_a_waiting_for_a_pick_row_shows_the_servers_words_not_its_own(self, env):
+        body = get(env, "/processing", admin=True).get_data(as_text=True)
+
+        assert "if (row.state === 'needs_pick') return esc(row.subline);" in body
+        # The source and reason words live in routes/library.py only.
+        for gone in ("sources:", "reasons:", "T.sources", "T.reasons", "caption too sparse"):
+            assert gone not in body
+
+    def test_a_guests_song_waiting_for_a_pick_is_only_waiting(self, env):
+        body = get(env, "/processing", admin=False).get_data(as_text=True)
+
+        assert "isAdmin ? ['needspick', T.needsPick] : ['waiting', T.waiting]" in body
+        assert 'id="pr-playlist-url"' not in body and "/library/picks" not in body
 
     def test_the_page_takes_fill_from_the_shared_file(self, env):
         body = get(env, "/processing", admin=True).get_data(as_text=True)
@@ -176,7 +208,7 @@ class TestProcessingPage:
     def test_the_script_rebinds_its_handlers_and_socket_listener_for_the_spa(self, env):
         body = get(env, "/processing", admin=True).get_data(as_text=True)
 
-        assert "$(document).off('click.processing')" in body
+        assert "$(document).off('.processing')" in body
         assert "window.socket.off('pipeline_updated')" in body
 
     def test_a_confirm_closes_when_the_server_stops_offering_its_action(self, env):
