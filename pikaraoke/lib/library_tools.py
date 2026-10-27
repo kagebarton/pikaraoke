@@ -53,6 +53,7 @@ from pikaraoke.lib.library_regen import (
     read_bundle,
     resolve_plan,
     reuse_plan,
+    watch_url,
 )
 from pikaraoke.lib.library_status import (
     SONG_LISTS,
@@ -122,11 +123,6 @@ PLAYLIST_USER = "Playlist"
 
 def _pick_text(value: object) -> str:
     return value.strip()[:_PICK_TEXT_MAX] if isinstance(value, str) else ""
-
-
-def _watch_url(video_id: object) -> str:
-    """A video's link in the form ``queue_download`` stores, so waiting downloads compare equal."""
-    return f"https://www.youtube.com/watch?v={video_id}"
 
 
 @dataclass
@@ -624,8 +620,9 @@ class LibraryTools:
     def _check_download(self, song_path: str, source: str) -> bool:
         """Queue a song for processing, or list it as needing a lyrics pick; True when queued.
 
-        A song needs no pick when the search page's picker already chose, when
-        the caption it has passes the length gate, or when its title is blocked
+        A song needs no pick when the search page's picker chose Genius lyrics
+        or transcription, when the caption it has passes the length gate (a
+        picker choice of the caption included), or when its title is blocked
         (the queue skips it). This is the download handler's boundary: a check
         that fails queues the song as the app did before the check existed.
         """
@@ -737,7 +734,7 @@ class LibraryTools:
             path = files.get(video.id)
             song = spelling.get(path) if path is not None else None
             if path is None:
-                status = "waiting" if _watch_url(video.id) in downloading else "new"
+                status = "waiting" if watch_url(video.id) in downloading else "new"
             elif song is not None and file_status(path) == NOT_PROCESSED:
                 status = "waiting" if self._is_taken(song) else "not_processed"
             else:
@@ -770,7 +767,7 @@ class LibraryTools:
         downloads = 0
         for video in videos:
             video_id = video.get("id") if isinstance(video, dict) else None
-            url = _watch_url(video_id)
+            url = watch_url(video_id)
             if not is_video_id(video_id) or video_id in in_library or url in waiting:
                 continue
             waiting.add(url)
@@ -838,8 +835,10 @@ class LibraryTools:
             video_id is None
             or not self.is_video(song_path)
             or self._processing.is_blocked(song_path)
-            or read_choice(video_id) is not None
         ):
+            return None
+        choice = read_choice(video_id)
+        if choice is not None and choice.get("mode") != "srt":
             return None
         job = SongJob(Path(song_path), bundle=None, stale_reason="downloaded")
         had_caption = find_local_srt(job.song_path) is not None
