@@ -52,6 +52,12 @@
       return JSON.stringify(obj1) === JSON.stringify(obj2);
     }
 
+    function escapeHtml(value) {
+      return String(value == null ? '' : value).replace(/[&<>"']/g, function (c) {
+        return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+      });
+    }
+
     function debounce(func, wait) {
       let timeout;
       return function(...args) {
@@ -61,6 +67,8 @@
     }
 
     function connectSocket() {
+      // SPA navigation re-runs this script on every page change, and each io() opens another connection.
+      if (window.socket) return;
       window.socket = io();
       window.socket.on('connect', function() {
           console.log('Socket connected');

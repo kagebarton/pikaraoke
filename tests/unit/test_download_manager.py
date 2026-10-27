@@ -44,19 +44,12 @@ def song_manager():
 
 
 @pytest.fixture
-def queue_manager():
-    """Create a mock QueueManager."""
-    return MagicMock()
-
-
-@pytest.fixture
-def download_manager(events, preferences, song_manager, queue_manager):
+def download_manager(events, preferences, song_manager):
     """Create a DownloadManager with real Events/Prefs and mocked managers."""
     return DownloadManager(
         events=events,
         preferences=preferences,
         song_manager=song_manager,
-        queue_manager=queue_manager,
         download_path="/songs",
         youtubedl_proxy=None,
         additional_ytdl_args=None,
@@ -177,48 +170,13 @@ class TestDownloadManagerExecuteDownload:
 
         # Mock Path.mkdir to avoid filesystem operations
         with patch("pathlib.Path.mkdir"):
-            rc = download_manager._execute_download(
-                "https://youtube.com/watch?v=abc123", False, "User", "Title"
-            )
+            rc = download_manager._execute_download("https://youtube.com/watch?v=abc123", "Title")
 
         assert rc == 0
         song_manager.songs.find_by_id.assert_called_once_with("/songs", "abc123")
         # add_if_valid is no longer called directly; a "song_downloaded" event is emitted instead
         assert any("Downloaded" in n for n in notifications)
-
-    @patch("flask_babel._", side_effect=lambda x: x)
-    @patch("subprocess.Popen")
-    @patch("pikaraoke.lib.download_manager.build_ytdl_download_command")
-    def test_execute_download_with_enqueue(
-        self,
-        mock_build_cmd,
-        mock_popen,
-        mock_gettext,
-        download_manager,
-        song_manager,
-        queue_manager,
-    ):
-        """Test download with enqueue adds to queue."""
-        mock_build_cmd.return_value = ["yt-dlp", "url"]
-
-        mock_process = MagicMock()
-        mock_process.communicate.return_value = ("Starting download...", None)
-        mock_process.returncode = 0
-        mock_popen.return_value = mock_process
-
-        # Mock find_by_id
-        song_manager.songs.find_by_id.return_value = "/songs/Song---abc.mp4"
-        song_manager.songs.add_if_valid.return_value = True
-
-        # Mock Path.mkdir to avoid filesystem operations
-        with patch("pathlib.Path.mkdir"):
-            download_manager._execute_download(
-                "https://youtube.com/watch?v=abc", True, "TestUser", "Title"
-            )
-
-        queue_manager.enqueue.assert_called_once_with(
-            "/songs/Song---abc.mp4", "TestUser", log_action=False
-        )
+        assert not any("Error downloading" in n for n in notifications)
 
     @patch("flask_babel._", side_effect=lambda x: x)
     @patch("subprocess.Popen")
@@ -237,7 +195,7 @@ class TestDownloadManagerExecuteDownload:
         mock_process.returncode = 1
         mock_popen.return_value = mock_process
 
-        rc = download_manager._execute_download("url", False, "User", "Title")
+        rc = download_manager._execute_download("url", "Title")
 
         assert rc == 1
         # Should have "Error downloading" message with danger category
@@ -271,7 +229,7 @@ class TestDownloadManagerExecuteDownload:
         mock_process.returncode = 1
         mock_popen.return_value = mock_process
 
-        rc = download_manager._execute_download("url", False, "User", "Title")
+        rc = download_manager._execute_download("url", "Title")
 
         assert rc == 1
         assert not any(cat == "danger" for _msg, cat in notifications)
@@ -281,12 +239,22 @@ class TestDownloadManagerExecuteDownload:
     @patch("flask_babel._", side_effect=lambda x: x)
     @patch("subprocess.Popen")
     @patch("pikaraoke.lib.download_manager.build_ytdl_download_command")
-    def test_execute_download_enqueue_without_path(
-        self, mock_build_cmd, mock_popen, mock_gettext, download_manager, song_manager, events
+    def test_execute_download_without_path_emits_download_error(
+        self,
+        mock_build_cmd,
+        mock_popen,
+        mock_gettext,
+        download_manager,
+        song_manager,
+        events,
     ):
-        """Test enqueue fails gracefully when path can't be parsed."""
-        notifications = []
-        events.on("notification", lambda msg, cat="info": notifications.append((msg, cat)))
+        """A successful download whose file can't be found ends the tracker row and any held slot."""
+        errors = []
+        events.on("download_error", errors.append)
+        downloaded = []
+        events.on("song_downloaded", downloaded.append)
+        toasts = []
+        events.on("notification", lambda msg, level="info": toasts.append((msg, level)))
 
         mock_build_cmd.return_value = ["yt-dlp", "url"]
 
@@ -298,17 +266,20 @@ class TestDownloadManagerExecuteDownload:
         # Mock find_by_id to return None (file not found)
         song_manager.songs.find_by_id.return_value = None
 
-        download_manager._execute_download("https://youtube.com/watch?v=abc", True, "User", "Title")
+        url = "https://youtube.com/watch?v=abc"
+        download_manager._execute_download(url, "Title")
 
-        # Should log error about queueing
-        assert any("Error queueing" in msg and cat == "danger" for msg, cat in notifications)
+        assert errors == [{"url": url, "error": "Downloaded file not found"}]
+        assert downloaded == []
+        assert ("Error downloading song: Title", "danger") in toasts
+        assert not any("Downloaded:" in msg for msg, _level in toasts)
 
 
 class TestDownloadManagerSpecialCharacters:
     """Tests for handling special characters in downloaded filenames.
 
     These tests prevent regressions where special characters in song titles
-    (common in non-English songs) break the enqueue functionality.
+    (common in non-English songs) break the hand-off to the rest of the pipeline.
     See commit f399b57 for the original fix.
     """
 
@@ -324,7 +295,7 @@ class TestDownloadManagerSpecialCharacters:
     @patch("flask_babel._", side_effect=lambda x: x)
     @patch("subprocess.Popen")
     @patch("pikaraoke.lib.download_manager.build_ytdl_download_command")
-    def test_execute_download_special_characters_enqueue(
+    def test_execute_download_special_characters_emits_song_downloaded(
         self,
         mock_build_cmd,
         mock_popen,
@@ -333,9 +304,11 @@ class TestDownloadManagerSpecialCharacters:
         file_path,
         download_manager,
         song_manager,
-        queue_manager,
+        events,
     ):
-        """Test enqueue works with special characters in filename."""
+        """A special-character filename still reaches song_downloaded with the right path."""
+        downloaded = []
+        events.on("song_downloaded", downloaded.append)
         mock_build_cmd.return_value = ["yt-dlp", "url"]
         mock_process = MagicMock()
         mock_process.communicate.return_value = ("Done", None)
@@ -343,18 +316,14 @@ class TestDownloadManagerSpecialCharacters:
         mock_popen.return_value = mock_process
 
         song_manager.songs.find_by_id.return_value = file_path
-        song_manager.songs.add_if_valid.return_value = True
 
         # Mock Path.mkdir to avoid filesystem operations
         with patch("pathlib.Path.mkdir"):
             download_manager._execute_download(
-                f"https://youtube.com/watch?v={video_id}",
-                enqueue=True,
-                user="TestUser",
-                title="Test",
+                f"https://youtube.com/watch?v={video_id}", title="Test"
             )
 
-        queue_manager.enqueue.assert_called_once_with(file_path, "TestUser", log_action=False)
+        assert downloaded == [file_path]
 
     @patch("flask_babel._", side_effect=lambda x: x)
     @patch("subprocess.Popen")
@@ -377,9 +346,7 @@ class TestDownloadManagerSpecialCharacters:
         song_manager.songs.find_by_id.return_value = "/songs/Song---abc12345678.mp4"
 
         with patch("pathlib.Path.mkdir"):
-            download_manager._execute_download(
-                "https://youtube.com/watch?v=abc12345678", False, "User", "Title"
-            )
+            download_manager._execute_download("https://youtube.com/watch?v=abc12345678", "Title")
 
         _mock_asr_fetch.assert_called_once()
         url, subs_dir, stem = _mock_asr_fetch.call_args.args
@@ -617,7 +584,7 @@ class TestCancelPendingDownload:
         executed = []
         processed_keeper = threading.Event()
 
-        def fake_execute(video_url, enqueue, user, title):
+        def fake_execute(video_url, title):
             executed.append(video_url)
             if video_url == keep_url:
                 processed_keeper.set()
@@ -637,3 +604,35 @@ class TestCancelPendingDownload:
         assert cancel_url not in executed, "a recorded URL must be skipped, not downloaded"
         assert keep_url in executed
         assert cancel_url not in download_manager._cancelled_urls, "skip must discard (no leak)"
+
+    def test_a_crashing_download_says_so_and_ends_its_row(self, download_manager, events):
+        """An exception in the worker is a failed download: a danger toast and download_error,
+        so a held queue slot is freed."""
+        errors = []
+        events.on("download_error", errors.append)
+        toasts = []
+        events.on("notification", lambda msg, level="info": toasts.append((msg, level)))
+        url = "https://www.youtube.com/watch?v=dQw4w9WgXcQ"
+
+        with patch.object(download_manager, "_execute_download", side_effect=RuntimeError("boom")):
+            download_manager.start()
+            download_manager.queue_download(url, enqueue=True, user="Alice", title="Title")
+            download_manager.download_queue.join()
+
+        assert errors == [{"url": url, "error": "boom"}]
+        assert ("Error downloading song: Title", "danger") in toasts
+
+    def test_a_crash_with_no_message_is_named_and_logged_with_its_traceback(
+        self, download_manager, events, caplog
+    ):
+        errors = []
+        events.on("download_error", errors.append)
+        url = "https://www.youtube.com/watch?v=dQw4w9WgXcQ"
+
+        with patch.object(download_manager, "_execute_download", side_effect=KeyError()):
+            download_manager.start()
+            download_manager.queue_download(url, enqueue=True, user="Alice", title="Title")
+            download_manager.download_queue.join()
+
+        assert errors == [{"url": url, "error": "KeyError"}]
+        assert any(record.exc_info for record in caplog.records)

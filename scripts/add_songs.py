@@ -233,7 +233,6 @@ def main() -> int:
         events=events,
         preferences=preferences,
         song_manager=song_manager,
-        queue_manager=None,  # only consulted when enqueue=True, which we never pass
         download_path=str(folder),
         temp_dir=get_temp_directory(),
     )
@@ -246,7 +245,7 @@ def main() -> int:
         print(f"\nDownloading {entry.id} ({entry.source})...")
         before = len(new_songs)
         try:
-            rc = dm._execute_download(watch_url, False, "add_songs", None)
+            rc = dm._execute_download(watch_url, None)
         except Exception:  # the app's own per-download boundary; Ctrl+C still stops the tool
             logger.exception("Download failed: %s", entry.id)
             rc = 1

@@ -13,7 +13,6 @@ from threading import Thread
 
 from pikaraoke.lib.events import EventSystem
 from pikaraoke.lib.preference_manager import PreferenceManager
-from pikaraoke.lib.queue_manager import QueueManager
 from pikaraoke.lib.song_manager import SongManager
 from pikaraoke.lib.srt_provenance import clear_generated_marker
 from pikaraoke.lib.youtube_dl import (
@@ -38,7 +37,6 @@ class DownloadManager:
         events: EventSystem,
         preferences: PreferenceManager,
         song_manager: SongManager,
-        queue_manager: QueueManager,
         download_path: str,
         youtubedl_proxy: str | None = None,
         additional_ytdl_args: str | None = None,
@@ -50,7 +48,6 @@ class DownloadManager:
             events: Event system for notifications and broadcasts.
             preferences: Configuration manager for persistent settings.
             song_manager: Manager for song library operations.
-            queue_manager: Manager for playback queue.
             download_path: Directory where downloads are saved.
             youtubedl_proxy: Optional proxy URL for yt-dlp.
             additional_ytdl_args: Optional additional arguments for yt-dlp.
@@ -59,7 +56,6 @@ class DownloadManager:
         self._events = events
         self._preferences = preferences
         self._song_manager = song_manager
-        self._queue_manager = queue_manager
         self._download_path = download_path
         self._youtubedl_proxy = youtubedl_proxy
         self._additional_ytdl_args = additional_ytdl_args
@@ -96,7 +92,7 @@ class DownloadManager:
 
         Args:
             video_url: YouTube video URL.
-            enqueue: Whether to add to playback queue after download.
+            enqueue: Whether to hold a playback-queue slot for the song.
             user: Username to attribute the download to.
             title: Display title (defaults to URL if not provided).
         """
@@ -174,32 +170,22 @@ class DownloadManager:
             self.active_url = video_url
 
             try:
-                self._execute_download(
-                    download_request["video_url"],
-                    download_request["enqueue"],
-                    download_request["user"],
-                    download_request["title"],
-                )
+                self._execute_download(download_request["video_url"], download_request["title"])
             except Exception as e:
-                logging.error(f"Error processing download: {e}")
+                logging.exception("Error processing download")
+                self._report_download_failure(
+                    video_url, download_request["title"], str(e) or type(e).__name__
+                )
             finally:
                 self._is_downloading = False
                 self.active_url = None
                 q.task_done()
 
-    def _execute_download(
-        self,
-        video_url: str,
-        enqueue: bool,
-        user: str,
-        title: str | None,
-    ) -> int:
+    def _execute_download(self, video_url: str, title: str | None) -> int:
         """Execute a video download.
 
         Args:
             video_url: YouTube video URL.
-            enqueue: Whether to add to queue after download.
-            user: Username to attribute the download to.
             title: Display title (defaults to URL if not provided).
 
         Returns:
@@ -249,25 +235,9 @@ class DownloadManager:
                 self._cancelling = False
                 logging.info("Download cancelled by user: %s", displayed_title)
             else:
-                # MSG: Message shown after the download process is completed but the song is not found
-                self._events.emit(
-                    "notification", _("Error downloading song: ") + displayed_title, "danger"
-                )
                 logging.error(f"yt-dlp stderr: {output}")
-                self._events.emit(
-                    "download_error",
-                    {"url": video_url, "error": output or "Unknown error"},
-                )
+                self._report_download_failure(video_url, title, output or "Unknown error")
         else:
-            if enqueue:
-                # MSG: Message shown after the download is completed and queued
-                self._events.emit(
-                    "notification", _("Downloaded and queued: %s") % displayed_title, "success"
-                )
-            else:
-                # MSG: Message shown after the download is completed but not queued
-                self._events.emit("notification", _("Downloaded: %s") % displayed_title, "success")
-
             # After download, find the file path by ID
             song_path = None
             if video_id:
@@ -277,6 +247,8 @@ class DownloadManager:
                 logging.warning("No video ID available to find downloaded song")
 
             if song_path:
+                # MSG: Message shown after the download is completed
+                self._events.emit("notification", _("Downloaded: %s") % displayed_title, "success")
                 # Move subtitle into subtitles/ BEFORE emitting song_downloaded,
                 # so the processing pipeline can find it for alignment.
                 self._move_downloaded_subtitle(song_path)
@@ -286,17 +258,19 @@ class DownloadManager:
                 logging.warning(
                     f"Could not find downloaded song in {self._download_path} matching ID: {video_id}"
                 )
-
-            if enqueue:
-                if song_path:
-                    self._queue_manager.enqueue(song_path, user, log_action=False)
-                else:
-                    # MSG: Message shown after the download is completed but the adding to queue fails
-                    self._events.emit(
-                        "notification", _("Error queueing song: ") + displayed_title, "danger"
-                    )
+                self._report_download_failure(video_url, title, "Downloaded file not found")
 
         return rc
+
+    def _report_download_failure(self, video_url: str, title: str | None, error: str) -> None:
+        """Tell the user a download failed and free whatever was waiting on it."""
+        from flask_babel import _
+
+        # MSG: Message shown when a song fails to download
+        self._events.emit(
+            "notification", _("Error downloading song: ") + (title or video_url), "danger"
+        )
+        self._events.emit("download_error", {"url": video_url, "error": error})
 
     def cancel_active_download(self, target_url: str | None = None) -> None:
         """Cancel the currently active download and clean up partial files.
