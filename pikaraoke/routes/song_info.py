@@ -14,6 +14,7 @@ from pikaraoke.lib.current_app import get_karaoke_instance, get_site_name, is_ad
 from pikaraoke.lib.genius import GeniusUnavailable
 from pikaraoke.lib.library_regen import RegenError
 from pikaraoke.lib.library_status import HistoryEntry, SongStatus, length_gap_s
+from pikaraoke.lib.library_tools import custom_sheet_lines
 
 logger = logging.getLogger(__name__)
 
@@ -97,6 +98,12 @@ def _int_arg(name: str) -> int | None:
         return None
 
 
+def _typed(body: dict, key: str) -> str:
+    """The text a JSON body holds under ``key``, trimmed; anything else counts as empty."""
+    value = body.get(key)
+    return value.strip() if isinstance(value, str) else ""
+
+
 def _mmss(seconds: float) -> str:
     whole = round(seconds)
     return f"{whole // 60}:{whole % 60:02d}"
@@ -148,6 +155,8 @@ def _rejected_texts(reason: str | None) -> tuple[str, str]:
 def _source_name(status: SongStatus) -> str:
     if status.origin == "genius":
         return _("Genius")
+    if status.origin == "custom":
+        return _("Custom lyrics")
     if status.origin == "srt":
         return _("YouTube captions")
     if status.category == "no_lyrics":
@@ -181,8 +190,8 @@ def _timed_tile(status: SongStatus) -> Tile:
 
 def _lrclib_tile(status: SongStatus) -> Tile:
     label = "LRCLIB"
-    if status.origin != "genius":
-        return Tile(label, "—", _("Genius songs only"))
+    if status.lrclib_state == "n/a":
+        return Tile(label, "—", _("Genius or custom lyrics only"))
     state = status.lrclib_state
     if state == "used":
         n = status.lrclib_filled
@@ -240,7 +249,7 @@ def _alignment(status: SongStatus) -> Alignment | None:
 
     fit = fit_status = None
     fit_warn = False
-    if status.origin == "genius":
+    if status.lrclib_state != "n/a":
         fit, fit_status, fit_warn = _lrclib_fit(status)
 
     return Alignment(
@@ -286,6 +295,13 @@ def _route_text(status: SongStatus) -> str | None:
     if status.method == "cue_align":
         return _("Lyrics from the YouTube caption, timed against the caption's own line times.")
     if status.method == "joint":
+        if status.origin == "custom":
+            if status.ytasr_used:
+                return _(
+                    "Custom lyrics, timed by combining the lyric aligner, a transcription "
+                    "and YouTube's auto-captions."
+                )
+            return _("Custom lyrics, timed by combining the lyric aligner and a transcription.")
         if status.ytasr_used:
             return _(
                 "Genius lyrics, timed by combining the lyric aligner, a transcription "
@@ -311,16 +327,24 @@ def _lrclib_label(match: dict | None) -> str:
     return _("LRCLIB %(length)s") % {"length": _mmss(match["duration"])}
 
 
+def _pick(entry: HistoryEntry) -> tuple:
+    """What a version's lyric pick is: its source, and the Genius song or the custom words."""
+    if entry.origin == "custom":
+        return ("custom", entry.lines)
+    return (entry.origin, (entry.genius or {}).get("id"))
+
+
 def _versions(history: list[HistoryEntry]) -> list[Version]:
     """The History tab's rows; each notes what its picks changed from the next older version."""
     versions = []
     for i, entry in enumerate(history):
         older = history[i + 1] if i + 1 < len(history) else None
-        genius = (entry.genius or {}).get("id")
         lrclib_id = (entry.lrclib or {}).get("id")
         if entry.genius:
             genius_text = _("Genius · %(artist)s") % {"artist": entry.genius.get("artist", "")}
             lrclib_text = _lrclib_label(entry.lrclib)
+        elif entry.origin == "custom":
+            genius_text, lrclib_text = _("Custom lyrics"), _lrclib_label(entry.lrclib)
         else:
             genius_text, lrclib_text = _("YouTube captions"), None
         older_lrclib = (older.lrclib or {}).get("id") if older else lrclib_id
@@ -332,7 +356,7 @@ def _versions(history: list[HistoryEntry]) -> list[Version]:
                 date=_date(entry.captured_at),
                 current=entry.backup is None,
                 genius=genius_text,
-                genius_changed=older is not None and genius != (older.genius or {}).get("id"),
+                genius_changed=older is not None and _pick(entry) != _pick(older),
                 lrclib=lrclib_text,
                 lrclib_changed=lrclib_changed,
                 timed=(
@@ -374,7 +398,6 @@ def song_info():
         video=video,
         tiles=_tiles(status),
         source=_("Genius lyrics") if status.origin == "genius" else _source_name(status),
-        genius_song=status.origin == "genius",
         lrclib_pick=_lrclib_pick(status),
         alignment=_alignment(status),
         history=history,
@@ -401,7 +424,9 @@ def regenerate():
 
 
 def _current_source(status: SongStatus) -> str | None:
-    """Which repair source the song's lyrics come from now, for the page's "current" tag."""
+    """Which repair source the song's next regenerate uses, for the page's "current" tag."""
+    if status.custom_sheet:
+        return "custom"
     if status.origin == "srt":
         return "caption"
     if status.origin == "genius":
@@ -424,6 +449,7 @@ def repair_page():
         return redirect(url_for("song_info.song_info", song=song))
 
     status = tools.status(song)
+    start = tools.custom_start(song)
     return render_template(
         "song_repair.html",
         site_title=get_site_name(),
@@ -433,6 +459,8 @@ def repair_page():
         has_youtube_id=status.youtube_id is not None,
         current_source=_current_source(status),
         current_genius_id=(status.genius or {}).get("id"),
+        custom_prefill=start["text"],
+        custom_terms={"title": start["title"], "artist": start["artist"]},
     )
 
 
@@ -468,6 +496,18 @@ def genius_lyrics():
     return jsonify({"title": song.title, "artist": song.artist, "text": song.text})
 
 
+def _lrclib_results(song: str, sheet: list[str], title: str, artist: str) -> dict:
+    """LRCLIB's matches for the typed terms, scored against ``sheet`` and worded for the page."""
+    found = get_karaoke_instance().library_tools.lrclib_candidates(song, sheet, title, artist)
+    for candidate in found["candidates"]:
+        candidate["fit"], candidate["fit_near"] = _candidate_fit(candidate)
+    video_s = found["video_duration_s"]
+    found["video_length"] = (
+        _("video is %(length)s") % {"length": _mmss(video_s)} if video_s is not None else None
+    )
+    return found
+
+
 @song_info_bp.route("/song_info/lrclib_search")
 def lrclib_search():
     """LRCLIB matches for the typed title and artist, scored against the Genius pick."""
@@ -483,22 +523,34 @@ def lrclib_search():
     title = request.args.get("title", "").strip()
     artist = request.args.get("artist", "").strip()
     try:
-        found = k.library_tools.lrclib_candidates(song, genius_id, title, artist)
+        sheet = k.library_tools.genius_sheet_lines(genius_id)
     except GeniusUnavailable as e:
         logger.warning("LRCLIB search for %s: Genius lyrics unavailable: %s", song, e)
         return _error(_("Genius didn't return that song's lyrics. Try again."), 502)
-    for candidate in found["candidates"]:
-        candidate["fit"], candidate["fit_near"] = _candidate_fit(candidate)
-    video_s = found["video_duration_s"]
-    found["video_length"] = (
-        _("video is %(length)s") % {"length": _mmss(video_s)} if video_s is not None else None
-    )
-    return jsonify(found)
+    return jsonify(_lrclib_results(song, sheet, title, artist))
+
+
+@song_info_bp.route("/song_info/lrclib_search", methods=["POST"])
+def lrclib_search_custom():
+    """LRCLIB matches scored against the admin's own lyrics, which are too long for a query string."""
+    if not is_admin():
+        return _error(_("Admin only"), 403)
+    k = get_karaoke_instance()
+    song = posted_song(k)
+    if song is None:
+        return _error(_("Not a song in the library"), 400)
+    body = request.get_json(silent=True)
+    try:
+        sheet = custom_sheet_lines(body.get("text"))
+    except RegenError as e:
+        return _error(str(e), 400)
+    title, artist = (_typed(body, key) for key in ("title", "artist"))
+    return jsonify(_lrclib_results(song, sheet, title, artist))
 
 
 @song_info_bp.route("/song_info/repair", methods=["POST"])
 def repair():
-    """Queue a regeneration with a new lyric source, and for Genius the LRCLIB match."""
+    """Queue a regeneration with a new lyric source, and for Genius or custom the LRCLIB match."""
     if not is_admin():
         return _error(_("Admin only"), 403)
     k = get_karaoke_instance()
@@ -520,6 +572,7 @@ def repair():
             genius_id=body.get("genius_id"),
             lrclib_id=body.get("lrclib_id"),
             lrclib_skip=skip,
+            text=body.get("text"),
         )
     except RegenError as e:
         return _error(str(e), 400)

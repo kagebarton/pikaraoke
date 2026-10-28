@@ -86,6 +86,25 @@ def poor_genius_bundle(**overrides) -> dict:
     return fields
 
 
+def custom_bundle(**overrides) -> dict:
+    """The poor Genius song's numbers, with the admin's own lyrics as its source."""
+    bundle = poor_genius_bundle(**overrides)
+    bundle["lyrics"] = {
+        "origin": "custom",
+        "lrclib": LRCLIB_MATCH,
+        "ytasr": {"asr_file": "subtitles/x.en.asr.json3"},
+        "lines": ["one"],
+    }
+    return bundle
+
+
+def write_sheet(folder: Path, stem: str, text: str = "one\n") -> Path:
+    sheet = folder / "lyrics" / f"{stem}.custom.txt"
+    sheet.parent.mkdir(exist_ok=True)
+    sheet.write_text(text, encoding="utf-8")
+    return sheet
+
+
 def caption_bundle() -> dict:
     return {
         "lyrics": {"origin": "srt"},
@@ -277,12 +296,55 @@ class TestSongInfoPage:
         html = text(env.page(env.add_song("A---aaaaaaaaaaa.mp4", caption_bundle())))
 
         assert "YouTube captions" in html
-        assert "Genius songs only" in html
+        assert "Genius or custom lyrics only" in html
         assert "si-tile is-warn" not in html
         assert "https://genius.com" not in html  # no Genius row
         assert "Timed 39" in html and "Guessed" not in html
         assert "timed against the caption" in html
         assert "LRCLIB fit" not in html
+
+    def test_a_custom_song_is_named_on_the_tile_the_source_row_and_the_route(self, env):
+        html = text(env.page(env.add_song("A---aaaaaaaaaaa.mp4", custom_bundle())))
+
+        tiles = html.split('class="tabs is-fullwidth si-tabs"')[0].split("</style>")[-1]
+        assert "Custom lyrics" in tiles
+        picks = html.split('id="tab-picks"')[1].split('id="tab-alignment"')[0]
+        assert '<span class="si-val">Custom lyrics</span>' in picks
+        assert (
+            "Custom lyrics, timed by combining the lyric aligner, a transcription and "
+            "YouTube&#39;s auto-captions." in html
+        )
+        assert "Genius lyrics" not in html
+        assert "YouTube captions" in html  # only the Alignment tab's segment label
+
+    def test_a_custom_song_without_auto_captions_says_so_in_its_route(self, env):
+        bundle = custom_bundle()
+        del bundle["lyrics"]["ytasr"]
+        html = text(env.page(env.add_song("A---aaaaaaaaaaa.mp4", bundle)))
+
+        assert "Custom lyrics, timed by combining the lyric aligner and a transcription." in html
+        assert "not used" in html
+
+    def test_a_custom_song_has_the_lrclib_tile_row_and_fit_but_no_genius_row(self, env):
+        html = text(env.page(env.add_song("A---aaaaaaaaaaa.mp4", custom_bundle())))
+
+        assert "Genius or custom lyrics only" not in html
+        assert "Not used" in html and "97 s longer" in html  # the LRCLIB tile
+        assert html.count("si-tile is-warn") == 2
+        assert "Defying Gravity · Chenoweth &amp; Menzel · 5:54" in html  # the LRCLIB pick row
+        assert "YouTube auto-captions used" in html
+        assert "The match is 5:54; this video is 4:17 (97 s longer)." in html
+        assert "Not used: its line times didn&#39;t line up with this video." in html
+        assert '<span class="si-key">Genius</span>' not in html
+        assert "https://genius.com" not in html
+
+    def test_a_custom_song_with_a_skipped_match_shows_it_skipped(self, env):
+        song = env.add_song("A---aaaaaaaaaaa.mp4", custom_bundle())
+        lrclib.write_skip_marker(lrclib.lrc_path(Path(song)))
+        html = text(env.page(song))
+
+        assert "skipped by you" in html
+        assert "Skipped: you chose no match." in html
 
     def test_a_song_behind_says_which_version(self, env):
         bundle = {**caption_bundle(), "schema_version": SCHEMA_VERSION - 1}
@@ -376,6 +438,59 @@ class TestSongInfoHistory:
         assert "LRCLIB 5:54 added" in history
         assert history.count("si-chg") == 1
         assert "no LRCLIB" in history
+
+    def test_a_custom_version_is_named_as_such_and_keeps_its_lrclib_label(self, env):
+        stem = "A---aaaaaaaaaaa"
+        song = env.add_song(f"{stem}.mp4", custom_bundle())
+        write_bundle(
+            env.folder,
+            stem,
+            root=env.folder / "regen_backup_20261019T175506Z",
+            schema_version=10,
+            captured_at="2026-09-21T10:00:00+00:00",
+            **poor_genius_bundle(),
+        )
+        history = text(env.page(song)).split('id="tab-history"')[1]
+
+        assert "Custom lyrics" in history
+        assert "Genius · Kristin Chenoweth" in history
+        assert history.count("LRCLIB 5:54") == 2
+        assert "YouTube captions" not in history
+        # Genius -> custom is a change of pick, and the LRCLIB match is the same.
+        assert history.count("si-chg") == 1
+
+    def test_a_caption_version_before_a_custom_one_is_a_change_too(self, env):
+        stem = "A---aaaaaaaaaaa"
+        song = env.add_song(f"{stem}.mp4", custom_bundle())
+        write_bundle(
+            env.folder,
+            stem,
+            root=env.folder / "regen_backup_20261019T175506Z",
+            schema_version=10,
+            captured_at="2026-09-21T10:00:00+00:00",
+            **caption_bundle(),
+        )
+        history = text(env.page(song)).split('id="tab-history"')[1]
+
+        assert history.index("Custom lyrics") < history.index("YouTube captions")
+        assert 'class="si-chg">Custom lyrics' in history
+
+    @pytest.mark.parametrize(("older_lines", "changed"), [(["one"], False), (["won"], True)])
+    def test_an_edited_custom_sheet_is_a_change_of_pick(self, env, older_lines, changed):
+        stem = "A---aaaaaaaaaaa"
+        song = env.add_song(f"{stem}.mp4", custom_bundle())
+        older = custom_bundle()
+        older["lyrics"]["lines"] = older_lines
+        write_bundle(
+            env.folder,
+            stem,
+            root=env.folder / "regen_backup_20261019T175506Z",
+            captured_at="2026-09-21T10:00:00+00:00",
+            **older,
+        )
+        history = text(env.page(song)).split('id="tab-history"')[1]
+
+        assert ('class="si-chg">Custom lyrics' in history) is changed
 
     def test_a_match_without_a_length_is_still_a_match(self, env):
         bundle = poor_genius_bundle()
@@ -666,6 +781,25 @@ class TestRepairPage:
         assert "rp-tag" not in card(html, "caption")
         assert "rp-tag" not in card(html, "transcribe")
 
+    def test_a_custom_lyrics_song_is_current_as_custom(self, env):
+        bundle = caption_bundle()
+        bundle["lyrics"] = {"origin": "custom", "lines": ["one"]}
+        song = env.add_song("A---aaaaaaaaaaa.mp4", bundle)
+        write_sheet(env.folder, "A---aaaaaaaaaaa")
+
+        html = text(self.page(env, song))
+
+        assert 'var CURRENT_SOURCE = "custom"' in html
+
+    def test_the_sheet_on_disk_decides_custom_not_the_bundle(self, env):
+        """The next regenerate goes by the sheet: gone, nothing is current; left behind, custom is."""
+        gone = env.add_song("A---aaaaaaaaaaa.mp4", custom_bundle())
+        left = env.add_song("B---bbbbbbbbbbb.mp4", poor_genius_bundle())
+        write_sheet(env.folder, "B---bbbbbbbbbbb")
+
+        assert "var CURRENT_SOURCE = null" in text(self.page(env, gone))
+        assert 'var CURRENT_SOURCE = "custom"' in text(self.page(env, left))
+
     def test_a_caption_song_is_current_on_the_caption_card(self, env):
         html = text(self.page(env, env.add_song("A---aaaaaaaaaaa.mp4", caption_bundle())))
 
@@ -706,8 +840,105 @@ class TestRepairPage:
         code = script(text(self.page(env, env.add_song("A---aaaaaaaaaaa.mp4", caption_bundle()))))
         start = code.index("function geniusOption")
         handler = code[start : code.index("return label;", start)]
+        drop = code[code.index("function dropLrclibMatches") :]
+        drop = drop[: drop.index("\n    }\n")]
 
-        assert "state.lrclibSeq++;" in handler
+        assert "dropLrclibMatches();" in handler
+        assert "state.lrclibSeq++;" in drop and "state.candidates = [];" in drop
+
+    def test_switching_source_drops_the_matches_scored_against_the_other_sources_lyrics(self, env):
+        code = script(text(self.page(env, env.add_song("A---aaaaaaaaaaa.mp4", caption_bundle()))))
+        start = code.index("function chooseSource")
+        handler = code[start : code.index("refreshStep1();", start)]
+
+        assert "if (state.source !== source) dropLrclibMatches();" in handler
+        assert handler.index("dropLrclibMatches();") < handler.index("state.source = source;")
+
+    def test_editing_the_custom_lyrics_drops_the_matches_scored_against_the_old_ones(self, env):
+        code = script(text(self.page(env, env.add_song("A---aaaaaaaaaaa.mp4", caption_bundle()))))
+        start = code.index("$('#custom-text').on('input'")
+        handler = code[start : code.index("});", start)]
+
+        assert "dropLrclibMatches();" in handler and "refreshStep1();" in handler
+
+    def test_the_custom_card_follows_the_genius_card_and_says_what_it_takes(self, env):
+        html = text(self.page(env, env.add_song("A---aaaaaaaaaaa.mp4", caption_bundle())))
+
+        assert html.index('data-source="genius"') < html.index('data-source="custom"')
+        assert html.index('data-source="custom"') < html.index('data-source="transcribe"')
+        assert "Type or paste the lyrics, or open a .txt file." in card(html, "custom")
+        assert "rp-tag" not in card(html, "custom")
+
+    def test_a_custom_lyrics_song_is_current_on_the_custom_card(self, env):
+        song = env.add_song("A---aaaaaaaaaaa.mp4", custom_bundle())
+        write_sheet(env.folder, "A---aaaaaaaaaaa")
+
+        html = text(self.page(env, song))
+
+        assert "rp-tag" in card(html, "custom")
+        assert all("rp-tag" not in card(html, s) for s in ("caption", "genius", "transcribe"))
+
+    def box(self, html: str) -> str:
+        """The text the custom-lyrics box starts with, as the page's markup holds it."""
+        start = html.index('<textarea id="custom-text"')
+        start = html.index(">", start) + 1
+        return html[start : html.index("</textarea>", start)]
+
+    def test_the_box_starts_with_the_sheet_on_disk_escaped_as_text(self, env):
+        song = env.add_song("A---aaaaaaaaaaa.mp4", custom_bundle())
+        sheet = env.folder / "lyrics" / "A---aaaaaaaaaaa.custom.txt"
+        sheet.parent.mkdir()
+        sheet.write_text("Tom & Jerry <3 </textarea><b>x</b>\nsecond\n", encoding="utf-8")
+
+        html = text(self.page(env, song))
+
+        assert self.box(html) == (
+            "Tom &amp; Jerry &lt;3 &lt;/textarea&gt;&lt;b&gt;x&lt;/b&gt;\nsecond\n"
+        )
+
+    def test_without_a_sheet_the_box_starts_with_the_lines_of_the_current_lyrics(self, env):
+        bundle = poor_genius_bundle()
+        bundle["lyrics"]["lines"] = ["Line one", "Line two & three"]
+
+        html = text(self.page(env, env.add_song("A---aaaaaaaaaaa.mp4", bundle)))
+
+        assert self.box(html) == "Line one\nLine two &amp; three"
+
+    def test_with_nothing_yet_the_box_starts_empty(self, env):
+        html = text(self.page(env, env.add_song("A---aaaaaaaaaaa.mp4")))
+
+        assert self.box(html) == ""
+
+    def test_the_lrclib_search_of_a_custom_song_starts_from_what_the_page_knows(self, env):
+        genius = text(self.page(env, env.add_song("A---aaaaaaaaaaa.mp4", poor_genius_bundle())))
+        plain = text(self.page(env, env.add_song("Some Song (Official Video)---bbbbbbbbbbb.mp4")))
+
+        assert 'var CUSTOM_TERMS = {"artist": "Kristin Chenoweth", "title": "Defying Gravity"}' in (
+            genius
+        )
+        assert 'var CUSTOM_TERMS = {"artist": "", "title": "Some Song"}' in plain
+
+    def test_a_custom_pick_is_searched_with_a_post_and_sent_with_its_text(self, env):
+        code = script(text(self.page(env, env.add_song("A---aaaaaaaaaaa.mp4", caption_bundle()))))
+        search = code[code.index("function lrclibRequest") : code.index("function searchLrclib")]
+        send = code[
+            code.index("$('#send').on('click'") : code.index("/* ---", code.index("$('#send')"))
+        ]
+
+        assert "method: 'POST'" in search and "text: customText()" in search
+        assert "$.getJSON(URLS.lrclibSearch, {" in search  # Genius keeps its GET
+        assert "{ source: 'custom', text: customText() }" in send
+
+    def test_an_opened_file_is_read_in_the_browser_as_utf8_and_not_uploaded(self, env):
+        code = script(text(self.page(env, env.add_song("A---aaaaaaaaaaa.mp4", caption_bundle()))))
+        start = code.index("$('#custom-file').on('change'")
+        handler = code[start : code.index("\n    });", start)]
+        html = text(self.page(env, env.add_song("B---bbbbbbbbbbb.mp4", caption_bundle())))
+
+        assert "readAsText(file, 'UTF-8')" in handler
+        assert "$('#custom-text').val(reader.result)" in handler
+        assert "$.ajax" not in handler and "FormData" not in code
+        assert 'accept=".txt,text/plain"' in html
 
     def test_text_from_genius_and_lrclib_goes_in_as_text_never_as_markup(self, env):
         code = script(text(self.page(env, env.add_song("A---aaaaaaaaaaa.mp4", caption_bundle()))))
@@ -916,6 +1147,92 @@ class TestLrclibSearchRoute:
         assert response.get_json()["success"] is False
 
 
+class TestLrclibSearchCustomRoute:
+    """The same search, scored against the lyrics the admin typed (posted, not in the URL)."""
+
+    SHEET = "[Verse]\r\nLine one here\r\nLine two here\r\n"
+
+    @pytest.fixture
+    def song(self, env, monkeypatch):
+        env.genius.fetch_song.side_effect = AssertionError("Genius was asked")
+        self.searches = []
+        self.records = []
+
+        def fake_search(track, artist):
+            self.searches.append((track, artist))
+            return self.records
+
+        monkeypatch.setattr(lrclib, "search", fake_search)
+        return env.add_song("A---aaaaaaaaaaa.mp4", poor_genius_bundle())
+
+    def search(self, env, song, **body):
+        payload = {"song": song, "title": "defying gravity", "artist": "menzel", "text": self.SHEET}
+        payload.update(body)
+        return env.client.post("/song_info/lrclib_search", json=payload)
+
+    def test_a_guest_gets_403_json(self, env, song):
+        env.admin = False
+
+        assert self.search(env, song).status_code == 403
+        assert self.searches == []
+
+    @pytest.mark.parametrize("song_value", [None, ["a"], "/not/in/the/library.mp4"])
+    def test_a_song_outside_the_library_is_rejected(self, env, song, song_value):
+        assert self.search(env, song_value).status_code == 400
+        assert self.searches == []
+
+    @pytest.mark.parametrize(
+        ("text", "message"),
+        [
+            ("", "no lyric lines"),
+            ("  \n ", "no lyric lines"),
+            ("[Chorus]", "no lyric lines"),
+            (None, "must be text"),
+            (7, "must be text"),
+            ("la " * 100_001, "too long"),
+        ],
+    )
+    def test_a_sheet_that_cannot_be_used_is_refused_without_searching(
+        self, env, song, text, message
+    ):
+        response = self.search(env, song, text=text)
+
+        assert response.status_code == 400
+        assert message in response.get_json()["error"]
+        assert self.searches == []
+
+    def test_the_candidates_are_scored_against_the_posted_sheet(self, env, song):
+        lrclib.write_lrc(lrclib.lrc_path(Path(song)), lrclib_record(5, "Line one here"))
+        self.records = [
+            lrclib_record(5, "Line one here", "Words from nowhere", duration=354.0),
+            lrclib_record(6, "Line one here", "Line two here", "Line three here", "Line four here"),
+        ]
+
+        body = self.search(env, song, title=" defying gravity ", artist="").get_json()
+
+        assert self.searches == [("defying gravity", "")]
+        current, best = body["candidates"]
+        # the sheet is two lines (the [Verse] header doesn't count), not the Genius song's four
+        assert (current["mapped"], current["sheet_lines"]) == (1, 2)
+        assert (best["mapped"], best["sheet_lines"]) == (2, 2)
+        assert (current["id"], current["current"], best["id"], best["best"]) == (5, True, 6, True)
+
+    def test_the_matches_are_worded_as_the_genius_search_words_them(self, env, song):
+        self.records = [lrclib_record(7, "Line one here", duration=354.0)]
+
+        body = self.search(env, song).get_json()
+
+        assert body["video_length"] == "video is 4:17"
+        [candidate] = body["candidates"]
+        assert (candidate["fit"], candidate["fit_near"]) == ("5:54 · 97 s longer", False)
+
+    @pytest.mark.parametrize("terms", [{"title": None, "artist": ["x"]}, {"title": 5, "artist": 7}])
+    def test_terms_that_are_not_text_search_as_empty(self, env, song, terms):
+        self.search(env, song, **terms)
+
+        assert self.searches == [("", "")]
+
+
 class TestRepairRoute:
     @pytest.fixture
     def song(self, env):
@@ -1011,6 +1328,54 @@ class TestRepairRoute:
 
         assert response.status_code == 400
         env.processing.enqueue_regen.assert_not_called()
+
+    def test_a_custom_sheet_queues_the_sheet_plan_and_asks_genius_for_nothing(self, env, song):
+        env.genius.fetch_song.side_effect = AssertionError("Genius was asked")
+
+        response = self.repair(env, song, source="custom", text="Line one\r\nLine two\r")
+
+        assert response.get_json() == {"success": True}
+        regen = self.queued(env)
+        assert (regen.label, regen.reset) == ("Repair", True)
+        assert (regen.song.plan.kind, regen.song.plan.seed) == ("seed", {"lyrics_origin": "custom"})
+        assert regen.song.plan.custom_text == "Line one\nLine two\n"
+        [backup] = env.folder.glob("regen_backup_*")
+        assert [p.name for p in (backup / "alignment_debug").iterdir()] == ["A---aaaaaaaaaaa.json"]
+
+    def test_an_lrclib_choice_rides_on_a_custom_sheet(self, env, song, monkeypatch):
+        monkeypatch.setattr(lrclib, "get_record", lambda record_id: lrclib_record(record_id, "x"))
+
+        self.repair(env, song, source="custom", text="Line one", lrclib_id=42)
+
+        assert self.queued(env).song.plan.lrclib_record["id"] == 42
+
+    def test_skipping_lrclib_rides_on_a_custom_sheet(self, env, song):
+        self.repair(env, song, source="custom", text="Line one", lrclib_skip=True)
+
+        assert self.queued(env).song.plan.lrclib_skip is True
+
+    @pytest.mark.parametrize(
+        ("body", "message"),
+        [
+            ({"text": ""}, "no lyric lines"),
+            ({"text": "  \n\n"}, "no lyric lines"),
+            ({"text": "[Verse 1]"}, "no lyric lines"),
+            ({}, "must be text"),
+            ({"text": None}, "must be text"),
+            ({"text": 12}, "must be text"),
+            ({"text": ["Line one"]}, "must be text"),
+            ({"text": "la " * 100_001}, "too long"),
+        ],
+    )
+    def test_a_sheet_that_cannot_be_used_queues_nothing_and_backs_up_nothing(
+        self, env, song, body, message
+    ):
+        response = self.repair(env, song, source="custom", **body)
+
+        assert response.status_code == 400
+        assert message in response.get_json()["error"]
+        env.processing.enqueue_regen.assert_not_called()
+        assert not list(env.folder.glob("regen_backup_*"))
 
     @pytest.mark.parametrize("body", [{}, {"source": "lyrics-from-the-moon"}, {"source": None}])
     def test_an_unknown_source_is_rejected(self, env, song, body):
@@ -1164,6 +1529,28 @@ class TestOpenRunRoute:
             "Now: Genius, Defying Gravity · Kristin Chenoweth",
             "Not processed yet",
         }
+
+    def test_the_status_says_a_custom_song_has_custom_lyrics(self, env):
+        env.add_song("Mine---aaaaaaaaaaa.mp4", custom_bundle())
+        sheet = env.folder / "lyrics" / "Mine---aaaaaaaaaaa.custom.txt"
+        sheet.parent.mkdir()
+        sheet.write_text("one\n", encoding="utf-8")
+        env.client.post("/library/run", json={"mode": "reset"})
+        finish_checks(env)
+
+        [song] = env.client.get("/library/run/status").get_json()["songs"]
+
+        assert song["now"] == "Now: custom lyrics"
+        assert song["group"] == "reuse"
+
+    def test_the_reset_run_says_custom_lyrics_keep_theirs(self, env):
+        env.add_song("Mine---aaaaaaaaaaa.mp4", custom_bundle())  # not custom by itself: no sheet
+        env.client.post("/library/run", json={"mode": "reset"})
+        finish_checks(env)
+
+        html = text(env.client.get("/library/run"))
+
+        assert "except songs with custom lyrics, which keep them" in html
 
     def test_the_status_without_a_run(self, env):
         assert env.client.get("/library/run/status").get_json() == {"open": False}

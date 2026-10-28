@@ -12,7 +12,7 @@ from pathlib import Path
 
 from pikaraoke.lib import lrclib
 from pikaraoke.lib.alignment_capture import SCHEMA_VERSION
-from pikaraoke.lib.library_regen import list_videos, read_bundle
+from pikaraoke.lib.library_regen import custom_sheet_path, list_videos, read_bundle
 from pikaraoke.lib.metadata_parser import extract_youtube_id
 
 # Ken, 2026-10-20: a song with 15% or more of its lines guessed "looks poor".
@@ -25,7 +25,8 @@ class SongStatus:
     youtube_id: str | None
     category: str  # "current" | "behind" | "no_lyrics" | "not_processed"
     schema_version: int | None
-    origin: str | None  # bundle lyrics.origin: "srt" | "genius"
+    origin: str | None  # bundle lyrics.origin: "srt" | "genius" | "custom"
+    custom_sheet: bool  # a custom lyric sheet on disk: the song's pick, whatever the bundle says
     genius: dict | None  # lyrics.genius: {id, title, artist}
     lrclib: dict | None  # lyrics.lrclib: trackName, artistName, albumName, duration, id
     lrclib_state: str  # "used" | "rejected" | "none" | "skipped" | "n/a"
@@ -65,6 +66,7 @@ def song_status(song: Path) -> SongStatus:
             category=category,
             schema_version=None,
             origin=None,
+            custom_sheet=custom_sheet_path(song).is_file(),
             genius=None,
             lrclib=None,
             lrclib_state="n/a",
@@ -93,6 +95,7 @@ def song_status(song: Path) -> SongStatus:
         category="behind" if version < SCHEMA_VERSION else "current",
         schema_version=version,
         origin=origin,
+        custom_sheet=custom_sheet_path(song).is_file(),
         genius=lyrics.get("genius") or None,
         lrclib=_lrclib_match(lyrics),
         lrclib_state=state,
@@ -134,9 +137,9 @@ def _lrclib_match(lyrics: dict) -> dict | None:
 
 
 def _lrclib_state(song: Path, origin: str | None, lyrics: dict, fill: dict) -> str:
-    """How LRCLIB figures in a Genius song: the disk says what the admin chose now,
-    the bundle says what the last run did with it."""
-    if origin != "genius":
+    """How LRCLIB figures in a song timed from a lyric sheet (Genius or custom): the
+    disk says what the admin chose now, the bundle says what the last run did with it."""
+    if origin not in ("genius", "custom"):
         return "n/a"
     if lrclib.is_skip_marker(lrclib.lrc_path(song)):
         return "skipped"
@@ -180,7 +183,9 @@ def overview_counts(statuses: list[SongStatus]) -> dict[str, int]:
 class HistoryEntry:
     captured_at: str
     schema_version: int | None
+    origin: str | None  # the version's lyrics.origin
     genius: dict | None
+    lines: tuple[str, ...]  # lyrics.lines: what tells two custom versions apart
     lrclib: dict | None
     line_count: int | None
     lines_timed: int | None
@@ -215,7 +220,9 @@ def song_history(song: Path) -> list[HistoryEntry]:
             HistoryEntry(
                 captured_at=captured_at,
                 schema_version=bundle.get("schema_version"),
+                origin=lyrics.get("origin"),
                 genius=lyrics.get("genius") or None,
+                lines=tuple(lyrics.get("lines") or ()),
                 lrclib=_lrclib_match(lyrics),
                 line_count=summary.get("line_count"),
                 lines_timed=summary.get("lines_with_words"),
