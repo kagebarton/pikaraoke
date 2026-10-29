@@ -38,6 +38,8 @@ from pikaraoke.lib.library_links import (
     read_playlist,
 )
 from pikaraoke.lib.library_regen import (
+    CUSTOM_SRT_SUFFIX,
+    CUSTOM_TEXT_SUFFIX,
     VIDEO_EXTS,
     CaptionCheck,
     Plan,
@@ -47,13 +49,14 @@ from pikaraoke.lib.library_regen import (
     backup_text_folders,
     check_caption,
     custom_plan,
-    custom_sheet_path,
+    custom_sheet_file,
     custom_sheet_plan,
     default_query,
     fetch_or_prompt_plan,
     find_local_srt,
     gate_on_disk_caption,
     media_duration,
+    movie_sheet_plan,
     read_bundle,
     reuse_plan,
     watch_url,
@@ -72,6 +75,8 @@ from pikaraoke.lib.metadata_parser import extract_youtube_id
 from pikaraoke.lib.processing_manager import ProcessingManager
 from pikaraoke.lib.song_manager import SongManager
 from pikaraoke.lib.song_match import SongIndex, similar_groups
+from pikaraoke.lib.srt_slice_fit import FITS, SliceFit, fit_slice, heard_streams
+from pikaraoke.lib.youtube_dl import ASR_JSON3_SUFFIX
 
 logger = logging.getLogger(__name__)
 
@@ -107,6 +112,11 @@ _PICK_TEXT_MAX = 200
 # The longest custom lyric sheet a repair takes; a song's lyrics are a few thousand characters.
 CUSTOM_SHEET_MAX_CHARS = 100_000
 
+# Movie subtitles are usually a whole film's SRT, 70-130 KB. The fit's cost grows
+# with the paste's words, not its cues: 1M characters of long cues under the cue
+# limit took minutes of request time, this much about ten seconds.
+MOVIE_SUBTITLES_MAX_CHARS = 300_000
+
 # A caption check that couldn't run (YouTube refusing, often after many calls in a
 # row) is tried once more after this pause.
 CAPTION_RETRY_PAUSE_S = 30
@@ -132,12 +142,13 @@ def _pick_text(value: object) -> str:
     return value.strip()[:_PICK_TEXT_MAX] if isinstance(value, str) else ""
 
 
-def _sheet_text(text: object) -> str:
-    """An admin's typed lyrics with ``\\n`` line ends; a sheet that can't be one raises."""
+def _pasted_text(text: object, kind: str, max_chars: int) -> str:
+    """An admin's pasted ``kind`` (lyrics, subtitles) with ``\\n`` line ends; raises
+    for anything that is not text or is longer than ``max_chars``."""
     if not isinstance(text, str):
-        raise RegenError("The lyrics must be text.")
-    if len(text) > CUSTOM_SHEET_MAX_CHARS:
-        raise RegenError(f"The lyrics are too long (over {CUSTOM_SHEET_MAX_CHARS:,} characters).")
+        raise RegenError(f"The {kind} must be text.")
+    if len(text) > max_chars:
+        raise RegenError(f"The {kind} are too long (over {max_chars:,} characters).")
     return text.replace("\r\n", "\n").replace("\r", "\n")
 
 
@@ -149,12 +160,41 @@ def custom_sheet_lines(text: object) -> list[str]:
     that is not text, is too long, or has no lyric lines (blank, or only
     ``[Chorus]``-style headers).
     """
-    lines = [item["text"] for item in parse_lyric_lines(_sheet_text(text))]
+    lines = [
+        item["text"]
+        for item in parse_lyric_lines(_pasted_text(text, "lyrics", CUSTOM_SHEET_MAX_CHARS))
+    ]
     if not lines:
         raise RegenError(
             "There are no lyric lines to use. Section headers such as [Chorus] don't count."
         )
     return lines
+
+
+@dataclass(frozen=True)
+class MovieSliceCheck:
+    """How pasted movie subtitles checked against a song's clip.
+
+    ``regenerate_helps``: the song has a bundle, so a Regenerate keeps the words it
+    hears; a transcribed song's run keeps none (plans/open-issues.md). It decides
+    which way a ``no_reference`` answer is worded, for the preview and the Repair
+    alike.
+    """
+
+    fit: SliceFit
+    regenerate_helps: bool
+
+
+class MovieSliceRefused(RegenError):
+    """Pasted movie subtitles that can't time the song; ``check`` says why.
+
+    Carries the check, not a sentence, so the Repair refuses in the Check fit
+    card's words (``routes.song_info``), worded once.
+    """
+
+    def __init__(self, check: MovieSliceCheck):
+        super().__init__(f"Movie subtitles refused: {check.fit.status}")
+        self.check = check
 
 
 @dataclass
@@ -424,12 +464,13 @@ class LibraryTools:
         return check_caption(job)
 
     def custom_start(self, song_path: str) -> dict:
-        """What the repair page's custom-lyrics box and LRCLIB search start with.
+        """What the repair page's boxes and LRCLIB search start with.
 
-        ``text``: the song's custom sheet if it has one, else the lines of its
-        current lyrics, else nothing. ``query``: the title and artist of the Genius
-        song the bundle records, cleaned as the pipeline's LRCLIB search cleans
-        them, else the song's file name.
+        ``text``: the custom-lyrics box, the song's typed sheet if it has one, else the
+        lines of its current lyrics, else nothing. ``movie``: the movie-subtitles box,
+        the saved slice (already clip-timed) if the song has one, else nothing.
+        ``query``: the title and artist of the Genius song the bundle records, cleaned
+        as the pipeline's LRCLIB search cleans them, else the song's file name.
         """
         job = self._song_job(song_path)
         lyrics = (job.bundle or {}).get("lyrics") or {}
@@ -438,20 +479,61 @@ class LibraryTools:
             genius.get("title") or default_query(job.song_path), genius.get("artist") or ""
         )
         return {
-            "text": self._sheet_on_disk(job.song_path) or "\n".join(lyrics.get("lines") or []),
+            "text": self._sheet_on_disk(job.song_path, CUSTOM_TEXT_SUFFIX)
+            or "\n".join(lyrics.get("lines") or []),
+            "movie": self._sheet_on_disk(job.song_path, CUSTOM_SRT_SUFFIX),
             "query": " ".join(term for term in terms if term),
         }
 
     @staticmethod
-    def _sheet_on_disk(song: Path) -> str:
-        """The song's custom sheet, or "" when it has none or it can't be read."""
+    def _sheet_on_disk(song: Path, suffix: str) -> str:
+        """The song's custom sheet of one kind (``suffix``), or "" when it has none or it can't be read."""
         try:
-            return custom_sheet_path(song).read_text(encoding="utf-8")
+            return custom_sheet_file(song, suffix).read_text(encoding="utf-8")
         except FileNotFoundError:
             return ""
         except (OSError, UnicodeDecodeError) as e:
-            logger.warning("Could not read the custom lyric sheet of %s: %s", song.name, e)
+            logger.warning("Could not read the %s sheet of %s: %s", suffix, song.name, e)
             return ""
+
+    @staticmethod
+    def _asr_on_disk(song: Path) -> str | None:
+        """The song's YouTube auto-caption (json3 text), or None when it has none or can't be read."""
+        try:
+            return (song.parent / "subtitles" / f"{song.stem}{ASR_JSON3_SUFFIX}").read_text(
+                encoding="utf-8"
+            )
+        except FileNotFoundError:
+            return None
+        except (OSError, UnicodeDecodeError) as e:
+            logger.warning("Could not read the auto-caption of %s: %s", song.name, e)
+            return None
+
+    def check_movie_slice(self, song_path: str, text: object) -> MovieSliceCheck:
+        """Fit pasted movie subtitles to the song's clip, against the words already heard in it.
+
+        The one fit the repair runs, so what it saves is never a number the page
+        sent. Reads the bundle's transcribe words, the on-disk YouTube
+        auto-caption and the clip's length; queues no work. A refusal is an
+        answer, not an error: the returned check's :class:`SliceFit` says it.
+        Raises :class:`RegenError`, with a message for the admin, for a song that
+        is not a video, text that is not text or is too long, or a clip whose
+        length can't be read.
+        """
+        if not self.is_video(song_path):
+            raise RegenError("Lyrics tools work on video songs only.")
+        return self._fit_movie_slice(self._song_job(song_path), text)
+
+    def _fit_movie_slice(self, job: SongJob, text: object) -> MovieSliceCheck:
+        """:meth:`check_movie_slice` for a song already checked and read."""
+        sheet = _pasted_text(text, "subtitles", MOVIE_SUBTITLES_MAX_CHARS)
+        length = media_duration(job)
+        if not length:
+            raise RegenError("Could not read this clip's length.")
+        streams = heard_streams(job.bundle, self._asr_on_disk(job.song_path))
+        return MovieSliceCheck(
+            fit_slice(sheet, streams, length), regenerate_helps=job.bundle is not None
+        )
 
     def genius_sheet_lines(self, genius_id: int) -> list[str]:
         """A Genius song's lyric lines, as they display, for scoring an LRCLIB search.
@@ -508,13 +590,15 @@ class LibraryTools:
 
         ``source`` is ``caption`` (the video's YouTube caption), ``genius`` (the
         Genius song ``genius_id``), ``custom`` (the admin's own lyrics, ``text``;
-        the run saves them as the song's sheet) or ``transcribe``. For Genius
-        and custom the LRCLIB match is the record ``lrclib_id``, or none at all
-        with ``lrclib_skip`` (which wins over an id); with neither, the
-        automatic rule applies. The song's files are backed up first, and the
-        run wipes its old outputs. Raises :class:`RegenError`, with a message
-        for the admin, when the song can't be queued; nothing has changed on
-        disk by then.
+        the run saves them as the song's sheet), ``movie`` (movie subtitles
+        pasted as ``text``: fitted again here by :meth:`check_movie_slice`, and
+        only a fit is queued, with the corrected slice as the song's sheet) or
+        ``transcribe``. For Genius and custom the LRCLIB match is the record
+        ``lrclib_id``, or none at all with ``lrclib_skip`` (which wins over an
+        id); with neither, the automatic rule applies. The song's files are
+        backed up first, and the run wipes its old outputs. Raises
+        :class:`RegenError`, with a message for the admin, when the song can't
+        be queued; nothing has changed on disk by then.
         """
         if not self.is_video(song_path):
             raise RegenError("Lyrics tools work on video songs only.")
@@ -527,11 +611,13 @@ class LibraryTools:
             job.plan = self._genius_plan(genius_id, lrclib_id, lrclib_skip)
         elif source == "custom":
             job.plan = self._custom_repair_plan(job.song_path, text, lrclib_id, lrclib_skip)
+        elif source == "movie":
+            job.plan = self._movie_repair_plan(job, text)
         elif source == "transcribe":
             job.plan = self._transcribe_plan()
         else:
             raise RegenError("Unknown lyric source.")
-        job.replaces_custom = source != "custom"
+        job.replaces_custom = source not in ("custom", "movie")
         self._queue(job, reset=True, label="Repair")
 
     def open_run(self, mode: str) -> None:
@@ -1009,9 +1095,16 @@ class LibraryTools:
         self, song: Path, text: object, lrclib_id: int | None, lrclib_skip: bool
     ) -> Plan:
         custom_sheet_lines(text)  # refuses an unusable sheet before anything is fetched
-        plan = custom_sheet_plan(song, _sheet_text(text))
+        plan = custom_sheet_plan(song, _pasted_text(text, "lyrics", CUSTOM_SHEET_MAX_CHARS))
         self._apply_lrclib_pick(plan, lrclib_id, lrclib_skip)
         return plan
+
+    def _movie_repair_plan(self, job: SongJob, text: object) -> Plan:
+        """The plan that saves the pasted subtitles, clip-timed, as the song's sheet; a fit only."""
+        check = self._fit_movie_slice(job, text)
+        if check.fit.status != FITS:
+            raise MovieSliceRefused(check)
+        return movie_sheet_plan(job.song_path, check.fit.srt)
 
     def _apply_lrclib_pick(self, plan: Plan, lrclib_id: int | None, lrclib_skip: bool) -> None:
         """Put the admin's LRCLIB choice on ``plan``: no match, or the record ``lrclib_id``."""
@@ -1104,8 +1197,11 @@ class LibraryTools:
     def _now(status: SongStatus) -> dict:
         """The lyric source a song has today: ``source``, and for Genius its title and artist.
 
-        Custom means a sheet on disk, the record the run's groups go by, bundle or not.
+        Custom (typed lines) and movie (subtitles) mean a sheet on disk, the record the
+        run's groups go by, bundle or not.
         """
+        if status.movie_sheet:
+            return {"source": "movie"}
         if status.custom_sheet:
             return {"source": "custom"}
         if status.category == "no_lyrics":

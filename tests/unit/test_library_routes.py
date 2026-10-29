@@ -27,11 +27,27 @@ from pikaraoke.lib.events import EventSystem
 from pikaraoke.lib.genius import GeniusSong, GeniusUnavailable, read_choice
 from pikaraoke.lib.library_links import Playlist, PlaylistVideo
 from pikaraoke.lib.library_regen import CaptionCheck
-from pikaraoke.lib.library_tools import LibraryTools
+from pikaraoke.lib.library_tools import LibraryTools, MovieSliceCheck
 from pikaraoke.lib.song_list import SongList
 from pikaraoke.lib.song_manager import SongManager
+from pikaraoke.lib.srt_slice_fit import (
+    DISAGREE,
+    NO_REFERENCE,
+    NOT_SRT,
+    REFUSED,
+    TOO_FEW,
+    TOO_LONG,
+    SliceFit,
+)
 from pikaraoke.routes.library import library_bp
-from pikaraoke.routes.song_info import song_info_bp
+from pikaraoke.routes.song_info import _card_text, _slice_card, song_info_bp
+from tests.unit.movie_slices import (
+    CLIP_S,
+    SLICE_LINES,
+    clip_starts,
+    heard_words,
+    movie_slice,
+)
 
 # Endpoints base.html resolves via url_for that neither blueprint provides.
 _STUB_ENDPOINTS = (
@@ -98,8 +114,8 @@ def custom_bundle(**overrides) -> dict:
     return bundle
 
 
-def write_sheet(folder: Path, stem: str, text: str = "one\n") -> Path:
-    sheet = folder / "lyrics" / f"{stem}.custom.txt"
+def write_sheet(folder: Path, stem: str, text: str = "one\n", suffix: str = ".custom.txt") -> Path:
+    sheet = folder / "lyrics" / f"{stem}{suffix}"
     sheet.parent.mkdir(exist_ok=True)
     sheet.write_text(text, encoding="utf-8")
     return sheet
@@ -112,6 +128,13 @@ def caption_bundle() -> dict:
         "output_summary": {"line_count": 39, "lines_with_words": 39},
         "media_duration_s": 200.0,
     }
+
+
+def movie_bundle(lines: tuple[str, ...] = ("one",)) -> dict:
+    """A song timed on the cue route from movie subtitles."""
+    bundle = caption_bundle()
+    bundle["lyrics"] = {"origin": "movie_srt", "lines": list(lines)}
+    return bundle
 
 
 class Env:
@@ -325,6 +348,21 @@ class TestSongInfoPage:
         assert "Custom lyrics, timed by combining the lyric aligner and a transcription." in html
         assert "not used" in html
 
+    def test_a_movie_song_is_named_on_the_tile_and_the_source_row_and_has_its_own_route(self, env):
+        html = text(env.page(env.add_song("A---aaaaaaaaaaa.mp4", movie_bundle())))
+
+        tiles = html.split('class="tabs is-fullwidth si-tabs"')[0].split("</style>")[-1]
+        assert "Movie subtitles" in tiles
+        picks = html.split('id="tab-picks"')[1].split('id="tab-alignment"')[0]
+        assert '<span class="si-val">Movie subtitles</span>' in picks
+        assert (
+            "Lyrics from the movie&#39;s subtitles, timed against the subtitles&#39; own "
+            "line times." in html
+        )
+        assert "from the YouTube caption" not in html
+        assert "Genius or custom lyrics only" in html  # the cue route never uses LRCLIB
+        assert "https://genius.com" not in html
+
     def test_a_custom_song_has_the_lrclib_tile_row_and_fit_but_no_genius_row(self, env):
         html = text(env.page(env.add_song("A---aaaaaaaaaaa.mp4", custom_bundle())))
 
@@ -474,6 +512,56 @@ class TestSongInfoHistory:
 
         assert history.index("Custom lyrics") < history.index("YouTube captions")
         assert 'class="si-chg">Custom lyrics' in history
+
+    def test_a_movie_version_is_named_as_such_with_no_lrclib_label(self, env):
+        stem = "A---aaaaaaaaaaa"
+        song = env.add_song(f"{stem}.mp4", movie_bundle())
+        write_bundle(
+            env.folder,
+            stem,
+            root=env.folder / "regen_backups" / "20261019T175506Z",
+            schema_version=10,
+            captured_at="2026-09-21T10:00:00+00:00",
+            **poor_genius_bundle(),
+        )
+        history = text(env.page(song)).split('id="tab-history"')[1]
+
+        assert "Movie subtitles" in history
+        assert "Genius · Kristin Chenoweth" in history
+        assert "YouTube captions" not in history
+        assert history.count("LRCLIB 5:54") == 1  # the Genius version's only
+        # Genius -> movie subtitles is a change of pick.
+        assert 'class="si-chg">Movie subtitles' in history
+
+    @pytest.mark.parametrize(("older_lines", "changed"), [(("one",), False), (("won",), True)])
+    def test_an_edited_movie_slice_is_a_change_of_pick(self, env, older_lines, changed):
+        stem = "A---aaaaaaaaaaa"
+        song = env.add_song(f"{stem}.mp4", movie_bundle())
+        write_bundle(
+            env.folder,
+            stem,
+            root=env.folder / "regen_backups" / "20261019T175506Z",
+            captured_at="2026-09-21T10:00:00+00:00",
+            **movie_bundle(older_lines),
+        )
+        history = text(env.page(song)).split('id="tab-history"')[1]
+
+        assert ('class="si-chg">Movie subtitles' in history) is changed
+
+    def test_a_caption_version_before_a_movie_one_is_a_change_too(self, env):
+        stem = "A---aaaaaaaaaaa"
+        song = env.add_song(f"{stem}.mp4", movie_bundle())
+        write_bundle(
+            env.folder,
+            stem,
+            root=env.folder / "regen_backups" / "20261019T175506Z",
+            captured_at="2026-09-21T10:00:00+00:00",
+            **caption_bundle(),
+        )
+        history = text(env.page(song)).split('id="tab-history"')[1]
+
+        assert history.index("Movie subtitles") < history.index("YouTube captions")
+        assert 'class="si-chg">Movie subtitles' in history
 
     @pytest.mark.parametrize(("older_lines", "changed"), [(["one"], False), (["won"], True)])
     def test_an_edited_custom_sheet_is_a_change_of_pick(self, env, older_lines, changed):
@@ -791,6 +879,23 @@ class TestRepairPage:
 
         assert 'var CURRENT_SOURCE = "custom"' in html
 
+    def test_a_movie_subtitles_song_is_current_as_movie(self, env):
+        song = env.add_song("A---aaaaaaaaaaa.mp4", movie_bundle())
+        write_sheet(env.folder, "A---aaaaaaaaaaa", suffix=".custom.srt")
+
+        html = text(self.page(env, song))
+
+        assert 'var CURRENT_SOURCE = "movie"' in html
+
+    def test_the_sheet_on_disk_decides_movie_not_the_bundle(self, env):
+        """A movie sheet queued over a Genius song is current at once, before the run rewrites its bundle."""
+        gone = env.add_song("A---aaaaaaaaaaa.mp4", movie_bundle())
+        left = env.add_song("B---bbbbbbbbbbb.mp4", poor_genius_bundle())
+        write_sheet(env.folder, "B---bbbbbbbbbbb", suffix=".custom.srt")
+
+        assert "var CURRENT_SOURCE = null" in text(self.page(env, gone))
+        assert 'var CURRENT_SOURCE = "movie"' in text(self.page(env, left))
+
     def test_the_sheet_on_disk_decides_custom_not_the_bundle(self, env):
         """The next regenerate goes by the sheet: gone, nothing is current; left behind, custom is."""
         gone = env.add_song("A---aaaaaaaaaaa.mp4", custom_bundle())
@@ -938,6 +1043,182 @@ class TestRepairPage:
         assert "$.ajax" not in handler and "FormData" not in code
         assert 'accept=".txt,text/plain"' in html
 
+    def movie_box(self, html: str) -> str:
+        """The text the movie-subtitles box starts with, as the page's markup holds it."""
+        start = html.index('<textarea id="movie-text"')
+        start = html.index(">", start) + 1
+        return html[start : html.index("</textarea>", start)]
+
+    def test_the_movie_card_follows_the_custom_card_and_says_what_it_does(self, env):
+        html = text(self.page(env, env.add_song("A---aaaaaaaaaaa.mp4", caption_bundle())))
+
+        assert html.index('data-source="custom"') < html.index('data-source="movie"')
+        assert html.index('data-source="movie"') < html.index('data-source="transcribe"')
+        assert "Time the song from the movie's own subtitles." in card(html, "movie")
+        assert "rp-tag" not in card(html, "movie")
+
+    def test_a_movie_subtitles_song_is_current_on_the_movie_card_alone(self, env):
+        song = env.add_song("A---aaaaaaaaaaa.mp4", movie_bundle())
+        write_sheet(env.folder, "A---aaaaaaaaaaa", suffix=".custom.srt")
+
+        html = text(self.page(env, song))
+
+        assert "rp-tag" in card(html, "movie")
+        assert all("rp-tag" not in card(html, s) for s in ("caption", "genius", "custom"))
+        assert "rp-tag" not in card(html, "transcribe")
+
+    def test_the_movie_box_starts_with_the_saved_slice_escaped_as_text(self, env):
+        song = env.add_song("A---aaaaaaaaaaa.mp4", movie_bundle())
+        write_sheet(
+            env.folder, "A---aaaaaaaaaaa", "Tom & Jerry </textarea><b>x</b>\n", ".custom.srt"
+        )
+
+        html = text(self.page(env, song))
+
+        assert self.movie_box(html) == "Tom &amp; Jerry &lt;/textarea&gt;&lt;b&gt;x&lt;/b&gt;\n"
+
+    def test_the_movie_box_starts_empty_without_a_saved_slice_and_the_other_box_ignores_one(
+        self, env
+    ):
+        bundle = movie_bundle(("Line one", "Line two"))
+        song = env.add_song("A---aaaaaaaaaaa.mp4", bundle)
+        assert self.movie_box(text(self.page(env, song))) == ""
+
+        write_sheet(
+            env.folder, "A---aaaaaaaaaaa", "1\n00:00:01,000 --> 00:00:02,000\nx\n", ".custom.srt"
+        )
+        html = text(self.page(env, song))
+
+        assert self.box(html) == "Line one\nLine two"  # the custom box is not filled from the SRT
+
+    def test_the_movie_section_has_its_note_buttons_and_an_answer_area(self, env):
+        html = text(self.page(env, env.add_song("A---aaaaaaaaaaa.mp4", caption_bundle())))
+        assert '<div id="movie-section" class="is-hidden">' in html  # until the source is chosen
+        section = html[
+            html.index('id="movie-section"') : html.index('<div class="go-row rp-buttons">')
+        ]
+
+        assert "Paste the stretch of the movie's SRT subtitles that this clip covers." in section
+        # The others are cloned from the info_tip template when an answer carries a tip.
+        assert section.count("info-tip-btn") == 1
+        assert 'id="movie-check"' in section and "disabled>Check fit<" in section
+        assert 'role="status" aria-live="polite"' in section
+        assert 'accept=".srt,application/x-subrip,text/plain"' in section
+        for tone in ("is-good", "is-bad", "is-info"):
+            assert f"rp-icon {tone}" in section
+        assert "Finding where these subtitles sit in the clip" in section
+        assert "Go to Song info" in section
+
+    def test_choosing_the_source_shows_its_section_and_a_saved_slice_preselects_it(self, env):
+        code = script(text(self.page(env, env.add_song("A---aaaaaaaaaaa.mp4", caption_bundle()))))
+        choose = code[code.index("function chooseSource") : code.index("function refreshStep1")]
+
+        assert "$('#movie-section').toggleClass('is-hidden', source !== 'movie');" in choose
+        assert "$.inArray(CURRENT_SOURCE, ['genius', 'custom', 'movie', 'transcribe'])" in code
+
+    def test_the_answer_list_overrides_the_bulma_content_list_rules(self, env):
+        """The page sits in a Bulma .content, whose ul rules add bullets and 1em margins."""
+        html = text(self.page(env, env.add_song("A---aaaaaaaaaaa.mp4", caption_bundle())))
+
+        assert ".rp-card ul.rp-card-lines { list-style: none; margin: 0; padding: 0;" in html
+
+    def test_check_fit_posts_the_song_and_the_boxs_text_to_the_preview_route(self, env):
+        html = text(self.page(env, env.add_song("A---aaaaaaaaaaa.mp4", caption_bundle())))
+        code = script(html)
+        click = code[code.index("$('#movie-check').on('click'") : code.index("$('#movie-open')")]
+
+        assert "subtitleFit: " in code and "/song_info/subtitle_fit" in html
+        assert "method: 'POST'" in click and "url: URLS.subtitleFit" in click
+        assert "var text = movieText();" in click
+        assert "JSON.stringify({ song: SONG, text: text })" in click
+
+    def test_a_late_answer_for_old_text_is_dropped(self, env):
+        code = script(text(self.page(env, env.add_song("A---aaaaaaaaaaa.mp4", caption_bundle()))))
+        click = code[code.index("$('#movie-check').on('click'") : code.index("$('#movie-open')")]
+
+        assert "var seq = ++state.movieSeq;" in click
+        assert click.count("if (seq === state.movieSeq)") == 2  # done and fail
+        # Either way the check is over, so Check fit comes back on.
+        assert click.count("state.movieChecking = false;") == 2
+
+    def test_any_edit_clears_the_answer_and_turns_regenerate_off(self, env):
+        code = script(text(self.page(env, env.add_song("A---aaaaaaaaaaa.mp4", caption_bundle()))))
+        start = code.index("$('#movie-text').on('input'")
+        handler = code[start : code.index("});", start)]
+
+        assert "state.movieSeq++;" in handler and "state.movieCard = null;" in handler
+        # A check still on the server keeps Check fit off, so checks never stack.
+        assert "state.movieChecking = false;" not in handler
+        assert "renderMovie();" in handler and "refreshStep1();" in handler
+
+    def test_regenerate_is_on_only_for_text_that_passed_and_sends_the_text(self, env):
+        code = script(text(self.page(env, env.add_song("A---aaaaaaaaaaa.mp4", caption_bundle()))))
+        step1 = code[code.index("function refreshStep1") : code.index("// The LRCLIB matches")]
+        click = code.index("$('#go').on('click'")
+        go = code[click : code.index("/* ---", click)]
+
+        assert "state.source === 'movie' && state.movieCard !== null" in step1
+        assert "state.movieCard.status === 'fits'" in step1
+        assert "send({ source: 'movie', text: movieText() })" in go
+        assert "return state.source === 'genius' || state.source === 'custom';" in code  # no step 2
+
+    def test_an_opened_subtitle_file_is_decoded_as_utf16_utf8_or_windows_1252_not_uploaded(
+        self, env
+    ):
+        code = script(text(self.page(env, env.add_song("A---aaaaaaaaaaa.mp4", caption_bundle()))))
+        start = code.index("$('#movie-file').on('change'")
+        handler = code[start : code.index("\n    });", start)]
+
+        assert "readAsArrayBuffer(file)" in handler
+        assert "bytes[0] === 0xFF && bytes[1] === 0xFE ? 'utf-16le'" in handler
+        assert "bytes[0] === 0xFE && bytes[1] === 0xFF ? 'utf-16be'" in handler
+        assert "new TextDecoder(utf16)" in handler
+        assert "new TextDecoder('utf-8', { fatal: true })" in handler
+        assert "new TextDecoder('windows-1252')" in handler
+        assert handler.index("utf-8") < handler.index("windows-1252")
+        assert "$('#movie-text').val(text).trigger('input')" in handler
+        assert "$.ajax" not in handler and "FormData" not in code
+
+    def test_the_saved_slice_is_named_in_the_box_hint_only_while_the_box_still_holds_it(self, env):
+        code = script(text(self.page(env, env.add_song("A---aaaaaaaaaaa.mp4", caption_bundle()))))
+        idle = code[code.index("function movieIdleText") : code.index("function infoTip")]
+
+        assert "var movieSaved = CURRENT_SOURCE === 'movie' ? movieText() : null;" in code
+        assert idle.index("T.movieEmpty") < idle.index("T.movieEdited") < idle.index("T.movieSaved")
+        assert "movieText() === movieSaved" in idle
+
+    def test_the_box_says_it_changed_only_against_the_text_an_answer_was_shown_for(self, env):
+        code = script(text(self.page(env, env.add_song("A---aaaaaaaaaaa.mp4", caption_bundle()))))
+        idle = code[code.index("function movieIdleText") : code.index("function infoTip")]
+        click = code[code.index("$('#movie-check').on('click'") : code.index("$('#movie-open')")]
+        shown = click[click.index("if (seq === state.movieSeq) {") :]
+
+        assert "state.movieAnswered !== null && movieText() !== state.movieAnswered" in idle
+        assert shown.index("state.movieAnswered = text;") < shown.index("state.movieCard = card;")
+        assert "state.movieEdited" not in code
+
+    def test_an_answer_is_shown_as_text_with_its_tips_behind_an_i_button(self, env):
+        code = script(text(self.page(env, env.add_song("A---aaaaaaaaaaa.mp4", caption_bundle()))))
+        shown = code[code.index("function showMovieCard") : code.index("function renderMovie")]
+
+        assert "$('#movie-head').text(card.head)" in shown
+        assert "el('li', null, line.text)" in shown
+        assert "infoTip(card.tip)" in shown and "infoTip(line.tip)" in shown
+        assert ".html(" not in shown
+
+    def test_an_answers_tips_are_the_info_tip_macros_markup_with_the_note_as_text(self, env):
+        html = text(self.page(env, env.add_song("A---aaaaaaaaaaa.mp4", caption_bundle())))
+        code = script(html)
+        tip = code[code.index("function infoTip") : code.index("function showMovieCard")]
+
+        assert (
+            '<template id="movie-tip"><span class="info-tip"><button type="button" '
+            'class="info-tip-btn"' in html
+        )
+        assert '<span class="info-tip-text" role="tooltip"></span></span></template>' in html
+        assert "document.getElementById('movie-tip').content" in tip
+        assert "tip.find('.info-tip-text').text(note);" in tip
+
     def test_text_from_genius_and_lrclib_goes_in_as_text_never_as_markup(self, env):
         code = script(text(self.page(env, env.add_song("A---aaaaaaaaaaa.mp4", caption_bundle()))))
         code += shared_script()
@@ -949,6 +1230,310 @@ class TestRepairPage:
         html = text(self.page(env, env.add_song("A---aaaaaaaaaaa.mp4", caption_bundle())))
 
         assert_loads_shared_helpers(html, script(html))
+
+
+class TestSubtitleFitRoute:
+    """The Check fit preview: movie subtitles against the words already heard in the clip."""
+
+    @pytest.fixture
+    def song(self, env):
+        bundle = {**caption_bundle(), "transcribe_words": heard_words(), "media_duration_s": CLIP_S}
+        return env.add_song("A---aaaaaaaaaaa.mp4", bundle)
+
+    def check(self, env, song, **body):
+        payload = {"song": song, "text": movie_slice()}
+        payload.update(body)
+        return env.client.post("/song_info/subtitle_fit", json=payload)
+
+    def assert_nothing_written(self, env):
+        env.processing.enqueue_regen.assert_not_called()
+        assert not (env.folder / "lyrics").exists()
+        assert not list(env.folder.glob("regen_backups/*"))
+
+    def test_a_guest_gets_403_json(self, env, song):
+        env.admin = False
+
+        response = self.check(env, song)
+
+        assert response.status_code == 403
+        assert response.get_json()["success"] is False
+
+    @pytest.mark.parametrize("song_value", [None, ["a"], "/not/in/the/library.mp4"])
+    def test_a_song_outside_the_library_is_rejected(self, env, song, song_value):
+        assert self.check(env, song_value).status_code == 400
+
+    def test_a_song_that_is_not_a_video_is_rejected(self, env):
+        track = env.folder / "Track---aaaaaaaaaaa.mp3"
+        track.write_bytes(b"")
+        env.songs.add(str(track))
+
+        response = self.check(env, str(track))
+
+        assert response.status_code == 400
+        assert "video songs only" in response.get_json()["error"]
+
+    @pytest.mark.parametrize(
+        ("text", "message"),
+        [
+            (None, "subtitles must be text"),
+            (["1"], "subtitles must be text"),
+            ("la " * 400_000, "subtitles are too long"),
+        ],
+    )
+    def test_text_that_cannot_be_checked_is_an_error_not_an_answer(self, env, song, text, message):
+        response = self.check(env, song, text=text)
+
+        assert response.status_code == 400
+        assert message in response.get_json()["error"]
+
+    def test_a_clip_whose_length_cannot_be_read_is_an_error(self, env, monkeypatch):
+        monkeypatch.setattr("pikaraoke.lib.library_regen.probe_duration", lambda path: None)
+        song = env.add_song("B---bbbbbbbbbbb.mp4", {"transcribe_words": heard_words()})
+
+        response = self.check(env, song)
+
+        assert response.status_code == 400
+        assert "clip's length" in response.get_json()["error"]
+
+    def test_subtitles_that_fit_say_how_many_matched_and_how_far_they_move(self, env, song):
+        body = self.check(env, song).get_json()
+
+        assert body["status"] == "fits"
+        assert body["tone"] == "good"
+        assert body["head"] == "Fits. These subtitles can time this song."
+        assert [line["text"] for line in body["lines"]] == [
+            f"matches {SLICE_LINES} of {SLICE_LINES} lines",
+            "Subtitle times move 1:00:00 earlier.",
+        ]
+        assert body["tip"] is None and body["song_info_link"] is False
+
+    def test_subtitles_that_sit_before_the_clip_move_later(self, env, song):
+        body = self.check(env, song, text=movie_slice(offset=lambda k: -5.0)).get_json()
+
+        assert body["status"] == "fits"
+        assert body["lines"][1]["text"] == "Subtitle times move 0:00:05 later."
+
+    def test_a_check_saves_and_queues_nothing(self, env, song):
+        self.check(env, song)
+        self.check(env, song, text="just some words, not subtitles")
+
+        self.assert_nothing_written(env)
+
+    def test_text_that_is_not_srt_is_refused_with_how_srt_looks(self, env, song):
+        body = self.check(env, song, text="just some words, not subtitles").get_json()
+
+        assert (body["status"], body["tone"], body["head"]) == (
+            "not_srt",
+            "bad",
+            "Not an SRT file.",
+        )
+        assert body["tip"] == (
+            "SRT subtitles are numbered cues with times, like 00:01:02,500 --> 00:01:05,000."
+        )
+        assert body["lines"] == []
+
+    def test_subtitles_with_no_lines_to_check_are_refused(self, env, song):
+        body = self.check(env, song, text="1\n00:00:01,000 --> 00:00:02,000\n[MUSIC]\n").get_json()
+
+        assert (body["status"], body["head"]) == ("refused", "Doesn't fit.")
+        assert [line["text"] for line in body["lines"]] == [
+            "These subtitles have no lines to check."
+        ]
+
+    def test_subtitles_the_clip_does_not_sing_say_how_few_were_found(self, env, song):
+        body = self.check(env, song, text=movie_slice(lines=range(40, 52))).get_json()
+
+        assert (body["status"], body["tone"], body["head"]) == ("refused", "bad", "Doesn't fit.")
+        assert [line["text"] for line in body["lines"]] == [
+            f"Only 0 of {SLICE_LINES} lines were found in the clip."
+        ]
+        assert body["tip"] == (
+            "Check that these subtitles are from this movie and cover the part this clip shows."
+        )
+
+    def test_subtitles_that_disagree_on_one_timing_say_so(self, env, song):
+        scenes = movie_slice(offset=lambda k: 900.0 if k < SLICE_LINES // 2 else 2400.0)
+
+        body = self.check(env, song, text=scenes).get_json()
+
+        assert (body["status"], body["head"]) == ("refused", "Doesn't fit.")
+        [line] = body["lines"]
+        assert line["text"].endswith("lines, but they don't agree on one timing.")
+        assert "cut from several scenes" in body["tip"]
+
+    def test_a_whole_film_is_refused_past_the_cue_limit(self, env, song):
+        film = "".join(f"{n}\n00:00:01,000 --> 00:00:02,000\nla\n\n" for n in range(1, 3002))
+
+        body = self.check(env, song, text=film).get_json()
+
+        assert (body["status"], body["tone"]) == ("too_long", "bad")
+        assert body["head"] == "These subtitles have more than 3,000 lines."
+        assert body["tip"] == "Paste only the part of the movie with the song."
+
+    def test_a_song_with_a_bundle_but_no_heard_words_is_sent_to_regenerate(self, env):
+        song = env.add_song("B---bbbbbbbbbbb.mp4", caption_bundle())
+
+        body = self.check(env, song).get_json()
+
+        assert (body["status"], body["tone"], body["head"]) == (
+            "no_reference",
+            "info",
+            "Can't check yet.",
+        )
+        assert [line["text"] for line in body["lines"]] == [
+            "This song has no heard words yet, so there is nothing to compare the subtitles with.",
+            "Regenerate the song from Song info first, then come back and check.",
+        ]
+        assert body["song_info_link"] is True
+
+    def test_a_song_with_no_bundle_is_not_sent_to_regenerate(self, env, monkeypatch):
+        """A transcribed song's run keeps no heard words, so a Regenerate would not help."""
+        monkeypatch.setattr("pikaraoke.lib.library_regen.probe_duration", lambda path: CLIP_S)
+        song = env.add_song("B---bbbbbbbbbbb.mp4")
+
+        body = self.check(env, song).get_json()
+
+        assert (body["status"], body["tone"], body["head"]) == (
+            "no_reference",
+            "info",
+            "Can't check.",
+        )
+        assert "doesn't keep them yet" in body["lines"][0]["text"]
+        assert body["song_info_link"] is False
+
+
+class TestSliceCard:
+    """The wording of a Check fit answer, from a fit made by hand."""
+
+    def fit_card(self, **fields) -> dict:
+        fit = SliceFit(status="fits", matched=41, total=44, move_s=-2525.0, **fields)
+        return _slice_card(MovieSliceCheck(fit, regenerate_helps=True))
+
+    def texts(self, card: dict) -> list[str]:
+        return [line["text"] for line in card["lines"]]
+
+    def test_a_plain_fit(self):
+        card = self.fit_card()
+
+        assert card["head"] == "Fits. These subtitles can time this song."
+        assert self.texts(card) == [
+            "matches 41 of 44 lines",
+            "Subtitle times move 0:42:05 earlier.",
+        ]
+
+    def test_a_speed_change_and_dropped_lines_are_noted_with_what_a_speed_means(self):
+        card = self.fit_card(speed=25 / 23.976, dropped=4)
+
+        assert self.texts(card)[2:] == [
+            "Speed adjusted by 4.3%.",
+            "4 lines fall outside the clip and are dropped.",
+        ]
+        speed_tip = card["lines"][2]["tip"]
+        assert "different frame rate" in speed_tip and "sped up or slowed down" in speed_tip
+        assert card["lines"][3]["tip"] is None
+
+    def test_a_slower_clip_is_a_speed_change_too(self):
+        assert self.texts(self.fit_card(speed=23.976 / 25))[2] == "Speed adjusted by 4.1%."
+
+    def test_one_dropped_line_reads_in_the_singular(self):
+        assert self.texts(self.fit_card(dropped=1))[2] == (
+            "1 line falls outside the clip and is dropped."
+        )
+
+    def test_a_speed_that_rounds_to_none_is_not_noted(self):
+        assert len(self.fit_card(speed=1.0004)["lines"]) == 2
+
+    def test_subtitles_already_timed_to_the_clip_say_nothing_moves(self):
+        fit = SliceFit(status="fits", matched=8, total=8, move_s=0.2, speed=1.0002)
+
+        card = _slice_card(MovieSliceCheck(fit, regenerate_helps=True))
+
+        assert card["head"] == "Fits. The timing already matches the clip."
+        assert self.texts(card) == ["matches 8 of 8 lines"]
+
+    def test_a_shift_of_a_second_is_not_unchanged(self):
+        fit = SliceFit(status="fits", matched=8, total=8, move_s=0.6)
+
+        card = _slice_card(MovieSliceCheck(fit, regenerate_helps=True))
+
+        assert self.texts(card)[1] == "Subtitle times move 0:00:01 later."
+
+    def test_a_speed_change_alone_is_not_unchanged(self):
+        fit = SliceFit(status="fits", matched=8, total=8, move_s=0.0, speed=25 / 23.976)
+
+        card = _slice_card(MovieSliceCheck(fit, regenerate_helps=True))
+
+        assert card["head"] == "Fits. These subtitles can time this song."
+        assert self.texts(card)[1] == "Speed adjusted by 4.3%."
+
+    def test_the_move_shown_is_the_lines_not_the_time_maps_shift(self):
+        """Under a speed change the map's shift is where movie time 0 lands, far from the song."""
+        fit = SliceFit(
+            status="fits", matched=8, total=8, shift_s=-3694.0, move_s=-3540.0, speed=1.0427
+        )
+
+        card = _slice_card(MovieSliceCheck(fit, regenerate_helps=True))
+
+        assert self.texts(card)[1] == "Subtitle times move 0:59:00 earlier."
+
+
+class TestMovieRepairRoute:
+    """The Repair fits the subtitles again on the server; the page's preview is not trusted."""
+
+    @pytest.fixture
+    def song(self, env):
+        bundle = {**caption_bundle(), "transcribe_words": heard_words(), "media_duration_s": CLIP_S}
+        return env.add_song("A---aaaaaaaaaaa.mp4", bundle)
+
+    def repair(self, env, song, **body):
+        return env.client.post("/song_info/repair", json={"song": song, "source": "movie", **body})
+
+    def test_the_corrected_slice_is_queued_not_the_posted_text(self, env, song):
+        pasted = movie_slice()
+
+        response = self.repair(env, song, text=pasted)
+
+        assert response.get_json() == {"success": True}
+        env.processing.enqueue_regen.assert_called_once()
+        plan = env.processing.enqueue_regen.call_args.args[0].song.plan
+        assert (plan.kind, plan.seed) == ("seed", {"lyrics_origin": "movie_srt"})
+        assert clip_starts(pasted)[0] > 3600
+        assert clip_starts(plan.custom_text)[0] == pytest.approx(10.0, abs=0.1)
+
+    @pytest.mark.parametrize(
+        ("text", "refusal"),
+        [
+            (
+                "just some words, not subtitles",
+                "Not an SRT file. SRT subtitles are numbered cues with times, "
+                "like 00:01:02,500 --> 00:01:05,000.",
+            ),
+            (
+                movie_slice(offset=lambda k: 900.0 if k < SLICE_LINES // 2 else 2400.0),
+                f"Doesn't fit. Found {SLICE_LINES} of {SLICE_LINES} lines, but they don't agree "
+                "on one timing. The clip may be cut from several scenes, or these subtitles "
+                "are for a different release.",
+            ),
+        ],
+        ids=["not_srt", "disagree"],
+    )
+    def test_subtitles_that_do_not_fit_are_refused_in_the_previews_words_and_nothing_is_backed_up(
+        self, env, song, text, refusal
+    ):
+        preview = env.client.post("/song_info/subtitle_fit", json={"song": song, "text": text})
+
+        response = self.repair(env, song, text=text)
+
+        assert response.status_code == 400
+        assert response.get_json()["error"] == _card_text(preview.get_json()) == refusal
+        env.processing.enqueue_regen.assert_not_called()
+        assert not list(env.folder.glob("regen_backups/*"))
+
+    def test_a_guest_cannot(self, env, song):
+        env.admin = False
+
+        assert self.repair(env, song, text=movie_slice()).status_code == 403
+        env.processing.enqueue_regen.assert_not_called()
 
 
 class TestCaptionCheckRoute:
@@ -1541,6 +2126,17 @@ class TestOpenRunRoute:
         assert song["now"] == "Now: custom lyrics"
         assert song["group"] == "reuse"
 
+    def test_the_status_says_a_movie_song_has_movie_subtitles(self, env):
+        env.add_song("Mine---aaaaaaaaaaa.mp4", movie_bundle())
+        write_sheet(env.folder, "Mine---aaaaaaaaaaa", suffix=".custom.srt")
+        env.client.post("/library/run", json={"mode": "reset"})
+        finish_checks(env)
+
+        [song] = env.client.get("/library/run/status").get_json()["songs"]
+
+        assert song["now"] == "Now: movie subtitles"
+        assert song["group"] == "reuse"
+
     def test_the_reset_run_says_custom_lyrics_keep_theirs(self, env):
         env.add_song("Mine---aaaaaaaaaaa.mp4", custom_bundle())  # not custom by itself: no sheet
         env.client.post("/library/run", json={"mode": "reset"})
@@ -1548,7 +2144,7 @@ class TestOpenRunRoute:
 
         html = text(env.client.get("/library/run"))
 
-        assert "except songs with custom lyrics, which keep them" in html
+        assert "except songs with custom lyrics or movie subtitles, which keep them" in html
 
     def test_the_status_without_a_run(self, env):
         assert env.client.get("/library/run/status").get_json() == {"open": False}

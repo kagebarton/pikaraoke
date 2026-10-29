@@ -10,11 +10,13 @@ import json
 import os
 import subprocess
 import threading
+from datetime import timedelta
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import MagicMock
 
 import pytest
+import srt
 
 from pikaraoke.lib import lrclib
 from pikaraoke.lib.alignment_capture import SCHEMA_VERSION
@@ -34,16 +36,37 @@ from pikaraoke.lib.library_regen import (
 )
 from pikaraoke.lib.library_tools import (
     CUSTOM_SHEET_MAX_CHARS,
+    MOVIE_SUBTITLES_MAX_CHARS,
     PLAYLIST_NOT_A_LINK,
     PLAYLIST_ONE_VIDEO,
     PLAYLIST_UNREADABLE,
     PLAYLIST_VIDEO_IN_LIST,
     RUN_LABELS,
     LibraryTools,
+    MovieSliceRefused,
     custom_sheet_lines,
 )
 from pikaraoke.lib.song_list import SongList
 from pikaraoke.lib.song_manager import SongManager
+from pikaraoke.lib.srt_slice_fit import (
+    DISAGREE,
+    NO_REFERENCE,
+    NOT_SRT,
+    REFUSED,
+    TOO_FEW,
+    TOO_LONG,
+)
+from tests.unit.movie_slices import (
+    CLIP_S,
+    MOVIE_OFFSET_S,
+    SLICE_LINES,
+    asr_json3,
+    clip_starts,
+    heard_words,
+    movie_slice,
+    slice_clip_start,
+    slice_line,
+)
 
 GENIUS = {"id": 7, "title": "Song", "artist": "Artist"}
 
@@ -76,8 +99,18 @@ def genius_bundle(folder: Path, stem: str, **fields) -> None:
     )
 
 
+MOVIE_SRT = "1\n00:00:01,000 --> 00:00:03,000\none\n"
+
+
 def write_sheet(folder: Path, stem: str, text: str = "one\ntwo\n") -> Path:
     sheet = folder / "lyrics" / f"{stem}.custom.txt"
+    sheet.parent.mkdir(exist_ok=True)
+    sheet.write_text(text, encoding="utf-8")
+    return sheet
+
+
+def write_movie_sheet(folder: Path, stem: str, text: str = MOVIE_SRT) -> Path:
+    sheet = folder / "lyrics" / f"{stem}.custom.srt"
     sheet.parent.mkdir(exist_ok=True)
     sheet.write_text(text, encoding="utf-8")
     return sheet
@@ -292,6 +325,21 @@ class TestRegenerate:
             "seed",
             sheet,
             {"lyrics_origin": "custom"},
+        )
+
+    def test_a_movie_sheet_is_replayed_over_the_recorded_pick(self, tmp_path):
+        [video] = make_videos(tmp_path, "A---aaaaaaaaaaa")
+        genius_bundle(tmp_path, video.stem)
+        sheet = write_movie_sheet(tmp_path, video.stem)
+        tools, processing = make_tools(tmp_path, [str(video)])
+
+        tools.regenerate(str(video))
+
+        plan = processing.enqueue_regen.call_args.args[0].song.plan
+        assert (plan.kind, plan.lyrics_path, plan.seed) == (
+            "seed",
+            sheet,
+            {"lyrics_origin": "movie_srt"},
         )
 
     def test_a_custom_sheet_beats_the_transcription_shortcut(self, tmp_path):
@@ -688,6 +736,219 @@ class TestCustomSheetLines:
         assert custom_sheet_lines(text)
 
 
+class TestMovieRepair:
+    """Repair with movie subtitles: the fit runs again here and only a fit is queued."""
+
+    @pytest.fixture
+    def song(self, tmp_path):
+        [video] = make_videos(tmp_path, "A---aaaaaaaaaaa")
+        write_bundle(
+            tmp_path,
+            video.stem,
+            lyrics={"origin": "genius", "genius": GENIUS, "lines": ["one", "two"]},
+            media_duration_s=CLIP_S,
+            transcribe_words=heard_words(),
+        )
+        return video
+
+    def repaired(self, tmp_path, song, text):
+        tools, processing = make_tools(tmp_path, [str(song)])
+        tools.repair(str(song), "movie", text=text)
+        return processing.enqueue_regen.call_args.args[0]
+
+    def test_a_slice_that_fits_queues_the_clip_timed_sheet(self, tmp_path, song):
+        pasted = movie_slice()
+
+        regen = self.repaired(tmp_path, song, pasted)
+
+        plan = regen.song.plan
+        assert (regen.label, regen.reset) == ("Repair", True)
+        assert (plan.kind, plan.seed, plan.label) == (
+            "seed",
+            {"lyrics_origin": "movie_srt"},
+            "movie subtitles",
+        )
+        assert plan.lyrics_path == tmp_path / "lyrics" / f"{song.stem}.custom.srt"
+        assert clip_starts(pasted)[0] > MOVIE_OFFSET_S
+        assert clip_starts(plan.custom_text) == [
+            pytest.approx(slice_clip_start(k), abs=0.1) for k in range(SLICE_LINES)
+        ]
+
+    def test_a_movie_repair_keeps_its_own_sheet_and_writes_nothing_until_the_run(
+        self, tmp_path, song
+    ):
+        regen = self.repaired(tmp_path, song, movie_slice())
+
+        assert regen.song.replaces_custom is False
+        assert not (tmp_path / "lyrics").exists()
+
+    def test_the_text_is_taken_with_crlf_line_ends(self, tmp_path, song):
+        regen = self.repaired(tmp_path, song, movie_slice().replace("\n", "\r\n"))
+
+        assert len(clip_starts(regen.song.plan.custom_text)) == SLICE_LINES
+
+    def test_the_youtube_auto_caption_can_carry_the_fit_alone(self, tmp_path):
+        [video] = make_videos(tmp_path, "A---aaaaaaaaaaa")
+        write_bundle(tmp_path, video.stem, lyrics={"origin": "srt"}, media_duration_s=CLIP_S)
+        asr = tmp_path / "subtitles" / f"{video.stem}.en.asr.json3"
+        asr.parent.mkdir()
+        asr.write_text(asr_json3(), encoding="utf-8")
+
+        regen = self.repaired(tmp_path, video, movie_slice())
+
+        assert clip_starts(regen.song.plan.custom_text)[0] == pytest.approx(10.0, abs=0.1)
+
+    def test_a_clip_with_no_bundle_length_is_measured(self, tmp_path, monkeypatch):
+        [video] = make_videos(tmp_path, "A---aaaaaaaaaaa")
+        write_bundle(tmp_path, video.stem, lyrics={"origin": "srt"}, transcribe_words=heard_words())
+        monkeypatch.setattr("pikaraoke.lib.library_regen.probe_duration", lambda path: CLIP_S)
+
+        regen = self.repaired(tmp_path, video, movie_slice())
+
+        assert len(clip_starts(regen.song.plan.custom_text)) == SLICE_LINES
+
+    def refused(self, tmp_path, song, text, error=MovieSliceRefused):
+        """Repair ``song`` with ``text``, which must be refused before anything is backed up."""
+        write_sheet(tmp_path, song.stem, "the old words\n")
+        tools, processing = make_tools(tmp_path, [str(song)])
+
+        with pytest.raises(error) as refused:
+            tools.repair(str(song), "movie", text=text)
+
+        processing.enqueue_regen.assert_not_called()
+        assert not list(tmp_path.glob("regen_backups/*"))
+        sheet = tmp_path / "lyrics" / f"{song.stem}.custom.txt"
+        assert sheet.read_text(encoding="utf-8") == "the old words\n"
+        return refused.value
+
+    @pytest.mark.parametrize(
+        ("text", "message"),
+        [
+            (None, "subtitles must be text"),
+            (["1"], "subtitles must be text"),
+            ("la " * MOVIE_SUBTITLES_MAX_CHARS, "subtitles are too long"),
+        ],
+        ids=["none", "list", "too_long"],
+    )
+    def test_text_that_is_not_usable_changes_nothing(self, tmp_path, song, text, message):
+        """The run replaces the song's outputs, so every refusal comes before the backup."""
+        assert message in str(self.refused(tmp_path, song, text, RegenError))
+
+    @pytest.mark.parametrize(
+        ("text", "status", "reason", "matched", "total"),
+        [
+            ("just some words, not subtitles", NOT_SRT, None, 0, 0),
+            ("1\n00:00:01,000 --> 00:00:02,000\n[MUSIC]\n", REFUSED, TOO_FEW, 0, 0),
+            (movie_slice(lines=range(40, 52)), REFUSED, TOO_FEW, 0, 12),
+            (
+                movie_slice(offset=lambda k: 900.0 if k < SLICE_LINES // 2 else 2400.0),
+                REFUSED,
+                DISAGREE,
+                SLICE_LINES,
+                SLICE_LINES,
+            ),
+            (
+                "".join(f"{n}\n00:00:01,000 --> 00:00:02,000\nla\n\n" for n in range(1, 3002)),
+                TOO_LONG,
+                None,
+                0,
+                3001,
+            ),
+        ],
+        ids=["not_srt", "no_lines", "too_few", "disagree", "too_many"],
+    )
+    def test_a_slice_that_does_not_fit_changes_nothing(
+        self, tmp_path, song, text, status, reason, matched, total
+    ):
+        """The refusal carries the check, so the route words it as the Check fit card does."""
+        fit = self.refused(tmp_path, song, text).check.fit
+
+        assert (fit.status, fit.reason, fit.matched, fit.total) == (status, reason, matched, total)
+
+    def test_a_song_with_no_heard_words_is_told_to_regenerate_first(self, tmp_path):
+        [video] = make_videos(tmp_path, "A---aaaaaaaaaaa")
+        write_bundle(tmp_path, video.stem, lyrics={"origin": "srt"}, media_duration_s=CLIP_S)
+
+        check = self.refused(tmp_path, video, movie_slice()).check
+
+        assert (check.fit.status, check.regenerate_helps) == (NO_REFERENCE, True)
+
+    def test_a_transcribed_song_is_not_told_to_regenerate(self, tmp_path, monkeypatch):
+        """A transcribe run keeps no heard words, so a Regenerate would not help."""
+        [video] = make_videos(tmp_path, "A---aaaaaaaaaaa")
+        (tmp_path / "karaoke").mkdir()
+        (tmp_path / "karaoke" / f"{video.stem}.ass").write_text("", encoding="utf-8")
+        monkeypatch.setattr("pikaraoke.lib.library_regen.probe_duration", lambda path: CLIP_S)
+
+        check = self.refused(tmp_path, video, movie_slice()).check
+
+        assert (check.fit.status, check.regenerate_helps) == (NO_REFERENCE, False)
+
+    def test_a_whole_film_longer_than_a_lyric_sheet_fits(self, tmp_path, song):
+        filler = "and the night goes on in the quiet little town " * 4
+        film = srt.compose(
+            [
+                srt.Subtitle(n, timedelta(seconds=n), timedelta(seconds=n + 0.5), filler)
+                for n in range(1, 600)
+            ]
+            + list(srt.parse(movie_slice()))
+        )
+        assert len(film) > CUSTOM_SHEET_MAX_CHARS
+
+        regen = self.repaired(tmp_path, song, film)
+
+        assert len(clip_starts(regen.song.plan.custom_text)) == SLICE_LINES
+
+    def test_a_clip_whose_length_cannot_be_read_is_refused(self, tmp_path, monkeypatch):
+        [video] = make_videos(tmp_path, "A---aaaaaaaaaaa")
+        write_bundle(tmp_path, video.stem, lyrics={"origin": "srt"}, transcribe_words=heard_words())
+        monkeypatch.setattr("pikaraoke.lib.library_regen.probe_duration", lambda path: None)
+        tools, processing = make_tools(tmp_path, [str(video)])
+
+        with pytest.raises(RegenError, match="clip's length"):
+            tools.repair(str(video), "movie", text=movie_slice())
+
+        processing.enqueue_regen.assert_not_called()
+
+    def test_an_auto_caption_that_cannot_be_read_is_ignored_and_says_so(self, tmp_path, caplog):
+        [video] = make_videos(tmp_path, "A---aaaaaaaaaaa")
+        write_bundle(tmp_path, video.stem, lyrics={"origin": "srt"}, media_duration_s=CLIP_S)
+        asr = tmp_path / "subtitles" / f"{video.stem}.en.asr.json3"
+        asr.parent.mkdir()
+        asr.write_bytes("caf\xe9".encode("latin-1"))
+        tools, _ = make_tools(tmp_path, [str(video)])
+
+        check = tools.check_movie_slice(str(video), movie_slice())
+
+        assert check.fit.status == "no_reference"
+        assert "Could not read the auto-caption" in caplog.text
+
+    def test_the_check_takes_video_songs_only(self, tmp_path):
+        mp3 = tmp_path / "Track---aaaaaaaaaaa.mp3"
+        mp3.write_bytes(b"")
+        tools, _ = make_tools(tmp_path, [str(mp3)])
+
+        with pytest.raises(RegenError, match="video songs only"):
+            tools.check_movie_slice(str(mp3), movie_slice())
+
+    def test_the_check_answers_a_refusal_and_does_not_raise(self, tmp_path, song):
+        tools, processing = make_tools(tmp_path, [str(song)])
+
+        check = tools.check_movie_slice(str(song), "just some words, not subtitles")
+
+        assert check.fit.status == "not_srt"
+        processing.enqueue_regen.assert_not_called()
+
+    def test_the_check_returns_the_fit_the_repair_would_save(self, tmp_path, song):
+        tools, processing = make_tools(tmp_path, [str(song)])
+
+        check = tools.check_movie_slice(str(song), movie_slice())
+        tools.repair(str(song), "movie", text=movie_slice())
+
+        assert check.fit.status == "fits"
+        assert processing.enqueue_regen.call_args.args[0].song.plan.custom_text == check.fit.srt
+
+
 class TestCustomStart:
     """What the repair page's custom-lyrics box and its LRCLIB search start with."""
 
@@ -706,6 +967,45 @@ class TestCustomStart:
 
         assert self.start(tmp_path, song)["text"] == "my own words\n"
 
+    def test_a_movie_sheet_is_not_lyric_lines_so_the_box_starts_from_the_current_lyrics(
+        self, tmp_path, song
+    ):
+        genius_bundle(tmp_path, song.stem)
+        write_movie_sheet(tmp_path, song.stem)
+
+        assert self.start(tmp_path, song)["text"] == "one\ntwo"
+
+    def test_the_movie_box_starts_with_the_saved_slice(self, tmp_path, song):
+        genius_bundle(tmp_path, song.stem)
+        write_movie_sheet(tmp_path, song.stem, MOVIE_SRT)
+
+        start = self.start(tmp_path, song)
+
+        assert start["movie"] == MOVIE_SRT
+        assert start["text"] == "one\ntwo"  # the typed box is not filled from it
+
+    def test_both_boxes_start_from_their_own_sheet_when_both_are_on_disk(self, tmp_path, song):
+        write_sheet(tmp_path, song.stem, "my own words\n")
+        write_movie_sheet(tmp_path, song.stem, MOVIE_SRT)
+
+        start = self.start(tmp_path, song)
+
+        assert (start["text"], start["movie"]) == ("my own words\n", MOVIE_SRT)
+
+    def test_without_a_movie_sheet_the_movie_box_starts_empty(self, tmp_path, song):
+        genius_bundle(tmp_path, song.stem)
+        write_sheet(tmp_path, song.stem, "my own words\n")
+
+        assert self.start(tmp_path, song)["movie"] == ""
+
+    def test_a_movie_sheet_that_cannot_be_read_starts_the_box_empty_and_says_so(
+        self, tmp_path, song, caplog
+    ):
+        write_movie_sheet(tmp_path, song.stem).write_bytes("caf\xe9\n".encode("latin-1"))
+
+        assert self.start(tmp_path, song)["movie"] == ""
+        assert "Could not read the .custom.srt sheet" in caplog.text
+
     def test_without_a_sheet_it_is_the_lines_of_the_current_lyrics(self, tmp_path, song):
         genius_bundle(tmp_path, song.stem)
 
@@ -722,7 +1022,7 @@ class TestCustomStart:
         sheet.write_bytes("caf\xe9\n".encode("latin-1"))
 
         assert self.start(tmp_path, song)["text"] == "one\ntwo"
-        assert "Could not read the custom lyric sheet" in caplog.text
+        assert "Could not read the .custom.txt sheet" in caplog.text
 
     def test_the_search_starts_from_the_genius_song_the_bundle_records(self, tmp_path, song):
         genius_bundle(tmp_path, song.stem)
@@ -1283,7 +1583,21 @@ class TestOpenRun:
         assert (done["checking"], done["to_check"], done["checked"]) == (False, 6, 6)
 
 
-class TestRunsReplayCustomSheets:
+class OpensRuns:
+    """Open a bulk run over a ``library`` fixture and read where its songs landed."""
+
+    def opened(self, tmp_path, monkeypatch, library, mode):
+        asked = answer_captions(monkeypatch, {})
+        tools, processing = make_tools(tmp_path, library)
+        tools.open_run(mode)
+        finish_checks(tools)
+        return tools, processing, asked
+
+    def group_of(self, tools, stem):
+        return next(s["group"] for s in tools.run_view()["songs"] if Path(s["song"]).stem == stem)
+
+
+class TestRunsReplayCustomSheets(OpensRuns):
     """A custom lyric sheet is replayed by every bulk run, a reset included: it is never
     left for a pick, never asked of YouTube, and its plan is the sheet."""
 
@@ -1311,16 +1625,6 @@ class TestRunsReplayCustomSheets:
         (tmp_path / "karaoke" / f"{sheet_only.stem}.ass").write_text("", encoding="utf-8")
         write_sheet(tmp_path, sheet_only.stem)
         return [str(mine), str(plain), str(sheet_only)]
-
-    def opened(self, tmp_path, monkeypatch, library, mode):
-        asked = answer_captions(monkeypatch, {})
-        tools, processing = make_tools(tmp_path, library)
-        tools.open_run(mode)
-        finish_checks(tools)
-        return tools, processing, asked
-
-    def group_of(self, tools, stem):
-        return next(s["group"] for s in tools.run_view()["songs"] if Path(s["song"]).stem == stem)
 
     @pytest.mark.parametrize("mode", ["all", "reset"])
     def test_a_custom_song_is_reused_in_every_mode_ahead_of_the_transcribe_rule(
@@ -1405,6 +1709,96 @@ class TestRunsReplayCustomSheets:
         assert song["group"] != "reuse"
 
     def test_a_song_with_a_sheet_is_not_one_that_needs_a_pick(self, tmp_path, monkeypatch, library):
+        tools, _, _ = self.opened(tmp_path, monkeypatch, library, "reset")
+
+        with pytest.raises(RegenError, match="doesn't need a pick"):
+            tools.save_pick(library[0], {"kind": "transcribe"})
+
+
+class TestRunsReplayMovieSheets(OpensRuns):
+    """A movie-subtitles sheet is replayed by every bulk run like a typed one: never left
+    for a pick, never asked of YouTube, and its plan is the sheet."""
+
+    MINE, SHEET_ONLY, PLAIN = "A---aaaaaaaaaaa", "C---ccccccccccc", "B---bbbbbbbbbbb"
+
+    @pytest.fixture
+    def library(self, tmp_path):
+        """A movie song, a movie one whose bundle is gone, and an ordinary Genius one."""
+        mine, sheet_only, plain = (
+            make_video(tmp_path, s) for s in (self.MINE, self.SHEET_ONLY, self.PLAIN)
+        )
+        write_bundle(
+            tmp_path,
+            mine.stem,
+            lyrics={"origin": "movie_srt", "lines": ["one", "two"]},
+            output_summary={"line_count": 2, "lines_with_words": 2},
+        )
+        write_movie_sheet(tmp_path, mine.stem)
+        (tmp_path / "karaoke").mkdir()
+        (tmp_path / "karaoke" / f"{sheet_only.stem}.ass").write_text("", encoding="utf-8")
+        write_movie_sheet(tmp_path, sheet_only.stem)
+        genius_bundle(tmp_path, plain.stem)
+        return [str(mine), str(sheet_only), str(plain)]
+
+    @pytest.mark.parametrize("mode", ["all", "reset"])
+    def test_a_movie_song_is_reused_in_every_mode_ahead_of_the_transcribe_rule(
+        self, tmp_path, monkeypatch, library, mode
+    ):
+        tools, _, asked = self.opened(tmp_path, monkeypatch, library, mode)
+
+        assert self.group_of(tools, self.MINE) == "reuse"
+        assert self.group_of(tools, self.SHEET_ONLY) == "reuse"  # "all" would transcribe it
+        assert self.MINE not in asked and self.SHEET_ONLY not in asked  # no yt-dlp call for them
+
+    def test_an_update_replays_a_movie_song_that_is_behind(self, tmp_path, monkeypatch, library):
+        write_bundle(
+            tmp_path,
+            self.MINE,
+            schema_version=SCHEMA_VERSION - 1,
+            lyrics={"origin": "movie_srt", "lines": ["one"]},
+        )
+        tools, _, _ = self.opened(tmp_path, monkeypatch, library, "stale")
+
+        assert [Path(s["song"]).stem for s in tools.run_view()["songs"]] == [self.MINE]
+        assert self.group_of(tools, self.MINE) == "reuse"
+
+    def test_the_run_says_a_movie_song_has_movie_subtitles_today(
+        self, tmp_path, monkeypatch, library
+    ):
+        tools, _, _ = self.opened(tmp_path, monkeypatch, library, "reset")
+
+        now = {Path(s["song"]).stem: s["now"] for s in tools.run_view()["songs"]}
+
+        # The sheet on disk says it, with a bundle (MINE) or without one (SHEET_ONLY).
+        assert now[self.MINE] == now[self.SHEET_ONLY] == {"source": "movie"}
+        assert now[self.PLAIN]["source"] == "genius"
+
+    @pytest.mark.parametrize(("mode", "reset"), [("all", False), ("reset", True)])
+    def test_the_queued_job_is_the_movie_plan_and_keeps_the_sheet(
+        self, tmp_path, monkeypatch, library, mode, reset
+    ):
+        tools, processing, _ = self.opened(tmp_path, monkeypatch, library, mode)
+        if self.group_of(tools, self.PLAIN) == "needs_pick":
+            tools.save_pick(library[2], {"kind": "skip"})
+
+        tools.queue_run()
+
+        queued = {
+            c.args[0].song.song_path.stem: c.args[0]
+            for c in processing.enqueue_regen.call_args_list
+        }
+        for stem in (self.MINE, self.SHEET_ONLY):
+            regen = queued[stem]
+            assert regen.reset is reset
+            plan = regen.song.plan
+            assert plan.kind == "seed"
+            assert plan.lyrics_path == tmp_path / "lyrics" / f"{stem}.custom.srt"
+            assert plan.seed == {"lyrics_origin": "movie_srt"}
+            assert regen.song.replaces_custom is False
+
+    def test_a_song_with_a_movie_sheet_is_not_one_that_needs_a_pick(
+        self, tmp_path, monkeypatch, library
+    ):
         tools, _, _ = self.opened(tmp_path, monkeypatch, library, "reset")
 
         with pytest.raises(RegenError, match="doesn't need a pick"):
