@@ -200,13 +200,14 @@ class TestLrclibState:
         lrc.write_text("[00:01.00]hello\n", encoding="utf-8")
         assert library_status.song_status(video).lrclib_state == "rejected"
 
-    def test_an_lrc_that_is_not_utf8_reads_like_any_other_lrc(self, tmp_path):
+    def test_an_lrc_that_is_not_utf8_is_unreadable_whatever_the_bundle_recorded(self, tmp_path):
+        # It blocks every later search (ensure_lrc keeps it), so the disk wins over the bundle.
         video = self.genius_bundle(tmp_path, lrclib_meta={"lrc_file": "x.lrc", "id": 5})
         lrc = tmp_path / "lyrics" / f"{video.stem}.lrc"
         lrc.parent.mkdir()
         lrc.write_bytes("[ti:Caf\xe9]\n[00:01.00]hello\n".encode("cp1252"))
 
-        assert library_status.song_status(video).lrclib_state == "rejected"
+        assert library_status.song_status(video).lrclib_state == "unreadable"
 
     def test_a_marker_reference_is_not_a_match(self, tmp_path):
         # The pipeline records a skip marker as {"lrc_file": ...} with no id.
@@ -280,35 +281,31 @@ class TestCustomSheet:
     def test_only_a_sheet_on_disk_counts(self, tmp_path):
         video = make_video(tmp_path)
         write_bundle(tmp_path, video.stem, lyrics={"origin": "custom", "lines": ["one"]})
-        assert library_status.song_status(video).custom_sheet is False
+        assert library_status.song_status(video).sheet_kind is None
 
         sheet = tmp_path / "lyrics" / f"{video.stem}.custom.txt"
         sheet.parent.mkdir()
         sheet.write_text("one\n", encoding="utf-8")
         status = library_status.song_status(video)
-        assert (status.origin, status.custom_sheet, status.movie_sheet) == ("custom", True, False)
+        assert (status.origin, status.sheet_kind) == ("custom", "custom")
 
     def test_a_sheet_counts_with_no_bundle_too(self, tmp_path):
         video = make_video(tmp_path)
         (tmp_path / "lyrics").mkdir()
         (tmp_path / "lyrics" / f"{video.stem}.custom.txt").write_text("one\n", encoding="utf-8")
 
-        assert library_status.song_status(video).custom_sheet is True
+        assert library_status.song_status(video).sheet_kind == "custom"
 
     def test_a_movie_subtitles_sheet_counts_too(self, tmp_path):
         video = make_video(tmp_path)
         write_bundle(tmp_path, video.stem, lyrics={"origin": "movie_srt", "lines": ["one"]})
-        assert library_status.song_status(video).custom_sheet is False
+        assert library_status.song_status(video).sheet_kind is None
 
         (tmp_path / "lyrics").mkdir()
         (tmp_path / "lyrics" / f"{video.stem}.custom.srt").write_text("x\n", encoding="utf-8")
         status = library_status.song_status(video)
 
-        assert (status.origin, status.custom_sheet, status.movie_sheet) == (
-            "movie_srt",
-            True,
-            True,
-        )
+        assert (status.origin, status.sheet_kind) == ("movie_srt", "movie")
 
     def test_a_movie_subtitles_sheet_counts_with_no_bundle_too(self, tmp_path):
         video = make_video(tmp_path)
@@ -317,13 +314,13 @@ class TestCustomSheet:
 
         status = library_status.song_status(video)
 
-        assert (status.custom_sheet, status.movie_sheet) == (True, True)
+        assert status.sheet_kind == "movie"
 
-    def test_no_sheet_is_not_a_movie_sheet(self, tmp_path):
+    def test_a_movie_bundle_with_no_sheet_on_disk_has_no_kind(self, tmp_path):
         video = make_video(tmp_path)
         write_bundle(tmp_path, video.stem, lyrics={"origin": "movie_srt", "lines": ["one"]})
 
-        assert library_status.song_status(video).movie_sheet is False
+        assert library_status.song_status(video).sheet_kind is None
 
     def test_the_sheet_the_next_run_uses_names_the_kind_when_both_are_on_disk(self, tmp_path):
         """A failed put-back can leave both kinds; the typed one comes first, as the plan does."""
@@ -334,7 +331,182 @@ class TestCustomSheet:
 
         status = library_status.song_status(video)
 
-        assert (status.custom_sheet, status.movie_sheet) == (True, False)
+        assert status.sheet_kind == "custom"
+
+
+class TestLrcOnDisk:
+    """A usable LRC is read from disk: the bundle of a song from before schema 9 never recorded it."""
+
+    def lrc(self, tmp_path, video) -> Path:
+        path = tmp_path / "lyrics" / f"{video.stem}.lrc"
+        path.parent.mkdir(exist_ok=True)
+        return path
+
+    def test_no_file_is_not_usable(self, tmp_path):
+        video = make_video(tmp_path)
+        write_bundle(tmp_path, video.stem)
+
+        assert library_status.song_status(video).lrc_match is None
+
+    def test_a_skip_marker_is_not_usable(self, tmp_path):
+        video = make_video(tmp_path)
+        write_bundle(tmp_path, video.stem)
+        lrclib.write_skip_marker(self.lrc(tmp_path, video))
+
+        assert library_status.song_status(video).lrc_match is None
+
+    def test_an_lrc_that_cannot_be_read_is_not_usable(self, tmp_path):
+        video = make_video(tmp_path)
+        write_bundle(tmp_path, video.stem)
+        self.lrc(tmp_path, video).write_bytes("[00:01.00]caf\xe9\n".encode("latin-1"))
+
+        assert library_status.song_status(video).lrc_match is None
+
+    def test_a_real_lrc_is_usable_whatever_the_bundle_recorded(self, tmp_path):
+        video = make_video(tmp_path)
+        write_bundle(tmp_path, video.stem, schema_version=8, lyrics={"origin": "genius"})
+        self.lrc(tmp_path, video).write_text("[00:01.00]one\n", encoding="utf-8")
+
+        status = library_status.song_status(video)
+
+        assert status.lrc_match is not None
+        assert status.lrclib_state == "none"  # the bundle says no match; the disk says otherwise
+
+    def test_a_real_lrc_is_usable_with_no_bundle_too(self, tmp_path):
+        video = make_video(tmp_path)
+        self.lrc(tmp_path, video).write_text("[00:01.00]one\n", encoding="utf-8")
+
+        assert library_status.song_status(video).lrc_match is not None
+
+    def test_the_match_is_its_record_without_the_lyrics(self, tmp_path):
+        """What the repair page lists first for LRCLIB timing."""
+        video = make_video(tmp_path)
+        record = {"id": 11, "trackName": "Invented Song", "artistName": "Invented Artist"}
+        lrclib.write_lrc(self.lrc(tmp_path, video), {**record, "syncedLyrics": "[00:01.00]one\n"})
+
+        assert library_status.song_status(video).lrc_match == {
+            **record,
+            "albumName": None,
+            "duration": None,
+        }
+
+
+class TestSourceLists:
+    """The by-source lists go by what the last run used, so a song may be on several."""
+
+    def lists_of(self, video: Path) -> set[str]:
+        status = library_status.song_status(video)
+        return {name for name, in_list in library_status.SONG_LISTS.items() if in_list(status)}
+
+    def song(self, tmp_path, origin: str, method: str, *, lrc: bool | str = False) -> Path:
+        """A processed song; ``lrc`` puts a real LRC (True) or a skip marker ("skip") beside it."""
+        video = make_video(tmp_path)
+        write_bundle(
+            tmp_path,
+            video.stem,
+            lyrics={"origin": origin},
+            pipeline_decisions={"method_used": method},
+        )
+        path = tmp_path / "lyrics" / f"{video.stem}.lrc"
+        if lrc == "skip":
+            lrclib.write_skip_marker(path)
+        elif lrc:
+            path.parent.mkdir(exist_ok=True)
+            path.write_text("[00:01.00]one\n", encoding="utf-8")
+        return video
+
+    def test_a_caption_song(self, tmp_path):
+        assert self.lists_of(self.song(tmp_path, "srt", "cue_align")) == {"caption", "all"}
+
+    def test_a_movie_subtitles_song(self, tmp_path):
+        assert self.lists_of(self.song(tmp_path, "movie_srt", "cue_align")) == {"movie", "all"}
+
+    def test_an_lrclib_timed_song(self, tmp_path):
+        assert self.lists_of(self.song(tmp_path, "lrclib_srt", "cue_align")) == {"lrc", "all"}
+
+    def test_a_genius_song_with_an_lrc_has_a_timed_source(self, tmp_path):
+        video = self.song(tmp_path, "genius", "joint", lrc=True)
+
+        assert self.lists_of(video) == {"genius", "all"}
+
+    def test_a_custom_song_with_only_a_skip_marker_has_no_timed_source(self, tmp_path):
+        video = self.song(tmp_path, "custom", "joint", lrc="skip")
+
+        assert self.lists_of(video) == {"custom", "no_timed_source", "all"}
+
+    def test_a_genius_song_with_no_lrc_has_no_timed_source(self, tmp_path):
+        video = self.song(tmp_path, "genius", "joint")
+
+        assert self.lists_of(video) == {"genius", "no_timed_source", "all"}
+
+    def test_only_a_joint_song_can_lack_a_timed_source(self, tmp_path):
+        """A song already on the cue route needs no LRC, so it is not asking for one."""
+        video = self.song(tmp_path, "genius", "cue_align")
+
+        assert "no_timed_source" not in self.lists_of(video)
+
+    def test_a_song_with_no_bundle_is_on_no_source_list(self, tmp_path):
+        assert self.lists_of(make_video(tmp_path)) == {"all"}
+
+    def test_a_transcribed_song_is_on_no_source_list(self, tmp_path):
+        video = make_video(tmp_path)
+        (tmp_path / "karaoke").mkdir()
+        (tmp_path / "karaoke" / f"{video.stem}.ass").write_text("", encoding="utf-8")
+
+        assert self.lists_of(video) == {"no_lyrics", "all"}
+
+
+class TestLrclibTimedMatch:
+    """A cue-route bundle records no LRCLIB match, so an LRCLIB-timed song's is read off its .lrc."""
+
+    RECORD = {
+        "id": 11,
+        "trackName": "Invented Song",
+        "artistName": "Invented Artist",
+        "duration": 200.0,
+    }
+
+    def song(self, tmp_path, origin: str) -> Path:
+        video = make_video(tmp_path)
+        write_bundle(tmp_path, video.stem, lyrics={"origin": origin})
+        path = tmp_path / "lyrics" / f"{video.stem}.lrc"
+        path.parent.mkdir(exist_ok=True)
+        lrclib.write_lrc(path, {**self.RECORD, "syncedLyrics": "[00:01.00]one\n"})
+        return video
+
+    def test_the_match_is_the_lrcs_header(self, tmp_path):
+        status = library_status.song_status(self.song(tmp_path, "lrclib_srt"))
+
+        assert status.lrclib == {
+            "id": 11,
+            "trackName": "Invented Song",
+            "artistName": "Invented Artist",
+            "duration": 200.0,
+        }
+        assert status.lrclib_state == "n/a"  # the fill is a joint-route matter
+
+    def test_a_song_timed_another_way_records_only_what_its_bundle_says(self, tmp_path):
+        assert library_status.song_status(self.song(tmp_path, "genius")).lrclib is None
+
+    def test_an_lrc_that_cannot_be_read_is_no_match(self, tmp_path):
+        video = self.song(tmp_path, "lrclib_srt")
+        lrclib.lrc_path(video).write_bytes("caf\xe9".encode("latin-1"))
+
+        assert library_status.song_status(video).lrclib is None
+
+    def test_a_skip_marker_is_no_match(self, tmp_path):
+        video = self.song(tmp_path, "lrclib_srt")
+        lrclib.write_skip_marker(lrclib.lrc_path(video))
+
+        assert library_status.song_status(video).lrclib is None
+
+    def test_an_lrclib_sheet_is_the_sheet_kind_and_needs_no_bundle(self, tmp_path):
+        video = make_video(tmp_path)
+        sheet = tmp_path / "lyrics" / f"{video.stem}.lrclib.srt"
+        sheet.parent.mkdir()
+        sheet.write_text("1\n00:00:01,000 --> 00:00:02,000\none\n", encoding="utf-8")
+
+        assert library_status.song_status(video).sheet_kind == "lrclib"
 
 
 class TestAsrAndDuration:
@@ -387,16 +559,51 @@ class TestOverview:
             "behind": 1,
             "poor": 1,
             "no_lyrics": 1,
+            "caption": 0,
+            "movie": 0,
+            "lrc": 0,
+            "genius": 0,
+            "custom": 0,
+            "no_timed_source": 0,
             "all": 5,
         }
 
-    def test_empty_folder(self, tmp_path):
-        assert library_status.overview_counts(library_status.library_statuses(tmp_path)) == {
+    def test_counts_by_lyric_source(self, tmp_path):
+        for stem, origin, method in (
+            ("A---aaaaaaaaaaa", "srt", "cue_align"),
+            ("B---bbbbbbbbbbb", "srt", "cue_align"),
+            ("C---ccccccccccc", "movie_srt", "cue_align"),
+            ("D---ddddddddddd", "genius", "joint"),
+            ("E---eeeeeeeeeee", "custom", "joint"),
+            ("F---fffffffffff", "lrclib_srt", "cue_align"),
+        ):
+            video = make_video(tmp_path, stem)
+            write_bundle(
+                tmp_path,
+                video.stem,
+                lyrics={"origin": origin},
+                pipeline_decisions={"method_used": method},
+            )
+
+        counts = library_status.overview_counts(library_status.library_statuses(tmp_path))
+
+        assert counts == {
             "behind": 0,
             "poor": 0,
             "no_lyrics": 0,
-            "all": 0,
+            "caption": 2,
+            "movie": 1,
+            "lrc": 1,
+            "genius": 1,
+            "custom": 1,
+            "no_timed_source": 2,  # neither joint song has an LRC beside it
+            "all": 6,
         }
+
+    def test_empty_folder(self, tmp_path):
+        assert library_status.overview_counts(
+            library_status.library_statuses(tmp_path)
+        ) == dict.fromkeys(library_status.SONG_LISTS, 0)
 
 
 class TestHistory:

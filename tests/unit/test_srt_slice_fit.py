@@ -6,11 +6,15 @@ from datetime import timedelta
 import srt
 
 from pikaraoke.lib import srt_slice_fit
+from pikaraoke.lib.lrclib import LRC_LAST_LINE_HOLD_S
 from pikaraoke.lib.srt_slice_fit import (
     ASR,
     DISAGREE,
     FITS,
+    FLAG_TOLERANCE_S,
     MAX_CUES,
+    MIN_FLAGGED_RUN,
+    MIN_UNHEARD_RUN,
     NO_REFERENCE,
     NOT_SRT,
     REFUSED,
@@ -18,8 +22,11 @@ from pikaraoke.lib.srt_slice_fit import (
     TOO_LONG,
     TRANSCRIBE,
     fit_slice,
+    flagged_runs,
     free_speed,
     heard_streams,
+    lrc_to_srt,
+    unheard_runs,
 )
 
 LINE_GAP_S = 5.0
@@ -359,3 +366,303 @@ class TestBestSpeed:
         drift = srt_slice_fit._drift_s(anchors, factor.speed, free)
         assert drift < srt_slice_fit.MIN_FREE_SPEED_DRIFT_S
         assert srt_slice_fit._best_speed(anchors, spans).speed == 1.0
+
+
+def _stamp(seconds: float) -> str:
+    return f"[{int(seconds) // 60:02d}:{seconds % 60:05.2f}]"
+
+
+def _lrc(lines: dict[int, str], clip_start=_clip_start) -> str:
+    """The lines as an LRC on the clip's own clock, as LRCLIB stamps them."""
+    return "".join(f"{_stamp(clip_start(k))} {text}\n" for k, text in lines.items())
+
+
+def _fit_lrc(lrc: str, heard: list[dict], length: float = 300.0):
+    return fit_slice(lrc_to_srt(lrc), {TRANSCRIBE: heard}, length)
+
+
+class TestLrcToSrt:
+    def test_each_line_ends_where_the_next_starts_and_the_last_holds(self):
+        lrc = "[ti:A Title]\n[00:10.00] first\n[00:15.50] second\n[01:01.00] third\n"
+
+        cues = list(srt.parse(lrc_to_srt(lrc)))
+
+        assert [cue.content for cue in cues] == ["first", "second", "third"]
+        assert [(c.start.total_seconds(), c.end.total_seconds()) for c in cues] == [
+            (10.0, 15.5),
+            (15.5, 61.0),
+            (61.0, 61.0 + LRC_LAST_LINE_HOLD_S),
+        ]
+
+    def test_lines_stamped_at_one_start_share_a_cue_rather_than_vanish(self):
+        lrc = "[00:10.00] him: line a\n[00:10.00] her: line b\n[00:14.00] together\n"
+
+        cues = list(srt.parse(lrc_to_srt(lrc)))
+
+        assert [cue.content for cue in cues] == ["him: line a\nher: line b", "together"]
+        assert [(c.start.total_seconds(), c.end.total_seconds()) for c in cues] == [
+            (10.0, 14.0),
+            (14.0, 14.0 + LRC_LAST_LINE_HOLD_S),
+        ]
+
+    def test_a_duet_at_a_stamp_a_timedelta_does_not_give_back_keeps_both_lines(self):
+        """68.04 s comes back from a timedelta as 68.03999...; the first line was dropped."""
+        lrc = "[01:08.04] him: line a\n[01:08.04] her: line b\n[01:10.00] together\n"
+
+        cues = list(srt.parse(lrc_to_srt(lrc)))
+
+        assert [cue.content for cue in cues] == ["him: line a\nher: line b", "together"]
+
+    def test_a_blank_stamp_ends_the_line_before_a_break(self):
+        lrc = "[00:10.00] before the break\n[00:13.00]\n[00:40.00] after it\n[00:44.00]\n"
+
+        cues = list(srt.parse(lrc_to_srt(lrc)))
+
+        assert [cue.content for cue in cues] == ["before the break", "after it"]
+        assert [(c.start.total_seconds(), c.end.total_seconds()) for c in cues] == [
+            (10.0, 13.0),
+            (40.0, 44.0),
+        ]
+
+    def test_a_blank_stamp_at_a_lines_own_start_does_not_end_it(self):
+        lrc = "[00:10.00]\n[00:10.00] line\n[00:15.00] next\n"
+
+        cues = list(srt.parse(lrc_to_srt(lrc)))
+
+        assert [(c.start.total_seconds(), c.end.total_seconds()) for c in cues][0] == (10.0, 15.0)
+
+    def test_an_lrc_with_no_timed_line_is_empty_and_fit_slice_refuses_it(self):
+        assert lrc_to_srt("") == ""
+        assert lrc_to_srt("[ti:A Title]\nwords with no stamp\n") == ""
+        assert fit_slice(lrc_to_srt(""), {TRANSCRIBE: _heard(_song())}, 300.0).status == NOT_SRT
+
+
+class TestFlaggedLines:
+    def test_an_lrc_on_the_clips_own_clock_fits_with_nothing_flagged(self):
+        song = _song()
+
+        result = _fit_lrc(_lrc(song), _heard(song))
+
+        assert result.status == FITS
+        assert abs(result.shift_s) < 0.05
+        assert result.speed == 1.0
+        assert (result.matched, result.total) == (30, 30)
+        assert (result.mistimed, result.unheard) == ((), ())
+
+    def test_a_cut_verse_flags_the_lines_after_it_and_notes_its_own_as_unheard(self):
+        """The video skips six lines, so the ones after it come early; the spread check passes it."""
+        song = _song()
+        sung = {k: text for k, text in song.items() if not 18 <= k < 24}
+
+        def start(k: int) -> float:
+            return _clip_start(k - 6 if k >= 24 else k)
+
+        result = _fit_lrc(_lrc(song), _heard(sung, clip_start=start))
+
+        assert result.status == FITS
+        assert result.spread_s == 0
+        assert result.mistimed == (24, 25, 26, 27, 28, 29)
+        assert result.unheard == (18, 19, 20, 21, 22, 23)
+        assert flagged_runs(result.mistimed, result.unheard, MIN_FLAGGED_RUN) == [(24, 29)]
+        assert unheard_runs(result.unheard, MIN_UNHEARD_RUN) == [(18, 23)]
+
+    def test_a_stretch_nobody_heard_is_unheard_and_flags_no_run(self):
+        """Lines sung on time but missed by the transcriber, as Domino's second chorus was."""
+        song = _song()
+        sung = {k: text for k, text in song.items() if not 12 <= k < 18}
+
+        result = _fit_lrc(_lrc(song), _heard(sung))
+
+        assert result.status == FITS
+        assert (result.mistimed, result.unheard) == ((), (12, 13, 14, 15, 16, 17))
+        assert flagged_runs(result.mistimed, result.unheard, MIN_FLAGGED_RUN) == []
+        assert unheard_runs(result.unheard, MIN_UNHEARD_RUN) == [(12, 17)]
+
+    def test_single_unheard_lines_scattered_make_no_run(self):
+        song = _song()
+        sung = {k: text for k, text in song.items() if k not in (3, 9, 15, 21)}
+
+        result = _fit_lrc(_lrc(song), _heard(sung))
+
+        assert result.status == FITS
+        assert result.unheard == (3, 9, 15, 21)
+        assert unheard_runs(result.unheard, MIN_UNHEARD_RUN) == []
+
+    def test_a_line_heard_far_from_its_time_is_mistimed_and_one_near_it_is_not(self):
+        song = _song()
+        late = FLAG_TOLERANCE_S + 1.0
+        near = FLAG_TOLERANCE_S / 2
+
+        def start(k: int) -> float:
+            return _clip_start(k) + {7: late, 8: near}.get(k, 0.0)
+
+        result = _fit_lrc(_lrc(song), _heard(song, clip_start=start))
+
+        assert result.status == FITS
+        assert (result.mistimed, result.unheard) == ((7,), ())
+
+    def test_a_line_the_clip_cuts_into_is_checked_from_where_the_clip_starts(self):
+        """Line 0 starts 8 s before the clip and is heard 1 s into it: on time for the
+        start the card shows, 9 s late for its cut-off one."""
+        song = _song()
+
+        def start(k: int) -> float:
+            return 1.0 if k == 0 else _clip_start(k)
+
+        lrc = _lrc(song, clip_start=lambda k: 0.0 if k == 0 else _clip_start(k) + 8.0)
+        result = _fit_lrc(lrc, _heard(song, clip_start=start))
+
+        assert result.status == FITS
+        assert abs(result.shift_s + 8.0) < 0.05
+        assert result.lines[0] == (song[0], 0.0)
+        assert (result.mistimed, result.unheard) == ((), ())
+
+    def test_flagged_lines_number_the_cleaned_lines_not_the_cues(self):
+        """A music-note cue cleans to nothing, so it is no line and shifts none of the numbers."""
+        song = _song(12)
+        lrc = _lrc(song) + f"{_stamp(_clip_start(5) + 2)} ♪\n"
+        sung = {k: text for k, text in song.items() if k != 8}
+
+        result = _fit_lrc(lrc, _heard(sung))
+
+        assert result.status == FITS
+        assert len(result.lines) == 12
+        assert result.unheard == (8,)
+        assert result.lines[8] == (song[8], _clip_start(8))
+
+    def test_the_flags_name_their_lines_when_the_clip_alone_is_typed_in_capitals(self):
+        """Capitals are judged over the cues present: over the whole match a label-only cue is
+        no line, over the clip's cues alone it is one. The flags keep the whole match's lines."""
+        song = _song()
+        caps = {k: text.upper() if k <= 20 else text for k, text in song.items()}
+        lrc = _lrc(caps) + f"{_stamp(_clip_start(5) + 2)} MAN:\n"
+        sung = {k: text for k, text in song.items() if k != 8}
+
+        result = _fit_lrc(lrc, _heard(sung), length=_clip_start(20) + 1)
+
+        assert result.status == FITS
+        assert len(result.lines) == result.total == 21
+        assert result.unheard == (8,)
+        assert result.lines[8][0] == caps[8]
+
+    def test_cues_outside_the_clip_are_not_numbered(self):
+        """The corrected sheet drops lines past the clip's end; the flags count what is left."""
+        song = _song()
+        sung = {k: text for k, text in song.items() if k != 2}
+
+        result = _fit_lrc(_lrc(song), _heard(sung), length=_clip_start(20) + 1)
+
+        assert result.status == FITS
+        assert result.dropped == 9
+        assert result.unheard == (2,)
+        assert len(result.lines) == result.total == 21
+
+    def test_lines_that_end_before_the_clip_begins_are_not_numbered(self):
+        """A video that starts mid-song: the LRC's earlier lines fall off the front of the clip."""
+        song = _song()
+        lead = 20.0  # the LRC's clock runs this far ahead of the clip's
+        before = {k: _line(40 + k + 3) for k in (-3, -2, -1)}  # sung at clip times -5, 0, 5
+        lrc = _lrc({**before, **song}, clip_start=lambda k: _clip_start(k) + lead)
+        sung = {k: text for k, text in song.items() if k != 5}
+
+        result = _fit_lrc(lrc, _heard(sung))
+
+        assert result.status == FITS
+        assert abs(result.shift_s + lead) < 0.05
+        assert result.dropped == 1  # the line wholly before the clip
+        assert len(result.lines) == result.total == 32
+        # The two before lines that overlap the clip's start and the unheard line 5.
+        assert result.unheard == (0, 1, 7)
+        assert result.lines[7][0] == song[5]
+        assert result.lines[0][1] == 0.0  # clamped to the clip's start, as the sheet is
+
+    def test_a_refused_fit_flags_nothing(self):
+        song = _song()
+
+        result = _fit_lrc(_lrc(song), _heard({0: "completely unrelated words here ok"}))
+
+        assert result.status == REFUSED
+        assert (result.mistimed, result.unheard) == ((), ())
+
+    def test_the_two_streams_are_flagged_on_their_own(self):
+        song = _song()
+        sung = {k: text for k, text in song.items() if not 4 <= k < 8}
+
+        full = fit_slice(lrc_to_srt(_lrc(song)), {TRANSCRIBE: _heard(song)}, 300.0)
+        gap = fit_slice(lrc_to_srt(_lrc(song)), {ASR: _heard(sung)}, 300.0)
+
+        assert (full.unheard, gap.unheard) == ((), (4, 5, 6, 7))
+
+    @staticmethod
+    def _video_repeating(song, first: int, last: int) -> list[dict]:
+        """Heard words of a video that sings lines ``first..last`` twice; the LRC has them once."""
+        order = [*range(last + 1), *range(first, last + 1), *range(last + 1, len(song))]
+        words = []
+        for slot, k in enumerate(order):
+            start = _clip_start(slot)
+            words += [
+                {"norm": tok, "start": start + i * 0.6} for i, tok in enumerate(song[k].split())
+            ]
+        return words
+
+    def test_an_extra_repeat_leaves_a_flagged_run_wherever_it_falls(self):
+        """The spread check passes every one of these.
+
+        The median timing follows the majority of lines, so the run is on whichever
+        side of the repeat holds fewer: a repeat late in the song flags the lines
+        after it, one in the middle or early flags the lines before it.
+        """
+        song = _song()
+        runs = {}
+        for first, last in ((24, 27), (14, 17), (4, 7)):
+            result = _fit_lrc(_lrc(song), self._video_repeating(song, first, last))
+            assert result.status == FITS
+            runs[(first, last)] = flagged_runs(result.mistimed, result.unheard, MIN_FLAGGED_RUN)
+
+        assert runs == {(24, 27): [(28, 29)], (14, 17): [(0, 13)], (4, 7): [(0, 3)]}
+
+
+class TestFlaggedRuns:
+    def test_runs_of_at_least_min_run_mistimed_lines_are_reported_first_to_last(self):
+        assert flagged_runs((2, 3, 4, 9, 10, 11, 12), (), 3) == [(2, 4), (9, 12)]
+
+    def test_a_shorter_run_is_left_out(self):
+        assert flagged_runs((2, 3, 9, 10, 11), (), 3) == [(9, 11)]
+
+    def test_a_run_exactly_min_run_long_counts(self):
+        assert flagged_runs((5, 6, 7), (), 3) == [(5, 7)]
+
+    def test_a_run_at_the_start_and_one_at_the_end(self):
+        assert flagged_runs((0, 1, 2, 7, 8, 9), (), 3) == [(0, 2), (7, 9)]
+
+    def test_a_line_heard_on_time_ends_a_run(self):
+        assert flagged_runs((1, 2, 4, 5), (), 3) == []
+
+    def test_unheard_lines_between_mistimed_ones_do_not_end_a_run(self):
+        assert flagged_runs((1, 2, 4, 6), (3, 5), 3) == [(1, 6)]
+
+    def test_unheard_lines_do_not_count_toward_a_run(self):
+        assert flagged_runs((1, 4), (2, 3), 3) == []
+
+    def test_unheard_lines_at_a_runs_edge_are_not_part_of_it(self):
+        assert flagged_runs((3, 4), (0, 1, 2, 5, 6), 2) == [(3, 4)]
+
+    def test_nothing_mistimed_has_no_runs(self):
+        assert flagged_runs((), (1, 2, 3, 4), 2) == []
+
+
+class TestUnheardRuns:
+    def test_runs_at_least_min_run_long_are_reported_first_to_last(self):
+        assert unheard_runs((2, 3, 4, 9, 10, 11, 12), 3) == [(2, 4), (9, 12)]
+
+    def test_a_shorter_run_is_left_out(self):
+        assert unheard_runs((2, 3, 9, 10, 11), 3) == [(9, 11)]
+
+    def test_lines_that_skip_a_number_are_not_one_run(self):
+        assert unheard_runs((1, 2, 4, 5), 3) == []
+
+    def test_a_min_run_of_one_reports_every_line(self):
+        assert unheard_runs((1, 4, 5), 1) == [(1, 1), (4, 5)]
+
+    def test_nothing_unheard_has_no_runs(self):
+        assert unheard_runs((), 3) == []

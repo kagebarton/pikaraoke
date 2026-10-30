@@ -26,6 +26,7 @@ import logging
 import re
 import time
 from pathlib import Path
+from typing import NamedTuple
 
 import requests
 
@@ -69,30 +70,36 @@ def parse_lrc_lines(lrc_text: str) -> tuple[list[str], list[float]]:
     metadata tags, unstamped lines, and stamps with empty text. Output
     is sorted by time.
     """
-    texts: list[str] = []
-    starts: list[float] = []
+    sung = [(start, text) for start, text in lrc_stamps(lrc_text) if text]
+    return [text for _, text in sung], [start for start, _ in sung]
+
+
+def lrc_stamps(lrc_text: str) -> list[tuple[float, str]]:
+    """Every ``(start seconds, text)`` stamp of LRC synced lyrics, sorted by time.
+
+    Keeps the stamps with no text, LRCLIB's mark for where a line ends before a
+    break; :func:`parse_lrc_lines` drops them.
+    """
+    stamps: list[tuple[float, str]] = []
     for raw in lrc_text.splitlines():
-        stamps = []
+        starts = []
         pos = 0
         for m in _LRC_STAMP.finditer(raw):
             if m.start() != pos:
                 break
-            stamps.append(60 * int(m.group(1)) + float(m.group(2)))
+            starts.append(60 * int(m.group(1)) + float(m.group(2)))
             pos = m.end()
         text = raw[pos:].strip()
-        if not stamps or not text:
-            continue
-        for t in stamps:
-            texts.append(text)
-            starts.append(t)
-    order = sorted(range(len(starts)), key=starts.__getitem__)
-    return [texts[i] for i in order], [starts[i] for i in order]
+        stamps.extend((start, text) for start in starts)
+    return sorted(stamps, key=lambda stamp: stamp[0])
 
 
 # LRCLIB synced lines carry only a start stamp; the timing prior needs a
 # span. End each line at the next line's start and hold the final line
 # this long — long enough to re-space a sung line's words, which is all
-# the fill path does with the end (no later cue bounds it).
+# the fill path does with the end (no later cue bounds it). The LRC sheet
+# (srt_slice_fit.lrc_to_srt) ends its last cue here too, but ends a line
+# at a break stamp, which the fill's spans don't.
 LRC_LAST_LINE_HOLD_S = 4.0
 
 
@@ -226,6 +233,10 @@ def _strip_trailing_parens(text: str) -> str:
     return text
 
 
+class LrclibUnavailable(Exception):
+    """Raised when an admin's search can't reach LRCLIB, so an outage isn't shown as no matches."""
+
+
 def search(track_name: str, artist_name: str, *, timeout: float = _REQUEST_TIMEOUT_S) -> list[dict]:
     """``GET /api/search`` by title and artist field. Returns ``[]`` on any failure.
 
@@ -235,12 +246,16 @@ def search(track_name: str, artist_name: str, *, timeout: float = _REQUEST_TIMEO
     raw or pre-cleaned keys.
     """
     track, artist = clean_key(track_name, artist_name)
-    return _search({"track_name": track, "artist_name": artist}, timeout)
+    try:
+        return _search({"track_name": track, "artist_name": artist}, timeout)
+    except LrclibUnavailable as e:
+        logger.warning("%s", e)
+        return []
 
 
 def search_query(query: str, *, timeout: float = _REQUEST_TIMEOUT_S) -> list[dict]:
     """``GET /api/search?q=``: the words anywhere in title, artist or album, as
-    LRCLIB's own site searches. Returns ``[]`` on any failure."""
+    LRCLIB's own site searches. Raises :class:`LrclibUnavailable` on any failure."""
     return _search({"q": query}, timeout)
 
 
@@ -255,8 +270,7 @@ def _search(params: dict[str, str], timeout: float) -> list[dict]:
         resp.raise_for_status()
         records = resp.json()
     except (requests.RequestException, ValueError) as e:
-        logger.warning("LRCLIB search failed for %r: %s", params, e)
-        return []
+        raise LrclibUnavailable(f"LRCLIB search failed for {params!r}: {e}") from e
     time.sleep(_POLITE_SLEEP_S)
     return records if isinstance(records, list) else []
 
@@ -355,16 +369,7 @@ def write_skip_marker(path: Path) -> None:
     write_text_atomic(path, f"[{SKIP_TAG}:1]\n")
 
 
-def is_skip_marker(path: Path) -> bool:
-    """Whether ``path`` is a marker written by :func:`write_skip_marker`."""
-    try:
-        text = path.read_text(encoding="utf-8")
-    except OSError:
-        return False
-    except UnicodeDecodeError as e:
-        # A hand-placed file in another encoding; the marker is always UTF-8.
-        logger.warning("%s is not UTF-8, so it is not a skip marker: %s", path, e)
-        return False
+def _has_skip_tag(text: str) -> bool:
     return any(line.strip().startswith(f"[{SKIP_TAG}:") for line in text.splitlines())
 
 
@@ -466,6 +471,35 @@ def lrc_path(song: Path) -> Path:
     return song.parent / "lyrics" / f"{song.stem}.lrc"
 
 
+class SongLrc(NamedTuple):
+    """A song's ``.lrc`` as read once. ``state`` is "match", "skipped", "missing" or
+    "unreadable"; ``text`` and ``meta`` (as :func:`read_lrc` gives them) only for a match."""
+
+    state: str
+    text: str = ""
+    meta: dict | None = None
+
+
+def read_song_lrc(song: Path) -> SongLrc:
+    """``song``'s LRCLIB choice on disk, so every reader agrees on what counts as a match.
+
+    A file that can't be read, such as a hand-placed one not in UTF-8, is no match:
+    nothing can time from it. Only a debug line here, since the status reads every
+    song's file on each page load; the status shows it and the align stage warns.
+    """
+    path = lrc_path(song)
+    try:
+        text, meta = read_lrc(path)
+    except FileNotFoundError:
+        return SongLrc("missing")
+    except (OSError, UnicodeDecodeError) as e:
+        logger.debug("Could not read the LRCLIB match %s: %s", path, e)
+        return SongLrc("unreadable")
+    if _has_skip_tag(text):
+        return SongLrc("skipped")
+    return SongLrc("match", text, meta)
+
+
 def ensure_lrc(
     song_path: Path, title: str, artist: str, sheet_lines: list[str], media_dur: float | None
 ) -> Path | None:
@@ -476,7 +510,8 @@ def ensure_lrc(
     Persists only successful selections -- a failed or empty search leaves
     no file, so the next call retries instead of baking in a transient
     failure. A skip marker counts as a file on disk, so it is returned as is
-    and nothing is searched.
+    and nothing is searched; so does a file that can't be read, which someone
+    put there.
     """
     path = lrc_path(song_path)
     if path.is_file():

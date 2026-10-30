@@ -14,10 +14,15 @@ first shift and speed (a 25 fps subtitle file against a 23.976 fps film drifts
 about 8 s over three minutes). Pass 2 re-matches with the cues' expected times
 mapped through that fit, which hands a repeated chorus line to the right
 instance, and fits the speed and shift again from its own matches.
+
+An LRCLIB match's synced lyrics fit the same way (:func:`lrc_to_srt` makes them
+subtitles), and a fit also marks the lines heard far from their fitted time and
+the lines nothing was heard for.
 """
 
 import itertools
 import logging
+from bisect import bisect_right
 from dataclasses import dataclass
 from datetime import timedelta
 from statistics import median
@@ -25,6 +30,7 @@ from typing import NamedTuple
 
 import srt
 
+from pikaraoke.lib import lrclib
 from pikaraoke.lib.cue_align import _token_expected_times
 from pikaraoke.lib.joint_match import _tokenise_lines
 from pikaraoke.lib.srt_cues import cue_spans_from_srt, offset_mad_against_cues
@@ -92,6 +98,22 @@ FOUND_MIN_TOKEN_SHARE = 0.5
 # the subtitles' own (shifted) times.
 MIN_MATCHED_SHARE = 0.25
 
+# A fitted line is mistimed when the heard words put its start more than this many
+# seconds from where the fit puts it. Set at GATE A of plans/lyric-source-lists.md
+# on the 17 joint songs: the two LRCs timed to another edit had lines 14-23 s off;
+# on the rest no line was off by more than 9 s, and nearly all by 4 s or less.
+FLAG_TOLERANCE_S = 5.0
+
+# The fewest mistimed lines that make a flagged run, the warning shown before an
+# LRC times a song. A cut verse or an extra repeat moves every line on one side of
+# it; a single mistimed line is a repeated phrase matched to its other instance.
+MIN_FLAGGED_RUN = 2
+
+# The shortest stretch of unheard lines worth a note. Nothing was heard there, so
+# the fit could not check those lines; a single unheard line is an ad-lib, a
+# chant or a line in another language the transcriber skipped.
+MIN_UNHEARD_RUN = 3
+
 
 @dataclass(frozen=True)
 class SliceFit:
@@ -105,7 +127,14 @@ class SliceFit:
     far the first cue inside the clip moves, which a speed change sets apart from
     ``shift_s``. ``srt`` is the corrected slice text. ``heard_source`` and
     ``spread_s`` (median absolute deviation of the anchors) are diagnostics for
-    the calibration report.
+    the calibration report. ``lines``, ``mistimed`` and ``unheard`` are set on
+    ``fits`` only. ``lines`` are the cleaned lines inside the clip (cues cleaned to
+    nothing are not lines), each as ``(text, clip-time start)``; ``mistimed`` and
+    ``unheard`` are indexes into them: the lines heard more than ``FLAG_TOLERANCE_S``
+    from their fitted start, and those nothing was heard for. The flags carry their
+    own lines because cleaning ``srt`` again can number them differently: whether a
+    file is typed in capitals, which decides speaker labels, is judged over the cues
+    it holds.
     """
 
     status: str
@@ -120,6 +149,9 @@ class SliceFit:
     heard_source: str | None = None
     spread_s: float | None = None
     anchors: int = 0
+    lines: tuple[tuple[str, float], ...] = ()
+    mistimed: tuple[int, ...] = ()
+    unheard: tuple[int, ...] = ()
 
 
 def heard_streams(bundle: dict | None, asr_json3: str | None) -> dict[str, list[dict]]:
@@ -145,6 +177,73 @@ def heard_streams(bundle: dict | None, asr_json3: str | None) -> dict[str, list[
         if asr_words:
             streams[ASR] = [{"norm": w["norm"], "start": w["start"]} for w in asr_words]
     return streams
+
+
+def lrc_to_srt(lrc_text: str) -> str:
+    """The synced lines of an LRC as SRT text, so :func:`fit_slice` takes them as subtitles.
+
+    LRC stamps only starts: each line ends at the next later stamp, a blank one
+    included (LRCLIB's mark for a break, so the line doesn't run across the
+    instrumental), and the last holds ``LRC_LAST_LINE_HOLD_S``. Lines stamped at
+    the same start (a duet's two singers) share one cue, as a two-line subtitle
+    does; a cue of no length would be dropped. An LRC with no timed line gives
+    ``""``, which ``fit_slice`` refuses as ``not_srt``.
+    """
+    stamps = lrclib.lrc_stamps(lrc_text)
+    times = [start for start, _ in stamps]
+    cues: list[srt.Subtitle] = []
+    last_start: float | None = None  # as parsed: a timedelta may not give it back exactly
+    for start, text in stamps:
+        if not text:
+            continue
+        if start == last_start:
+            cues[-1].content += "\n" + text
+            continue
+        later = bisect_right(times, start)
+        end = times[later] if later < len(times) else start + lrclib.LRC_LAST_LINE_HOLD_S
+        cues.append(
+            srt.Subtitle(
+                index=0, start=timedelta(seconds=start), end=timedelta(seconds=end), content=text
+            )
+        )
+        last_start = start
+    return srt.compose(cues)
+
+
+def flagged_runs(
+    mistimed: tuple[int, ...], unheard: tuple[int, ...], min_run: int
+) -> list[tuple[int, int]]:
+    """The runs of at least ``min_run`` mistimed lines, as ``(first, last)`` mistimed line.
+
+    Only a line heard near its fitted time ends a run: an unheard line between two
+    mistimed ones says nothing either way, so the run goes on past it.
+    """
+    runs: list[tuple[int, int]] = []
+    current: list[int] = []
+
+    def close() -> None:
+        if len(current) >= min_run:
+            runs.append((current[0], current[-1]))
+        current.clear()
+
+    flagged, skipped = set(mistimed), set(unheard)
+    for line in range(max(mistimed, default=-1) + 1):
+        if line in flagged:
+            current.append(line)
+        elif line not in skipped:
+            close()
+    close()
+    return runs
+
+
+def unheard_runs(unheard: tuple[int, ...], min_run: int) -> list[tuple[int, int]]:
+    """The runs of consecutive ``unheard`` lines at least ``min_run`` long, as ``(first, last)``."""
+    runs = []
+    for _, group in itertools.groupby(enumerate(unheard), key=lambda pair: pair[1] - pair[0]):
+        lines = [line for _, line in group]
+        if len(lines) >= min_run:
+            runs.append((lines[0], lines[-1]))
+    return runs
 
 
 def fit_slice(srt_text: str, streams: dict[str, list[dict]], video_length: float) -> SliceFit:
@@ -178,8 +277,10 @@ def fit_slice(srt_text: str, streams: dict[str, list[dict]], video_length: float
 
 @dataclass(frozen=True)
 class _CueTokens:
-    """The cues' normalised tokens, per cue and flat (with the cue each came from)."""
+    """The cues' cleaned texts, and their normalised tokens per cue and flat (with the cue each
+    came from)."""
 
+    texts: list[str]
     per_cue: list[list[str]]
     norms: list[str]
     cue_of: list[int]
@@ -188,6 +289,7 @@ class _CueTokens:
     def of(cls, texts: list[str]) -> "_CueTokens":
         per_cue = [[norm for norm, _ in toks] for toks in _tokenise_lines(texts)]
         return cls(
+            texts,
             per_cue,
             [norm for toks in per_cue for norm in toks],
             [k for k, toks in enumerate(per_cue) for _ in toks],
@@ -227,11 +329,12 @@ def _fit_one_stream(
             **common,
         )
 
-    inside = {
-        k
+    clip_starts = {
+        k: span[0]
         for k, (start, end) in enumerate(spans)
-        if _clip_span(start, end, speed, shift, video_length) is not None
+        if (span := _clip_span(start, end, speed, shift, video_length)) is not None
     }
+    inside = clip_starts.keys()
     matched = len(found & inside)
     first = min((spans[k][0] for k in inside), default=0.0)
     base = {
@@ -245,7 +348,35 @@ def _fit_one_stream(
     }
     if not inside or matched / len(inside) < MIN_MATCHED_SHARE:
         return SliceFit(REFUSED, reason=TOO_FEW, **base)
-    return SliceFit(FITS, srt=_corrected_srt(raw_cues, speed, shift, video_length), **base)
+    in_clip = sorted(inside)
+    return SliceFit(
+        FITS,
+        srt=_corrected_srt(raw_cues, speed, shift, video_length),
+        lines=tuple((tokens.texts[k], clip_starts[k]) for k in in_clip),
+        **_flagged_lines(in_clip, anchors, clip_starts),
+        **base,
+    )
+
+
+def _flagged_lines(
+    in_clip: list[int], anchors: list[dict], clip_starts: dict[int, float]
+) -> dict[str, tuple[int, ...]]:
+    """The ``in_clip`` cues (indexes into ``spans``) the heard words do not bear out.
+
+    Returns :class:`SliceFit`'s ``mistimed`` (the anchor sits more than
+    FLAG_TOLERANCE_S from the cue's start on the clip, clamped as ``lines`` shows
+    it, so a line the clip cuts into is not flagged for its cut-off start) and
+    ``unheard`` (no anchor), numbering the cues by their place in ``in_clip``, as
+    ``lines`` is.
+    """
+    heard = {anchor["lid"]: anchor["start"] for anchor in anchors}
+    mistimed = tuple(
+        line
+        for line, k in enumerate(in_clip)
+        if k in heard and abs(heard[k] - clip_starts[k]) > FLAG_TOLERANCE_S
+    )
+    unheard = tuple(line for line, k in enumerate(in_clip) if k not in heard)
+    return {"mistimed": mistimed, "unheard": unheard}
 
 
 def _match_by_order(tokens: _CueTokens, words: list[dict]) -> tuple[list[dict], set[int]]:

@@ -14,10 +14,13 @@ from pikaraoke.lib import lrclib
 from pikaraoke.lib.alignment_capture import SCHEMA_VERSION
 from pikaraoke.lib.library_regen import (
     BACKUP_ROOT,
-    CUSTOM_SRT_SUFFIX,
+    CUSTOM_ORIGIN,
+    LRC_ORIGIN,
+    MOVIE_ORIGIN,
     custom_sheet_path,
     list_videos,
     read_bundle,
+    sheet_kind,
 )
 from pikaraoke.lib.metadata_parser import extract_youtube_id
 
@@ -31,14 +34,14 @@ class SongStatus:
     youtube_id: str | None
     category: str  # "current" | "behind" | "no_lyrics" | "not_processed"
     schema_version: int | None
-    origin: str | None  # bundle lyrics.origin: "srt" | "genius" | "custom" | "movie_srt"
-    custom_sheet: bool  # a custom lyric sheet (either kind) on disk: the pick, whatever the bundle says
-    movie_sheet: bool  # ...and it is the movie-subtitles kind (.custom.srt)
+    origin: str | None  # bundle lyrics.origin: "srt" | "genius" | "custom" | "movie_srt" | "lrclib_srt"
+    sheet_kind: str | None  # custom lyric sheet on disk, the pick whatever the bundle says: "custom" | "movie" | "lrclib"
     genius: dict | None  # lyrics.genius: {id, title, artist}
-    lrclib: dict | None  # lyrics.lrclib: trackName, artistName, albumName, duration, id
-    lrclib_state: str  # "used" | "rejected" | "none" | "skipped" | "n/a"
+    lrclib: dict | None  # lyrics.lrclib (an LRCLIB-timed song: its .lrc header): trackName, artistName, albumName, duration, id
+    lrclib_state: str  # "used" | "rejected" | "none" | "skipped" | "unreadable" | "n/a"
     lrclib_reason: str | None  # joint_stats.lrclib_fill.reason, when rejected
     lrclib_filled: int  # lines the LRCLIB fill placed
+    lrc_match: dict | None  # the LRC on disk, as lrclib.record_meta; None: missing, skipped or unreadable
     ytasr_used: bool  # lyrics.ytasr present
     method: str | None  # pipeline_decisions.method_used: "joint" | "cue_align"
     line_count: int | None  # output_summary.line_count
@@ -64,8 +67,10 @@ class SongStatus:
 
 def song_status(song: Path) -> SongStatus:
     bundle = read_bundle(song.parent, song.stem)
-    sheet = custom_sheet_path(song)
-    movie_sheet = sheet is not None and sheet.name.endswith(CUSTOM_SRT_SUFFIX)
+    kind = sheet_kind(custom_sheet_path(song))
+    # Read from disk: bundles from before schema 9 never recorded the match.
+    lrc = lrclib.read_song_lrc(song)
+    lrc_match = lrclib.record_meta(lrc.meta) if lrc.state == "match" else None
     if bundle is None:
         karaoke = song.parent / "karaoke" / f"{song.stem}.ass"
         category = "no_lyrics" if karaoke.is_file() else "not_processed"
@@ -75,13 +80,13 @@ def song_status(song: Path) -> SongStatus:
             category=category,
             schema_version=None,
             origin=None,
-            custom_sheet=sheet is not None,
-            movie_sheet=movie_sheet,
+            sheet_kind=kind,
             genius=None,
             lrclib=None,
             lrclib_state="n/a",
             lrclib_reason=None,
             lrclib_filled=0,
+            lrc_match=lrc_match,
             ytasr_used=False,
             method=None,
             line_count=None,
@@ -98,20 +103,20 @@ def song_status(song: Path) -> SongStatus:
     method = (bundle.get("pipeline_decisions") or {}).get("method_used")
     origin = lyrics.get("origin")
     fill = joint.get("lrclib_fill") or {}
-    state = _lrclib_state(song, origin, lyrics, fill)
+    state = _lrclib_state(lrc, origin, lyrics, fill)
     return SongStatus(
         path=song,
         youtube_id=extract_youtube_id(str(song)),
         category="behind" if version < SCHEMA_VERSION else "current",
         schema_version=version,
         origin=origin,
-        custom_sheet=sheet is not None,
-        movie_sheet=movie_sheet,
+        sheet_kind=kind,
         genius=lyrics.get("genius") or None,
-        lrclib=_lrclib_match(lyrics),
+        lrclib=_lrclib_match(lyrics) or (_lrc_match_on_disk(lrc) if origin == LRC_ORIGIN else None),
         lrclib_state=state,
         lrclib_reason=fill.get("reason") if state == "rejected" else None,
         lrclib_filled=len(fill.get("filled_lids") or []),
+        lrc_match=lrc_match,
         ytasr_used=bool(lyrics.get("ytasr")),
         method=method,
         line_count=summary.get("line_count"),
@@ -147,13 +152,24 @@ def _lrclib_match(lyrics: dict) -> dict | None:
     return ref if ref and ref.get("id") is not None else None
 
 
-def _lrclib_state(song: Path, origin: str | None, lyrics: dict, fill: dict) -> str:
+def _lrc_match_on_disk(lrc: lrclib.SongLrc) -> dict | None:
+    """The LRCLIB record behind the song's ``.lrc``, from its header; None when it has none.
+
+    A song timed by an LRCLIB match runs the cue route, whose bundle records no match: the
+    file is the only record of which one timed it.
+    """
+    return lrc.meta if lrc.state == "match" and lrc.meta.get("id") is not None else None
+
+
+def _lrclib_state(lrc: lrclib.SongLrc, origin: str | None, lyrics: dict, fill: dict) -> str:
     """How LRCLIB figures in a song timed from a lyric sheet (Genius or custom): the
     disk says what the admin chose now, the bundle says what the last run did with it."""
-    if origin not in ("genius", "custom"):
+    if origin not in ("genius", CUSTOM_ORIGIN):
         return "n/a"
-    if lrclib.is_skip_marker(lrclib.lrc_path(song)):
+    if lrc.state == "skipped":
         return "skipped"
+    if lrc.state == "unreadable":  # kept as placed, so no search replaces it
+        return "unreadable"
     if fill.get("eligible"):
         return "used"
     if _lrclib_match(lyrics):
@@ -178,10 +194,17 @@ def library_statuses(folder: Path) -> list[SongStatus]:
 
 
 # The song lists the web UI offers, by name; the overview counts are the same rules.
+# The by-source lists go by what the last run used, so a song can be on several lists.
 SONG_LISTS: dict[str, Callable[[SongStatus], bool]] = {
     "behind": lambda s: s.category == "behind",
     "poor": lambda s: s.poor,
     "no_lyrics": lambda s: s.category == "no_lyrics",
+    "caption": lambda s: s.origin == "srt",
+    "movie": lambda s: s.origin == MOVIE_ORIGIN,
+    "lrc": lambda s: s.origin == LRC_ORIGIN,
+    "genius": lambda s: s.origin == "genius",
+    "custom": lambda s: s.origin == CUSTOM_ORIGIN,
+    "no_timed_source": lambda s: s.method == "joint" and s.lrc_match is None,
     "all": lambda s: True,
 }
 

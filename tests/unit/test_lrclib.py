@@ -67,9 +67,10 @@ class TestSearch:
         assert mock_get.call_args.kwargs["params"] == {"q": "Song (Live) Artist"}
 
     @patch("pikaraoke.lib.lrclib.requests.get", side_effect=requests.RequestException("boom"))
-    def test_network_error_returns_empty(self, _get):
+    def test_network_error_is_empty_for_the_pipeline_and_raised_for_an_admins_search(self, _get):
         assert lrclib.search("T", "A") == []
-        assert lrclib.search_query("T A") == []
+        with pytest.raises(lrclib.LrclibUnavailable):
+            lrclib.search_query("T A")
 
     @patch("pikaraoke.lib.lrclib.time.sleep")
     @patch("pikaraoke.lib.lrclib.requests.get")
@@ -143,7 +144,7 @@ class TestSnapshotRestore:
         lrc.unlink()  # a new Genius id drops it
         lrclib.restore_file(lrc, snapshot)
 
-        assert lrclib.is_skip_marker(lrc)
+        assert lrclib.read_song_lrc(tmp_path / "Song.mp4").state == "skipped"
         assert not lrc.with_name(lrc.name + ".tmp").exists()
 
     def test_a_record_comes_back_with_its_provenance(self, tmp_path):
@@ -180,22 +181,13 @@ class TestSnapshotRestore:
 
 
 class TestSkipMarker:
-    def test_marker_is_told_apart_from_a_real_lrc(self, tmp_path):
-        marker = tmp_path / "lyrics" / "Marker.lrc"
-        real = tmp_path / "lyrics" / "Real.lrc"
+    def test_a_marker_is_written_whole_and_reads_as_skipped(self, tmp_path):
+        song = tmp_path / "Song---dQw4w9WgXcQ.mp4"
+        marker = lrclib.lrc_path(song)
         lrclib.write_skip_marker(marker)
-        lrclib.write_lrc(real, {"id": 1, "trackName": "T", "syncedLyrics": _SYNCED_AB})
 
-        assert lrclib.is_skip_marker(marker)
-        assert not lrclib.is_skip_marker(real)
-        assert not lrclib.is_skip_marker(tmp_path / "lyrics" / "Missing.lrc")
+        assert lrclib.read_song_lrc(song).state == "skipped"
         assert not marker.with_name(marker.name + ".tmp").exists()
-
-    def test_a_file_that_is_not_utf8_is_not_a_marker(self, tmp_path):
-        lrc = tmp_path / "Song.lrc"
-        lrc.write_bytes("[ti:Caf\xe9]\n[00:01.00]hello\n".encode("cp1252"))
-
-        assert not lrclib.is_skip_marker(lrc)
 
     def test_ensure_lrc_returns_the_marker_without_searching(self, tmp_path):
         song_path = tmp_path / "Song---dQw4w9WgXcQ.mp4"
@@ -206,6 +198,19 @@ class TestSkipMarker:
             result = ensure_lrc(song_path, "T", "A", ["hello world"], 120.0)
 
         assert result == marker
+        mock_search.assert_not_called()
+
+    def test_ensure_lrc_keeps_a_file_it_cannot_read_without_searching(self, tmp_path):
+        song_path = tmp_path / "Song---dQw4w9WgXcQ.mp4"
+        placed = lrclib.lrc_path(song_path)
+        placed.parent.mkdir()
+        placed.write_bytes("[00:01.00]caf\xe9\n".encode("cp1252"))
+
+        with patch("pikaraoke.lib.lrclib.search") as mock_search:
+            result = ensure_lrc(song_path, "T", "A", ["hello world"], 120.0)
+
+        assert result == placed
+        assert placed.read_bytes() == "[00:01.00]caf\xe9\n".encode("cp1252")
         mock_search.assert_not_called()
 
     def test_the_fill_finds_no_cues_in_the_marker(self, tmp_path):
@@ -229,6 +234,24 @@ class TestSkipMarker:
         assert fills == []
         assert stats["eligible"] is False
         assert stats["reason"] == "no_mapping"
+
+
+class TestReadSongLrc:
+    def test_each_state_of_the_songs_lrc(self, tmp_path):
+        songs = {name: tmp_path / f"{name}---dQw4w9WgXcQ.mp4" for name in ("M", "S", "U", "X")}
+        lrclib.write_lrc(
+            lrclib.lrc_path(songs["M"]), {"id": 7, "trackName": "T", "syncedLyrics": _SYNCED_AB}
+        )
+        lrclib.write_skip_marker(lrclib.lrc_path(songs["S"]))
+        lrclib.lrc_path(songs["U"]).write_bytes("[00:01.00]caf\xe9\n".encode("cp1252"))
+
+        match = lrclib.read_song_lrc(songs["M"])
+
+        assert (match.state, match.meta["id"]) == ("match", 7)
+        assert parse_lrc_lines(match.text)[0] == ["hello world", "goodbye world"]
+        assert lrclib.read_song_lrc(songs["S"]) == ("skipped", "", None)
+        assert lrclib.read_song_lrc(songs["U"]) == ("unreadable", "", None)
+        assert lrclib.read_song_lrc(songs["X"]) == ("missing", "", None)
 
 
 class TestSelectCandidate:
@@ -373,6 +396,17 @@ class TestParseLrcLines:
         texts, starts = parse_lrc_lines("[00:30.00][00:10.00] Chorus\n[00:20.00] Verse\n")
         assert texts == ["Chorus", "Verse", "Chorus"]
         assert starts == [10.0, 20.0, 30.0]
+
+
+class TestLrcStamps:
+    def test_blank_stamps_are_kept_and_metadata_is_not(self):
+        lrc = "[ar:Artist]\n[00:20.00] Real line\nno stamp here\n[00:10.00]\n[00:25.00][00:05.00] Hook\n"
+        assert lrclib.lrc_stamps(lrc) == [
+            (5.0, "Hook"),
+            (10.0, ""),
+            (20.0, "Real line"),
+            (25.0, "Hook"),
+        ]
 
 
 class TestMapLinesToCues:

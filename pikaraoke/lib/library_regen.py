@@ -15,6 +15,7 @@ from collections.abc import Callable, Collection
 from dataclasses import dataclass, field, replace
 from datetime import datetime, timezone
 from pathlib import Path
+from typing import NamedTuple
 
 import srt
 
@@ -106,7 +107,7 @@ class Plan:
 
     ``lrclib_record`` / ``lrclib_skip`` carry an admin's LRCLIB choice (a
     chosen record, or no match at all); see :func:`apply_lrclib_choice`.
-    ``custom_text`` is a custom lyric sheet (either kind) the admin just saved,
+    ``custom_text`` is a custom lyric sheet (of any kind) the admin just saved,
     which the run writes before it reads it; see :func:`apply_custom_choice`.
     """
 
@@ -138,6 +139,7 @@ class SongJob:
 # caption, and History reads origins from old bundles where no file says the kind.
 CUSTOM_ORIGIN = "custom"
 MOVIE_ORIGIN = "movie_srt"
+LRC_ORIGIN = "lrclib_srt"
 
 
 def is_genius_reuse(plan: Plan | None) -> bool:
@@ -221,23 +223,36 @@ def find_local_srt(song: Path) -> Path | None:
     return None
 
 
+class SheetKind(NamedTuple):
+    """One kind of custom sheet: its file suffix, the lyrics origin a run from it
+    records, and its plan's label."""
+
+    suffix: str
+    origin: str
+    label: str
+
+
 # The admin's own lyrics for a song, kept in the library's ``lyrics/`` folder in one
-# of two kinds: the typed lines (``.custom.txt``), or movie subtitles pasted as an
-# SRT with clip times (``.custom.srt``, timed on the cue route). The file is the
-# one record that the song uses them: a bundle's provenance is ignored by a reset
-# and a transcribe run deletes the bundle. A song keeps one sheet, whichever kind.
-CUSTOM_TEXT_SUFFIX = ".custom.txt"
-CUSTOM_SRT_SUFFIX = ".custom.srt"
-CUSTOM_SHEET_SUFFIXES = (CUSTOM_TEXT_SUFFIX, CUSTOM_SRT_SUFFIX)
+# of three kinds: the typed lines (``.custom.txt``), movie subtitles pasted as an
+# SRT with clip times (``.custom.srt``), or an LRCLIB match's lines fitted to the
+# clip as an SRT (``.lrclib.srt``); the last two are timed on the cue route. The
+# file is the one record that the song uses them: a bundle's provenance is ignored
+# by a reset and a transcribe run deletes the bundle. A song keeps one sheet,
+# whichever kind. The kinds are also the repair sources that save one.
+SHEETS = {
+    "custom": SheetKind(".custom.txt", CUSTOM_ORIGIN, "custom sheet"),
+    "movie": SheetKind(".custom.srt", MOVIE_ORIGIN, "movie subtitles"),
+    "lrclib": SheetKind(".lrclib.srt", LRC_ORIGIN, "LRCLIB timing"),
+}
 
 
-def custom_sheet_file(song: Path, suffix: str) -> Path:
-    """Where ``song``'s custom sheet of the kind ``suffix`` lives, whether or not it exists."""
-    return song.parent / "lyrics" / f"{song.stem}{suffix}"
+def custom_sheet_file(song: Path, kind: str) -> Path:
+    """Where ``song``'s custom sheet of the ``kind`` lives, whether or not it exists."""
+    return song.parent / "lyrics" / f"{song.stem}{SHEETS[kind].suffix}"
 
 
 def _sheet_files(song: Path) -> list[Path]:
-    return [custom_sheet_file(song, suffix) for suffix in CUSTOM_SHEET_SUFFIXES]
+    return [custom_sheet_file(song, kind) for kind in SHEETS]
 
 
 def custom_sheet_path(song: Path) -> Path | None:
@@ -245,31 +260,29 @@ def custom_sheet_path(song: Path) -> Path | None:
     return next((sheet for sheet in _sheet_files(song) if sheet.is_file()), None)
 
 
-def custom_sheet_plan(song: Path, text: str | None = None) -> Plan:
-    """The plan that times ``song`` from its typed custom sheet.
+def sheet_kind(sheet: Path | None) -> str | None:
+    """The kind of the custom sheet at ``sheet`` (``"custom"``, ``"movie"`` or ``"lrclib"``), or None.
 
-    ``text`` is a sheet the admin just typed, for the run to write first.
+    The only place a sheet's suffix is tested; ``None`` in, for a song with no sheet, gives None.
     """
+    if sheet is None:
+        return None
+    return next((kind for kind, k in SHEETS.items() if sheet.name.endswith(k.suffix)), None)
+
+
+def sheet_plan(song: Path, kind: str, text: str | None = None) -> Plan:
+    """The plan that times ``song`` from its custom sheet of the ``kind``; the
+    ``movie`` and ``lrclib`` kinds run the cue route.
+
+    ``text`` is a sheet the admin just saved, for the run to write first.
+    """
+    sheet = SHEETS[kind]
     return Plan(
         kind="seed",
-        lyrics_path=custom_sheet_file(song, CUSTOM_TEXT_SUFFIX),
-        seed={"lyrics_origin": CUSTOM_ORIGIN},
+        lyrics_path=custom_sheet_file(song, kind),
+        seed={"lyrics_origin": sheet.origin},
         custom_text=text,
-        label="custom sheet",
-    )
-
-
-def movie_sheet_plan(song: Path, text: str | None = None) -> Plan:
-    """The plan that times ``song`` from its movie-subtitles sheet, on the cue route.
-
-    ``text`` is the clip-timed SRT the admin just saved, for the run to write first.
-    """
-    return Plan(
-        kind="seed",
-        lyrics_path=custom_sheet_file(song, CUSTOM_SRT_SUFFIX),
-        seed={"lyrics_origin": MOVIE_ORIGIN},
-        custom_text=text,
-        label="movie subtitles",
+        label=sheet.label,
     )
 
 
@@ -279,12 +292,8 @@ def custom_plan(job: SongJob) -> Plan | None:
     Every plan chosen without a repair starts here, a reset included: the sheet
     wins until a repair to another source removes it.
     """
-    sheet = custom_sheet_path(job.song_path)
-    if sheet is None:
-        return None
-    if sheet.name.endswith(CUSTOM_SRT_SUFFIX):
-        return movie_sheet_plan(job.song_path)
-    return custom_sheet_plan(job.song_path)
+    kind = sheet_kind(custom_sheet_path(job.song_path))
+    return sheet_plan(job.song_path, kind) if kind else None
 
 
 def resolve_plan(job: SongJob, *, reset: bool) -> Plan:
@@ -672,8 +681,8 @@ def apply_custom_choice(job: SongJob) -> None:
     """Make the song's custom sheet match the job: written, kept or removed.
 
     A plan that carries ``custom_text`` writes the admin's sheet of its kind and
-    removes the other kind, and a repair to another source
-    (:attr:`SongJob.replaces_custom`) removes both; the backup taken before the
+    removes the other kinds, and a repair to another source
+    (:attr:`SongJob.replaces_custom`) removes them all; the backup taken before the
     run still holds them. Every other job keeps what is there, so a plan that
     missed the sheet costs one run, never the admin's lyrics.
     """
@@ -691,8 +700,8 @@ def apply_custom_choice(job: SongJob) -> None:
 
 
 def snapshot_lyric_files(song: Path) -> dict[Path, bytes | None]:
-    """The bytes of the files a regen rewrites or deletes: the ``.lrc`` and both
-    kinds of custom sheet (None: no such file). Taken before anything is changed."""
+    """The bytes of the files a regen rewrites or deletes: the ``.lrc`` and every
+    kind of custom sheet (None: no such file). Taken before anything is changed."""
     return {
         path: lrclib.snapshot_file(path) for path in (lrclib.lrc_path(song), *_sheet_files(song))
     }
@@ -897,10 +906,14 @@ def backup_text_folders(folder: Path, stems: list[str] | None = None) -> Path | 
 #   ``LyricsFetchStage``, per E1's gated fill). Wiping them would force a
 #   re-fetch of every genius song's variant on the next run for no benefit --
 #   ``ensure_lrc`` already reuses an on-disk file unconditionally.
-# - ``lyrics/<stem>.custom.txt`` / ``.custom.srt`` an admin's own lyric sheet,
-#   typed or pasted from a movie. It is hand-made, so a reset must not lose it;
-#   only a repair to another source removes it.
-KEEP_ON_RESET = {"subtitles": ASR_JSON3_SUFFIX, "lyrics": (".lrc", *CUSTOM_SHEET_SUFFIXES)}
+# - ``lyrics/<stem>.custom.txt`` / ``.custom.srt`` / ``.lrclib.srt`` an admin's own
+#   lyric sheet, typed, pasted from a movie or fitted from an LRCLIB match. It is
+#   hand-made, so a reset must not lose it; only a repair to another source
+#   removes it.
+KEEP_ON_RESET = {
+    "subtitles": ASR_JSON3_SUFFIX,
+    "lyrics": (".lrc", *(sheet.suffix for sheet in SHEETS.values())),
+}
 
 
 def clear_output_folders(folder: Path, stems: list[str] | None = None) -> None:
