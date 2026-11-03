@@ -19,6 +19,8 @@ from pikaraoke.lib.library_regen import (
     MOVIE_ORIGIN,
     SHEETS,
     RegenError,
+    is_edited_kind,
+    repair_source,
 )
 from pikaraoke.lib.library_status import HistoryEntry, SongStatus, length_gap_s
 from pikaraoke.lib.library_tools import (
@@ -44,6 +46,7 @@ from pikaraoke.lib.srt_slice_fit import (
     flagged_runs,
     unheard_runs,
 )
+from pikaraoke.lib.word_edit import EDIT_LINE_MAX_CHARS, WordsCleaned, WordSheet
 
 logger = logging.getLogger(__name__)
 
@@ -189,17 +192,41 @@ def _rejected_texts(reason: str | None) -> tuple[str, str]:
     return _("not checked"), _("Not checked on the last run.")
 
 
+def _edited_name(name: str) -> str:
+    """``name`` as the source of lyrics whose words an admin edited: "LRCLIB (edited)"."""
+    return _("%(source)s (edited)") % {"source": name}
+
+
 def _source_name(status: SongStatus) -> str:
-    if status.origin == "genius":
+    name = _origin_name(status)
+    return _edited_name(name) if status.edited else name
+
+
+def _name_of_origin(origin: str | None) -> str | None:
+    """A lyrics ``origin`` in words, or None for one that names no source."""
+    if origin == "genius":
         return _("Genius")
-    if status.origin == CUSTOM_ORIGIN:
+    if origin == CUSTOM_ORIGIN:
         return _("Custom lyrics")
-    if status.origin == MOVIE_ORIGIN:
+    if origin == MOVIE_ORIGIN:
         return _("Movie subtitles")
-    if status.origin == LRC_ORIGIN:
+    if origin == LRC_ORIGIN:
         return "LRCLIB"
-    if status.origin == "srt":
+    if origin == "srt":
         return _("YouTube captions")
+    return None
+
+
+def _sheet_source_name(sheet: WordSheet) -> str:
+    """The source of the cue sheet an Edit words page shows, which a bundle may not agree with."""
+    name = _name_of_origin(SHEETS[sheet.kind].origin) or "—"
+    return _edited_name(name) if sheet.edited else name
+
+
+def _origin_name(status: SongStatus) -> str:
+    name = _name_of_origin(status.origin)
+    if name:
+        return name
     if status.category == "no_lyrics":
         return _("No lyrics")
     if status.category == "not_processed":
@@ -330,15 +357,18 @@ def _lrclib_fit(status: SongStatus) -> tuple[str | None, str, bool]:
     return fit, _("No LRCLIB match was found."), True
 
 
+def _cue_route_text(status: SongStatus) -> str:
+    if status.origin == MOVIE_ORIGIN:
+        return _("Lyrics from the movie's subtitles, timed against the subtitles' own line times.")
+    if status.origin == LRC_ORIGIN:
+        return _("Lyrics from an LRCLIB match, timed against its own line times.")
+    return _("Lyrics from the YouTube caption, timed against the caption's own line times.")
+
+
 def _route_text(status: SongStatus) -> str | None:
     if status.method == "cue_align":
-        if status.origin == MOVIE_ORIGIN:
-            return _(
-                "Lyrics from the movie's subtitles, timed against the subtitles' own line times."
-            )
-        if status.origin == LRC_ORIGIN:
-            return _("Lyrics from an LRCLIB match, timed against its own line times.")
-        return _("Lyrics from the YouTube caption, timed against the caption's own line times.")
+        text = _cue_route_text(status)
+        return f"{text} " + _("The words were edited here.") if status.edited else text
     if status.method == "joint":
         if status.origin == CUSTOM_ORIGIN:
             if status.ytasr_used:
@@ -373,9 +403,9 @@ def _lrclib_label(match: dict | None) -> str:
 
 
 def _pick(entry: HistoryEntry) -> tuple:
-    """What a version's lyric pick is: its source, and the Genius song or the custom words."""
+    """What a version's lyric pick is: its source, and the Genius song or the sheet's words."""
     if entry.origin in {sheet.origin for sheet in SHEETS.values()}:
-        return (entry.origin, entry.lines)
+        return (entry.origin, entry.edited, entry.lines)
     return (entry.origin, (entry.genius or {}).get("id"))
 
 
@@ -396,6 +426,8 @@ def _versions(history: list[HistoryEntry]) -> list[Version]:
             genius_text, lrclib_text = _("LRCLIB timing"), None
         else:
             genius_text, lrclib_text = _("YouTube captions"), None
+        if entry.edited:
+            genius_text = _edited_name(genius_text)
         older_lrclib = (older.lrclib or {}).get("id") if older else lrclib_id
         lrclib_changed = lrclib_text is not None and lrclib_id != older_lrclib
         if lrclib_changed and lrclib_id is not None:
@@ -453,6 +485,7 @@ def song_info():
         history=history,
         has_backups=any(not v.current for v in history),
         can_regenerate=video and tools.can_regenerate(song),
+        can_edit_words=video and tools.can_edit_words(song),
         busy=video and tools.is_busy(song),
     )
 
@@ -476,7 +509,7 @@ def regenerate():
 def _current_source(status: SongStatus) -> str | None:
     """Which repair source the song's next regenerate uses, for the page's "current" tag."""
     if status.sheet_kind is not None:
-        return status.sheet_kind  # a sheet's kind names its repair source
+        return repair_source(status.sheet_kind)
     if status.origin == "srt":
         return "caption"
     if status.origin == "genius":
@@ -525,12 +558,46 @@ def repair_page():
         name=k.song_manager.filename_from_path(song),
         has_youtube_id=status.youtube_id is not None,
         current_source=_current_source(status),
+        current_edited=is_edited_kind(status.sheet_kind),
         preselect=source if source in REPAIR_SOURCES else None,
         current_genius_id=(status.genius or {}).get("id"),
         custom_prefill=start["text"],
         custom_query=start["query"],
         movie_prefill=start["movie"],
         lrc_match=_lrc_match(status),
+    )
+
+
+@song_info_bp.route("/song_info/edit_words")
+def edit_words_page():
+    """Edit words: fix the lines of a cue-timed song's lyrics one by one, each keeping its time."""
+    k = get_karaoke_instance()
+    if not is_admin():
+        flash(_("You don't have permission to edit words"), "is-danger")
+        return redirect(url_for("files.browse"))
+    song = library_song(k, request.args.get("song"))
+    if song is None:
+        abort(400)
+    tools = k.library_tools
+    if not (tools.is_video(song) and tools.can_edit_words(song)):
+        return redirect(url_for("song_info.song_info", song=song))
+    try:
+        sheet = tools.word_sheet(song)
+    except RegenError as e:
+        flash(str(e), "is-danger")
+        return redirect(url_for("song_info.song_info", song=song))
+
+    return render_template(
+        "song_edit_words.html",
+        site_title=get_site_name(),
+        title=_("Edit words"),
+        song=song,
+        name=k.song_manager.filename_from_path(song),
+        source=_sheet_source_name(sheet),
+        lines=sheet.lines,
+        starts=[_mmss(start) for start, _end in sheet.spans],
+        max_chars=EDIT_LINE_MAX_CHARS,
+        busy=tools.is_busy(song),
     )
 
 
@@ -1030,6 +1097,30 @@ def repair():
         return _error(_card_text(_slice_card(e.check)), 400)
     except LrcTimingRefused as e:
         return _error(_card_text(_lrc_card(e.check)), 400)
+    except RegenError as e:
+        return _error(str(e), 400)
+    return jsonify({"success": True})
+
+
+@song_info_bp.route("/song_info/edit_words", methods=["POST"])
+def edit_words():
+    """Queue a regeneration that rewords the song's lines, keeping their times.
+
+    ``original`` is the lines the page opened with and ``lines`` its boxes. A save the
+    cleaning would change is refused with each such line's cleaned text, for the page to
+    show before the admin saves again.
+    """
+    if not is_admin():
+        return _error(_("Admin only"), 403)
+    k = get_karaoke_instance()
+    song = posted_song(k)
+    if song is None:
+        return _error(_("Not a song in the library"), 400)
+    body = request.get_json(silent=True)
+    try:
+        k.library_tools.edit_words(song, body.get("original"), body.get("lines"))
+    except WordsCleaned as e:
+        return jsonify({"success": False, "error": str(e), "cleaned": e.cleaned}), 400
     except RegenError as e:
         return _error(str(e), 400)
     return jsonify({"success": True})

@@ -18,6 +18,8 @@ from dataclasses import asdict, dataclass, field, replace
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
+import srt
+
 from pikaraoke.lib import lrclib
 from pikaraoke.lib.download_manager import DownloadManager
 from pikaraoke.lib.events import EventSystem
@@ -50,11 +52,15 @@ from pikaraoke.lib.library_regen import (
     custom_plan,
     custom_sheet_file,
     default_query,
+    edited_kind,
     fetch_or_prompt_plan,
     find_local_srt,
     gate_on_disk_caption,
+    is_edited,
+    is_edited_kind,
     media_duration,
     read_bundle,
+    repair_source,
     reuse_plan,
     sheet_plan,
     watch_url,
@@ -73,6 +79,7 @@ from pikaraoke.lib.metadata_parser import extract_youtube_id
 from pikaraoke.lib.processing_manager import ProcessingManager
 from pikaraoke.lib.song_manager import SongManager
 from pikaraoke.lib.song_match import SongIndex, similar_groups
+from pikaraoke.lib.srt_cues import cue_spans_from_srt
 from pikaraoke.lib.srt_slice_fit import (
     FITS,
     SliceFit,
@@ -80,14 +87,25 @@ from pikaraoke.lib.srt_slice_fit import (
     heard_streams,
     lrc_to_srt,
 )
+from pikaraoke.lib.word_edit import WordSheet, edited_srt
 from pikaraoke.lib.youtube_dl import ASR_JSON3_SUFFIX
 
 logger = logging.getLogger(__name__)
 
 BUSY_MESSAGE = "This song has a regen waiting or running."
+UNREADABLE_SHEET_MESSAGE = (
+    "This song's subtitles can't be read or hold no lyric lines, so its words can't be "
+    "edited. Repair lyrics can replace them."
+)
 
-# The lyric sources :meth:`LibraryTools.repair` takes.
-REPAIR_SOURCES = ("caption", "genius", *SHEETS, "transcribe")
+# The lyric sources :meth:`LibraryTools.repair` takes: the edited sheet kinds are no
+# source, a word edit is not a repair.
+REPAIR_SOURCES = (
+    "caption",
+    "genius",
+    *(kind for kind in SHEETS if not is_edited_kind(kind)),
+    "transcribe",
+)
 
 # Fetched Genius songs kept, so a repair's preview, its LRCLIB step and the
 # final queue scrape the page once.
@@ -746,6 +764,73 @@ class LibraryTools:
         job.replaces_custom = source not in SHEETS
         self._queue(job, reset=True, label="Repair")
 
+    def can_edit_words(self, song_path: str) -> bool:
+        """Whether the song's next regenerate replays a cue sheet, so its words can be edited.
+
+        Reads no sheet, so a page can ask on every view; :meth:`word_sheet` is the one
+        that finds out whether the sheet can be read.
+        """
+        return self._cue_plan(song_path) is not None
+
+    def word_sheet(self, song_path: str) -> WordSheet:
+        """The cue sheet the song's next regenerate reads, as an edit sees it.
+
+        Raises :class:`RegenError`, with a message for the admin, for a song that
+        :meth:`can_edit_words` refuses and for a sheet that can't be read or holds no
+        lyric lines once cleaned (logged).
+        """
+        found = self._cue_plan(song_path)
+        if found is None:
+            raise RegenError(
+                "This song isn't timed from a caption or subtitles, so its words can't be "
+                "edited here."
+            )
+        plan, kind = found
+        try:
+            lines, spans = cue_spans_from_srt(plan.lyrics_path.read_text(encoding="utf-8"))
+        except (OSError, ValueError, OverflowError, srt.SRTParseError) as e:
+            logger.warning("Could not read the cue sheet %s: %s", plan.lyrics_path.name, e)
+            raise RegenError(UNREADABLE_SHEET_MESSAGE) from e
+        if not lines:
+            logger.warning("The cue sheet %s holds no lyric lines", plan.lyrics_path.name)
+            raise RegenError(UNREADABLE_SHEET_MESSAGE)
+        return WordSheet(kind=kind, lines=lines, spans=spans, edited=is_edited(plan.lyrics_path))
+
+    def _cue_plan(self, song_path: str) -> tuple[Plan, str] | None:
+        """The plan the song's next regenerate runs and the kind an edit of it saves as, or None.
+
+        None unless that run replays an SRT through the cue route: a YouTube caption,
+        movie subtitles, an LRCLIB match, or the edited sheet of one of those (whose
+        kind a second edit keeps); the plan's origin says which.
+        """
+        job = self._regen_job(song_path)
+        plan = job.plan if job else None
+        if plan is None or plan.kind != "seed" or plan.lyrics_path is None:
+            return None
+        kind = edited_kind(plan.seed.get("lyrics_origin"))
+        return (plan, kind) if kind else None
+
+    def edit_words(self, song_path: str, original: object, lines: object) -> None:
+        """Queue a regen that replaces the words of the song's cue sheet, keeping line times.
+
+        ``original`` is the lines the admin's page opened with and ``lines`` its boxes
+        (see :func:`~pikaraoke.lib.word_edit.edited_srt`, which refuses a stale or
+        unusable save). The edit is saved as the song's edited sheet of the same
+        source, which replaces that source's own sheet. The source is unchanged, so the
+        run keeps the caption in ``subtitles/``. The song's files are backed up
+        first. Raises :class:`RegenError`, with a message for the admin, when the edit
+        can't be queued; nothing has changed on disk by then.
+        """
+        if not self.is_video(song_path):
+            raise RegenError("Lyrics tools work on video songs only.")
+        if self.is_busy(song_path):
+            raise RegenError(BUSY_MESSAGE)
+        sheet = self.word_sheet(song_path)
+        text = edited_srt(sheet, original, lines)
+        job = self._song_job(song_path)
+        job.plan = sheet_plan(job.song_path, sheet.kind, text)
+        self._queue(job, reset=False, label="Edit words")
+
     def open_run(self, mode: str) -> None:
         """Open a bulk run (``stale``, ``all`` or ``reset``) over the library's video songs.
 
@@ -1338,10 +1423,15 @@ class LibraryTools:
         """The lyric source a song has today: ``source``, and for Genius its title and artist.
 
         Custom (typed lines) and movie (subtitles) mean a sheet on disk, the record the
-        run's groups go by, bundle or not.
+        run's groups go by, bundle or not. The edited sheet of a cue source names that
+        source, with ``edited`` set.
         """
         if status.sheet_kind is not None:
-            return {"source": status.sheet_kind}
+            source = repair_source(status.sheet_kind)
+            now = {"source": "captions" if source == "caption" else source}
+            if is_edited_kind(status.sheet_kind):
+                now["edited"] = True
+            return now
         if status.category == "no_lyrics":
             return {"source": "transcribed"}
         if status.category == "not_processed":

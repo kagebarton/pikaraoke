@@ -7,6 +7,9 @@ Shared helpers for working with uploader-synced SRT cue times:
   matcher consumes — the SRT cue-align path's line->time input. Speaker
   labels, ``*`` song markers and dialogue dashes are stripped, and a caption
   file typed in capitals comes back in sentence case.
+- :func:`clean_cue_texts` is the per-cue cleaning on its own, one text per cue
+  in its own position, and :func:`cues_to_srt` writes cleaned lines back as an
+  SRT, so a sheet's words can be edited without moving a line's time.
 - :func:`offset_mad_against_cues` fits the robust median display lead of a
   set of audio placements against a cue reference, with a MAD bail-out when
   the anchors are too few or too spread to trust a single constant offset.
@@ -15,11 +18,12 @@ Shared helpers for working with uploader-synced SRT cue times:
 """
 
 import re
+from datetime import timedelta
 from statistics import median
 
 import srt
 
-from pikaraoke.lib.genius_lyrics import clean_srt_line
+from pikaraoke.lib.genius_lyrics import clean_srt_line, strip_srt_markup
 
 # A caption file this share of capitals (or more) was typed in all caps and is
 # recased. Decided per file, so one shouted line in a normally cased file stays
@@ -31,20 +35,22 @@ _ALL_CAPS_MIN_SHARE = 0.9
 # are display noise on the karaoke screen, and a speaker label is also a token
 # that would be timed as sung.
 #
-# Decoration that may sit in front of a speaker label: dialogue dash, song star,
-# musical note, italic tag.
-_LEADING_DECORATION = r"(?:[-*♪♫\s]|<[^>]+>)*"
+# Decoration that may sit in front of a speaker label: dialogue dash, song star. Tags and
+# note glyphs are gone by then (:func:`_clean_once`).
+_LEADING_DECORATION = r"[-*\s]*"
 # "MULAN:" or "MEN: ..." at a cue line's start. Capitals only, so a lyric like
-# "Listen: ..." survives.
+# "Listen: ..." survives. Group 2 is the label, which :func:`_drop_label` checks.
 _SPEAKER_LABEL_RE = re.compile(
-    rf"^({_LEADING_DECORATION})[A-Z][A-Z0-9.'’&/+ -]{{1,29}}:(?=\s|$)\s*"
+    rf"^({_LEADING_DECORATION})([A-Z][A-Z0-9.'&/+ -]{{1,29}}):(?=\s|$)\s*"
 )
 # A dialogue dash: at a line start (after any decoration but a dash, as in "* - What?";
-# letting the prefix take dashes too backtracks quadratically), after a sentence end
-# ("- Hakuna matata. - What?"), or glued to the next speaker's first word ("Be a man
-# -With all"). Many releases write it glued ("-What?"); none of the library's subtitles
-# split a word across cues ("-derful"). A spaced dash mid-sentence ("wait - what") stays.
-_DIALOGUE_DASH_RE = re.compile(r"^((?:[*♪♫\s]|<[^>]+>)*)-+\s*|(?<=[.!?])\s+-+\s*|\s+-+(?=[^\s-])")
+# letting the prefix take dashes too backtracks quadratically) or after a sentence end
+# ("- Hakuna matata. - What?"), with any dashes after it ("- - What?"), or glued to the
+# next speaker's first word ("Be a man -With all"). Many releases write it glued
+# ("-What?"); none of the library's subtitles split a word across cues ("-derful"). A
+# spaced dash mid-sentence ("wait - what") stays.
+# The glued dash's spaces start at a run's start: a match tried inside a long run rescans it.
+_DIALOGUE_DASH_RE = re.compile(r"^([*\s]*)-[-\s]*|(?<=[.!?])\s+-[-\s]*|(?<!\s)\s+-+(?=[^\s-])")
 # A "*" standing alone as a song marker; a censored "f***" keeps its stars.
 _SONG_STAR_RE = re.compile(r"(?<!\S)\*+(?!\S)")
 
@@ -71,39 +77,100 @@ def cue_spans_from_srt(srt_text: str) -> tuple[list[str], list[tuple[float, floa
     Applies the same per-cue cleanup as the lyric-align stage's SRT
     load (clean + drop empty), so the returned texts are positionally
     identical to the lyric lines the matcher consumed — the spans are
-    the timing that load step throws away. Subtitle marks that are not
-    words (speaker labels, ``*`` song markers, dialogue dashes) are
-    stripped first. A file typed in capitals is recased here too: on the
-    cue route the aligner's text is the karaoke's word text, so display
-    case can't be fixed downstream. Speaker labels are left alone in such
-    a file, where every line would look like one.
+    the timing that load step throws away. See :func:`clean_cue_texts` for
+    what the cleanup strips and recases.
     """
     cues = list(srt.parse(srt_text))
-    all_caps = _is_all_caps([clean_srt_line(sub.content) for sub in cues])
-    texts: list[str] = []
-    spans: list[tuple[float, float]] = []
-    for sub in cues:
-        cleaned = clean_srt_line(_strip_subtitle_marks(sub.content, labels=not all_caps))
-        if cleaned:
-            texts.append(cleaned)
-            spans.append((sub.start.total_seconds(), sub.end.total_seconds()))
-    if all_caps:
-        texts = [_recase_line(text) for text in texts]
-    return texts, spans
+    cleaned = clean_cue_texts([sub.content for sub in cues])
+    kept = [(text, sub) for text, sub in zip(cleaned, cues) if text]
+    return (
+        [text for text, _ in kept],
+        [(sub.start.total_seconds(), sub.end.total_seconds()) for _, sub in kept],
+    )
 
 
-def _strip_subtitle_marks(content: str, labels: bool) -> str:
-    """Raw cue content with speaker labels, song stars and dialogue dashes removed.
+def clean_cue_texts(contents: list[str]) -> list[str]:
+    """Each cue's cleaned text in its own position, ``""`` for one that cleans to nothing.
 
-    Works per cue line, since a label or dash is only a mark at a line's start.
+    Subtitle marks that are not words (speaker labels, ``*`` song markers,
+    dialogue dashes) are stripped first. A file typed in capitals is recased
+    too: on the cue route the aligner's text is the karaoke's word text, so
+    display case can't be fixed downstream. The capitals rule is decided over
+    the whole list, and speaker labels are left alone in such a file, where
+    every line would look like one.
     """
-    lines = []
-    for line in content.split("\n"):
-        if labels:
-            line = _SPEAKER_LABEL_RE.sub(r"\1", line)
-        line = _DIALOGUE_DASH_RE.sub(r"\1 ", line)
-        lines.append(_SONG_STAR_RE.sub("", line))
-    return "\n".join(lines)
+    all_caps = _is_all_caps([clean_srt_line(content) for content in contents])
+    cleaned = [_clean_cue(content, labels=not all_caps) for content in contents]
+    return [_recase_line(text) for text in cleaned] if all_caps else cleaned
+
+
+def _clean_cue(content: str, labels: bool) -> str:
+    """One cue's text with its marks and noise stripped and its lines joined by single spaces.
+
+    Marks are stripped from each line before the join, so a label or dash on a later line is
+    judged at its own line's start, never as part of the line above. The joined text is cleaned
+    again until it stops changing, so a cleaned line cleans to itself: the join can still make a
+    label, as a capitals line above a kept "U2:" does.
+    """
+    text = _clean_once(content, labels)
+    while (again := _clean_once(text, labels)) != text:
+        text = again
+    return text
+
+
+def _clean_once(content: str, labels: bool) -> str:
+    """Tags and stage directions go before the marks, so a label behind them
+    ("(softly) MARA: hey", "<i>MEN:</i> go") is at its line's start."""
+    lines = strip_srt_markup(content).splitlines()
+    return clean_srt_line("\n".join(_strip_line_marks(line, labels) for line in lines))
+
+
+def cues_to_srt(lines: list[str], spans: list[tuple[float, float]]) -> str:
+    """One cue per line at its span: the inverse of :func:`cue_spans_from_srt` on cleaned lines.
+
+    Cues are numbered here and kept in the given order: ``srt.compose``'s own
+    renumbering would drop a zero-length cue and sort the rest by start, so a
+    line the page shows could vanish or move on save.
+    """
+    return srt.compose(
+        (
+            srt.Subtitle(
+                index=index,
+                start=timedelta(seconds=start),
+                end=timedelta(seconds=end),
+                content=line,
+            )
+            for index, (line, (start, end)) in enumerate(zip(lines, spans, strict=True), start=1)
+        ),
+        reindex=False,
+    )
+
+
+def _strip_line_marks(line: str, labels: bool) -> str:
+    """One cue line with its speaker labels, song stars and dialogue dashes removed.
+
+    Repeated until nothing changes, since stripping one mark can expose another at the line's
+    start: a second label ("MEN: MARA: hey") or a dash between stars ("* - * - go"). Every
+    repeat removes a mark, so the repeats end.
+    """
+    while True:
+        stripped = _SPEAKER_LABEL_RE.sub(_drop_label, line) if labels else line
+        stripped = _SONG_STAR_RE.sub("", _DIALOGUE_DASH_RE.sub(r"\1 ", stripped))
+        if stripped == line:
+            return line
+        line = stripped
+
+
+def _drop_label(match: re.Match[str]) -> str:
+    """A speaker label's match without the label, or kept whole when sentence case writes it
+    as it stands.
+
+    A file typed in capitals keeps its labels and is recased. Its "U2:" or "I I:" comes out
+    unchanged, and the next cleaning, which no longer sees a file in capitals, must not take
+    it for a label. "MULAN:", "R2-D2:" and "M.I.A.:" recase to something else and are labels.
+    """
+    label = match.group(2)
+    return match.group(0) if _recase_line(label) == label else match.group(1) + " "
 
 
 def _is_all_caps(texts: list[str]) -> bool:
