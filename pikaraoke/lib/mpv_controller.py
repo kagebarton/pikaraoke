@@ -100,7 +100,7 @@ class MpvController:
 
     def __init__(self) -> None:
         self._player: mpv.MPV | None = None
-        self._lock = threading.RLock()  # guards filter rebuilds
+        self._lock = threading.RLock()  # guards filter rebuilds and pause writes
         self._duration_ready = threading.Event()
         self.is_running = False
 
@@ -108,6 +108,8 @@ class MpvController:
         self.position: float = 0.0
         self.duration: float = 0.0
         self.is_idle: bool = True
+        # Not observed: written wherever this class sets mpv's pause, so a
+        # caller reading it right after a change never sees the old value.
         self.is_paused: bool = False
 
         # OSD dimensions (coalesced from two observers)
@@ -226,6 +228,10 @@ class MpvController:
             image_display_duration="inf",
             osd_margin_x=0,
             osd_margin_y=0,
+            # Size and place karaoke (.ass) lyrics against the screen, not the
+            # video picture, so a letterboxed video doesn't shrink and raise them.
+            sub_ass_scale_with_window=True,
+            sub_ass_force_margins=True,
             terminal=False,
             input_vo_keyboard=True,
         )
@@ -244,7 +250,6 @@ class MpvController:
         p.observe_property("time-pos", self._on_time_pos)
         p.observe_property("duration", self._on_duration)
         p.observe_property("idle-active", self._on_idle_active)
-        p.observe_property("pause", self._on_pause)
         p.observe_property("osd-width", self._on_osd_dim)
         p.observe_property("osd-height", self._on_osd_dim)
 
@@ -318,13 +323,6 @@ class MpvController:
         except Exception:
             log.exception("_on_idle_active error")
 
-    def _on_pause(self, _name, value):
-        try:
-            if value is not None:
-                self.is_paused = bool(value)
-        except Exception:
-            log.exception("_on_pause error")
-
     def _on_osd_dim(self, name, value):
         # Each observer delivers one dimension at a time. Coalesce into a pair
         # and fire resize only when the complete (w, h) pair changes.
@@ -387,10 +385,11 @@ class MpvController:
 
         # Set before loadfile to guard _on_idle_active
         self.is_idle = False
-        self.is_paused = False
 
         try:
-            p.pause = False  # also clear MPV's pause property (pause-on-start fix)
+            with self._lock:
+                p.pause = False  # also clear MPV's pause property (pause-on-start fix)
+                self.is_paused = False
             self.position = 0.0
 
             # Reset duration alongside the readiness event: if _on_duration never
@@ -501,8 +500,10 @@ class MpvController:
 
     @_safe
     def toggle_pause(self) -> None:
-        """Toggle pause state. is_paused is updated by _on_pause observer."""
-        self._player.cycle("pause")
+        """Toggle pause state, reading the result back from mpv."""
+        with self._lock:
+            self._player.cycle("pause")
+            self.is_paused = bool(self._player.pause)
 
     @_safe
     def set_pitch(self, semitones: int) -> None:
@@ -634,7 +635,9 @@ class MpvController:
     def restart(self) -> None:
         """Seek to 0 and unpause."""
         self._player.command("seek", 0, "absolute")
-        self._player.pause = False
+        with self._lock:
+            self._player.pause = False
+            self.is_paused = False
 
     # ── Overlay rendering ─────────────────────────────────────────────────────
 
