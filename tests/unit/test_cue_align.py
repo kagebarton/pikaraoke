@@ -1,5 +1,6 @@
 """Unit tests for the cue-anchored windowed alignment core (pure logic)."""
 
+import numpy as np
 import pytest
 
 from pikaraoke.lib.cue_align import (
@@ -13,6 +14,7 @@ from pikaraoke.lib.cue_align import (
     segment_by_gaps,
     split_section_to_lines,
 )
+from pikaraoke.lib.onset_snap import HOP_S
 
 
 def _words(*spans: tuple[str, float, float]) -> list[dict]:
@@ -145,6 +147,19 @@ class TestSegmentByGaps:
         first, second = segment_by_gaps(cues, duration=62.5)
         assert first.t1 == 30.5
         assert second.t0 == 30.0
+
+    def test_a_duet_sections_end_follows_its_latest_ending_line(self):
+        # Line 0 (singer A, held to 6.0) outlasts line 1 (singer B).
+        first, _ = segment_by_gaps([(0.0, 6.0), (1.0, 3.0), (10.0, 12.0)], duration=13.0)
+        assert first.t1 == 6.75
+
+
+def _env(duration_s: float, sung: list[tuple[float, float]]) -> np.ndarray:
+    """A dB envelope that is sung (-20) inside ``sung`` and silent (-70) elsewhere."""
+    env = np.full(int(duration_s / HOP_S) + 1, -70.0)
+    for a, b in sung:
+        env[int(a / HOP_S) : int(b / HOP_S)] = -20.0
+    return env
 
 
 class TestSplitSectionToLines:
@@ -432,7 +447,7 @@ class TestRepaceBadLines:
             return _words(("ee", 8.1, 8.5), ("ff", 8.6, 9.0))
 
         out, stats = repace_bad_lines(objs, cues, lines, lines, realign=realign)
-        assert calls == [(4, 8.0, 10.0)]
+        assert calls == [(4, 7.25, 10.75)]  # the cue window, padded
         assert out[4]["source"] == SOURCE_REALIGN
         assert [w["start"] for w in out[4]["words"]] == [8.1, 8.6]
         assert stats["n_realigned"] == 1 and stats["n_repaced"] == 0
@@ -525,6 +540,439 @@ class TestRepaceBadLines:
         assert out[4]["end"] == pytest.approx(95.0)
 
 
+class TestPartialLines:
+    """A line the align timed only partly is rescued, and never shown with words missing."""
+
+    def _song(self, *words: tuple[str, float, float], text: str = "ee ff gg"):
+        """Four anchors plus line 4 (cue 8-9) with ``words`` timed out of ``text``."""
+        objs, cues, lines = _anchor_lines(4)
+        cues.append((8.0, 9.0))
+        lines.append(text)
+        objs.append(_line(4, text, *words))
+        return objs, cues, lines
+
+    def test_a_realign_timing_fewer_words_keeps_the_line_and_guesses_the_rest(self):
+        objs, cues, lines = self._song(
+            ("ee", 8.0, 8.3), ("ff", 8.4, 8.7), ("gg", 8.8, 9.1), text="ee ff gg hh"
+        )
+
+        def realign(lid, t0, t1):
+            return _words(("ee", 8.0, 8.3), ("ff", 8.4, 8.7))
+
+        out, stats = repace_bad_lines(objs, cues, lines, lines, realign=realign)
+        assert out[4]["source"] == SOURCE
+        assert [w["word"] for w in out[4]["words"]] == ["ee", "ff", "gg", "hh"]
+        assert out[4]["words"][3]["start"] == pytest.approx(9.1)  # runs on from "gg"
+        assert stats["n_realigned"] == 0 and stats["n_repaced"] == 0
+        assert stats["n_guessed_words"] == 1 and stats["guessed_word_line_ids"] == [4]
+
+    def test_a_guessed_tail_keeps_the_lines_pace(self):
+        objs, cues, lines = self._song(("ee", 8.0, 8.3), text="ee ff gg")
+        out, _stats = repace_bad_lines(objs, cues, lines, lines)
+        _ee, ff, gg = out[4]["words"]
+        assert (ff["start"], ff["end"]) == pytest.approx((8.3, 8.6))
+        assert (gg["start"], gg["end"]) == pytest.approx((8.6, 8.9))
+        assert out[4]["end"] == pytest.approx(8.9)
+
+    def test_a_guessed_tail_ends_by_the_next_lines_first_word(self):
+        objs, cues, lines = self._song(("ee", 8.0, 8.3), text="ee ff gg")
+        cues.append((8.7, 9.5))
+        lines.append("a a")
+        objs.append(_line(5, "a a", ("a", 8.7, 9.0), ("a", 9.1, 9.4)))
+        out, _stats = repace_bad_lines(objs, cues, lines, lines)
+        _ee, ff, gg = out[4]["words"]
+        assert (ff["start"], gg["start"], gg["end"]) == pytest.approx((8.3, 8.5, 8.7))
+
+    def test_a_guessed_tail_ends_by_the_lines_window(self):
+        # Cue 8.0-8.4: its window ends a pad after, at 9.15, short of the tail's 9.5.
+        objs, cues, lines = self._song(("ee", 8.0, 8.3), text="ee ff gg hh ii")
+        cues[4] = (8.0, 8.4)
+        out, _stats = repace_bad_lines(objs, cues, lines, lines)
+        assert out[4]["end"] == pytest.approx(9.15)
+
+    def test_a_guessed_word_is_capped_at_the_longest_word(self):
+        objs, cues, lines = self._song(("ee", 8.0, 9.0), text="ee ff")
+        cues[4] = (8.0, 12.0)
+        out, _stats = repace_bad_lines(objs, cues, lines, lines, max_word_dur=0.6)
+        ff = out[4]["words"][1]
+        assert ff["end"] - ff["start"] == pytest.approx(0.6)
+
+    def test_a_guessed_head_runs_back_no_further_than_the_previous_line(self):
+        objs, cues, lines = self._song(("ff", 8.3, 8.6), ("gg", 8.7, 9.0), text="ee ff gg")
+        ee = repace_bad_lines(objs, cues, lines, lines)[0][4]["words"][0]
+        assert (ee["start"], ee["end"]) == pytest.approx((8.0, 8.3))
+        lines[3] = "b b"  # its own text, so no repeat-run containment applies
+        objs[3] = _line(3, "b b", ("b", 6.0, 6.3), ("b", 6.4, 8.2))  # held to 8.2
+        ee = repace_bad_lines(objs, cues, lines, lines)[0][4]["words"][0]
+        assert (ee["start"], ee["end"]) == pytest.approx((8.2, 8.3))
+
+    def test_a_guessed_middle_word_sits_between_its_neighbours(self):
+        objs, cues, lines = self._song(("ee", 8.0, 8.3), ("gg", 8.8, 9.0), text="ee ff gg")
+        out, _stats = repace_bad_lines(objs, cues, lines, lines)
+        ff = out[4]["words"][1]
+        assert ff["word"] == "ff"
+        assert 8.3 <= ff["start"] and ff["end"] <= 8.8
+
+    def test_a_guessed_middle_word_between_touching_neighbours_shares_the_first(self):
+        objs, cues, lines = self._song(("ee", 8.0, 8.3), ("gg", 8.3, 8.6), text="ee ff gg")
+        ee, ff, gg = repace_bad_lines(objs, cues, lines, lines)[0][4]["words"]
+        assert (ee["start"], ee["end"]) == pytest.approx((8.0, 8.15))
+        assert (ff["start"], ff["end"]) == pytest.approx((8.15, 8.3))
+        assert (gg["start"], gg["end"]) == (8.3, 8.6)
+
+    def test_a_guessed_tail_past_a_timed_word_overrunning_the_bound_shares_its_slot(self):
+        # A duet partner's line starts at 8.7, while "ff" is still held to 8.9.
+        objs, cues, lines = self._song(("ee", 8.0, 8.3), ("ff", 8.4, 8.9), text="ee ff gg hh")
+        cues.append((8.7, 9.5))
+        lines.append("a a")
+        objs.append(_line(5, "a a", ("a", 8.7, 9.0), ("a", 9.1, 9.4)))
+        words = repace_bad_lines(objs, cues, lines, lines)[0][4]["words"]
+        assert [w["word"] for w in words] == ["ee", "ff", "gg", "hh"]
+        assert [w["start"] for w in words[1:]] == pytest.approx([8.4, 8.5, 8.6])
+        assert all(w["end"] - w["start"] == pytest.approx(0.1) for w in words[1:])
+        assert words[-1]["end"] == pytest.approx(8.7)
+
+    def test_a_guessed_head_before_a_word_at_the_previous_lines_end_shares_its_slot(self):
+        objs, cues, lines = self._song(("ff", 8.2, 8.6), ("gg", 8.7, 9.0), text="ee ff gg")
+        lines[3] = "b b"
+        objs[3] = _line(3, "b b", ("b", 6.0, 6.3), ("b", 6.4, 8.2))  # held to ff's start
+        ee, ff, _gg = repace_bad_lines(objs, cues, lines, lines)[0][4]["words"]
+        assert (ee["start"], ee["end"]) == pytest.approx((8.2, 8.4))
+        assert (ff["start"], ff["end"]) == pytest.approx((8.4, 8.6))
+
+    def test_a_repeated_phrase_missing_its_tail_is_guessed_after_the_timed_words(self):
+        # "no more" twice, the second pair untimed, and the timed pair late in the cue.
+        # Matched by expected time the timed words take the second pair's tokens, and the
+        # guesses fill the first pair ahead of them; in order, they are the first pair.
+        objs, cues, lines = self._song(
+            ("no", 8.7, 8.8), ("more,", 8.9, 9.0), text="no more, no more"
+        )
+        out, stats = repace_bad_lines(objs, cues, lines, lines)
+        words = out[4]["words"]
+        assert [w["word"] for w in words] == ["no", "more,", "no", "more"]
+        assert [(w["start"], w["end"]) for w in words[:2]] == [(8.7, 8.8), (8.9, 9.0)]
+        assert words[2]["start"] == pytest.approx(9.0)
+        assert words[3]["end"] == pytest.approx(9.2)
+        assert stats["n_guessed_words"] == 2
+
+    def test_a_guessed_tail_after_a_kept_line_past_its_window_is_not_shown_for_no_time(self):
+        # A clean line sung 1.9 s after its cue is kept off-cue; its words end past the
+        # window (9.75), so the window alone would leave "gg" no room at all.
+        objs, cues, lines = self._song(("ee", 9.9, 10.2), ("ff", 10.3, 10.6))
+        _ee, ff, gg = repace_bad_lines(objs, cues, lines, lines)[0][4]["words"]
+        assert (ff["start"], ff["end"]) == pytest.approx((10.3, 10.45))
+        assert (gg["start"], gg["end"]) == pytest.approx((10.45, 10.6))
+
+    def test_guessed_words_keep_the_lyrics_own_spelling(self):
+        objs, cues, lines = self._song(("ee", 8.0, 8.3), text="ee Ff,")
+        out, _stats = repace_bad_lines(objs, cues, lines, lines)
+        assert out[4]["words"][1]["word"] == "Ff,"
+
+    def test_an_unplaced_line_is_filled_over_its_cue_not_its_window(self):
+        objs, cues, lines = self._song(text="ee ff")
+        env = _env(14.0, [(8.3, 10.6)])
+        out, stats = repace_bad_lines(objs, cues, lines, lines, realign=lambda *_: None, env=env)
+        assert out[4]["source"] == SOURCE_FILL
+        assert (out[4]["start"], out[4]["end"]) == pytest.approx((8.0, 9.0))
+        assert stats["n_guessed_words"] == 0
+
+    def test_a_first_word_dragged_into_the_lead_in_is_cut_to_the_bound(self):
+        objs, cues, lines = self._song(("ee", 8.0, 8.3), ("ff", 8.4, 8.8))
+        dragged = _words(("ee", 7.0, 7.9), ("ff", 8.0, 8.4), ("gg", 8.5, 9.0))
+        out, stats = repace_bad_lines(objs, cues, lines, lines, realign=lambda *_: dragged)
+        assert out[4]["source"] == SOURCE_REALIGN
+        first = out[4]["words"][0]
+        assert (first["start"], first["end"]) == pytest.approx((7.5, 7.9))  # cue start - slack
+        assert out[4]["start"] == pytest.approx(7.5)
+        assert stats["n_realigned"] == 1
+
+    def test_a_first_word_with_too_little_left_past_the_bound_is_still_rejected(self):
+        objs, cues, lines = self._song(("ee", 8.0, 8.3), ("ff", 8.4, 8.8))
+        before_the_line = _words(("ee", 7.0, 7.52), ("ff", 8.0, 8.4), ("gg", 8.5, 9.0))
+        out, stats = repace_bad_lines(objs, cues, lines, lines, realign=lambda *_: before_the_line)
+        assert out[4]["source"] == SOURCE
+        assert stats["n_realigned"] == 0
+
+    def test_a_last_word_past_the_end_bound_is_still_rejected(self):
+        objs, cues, lines = self._song(("ee", 8.0, 8.3), ("ff", 8.4, 8.8))
+        parked = _words(("ee", 8.0, 8.3), ("ff", 8.4, 8.8), ("gg", 9.6, 10.2))
+        out, stats = repace_bad_lines(objs, cues, lines, lines, realign=lambda *_: parked)
+        assert out[4]["source"] == SOURCE
+        assert stats["n_realigned"] == 0 and stats["n_guessed_words"] == 1
+
+
+class TestCrammedLines:
+    """A word for every token is not enough: zero-length words count as missing."""
+
+    CRAMMED = (("ee", 8.0, 8.3), ("ff", 8.3, 8.3), ("gg", 8.3, 8.3), ("hh", 8.3, 8.8))
+    TIMED = (("ee", 8.0, 8.3), ("ff", 8.3, 8.5), ("gg", 8.5, 8.7), ("hh", 8.7, 8.9))
+
+    def _song(self, *words: tuple[str, float, float]):
+        """Four anchors plus line 4 (cue 8-9, "ee ff gg hh") with ``words``."""
+        objs, cues, lines = _anchor_lines(4)
+        cues.append((8.0, 9.0))
+        lines.append("ee ff gg hh")
+        objs.append(_line(4, "ee ff gg hh", *words))
+        return objs, cues, lines
+
+    def test_a_line_with_zero_length_words_asks_a_realign_and_keeps_one_that_times_more(self):
+        objs, cues, lines = self._song(*self.CRAMMED)
+        calls = []
+
+        def realign(lid, w0, w1):
+            calls.append(lid)
+            return _words(*self.TIMED)
+
+        out, stats = repace_bad_lines(objs, cues, lines, lines, realign=realign)
+        assert calls == [4]
+        assert out[4]["source"] == SOURCE_REALIGN
+        assert [(w["start"], w["end"]) for w in out[4]["words"]] == [
+            (8.0, 8.3),
+            (8.3, 8.5),
+            (8.5, 8.7),
+            (8.7, 8.9),
+        ]
+        assert stats["n_realigned"] == 1 and stats["crammed_line_ids"] == [4]
+
+    def test_it_keeps_its_own_words_when_the_realign_times_no_more(self):
+        objs, cues, lines = self._song(*self.CRAMMED)
+        out, stats = repace_bad_lines(
+            objs, cues, lines, lines, realign=lambda *_: _words(*self.CRAMMED)
+        )
+        assert out[4]["source"] == SOURCE
+        assert [(w["start"], w["end"]) for w in out[4]["words"]] == [
+            (8.0, 8.3),
+            (8.3, 8.3),
+            (8.3, 8.3),
+            (8.3, 8.8),
+        ]
+        assert stats["n_realigned"] == 0 and stats["crammed_line_ids"] == [4]
+        assert stats["n_guessed_words"] == 0 and stats["n_repaced"] == 0
+
+    def test_a_line_with_every_word_timed_asks_nothing(self):
+        objs, cues, lines = self._song(*self.TIMED)
+
+        def realign(lid, w0, w1):
+            raise AssertionError("no re-align expected")
+
+        out, stats = repace_bad_lines(objs, cues, lines, lines, realign=realign)
+        assert out[4]["source"] == SOURCE
+        assert stats["crammed_line_ids"] == [] and stats["n_windows"] == 0
+
+    def test_only_the_line_with_a_word_for_every_token_is_crammed(self):
+        objs, cues, lines = self._song(*self.CRAMMED)
+        cues.append((10.0, 11.0))
+        lines.append("ii jj")
+        objs.append(_line(5, "ii jj", ("ii", 10.0, 10.3)))  # a word short, none zero-length
+        _out, stats = repace_bad_lines(objs, cues, lines, lines, realign=lambda *_: None)
+        assert stats["crammed_line_ids"] == [4]
+        assert stats["guessed_word_line_ids"] == [5]
+
+
+class TestStartAfterPrevious:
+    """A re-aligned first word may not start while the previous line's last word still sounds."""
+
+    def _song(self, *realigned: tuple[str, float, float], cue3: tuple[float, float] = (6.0, 7.0)):
+        """Line 3 (cue ``cue3``)'s last word ends at 8.2; line 4 (cue 8-9, "ee ff gg") has
+        only "ff" timed. Returns the rescue's output for ``realign`` answering with
+        ``realigned``."""
+        objs, cues, lines = _anchor_lines(3)
+        cues.append(cue3)
+        lines.append("bb cc")
+        objs.append(_line(3, "bb cc", ("bb", 6.0, 6.3), ("cc", 7.0, 8.2)))
+        cues.append((8.0, 9.0))
+        lines.append("ee ff gg")
+        objs.append(_line(4, "ee ff gg", ("ff", 8.5, 8.7)))
+        return repace_bad_lines(objs, cues, lines, lines, realign=lambda *_: _words(*realigned))
+
+    def test_a_first_word_on_the_previous_lines_last_word_starts_where_it_ends(self):
+        out, stats = self._song(("ee", 8.0, 8.5), ("ff", 8.5, 8.7), ("gg", 8.7, 8.9))
+        assert out[4]["source"] == SOURCE_REALIGN and stats["n_realigned"] == 1
+        first = out[4]["words"][0]
+        assert (first["start"], first["end"]) == pytest.approx((8.2, 8.5))
+        assert out[4]["start"] == pytest.approx(8.2)
+
+    def test_with_too_little_of_the_word_left_the_line_keeps_its_own_words(self):
+        out, stats = self._song(("ee", 8.0, 8.22), ("ff", 8.5, 8.7), ("gg", 8.7, 8.9))
+        assert out[4]["source"] == SOURCE and stats["n_realigned"] == 0
+        ff = next(w for w in out[4]["words"] if w["word"] == "ff")
+        assert (ff["start"], ff["end"]) == (8.5, 8.7)
+        assert [w["word"] for w in out[4]["words"]] == ["ee", "ff", "gg"]  # the rest guessed
+
+    def test_a_caption_sung_over_this_one_does_not_bound_it(self):
+        # Line 3's caption runs 1.5 s into line 4's: a duet, so line 4 starts on it.
+        out, stats = self._song(("ee", 8.0, 8.22), ("ff", 8.5, 8.7), cue3=(6.0, 9.5))
+        assert out[4]["source"] == SOURCE_REALIGN and out[4]["start"] == 8.0
+
+    def test_a_caption_shown_a_little_into_this_one_still_bounds_it(self):
+        out, stats = self._song(("ee", 8.0, 8.22), ("ff", 8.5, 8.7), cue3=(6.0, 8.3))
+        assert out[4]["source"] == SOURCE and stats["n_realigned"] == 0
+
+    def test_a_filled_previous_line_does_not_bound_it(self):
+        objs, cues, lines = _anchor_lines(3)
+        cues.append((6.0, 8.4))
+        lines.append("bb cc")
+        objs.append(_line(3, "bb cc"))  # nothing timed: paced across its cue, to 8.4
+        cues.append((8.0, 9.0))
+        lines.append("ee ff gg")
+        objs.append(_line(4, "ee ff gg", ("ff", 8.5, 8.7)))
+
+        def realign(lid, w0, w1):
+            return _words(("ee", 8.0, 8.22), ("ff", 8.5, 8.7)) if lid == 4 else None
+
+        out, _stats = repace_bad_lines(objs, cues, lines, lines, realign=realign)
+        assert out[3]["source"] == SOURCE_FILL and out[3]["end"] == pytest.approx(8.4)
+        assert out[4]["source"] == SOURCE_REALIGN and out[4]["start"] == 8.0
+
+    def test_a_first_word_after_the_previous_lines_end_is_untouched(self):
+        out, stats = self._song(("ee", 8.3, 8.5), ("ff", 8.5, 8.7), ("gg", 8.7, 8.9))
+        assert out[4]["source"] == SOURCE_REALIGN and stats["n_realigned"] == 1
+        assert out[4]["words"][0]["start"] == 8.3
+
+
+class TestRescueWindow:
+    """A line missing words is re-aligned over a window out to where its own singing stops."""
+
+    def _song(self, next_cue: tuple[float, float] | None = None):
+        """Four anchors, line 4 ("ee ff gg", cue 8-9) timed only in part, and optionally a
+        clean line 5 after it."""
+        objs, cues, lines = _anchor_lines(4)
+        cues.append((8.0, 9.0))
+        lines.append("ee ff gg")
+        objs.append(_line(4, "ee ff gg", ("ee", 8.0, 8.3), ("ff", 8.4, 8.8)))
+        if next_cue is not None:
+            c0, _c1 = next_cue
+            cues.append(next_cue)
+            lines.append("hh ii")
+            objs.append(_line(5, "hh ii", ("hh", c0 + 0.1, c0 + 0.4), ("ii", c0 + 0.5, c0 + 0.9)))
+        return objs, cues, lines
+
+    @staticmethod
+    def _window(song, env=None, duration=None) -> tuple[float, float]:
+        """The ``(w0, w1)`` the re-align of line 4 is handed."""
+        calls = []
+
+        def realign(lid, w0, w1):
+            calls.append((lid, w0, w1))
+            return None
+
+        objs, cues, lines = song
+        repace_bad_lines(objs, cues, lines, lines, realign=realign, env=env, duration=duration)
+        assert [lid for lid, *_ in calls] == [4]
+        return calls[0][1:]
+
+    def test_without_an_envelope_the_window_is_the_cue_padded(self):
+        assert self._window(self._song((14.0, 15.0))) == (7.25, 9.75)
+
+    def test_a_hold_into_silence_ends_the_window_a_pad_into_the_silence(self):
+        env = _env(16.0, [(8.3, 10.6), (14.2, 15.0)])
+        window = self._window(self._song((14.0, 15.0)), env)
+        assert window == pytest.approx((7.25, 11.35), abs=0.03)  # the hold's end + the pad
+
+    def test_singing_straight_into_the_next_caption_ends_the_window_at_its_start(self):
+        # The 0.2 s breath at 9.8 is no release, so the line sang up to the next cue.
+        env = _env(14.0, [(8.3, 9.8), (10.0, 12.0)])
+        window = self._window(self._song((10.0, 12.0)), env)
+        assert window == pytest.approx((7.25, 10.0), abs=0.03)
+
+    def test_where_singing_stops_is_searched_on_the_audio_clock(self):
+        # The audio runs 0.6 s ahead of the captions: the next line's singing starts at
+        # 9.4, not at its cue's 10.0, so the window ends there and not inside it.
+        objs, cues, lines = self._song((10.0, 12.0))
+        anchors, _cues, _lines = _anchor_lines(4, offset=-0.6)
+        objs[:4] = anchors
+        env = _env(14.0, [(7.7, 9.2), (9.4, 11.4)])
+        window = self._window((objs, cues, lines), env)
+        assert window == pytest.approx((6.65, 9.4), abs=0.03)
+
+    def test_a_pause_inside_the_held_line_is_not_its_end(self):
+        env = _env(16.0, [(8.3, 9.3), (9.8, 10.6), (14.2, 15.0)])  # a 0.5 s pause
+        window = self._window(self._song((14.0, 15.0)), env)
+        assert window == pytest.approx((7.25, 11.35), abs=0.03)
+
+    def test_a_long_breath_inside_the_line_is_not_its_end(self):
+        # Quiet 9.0-10.0 is over RELEASE_QUIET_S, but "gg" is sung after it: the singing
+        # stops at 11.0, in the quiet that runs into the next cue.
+        env = _env(16.0, [(8.3, 9.0), (10.0, 11.0), (14.2, 15.0)])
+        window = self._window(self._song((14.0, 15.0)), env)
+        assert window == pytest.approx((7.25, 11.75), abs=0.03)
+
+    def test_a_next_singer_coming_in_early_does_not_take_the_release(self):
+        # The next line is sung from 11.7, 0.3 s before its cue: the quiet before it still
+        # ends this line, and the window stays out of the next line's singing.
+        env = _env(16.0, [(8.3, 10.6), (11.7, 13.0)])
+        window = self._window(self._song((12.0, 13.0)), env)
+        assert window == pytest.approx((7.25, 11.15), abs=0.03)  # the quiet's midpoint
+
+    def test_a_blip_inside_the_release_does_not_split_it(self):
+        env = _env(16.0, [(8.3, 10.6), (11.5, 11.55), (12.0, 13.0)])
+        window = self._window(self._song((12.0, 13.0)), env)
+        assert window == pytest.approx((7.25, 11.3), abs=0.03)
+
+    def test_a_long_breath_inside_a_line_that_sings_into_the_next_caption(self):
+        env = _env(16.0, [(8.3, 9.0), (10.0, 13.0)])
+        window = self._window(self._song((12.0, 13.0)), env)
+        assert window == pytest.approx((7.25, 12.0), abs=0.03)
+
+    @pytest.mark.parametrize(
+        "sung",
+        [
+            [(8.3, 13.5), (20.2, 21.0)],  # stops 4.5 s past the caption
+            [(8.3, 20.0)],  # never stops; the next cue is 11 s on
+        ],
+    )
+    def test_singing_on_past_the_hold_cap_keeps_the_caption_window(self, sung):
+        window = self._window(self._song((20.0, 21.0)), _env(22.0, sung))
+        assert window == (7.25, 9.75)
+
+    def test_a_line_that_stopped_before_its_caption_ended_keeps_the_caption_window(self):
+        env = _env(16.0, [(8.3, 8.6), (14.2, 15.0)])
+        assert self._window(self._song((14.0, 15.0)), env) == (7.25, 9.75)
+
+    def test_a_silent_envelope_has_no_singing_to_measure(self):
+        assert self._window(self._song((14.0, 15.0)), _env(16.0, [])) == (7.25, 9.75)
+
+    def test_an_envelope_ending_before_the_next_cue_falls_back(self):
+        env = _env(10.0, [(8.3, 10.0)])
+        assert self._window(self._song((14.0, 15.0)), env) == (7.25, 9.75)
+
+    def test_a_next_line_starting_before_this_one_ends_leaves_nothing_to_measure(self):
+        env = _env(14.0, [(8.3, 12.0)])
+        assert self._window(self._song((8.2, 12.0)), env) == (7.25, 9.75)
+
+    def test_the_last_line_reaches_a_long_final_hold(self):
+        # Past the 4 s hold cap and through a 1.2 s pause: nothing follows to take the audio.
+        env = _env(20.0, [(8.3, 12.0), (13.2, 15.0)])
+        window = self._window(self._song(), env, duration=20.0)
+        assert window == pytest.approx((7.25, 15.75), abs=0.03)
+
+    def test_a_final_hold_to_the_end_of_the_audio_stops_at_the_duration(self):
+        env = _env(12.0, [(8.3, 12.0)])
+        assert self._window(self._song(), env, duration=12.0) == pytest.approx((7.25, 12.0))
+
+    def test_a_held_tail_inside_the_window_is_kept(self):
+        env = _env(16.0, [(8.3, 10.6), (14.2, 15.0)])
+        objs, cues, lines = self._song((14.0, 15.0))
+        held = _words(("ee", 8.0, 8.3), ("ff", 8.4, 8.8), ("gg", 9.8, 10.6))
+        out, stats = repace_bad_lines(objs, cues, lines, lines, realign=lambda *_: held, env=env)
+        assert out[4]["source"] == SOURCE_REALIGN
+        assert [w["word"] for w in out[4]["words"]] == ["ee", "ff", "gg"]
+        assert stats["n_realigned"] == 1 and stats["n_guessed_words"] == 0
+        assert stats["n_windows"] == 1 and stats["windows_widened_line_ids"] == [4]
+        assert stats["windows_unmeasured_line_ids"] == []
+
+    def test_the_same_tail_overruns_the_caption_window_without_an_envelope(self):
+        # The check aims at the window the slice was cut to, so only a measured hold passes.
+        objs, cues, lines = self._song((14.0, 15.0))
+        held = _words(("ee", 8.0, 8.3), ("ff", 8.4, 8.8), ("gg", 9.8, 10.6))
+        out, stats = repace_bad_lines(objs, cues, lines, lines, realign=lambda *_: held)
+        assert out[4]["source"] == SOURCE
+        assert stats["n_realigned"] == 0 and stats["n_guessed_words"] == 1
+        assert stats["windows_widened_line_ids"] == [] and stats["windows_unmeasured_line_ids"] == [
+            4
+        ]
+
+
 class TestFitOffset:
     def test_prefers_full_coverage_anchors(self):
         # Four full-coverage lines aligned +0.5 late; four partial lines whose
@@ -582,7 +1030,7 @@ class TestAlignSong:
 
     def test_clean_song_uses_aligned_words_one_pass(self):
         aligner = _stub_aligner(lambda *_: _on_cue_words())
-        objs, stats = align_song(_SONG_CUES, _SONG_LINES, _SONG_LINES, 8.0, aligner)
+        objs, stats, _inputs = align_song(_SONG_CUES, _SONG_LINES, _SONG_LINES, 8.0, aligner)
 
         assert [o["line_id"] for o in objs] == [0, 1, 2, 3]
         assert all(o["source"] == SOURCE for o in objs)
@@ -593,15 +1041,99 @@ class TestAlignSong:
         # One section pass, no per-line rescue; label names the section.
         assert len(aligner.calls) == 1
         assert "section" in aligner.calls[0][3]
+        assert aligner.calls[0][1] == 7.75  # the caption tail
+
+    def test_an_envelope_leaves_the_section_window_on_the_caption(self):
+        # The last line is held to 9.0, two seconds past its cue: only a rescue follows it.
+        aligner = _stub_aligner(lambda *_: _on_cue_words())
+        env = _env(12.0, [(0.0, 9.0)])
+        _objs, stats, _inputs = align_song(
+            _SONG_CUES, _SONG_LINES, _SONG_LINES, 12.0, aligner, env=env
+        )
+
+        assert len(aligner.calls) == 1
+        assert aligner.calls[0][1] == 7.75
+        assert "edges" not in stats
+
+    def test_a_tail_the_section_align_missed_is_realigned_out_to_the_held_note(self):
+        def words_for(t0, t1, text, label):
+            if "section" in label:
+                return _on_cue_words()[:-1]  # the last line's last word untimed
+            return _words(("a", 6.0, 6.4), ("a", 8.5, 9.4))
+
+        aligner = _stub_aligner(words_for)
+        env = _env(12.0, [(0.0, 9.0)])
+        objs, stats, _inputs = align_song(
+            _SONG_CUES, _SONG_LINES, _SONG_LINES, 12.0, aligner, env=env
+        )
+
+        # The section ended at its caption (7.75); the line's own window runs out to the
+        # note's end plus the pad.
+        assert aligner.calls[0][1] == 7.75
+        assert aligner.calls[1][:2] == pytest.approx((5.25, 9.75), abs=0.03)
+        assert objs[3]["source"] == SOURCE_REALIGN
+        assert objs[3]["end"] == pytest.approx(9.4)
+        assert stats["repace"]["n_realigned"] == 1
+
+    def test_the_rescues_inputs_come_back_with_the_song(self):
+        held = _words(("a", 6.0, 6.4), ("a", 8.5, 9.4))
+
+        def words_for(t0, t1, text, label):
+            return _on_cue_words()[:-1] if "section" in label else held
+
+        aligner = _stub_aligner(words_for)
+        env = _env(12.0, [(0.0, 9.0)])
+        objs, _stats, inputs = align_song(
+            _SONG_CUES, _SONG_LINES, _SONG_LINES, 12.0, aligner, env=env
+        )
+
+        assert inputs["spans"] == _SONG_CUES
+        # The section's lines as they came out of the align: line 3 still a word short.
+        assert [o["line_id"] for o in inputs["sections"]] == [0, 1, 2, 3]
+        assert [len(o["words"]) for o in inputs["sections"]] == [2, 2, 2, 1]
+        assert all(o["source"] == SOURCE for o in inputs["sections"])
+        assert objs[3]["source"] == SOURCE_REALIGN and len(objs[3]["words"]) == 2
+        (realign,) = inputs["realigns"]
+        assert realign["line_id"] == 3
+        assert (realign["w0"], realign["w1"]) == aligner.calls[1][:2]
+        assert realign["words"] == held
+
+    def test_a_failed_realign_is_recorded_as_none(self):
+        aligner = _stub_aligner(lambda *_: None)
+        _objs, _stats, inputs = align_song(_SONG_CUES, _SONG_LINES, _SONG_LINES, 8.0, aligner)
+
+        assert [r["line_id"] for r in inputs["realigns"]] == [0, 1, 2, 3]
+        assert all(r["words"] is None for r in inputs["realigns"])
+        assert [o["words"] for o in inputs["sections"]] == [[], [], [], []]
+
+    def test_the_returned_inputs_are_copies(self):
+        held = _words(("a", 6.0, 6.4), ("a", 8.5, 9.4))
+
+        def words_for(t0, t1, text, label):
+            return _on_cue_words()[:-1] if "section" in label else held
+
+        aligner = _stub_aligner(words_for)
+        env = _env(12.0, [(0.0, 9.0)])
+        objs, _stats, inputs = align_song(
+            _SONG_CUES, _SONG_LINES, _SONG_LINES, 12.0, aligner, env=env
+        )
+        objs[0]["words"][0]["start"] = 99.0  # a caller editing its lines must not change the record
+        held[0]["start"] = 99.0
+
+        assert inputs["sections"][0]["words"][0]["start"] == 0.0
+        assert inputs["realigns"][0]["words"][0]["start"] == 6.0
 
     def test_large_display_lead_triggers_resection(self):
         # Aligner reports every line ~1.5 s late (> SECTION_PAD_S): the driver
         # re-sections once on offset-shifted cues, after which the words match.
         aligner = _stub_aligner(lambda *_: _on_cue_words(shift=1.5))
-        objs, stats = align_song(_SONG_CUES, _SONG_LINES, _SONG_LINES, 12.0, aligner)
+        objs, stats, inputs = align_song(_SONG_CUES, _SONG_LINES, _SONG_LINES, 12.0, aligner)
 
         assert stats["resectioned"] is True
         assert stats["offset_s"] == pytest.approx(1.5, abs=0.05)
+        # The rescue ran on the shifted cues, so those are the ones recorded.
+        shifted = [(c0 + 1.5, c1 + 1.5) for c0, c1 in _SONG_CUES]
+        assert inputs["spans"] == [pytest.approx(span, abs=0.05) for span in shifted]
         # Two section passes (initial + re-section), no per-line rescue needed.
         assert len(aligner.calls) == 2
         assert all(o["source"] == SOURCE for o in objs)
@@ -610,7 +1142,7 @@ class TestAlignSong:
         # Aligner can place nothing: every line is rescued by a per-line realign
         # (also None) and then filled from its cue span.
         aligner = _stub_aligner(lambda *_: None)
-        objs, stats = align_song(_SONG_CUES, _SONG_LINES, _SONG_LINES, 8.0, aligner)
+        objs, stats, _inputs = align_song(_SONG_CUES, _SONG_LINES, _SONG_LINES, 8.0, aligner)
 
         assert all(o["source"] == SOURCE_FILL for o in objs)
         assert stats["repace"]["n_repaced"] == 4
@@ -622,7 +1154,7 @@ class TestAlignSong:
         # duration=None (stem duration unreadable) must not crash; the fill
         # windows simply lose their audio-end clamp.
         aligner = _stub_aligner(lambda *_: None)
-        objs, stats = align_song(_SONG_CUES, _SONG_LINES, _SONG_LINES, None, aligner)
+        objs, stats, _inputs = align_song(_SONG_CUES, _SONG_LINES, _SONG_LINES, None, aligner)
 
         assert [o["line_id"] for o in objs] == [0, 1, 2, 3]
         assert all(o["source"] == SOURCE_FILL for o in objs)

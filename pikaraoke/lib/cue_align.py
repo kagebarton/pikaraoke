@@ -33,19 +33,30 @@ Approach:
    per-song display lead is fit from the cleanly-aligned lines
    (:func:`fit_offset`), each bad line gets one narrow per-line align attempt
    over its offset-corrected cue window (the injected ``realign``), and only
-   if that also fails is it re-built with paced words across the window. Only
-   already-bad lines are touched, so a sloppy offset never degrades a good
-   one. The driver also re-sections the whole song on offset-shifted cues
-   when the fitted lead exceeds the slice pad -- past that, every section
-   window provably clips its leading words.
+   if that also fails is it re-built with paced words across the window. A
+   line missing only some of its words, or holding words the aligner left
+   zero-length, is rescued too: the re-align replaces it only if it times more
+   of them, and any word still missing is shown with guessed timing at the
+   line's own pace -- a lyric word is never dropped from the screen. Captions
+   often end before the singing does, so given the vocal stem's envelope a
+   rescue window runs out to where that line's singing stops, and the aligner
+   finds a held tail itself. Only bad, partial or crammed lines are touched,
+   so a sloppy offset never degrades a good one. The driver also
+   re-sections the whole song on offset-shifted cues when the fitted lead
+   exceeds the slice pad -- past that, every section window provably clips its
+   leading words.
 """
 
+import copy
 import logging
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 from statistics import median
 
+import numpy as np
+
 from pikaraoke.lib.joint_match import _tokenise_lines
+from pikaraoke.lib.onset_snap import HOP_S, MIN_REF_DB, SUSTAIN_NEAR_DB, _sung_level_ref
 from pikaraoke.lib.token_align import _normalize_token, match_words_to_tokens
 
 logger = logging.getLogger(__name__)
@@ -106,6 +117,45 @@ CUE_MIN_ANCHORS = 4
 # span, within this slack. Kept under SECTION_PAD_S so a tail parked at a
 # slice edge (cue end + pad) is never mistaken for a covered pause.
 PAUSE_SLACK_S = 0.5
+
+# A rescued line's window end follows the vocal stem's volume where an envelope is
+# given. A caption often ends before the singing does (a held note, a line timed
+# short); the aligner can only time words it is handed, so a window ending at the
+# caption drops the tail of the line. The end therefore moves out to where the
+# line's singing stops, never in, and the start stays on the caption: cue starts
+# are the trusted times. Section windows are not widened: that changes how the
+# aligner spreads words over the whole section, not only the held tail. The search
+# for the stop begins this far before the caption's end, so a release that began
+# just before it is measured whole rather than mistaken for a short pause.
+EDGE_SEARCH_SLACK_S = 0.5
+
+# A frame is quiet when it sits this far below the louder neighbouring line's
+# sung level (the same distance onset_snap uses to call a note still sustained),
+# so reverb decaying off a held note counts as quiet but a sung word does not.
+QUIET_DIP_DB = SUSTAIN_NEAR_DB
+
+# The singing has stopped when the quiet running into the next caption is this long.
+# Pauses inside a line held past its caption run to ~0.5 s (Baby One More Time,
+# Stronger), though a breath before its last words can be longer (Incomplete: 0.9 s);
+# a line that is not quiet this long before the next caption sang straight into it.
+# The quiet may end up to EDGE_SEARCH_SLACK_S before that caption: the next line's
+# singer often comes in that early.
+RELEASE_QUIET_S = 0.75
+
+# A louder blip shorter than this (a click, a breath) does not split a quiet stretch.
+QUIET_BLIP_S = 0.1
+
+# A line's singing runs on at most this far past its caption. Vocals that go on
+# longer without a pause are not its tail (an uncaptioned part, ad-libs over a
+# break), so that end keeps the caption rule. No line in the library that drops
+# words sings more than 3.7 s past its caption. The song's last line is exempt:
+# nothing follows it, and final notes are held longest.
+MAX_HOLD_S = 4.0
+
+# Captions overlapping by more than this are sung over each other (a duet, a backing
+# line), so one line may start before the other ends. Smaller overlaps are display
+# timing: movie subtitles run 0.1-0.3 s into the next; duets overlap 1.9-4.7 s.
+DUET_OVERLAP_S = 1.0
 
 SOURCE = "cue_align"
 # Provenance for a line whose timing came from the cue re-pace fallback rather
@@ -171,6 +221,126 @@ def _split_oversized(
     )
 
 
+def _section_starts(cue_spans: list[tuple[float, float]], gap_s: float) -> list[int]:
+    """Line ids that start a section: 0, every line after a gap over ``gap_s``, and every
+    cap split of a section still longer than :data:`MAX_SECTION_DUR_S`."""
+    n = len(cue_spans)
+    starts = [0] + [i + 1 for i in range(n - 1) if cue_spans[i + 1][0] - cue_spans[i][1] > gap_s]
+    bounds = starts + [n]
+    split_starts = [
+        s
+        for lo, nxt in zip(bounds, bounds[1:])
+        for s in _split_oversized(lo, nxt - 1, cue_spans, MAX_SECTION_DUR_S)
+    ]
+    # Split points are strictly interior to their section, so the lists are
+    # disjoint; sorting interleaves them into the boundary order.
+    return sorted(starts + split_starts)
+
+
+def _loudest_sung_level(env: np.ndarray, spans: list[tuple[float, float]]) -> float | None:
+    """The louder of the spans' sung levels in ``env``, or None when none is singing.
+
+    A span's level is :data:`onset_snap.SINGLE_WORD_REF_PCT` percentile of its frames: no
+    words exist yet, so the single-word reference is the one that fits. Below
+    :data:`onset_snap.MIN_REF_DB` the audio is not singing and every relative test is moot.
+    """
+    levels = [_sung_level_ref(env, [{"start": c0, "end": c1}]) for c0, c1 in spans]
+    best = max((level for level in levels if level is not None), default=None)
+    return best if best is not None and best >= MIN_REF_DB else None
+
+
+def _quiet_runs(
+    env: np.ndarray, lo_s: float, hi_s: float, sung_db: float
+) -> list[tuple[float, float]]:
+    """Each stretch of ``env`` within ``[lo_s, hi_s]`` at least :data:`QUIET_DIP_DB`
+    below ``sung_db``, as ``(start_s, end_s)`` in time order; a blip under
+    :data:`QUIET_BLIP_S` inside a stretch does not split it."""
+    i0 = max(0, int(lo_s / HOP_S))
+    i1 = min(len(env), int(hi_s / HOP_S) + 1)
+    if i1 <= i0:
+        return []
+    quiet = np.concatenate(([False], env[i0:i1] < sung_db - QUIET_DIP_DB, [False]))
+    changes = np.flatnonzero(quiet[1:] != quiet[:-1])
+    runs: list[tuple[float, float]] = []
+    for a, b in zip(changes[::2].tolist(), changes[1::2].tolist()):
+        start, end = (i0 + a) * HOP_S, (i0 + b) * HOP_S
+        if runs and start - runs[-1][1] < QUIET_BLIP_S:
+            runs[-1] = (runs[-1][0], end)
+        else:
+            runs.append((start, end))
+    return runs
+
+
+def _volume_end(
+    env: np.ndarray, cue: tuple[float, float], next_cue: tuple[float, float], pad_s: float
+) -> float | None:
+    """Where a line's rescue window should end, from where its singing stops.
+
+    ``cue``/``next_cue`` are the cue spans of the line and of the line after it. The
+    singing stops at the last quiet stretch before ``next_cue``'s start when it lasts
+    at least :data:`RELEASE_QUIET_S` and ends within :data:`EDGE_SEARCH_SLACK_S` of that
+    start (the next singer may come in early), not at an earlier one: a long breath
+    inside the line, with singing after it, is not its end. The window reaches
+    ``pad_s`` into that stretch, no further than its midpoint. A line with no such stretch sang straight
+    into ``next_cue``, and the window ends at ``next_cue``'s start. None when there is
+    no singing to measure, the envelope ends before ``next_cue``, ``next_cue`` starts
+    before the search would (overlapping cues leave no stretch to measure), or the stop
+    lies more than :data:`MAX_HOLD_S` past the caption.
+    """
+    if next_cue[0] <= cue[1] - EDGE_SEARCH_SLACK_S:
+        return None
+    sung_db = _loudest_sung_level(env, [cue, next_cue])
+    if sung_db is None or next_cue[0] > len(env) * HOP_S:
+        return None
+    runs = _quiet_runs(env, cue[1] - EDGE_SEARCH_SLACK_S, next_cue[0], sung_db)
+    release = runs[-1] if runs else None
+    if (
+        release is None
+        or release[1] - release[0] < RELEASE_QUIET_S
+        or next_cue[0] - release[1] > EDGE_SEARCH_SLACK_S
+    ):
+        stop = t1 = next_cue[0]
+    else:
+        stop, t1 = release[0], min(release[0] + pad_s, sum(release) / 2)
+    return t1 if stop <= cue[1] + MAX_HOLD_S else None
+
+
+def _volume_tail(
+    env: np.ndarray, cue: tuple[float, float], pad_s: float, duration: float | None
+) -> float | None:
+    """Where the song's last line's rescue window should end: ``pad_s`` after the stem's
+    last sung frame.
+
+    Not capped by :data:`MAX_HOLD_S`: nothing follows to take the audio from, and a
+    song's final note is often its longest. None when the line has no singing to
+    measure.
+    """
+    sung_db = _loudest_sung_level(env, [cue])
+    if sung_db is None:
+        return None
+    i0 = max(0, int(cue[0] / HOP_S))
+    # Never empty: the level is a percentile of frames at and after i0.
+    sung = np.flatnonzero(env[i0:] >= sung_db - QUIET_DIP_DB)
+    t1 = (i0 + int(sung[-1]) + 1) * HOP_S + pad_s
+    return t1 if duration is None else min(duration, t1)
+
+
+def _singing_end(
+    env: np.ndarray | None,
+    cue_spans: list[tuple[float, float]],
+    lid: int,
+    pad_s: float,
+    duration: float | None,
+) -> float | None:
+    """Where line ``lid``'s singing stops (:func:`_volume_end`; :func:`_volume_tail` for
+    the song's last line), or None without an envelope or where it cannot be measured."""
+    if env is None:
+        return None
+    if lid == len(cue_spans) - 1:
+        return _volume_tail(env, cue_spans[lid], pad_s, duration)
+    return _volume_end(env, cue_spans[lid], cue_spans[lid + 1], pad_s)
+
+
 def segment_by_gaps(
     cue_spans: list[tuple[float, float]],
     *,
@@ -192,29 +362,19 @@ def segment_by_gaps(
     to the gap midpoint (so neighbouring sections never overlap-claim silent
     audio) and to ``[0, duration]`` when ``duration`` is known. A cap split can
     land inside cue overlap (negative gap) where there is no silence to share:
-    each window then keeps its own cues' full span, unpadded.
+    each window then keeps its own cues' full span, unpadded. With duet overlap an
+    earlier line can outlast a section's last one, so the end follows whichever
+    line ends latest.
     """
     if not cue_spans:
         return []
     n = len(cue_spans)
-    # Line ids that start a new section: 0, plus every line after a wide gap.
-    starts = [0] + [i + 1 for i in range(n - 1) if cue_spans[i + 1][0] - cue_spans[i][1] > gap_s]
-    bounds = starts + [n]
-    split_starts = [
-        s
-        for lo, nxt in zip(bounds, bounds[1:])
-        for s in _split_oversized(lo, nxt - 1, cue_spans, MAX_SECTION_DUR_S)
-    ]
-    if split_starts:
-        # Split points are strictly interior to their section, so the lists
-        # are disjoint; sorting interleaves them into the boundary order.
-        starts = sorted(starts + split_starts)
-        bounds = starts + [n]
+    bounds = _section_starts(cue_spans, gap_s) + [n]
     sections: list[Section] = []
     for lo, nxt in zip(bounds, bounds[1:]):
         hi = nxt - 1
         start = cue_spans[lo][0]
-        end = cue_spans[hi][1]
+        end = max(c1 for _c0, c1 in cue_spans[lo : hi + 1])
         if lo == 0:
             t0 = max(0.0, start - pad_s)
         else:
@@ -331,6 +491,8 @@ def repace_bad_lines(
     max_word_dur: float = MAX_WORD_DUR_S,
     duration: float | None = None,
     realign: Callable[[int, float, float], list[dict] | None] | None = None,
+    env: np.ndarray | None = None,
+    pad_s: float = SECTION_PAD_S,
 ) -> tuple[list[dict], dict]:
     """Rescue the lines the align could not place, from their cue spans.
 
@@ -342,16 +504,34 @@ def repace_bad_lines(
     neighbouring occurrence comes back internally clean, so detection demands
     containment there, with slack widened to half the repeat period
     (:func:`_repeat_detection_slacks`). The display-lead offset comes from
-    :func:`fit_offset` over the clean lines.
+    :func:`fit_offset` over the clean lines. A line otherwise placed but
+    missing some of its words is *partial*; one with a word for every token,
+    some of them zero-length (a sweep short of *mostly* instant), is
+    *crammed*.
 
-    Each bad line is rescued in two steps: ``realign(lid, t0, t1)`` -- an
-    injected narrow per-line forced align over the offset-corrected window,
+    Each bad, partial or crammed line is rescued in two steps:
+    ``realign(lid, w0, w1)`` -- an injected narrow per-line forced align over
+    the offset-corrected window padded by ``pad_s`` (clamped to ``duration``),
     returning absolute-time words or None -- is tried first, and its result is
-    kept only if it comes back covered and *inside the window it was aimed
-    at* (:func:`_line_in_span`; tagged :data:`SOURCE_REALIGN`). Otherwise the line is rebuilt with paced words
-    across the window (tagged :data:`SOURCE_FILL`), clamped to ``duration``
-    when known. Because only bad lines are rewritten, a coarse offset can
-    never degrade a well-aligned line.
+    kept only if it comes back covered and *inside the window it was aimed at*
+    (:func:`_line_in_span`; tagged :data:`SOURCE_REALIGN`), and for a partial
+    or crammed line only if it times more words (:func:`_timed_words`). With
+    ``env`` (the vocal stem's dB envelope) the window's end is the larger of
+    that and where the line's own singing stops (:func:`_singing_end`), and
+    the line is aimed at the same end, so a note held past the caption is
+    inside the slice. A first word the aligner dragged back before where the
+    line may start -- the window's lead-in, or the previous line's last word
+    (:func:`_start_bound`) -- is cut to start there (:func:`_start_from`), or
+    the re-align is not kept when too little of it is left. Otherwise a bad
+    line is rebuilt with paced words across its cue window (tagged
+    :data:`SOURCE_FILL`), clamped to ``duration`` when known, and a partial or
+    crammed line keeps the words it has. Because only these lines are rewritten, a coarse offset can never
+    degrade a well-aligned line. A zero-length word a rescue does not time
+    stays on screen as it is.
+
+    Finally every word a kept line still lacks is shown with guessed timing
+    (:func:`_with_guessed_words`) inside that line's window, or out to its own words
+    where a kept line sits past it, so no lyric word is dropped from the screen.
 
     Returns ``(line_objects, stats)``. ``cue_spans`` is indexed by ``line_id``.
     """
@@ -360,25 +540,34 @@ def repace_bad_lines(
     )
     line_toks = _tokenise_lines(align_lines)
     repeat_slacks = _repeat_detection_slacks(line_toks, cue_spans)
+    # The envelope is on the audio clock, so where singing stops is searched on these.
+    audio_spans = [(c0 + offset, c1 + offset) for c0, c1 in cue_spans]
     out: list[dict] = []
     repaced: list[int] = []
     realigned: list[int] = []
+    windows: dict[int, tuple[float, float]] = {}
+    crammed: list[int] = []
+    widened: list[int] = []
+    unmeasured: list[int] = []
     for obj in line_objects:
         lid = obj["line_id"]
         if lid >= len(cue_spans):
-            out.append(obj)
-            continue
-        if lid in repeat_slacks:
-            good = _line_in_span(obj, cue_spans[lid], offset, slack=repeat_slacks[lid])
-        else:
-            good = _line_is_good(obj, cue_spans[lid], offset, drift_gap_s)
-        if good:
             out.append(obj)
             continue
         toks = line_toks[lid]
         if not toks:  # display-only line (no alignable tokens)
             out.append(obj)
             continue
+        if lid in repeat_slacks:
+            placed = _line_in_span(obj, cue_spans[lid], offset, slack=repeat_slacks[lid])
+        else:
+            placed = _line_is_good(obj, cue_spans[lid], offset, drift_gap_s)
+        if placed:
+            if _timed_words(obj["words"]) >= len(toks):
+                out.append(obj)
+                continue
+            if len(obj["words"]) >= len(toks):
+                crammed.append(lid)
         cue_start, cue_end = cue_spans[lid]
         t0 = max(0.0, cue_start + offset)
         t1 = cue_end + offset
@@ -388,39 +577,178 @@ def repace_bad_lines(
             t1 = duration
             if t0 >= t1:
                 t0 = max(0.0, t1 - 0.5)
-        if realign is not None:
-            raw_words = realign(lid, t0, t1)
+        singing_end = _singing_end(env, audio_spans, lid, pad_s, duration)
+        if singing_end is None:
+            unmeasured.append(lid)
+        elif singing_end > t1:
+            widened.append(lid)
+        aim_end = t1 if singing_end is None else max(t1, singing_end)
+        w0 = max(0.0, t0 - pad_s)
+        w1 = max(t1 + pad_s, aim_end)
+        if duration is not None:
+            w1 = min(duration, w1)
+        windows[lid] = (w0, w1)
+        if realign is not None and w1 - w0 >= 0.2:
+            raw_words = realign(lid, w0, w1)
             fixed = (
-                _line_from_realigned(lid, display_lines[lid], toks, t0, t1, raw_words, max_word_dur)
+                _line_from_realigned(
+                    lid, display_lines[lid], toks, t0, aim_end, raw_words, max_word_dur
+                )
                 if raw_words
                 else None
             )
-            if fixed is not None and _line_in_span(fixed, cue_spans[lid], offset):
+            if fixed is not None:
+                fixed = _start_from(fixed, _start_bound(out, cue_spans, lid, offset))
+            # The window it was aimed at, in cue time: the check adds the offset back.
+            aimed = (cue_start, max(cue_end, aim_end - offset))
+            if (
+                fixed is not None
+                and _line_in_span(fixed, aimed, offset)
+                and (not placed or _timed_words(fixed["words"]) > _timed_words(obj["words"]))
+            ):
                 out.append(fixed)
                 realigned.append(lid)
                 continue
+        if placed:
+            out.append(obj)
+            continue
         out.append(_repace_line(lid, display_lines[lid], toks, t0, t1, max_word_dur))
         repaced.append(lid)
+    guessed: dict[int, int] = {}
+    for i, obj in enumerate(out):
+        lid = obj["line_id"]
+        if lid >= len(cue_spans) or not obj["words"] or len(obj["words"]) >= len(line_toks[lid]):
+            continue
+        # Guessed words stay between the neighbouring lines' words and inside the window,
+        # widened to the line's own words: a clean line is kept even off its cue.
+        previous = _previous_line(out[:i])
+        after = previous["end"] if previous is not None else 0.0
+        before = next((nxt["start"] for nxt in out[i + 1 :] if nxt["words"]), float("inf"))
+        w0, w1 = windows[lid]
+        after, before = max(after, min(w0, obj["start"])), min(before, max(w1, obj["end"]))
+        out[i] = _with_guessed_words(obj, line_toks[lid], after, before, max_word_dur)
+        guessed[lid] = len(line_toks[lid]) - len(obj["words"])
     stats = {
         "offset_s": round(offset, 3),
         "n_repaced": len(repaced),
         "repaced_line_ids": repaced,
         "n_realigned": len(realigned),
         "realigned_line_ids": realigned,
+        "n_guessed_words": sum(guessed.values()),
+        "guessed_word_line_ids": list(guessed),
+        "crammed_line_ids": crammed,
+        "n_windows": len(windows),
+        "windows_widened_line_ids": widened,
+        "windows_unmeasured_line_ids": unmeasured,
     }
     logger.info(
-        "cue rescue: offset=%+.2fs, %d line(s) re-aligned, %d/%d re-paced from cue",
+        "cue rescue: offset=%+.2fs, %d line(s) re-aligned, %d/%d re-paced from cue, "
+        "%d word(s) guessed in %d line(s), %d crammed line(s) asked for a re-align; "
+        "%d/%d window(s) widened to the singing, %d left unmeasured",
         offset,
         len(realigned),
         len(repaced),
         len(line_objects),
+        stats["n_guessed_words"],
+        len(guessed),
+        len(crammed),
+        len(widened),
+        len(windows),
+        len(unmeasured),
     )
     return out, stats
 
 
+def _assign_in_order(token_norms: list[str], words: list[dict]) -> list[int | None]:
+    """Index of the word timing each token: each word takes the next token with its text.
+
+    The words are a subsequence of the tokens. With a repeated token a word takes the
+    earliest repeat still free, so a line timed only on a later repeat shows that word
+    early; the time match (:func:`_match_words_to_tokens`) errs the other way, handing a
+    line's last word to a later repeat.
+    """
+    assign: list[int | None] = [None] * len(token_norms)
+    k = 0
+    for wi, word in enumerate(words):
+        norm = _normalize_token(word["word"])
+        found = next((j for j in range(k, len(token_norms)) if token_norms[j] == norm), None)
+        if found is not None:
+            assign[found] = wi
+            k = found + 1
+    return assign
+
+
+def _with_guessed_words(
+    obj: dict,
+    toks: list[tuple[str, str]],
+    after: float,
+    before: float,
+    max_word_dur: float,
+) -> dict:
+    """``obj`` (some words timed, fewer than ``toks``) with a word for every untimed token.
+
+    The timed words are matched to the tokens in order (:func:`_assign_in_order`), so the
+    ones the aligner dropped are the tokens left over. A guessed word keeps the line's
+    own pace (its timed words' median duration, capped at ``max_word_dur``). A missing
+    tail runs on from the last timed word and ends by ``before`` (the next line's first
+    word or the window's end); a missing head runs back from the first timed word and
+    starts no earlier than ``after``; a missing middle word shares the gap between its
+    timed neighbours. Squeezed by a bound, the words are spaced evenly in what is left.
+    With less room than an instant word each (touching neighbours, or a bound the timed
+    word already reaches), the guessed words share their timed neighbour's own slot, so
+    none is shown for no time or past the bound. The edge snap later stretches a guessed
+    last word to the measured release.
+    """
+    words = obj["words"]
+    # Every word is one of these tokens' raw text, so each finds its own token.
+    assign = _assign_in_order([norm for norm, _raw in toks], words)
+    pace = min(median(w["end"] - w["start"] for w in words), max_word_dur)
+    timed = [k for k, wi in enumerate(assign) if wi is not None]
+    out: list[dict | None] = [words[wi] if wi is not None else None for wi in assign]
+
+    def fill(ks: list[int], lo: float, hi: float) -> None:
+        step = max(0.0, hi - lo) / len(ks)
+        for j, k in enumerate(ks):
+            start = lo + j * step
+            out[k] = {"word": toks[k][1], "start": start, "end": start + min(step, pace)}
+
+    def cramped(n: int, lo: float, hi: float) -> bool:
+        return hi - lo < n * INSTANT_WORD_DUR_S
+
+    first, last = timed[0], timed[-1]
+    if first:
+        start, slot_end = out[first]["start"], out[first]["end"]
+        lo = min(start, max(after, start - first * pace))
+        if cramped(first, lo, start) and slot_end > lo:
+            fill(list(range(first + 1)), lo, slot_end)
+        else:
+            fill(list(range(first)), lo, start)
+    for a, b in zip(timed, timed[1:]):
+        if b - a > 1:
+            lo, hi = out[a]["end"], out[b]["start"]
+            if cramped(b - a - 1, lo, hi) and hi > out[a]["start"]:
+                fill(list(range(a, b)), out[a]["start"], hi)
+            else:
+                fill(list(range(a + 1, b)), lo, hi)
+    if last < len(toks) - 1:
+        slot_start, end = out[last]["start"], out[last]["end"]
+        n_tail = len(toks) - 1 - last
+        hi = min(before, end + n_tail * pace)
+        if cramped(n_tail, end, hi) and hi > slot_start:
+            fill(list(range(last, len(toks))), slot_start, hi)
+        else:
+            fill(list(range(last + 1, len(toks))), end, hi)
+    return _line_object(obj["line_id"], obj["text"], out, source=obj["source"])
+
+
+def _timed_words(words: list[dict]) -> int:
+    """How many of ``words`` the aligner gave at least :data:`INSTANT_WORD_DUR_S`."""
+    return sum(1 for w in words if w["end"] - w["start"] >= INSTANT_WORD_DUR_S)
+
+
 def _instant_fraction(words: list[dict]) -> float:
     """Fraction of words the aligner emitted as near-zero-duration sweeps."""
-    return sum(1 for w in words if w["end"] - w["start"] < INSTANT_WORD_DUR_S) / len(words)
+    return (len(words) - _timed_words(words)) / len(words)
 
 
 def _line_is_clean(obj: dict, drift_gap_s: float) -> bool:
@@ -478,6 +806,53 @@ def _line_in_span(
         return False
     c0, c1 = cue_span
     return obj["start"] >= c0 + offset - slack and obj["end"] <= c1 + offset + slack
+
+
+def _previous_line(lines: list[dict]) -> dict | None:
+    """The last of ``lines`` with words, or None."""
+    return next((line for line in reversed(lines) if line["words"]), None)
+
+
+def _start_bound(
+    out: list[dict], cue_spans: list[tuple[float, float]], lid: int, offset: float
+) -> float:
+    """Earliest a re-aligned line ``lid`` may start, given the lines already in ``out``.
+
+    The slice's lead-in gives the aligner context, and it drags a first word's start back
+    into it: the line may start no earlier than :func:`_line_in_span` allows. The lead-in
+    also lets a first word land on the note the previous line is still holding, so two
+    lines show the same stretch of audio: the line may start no earlier than the previous
+    line's last word ends. A fill's words are paced across its cue, not heard, so they
+    bound nothing; a line whose caption runs more than :data:`DUET_OVERLAP_S` into
+    ``lid``'s is sung over it, and ``lid`` may rightly start before it ends.
+    """
+    bound = cue_spans[lid][0] + offset - PAUSE_SLACK_S
+    previous = _previous_line(out)
+    if previous is None or previous["source"] == SOURCE_FILL:
+        return bound
+    pid = previous["line_id"]
+    if pid < len(cue_spans) and cue_spans[pid][1] - cue_spans[lid][0] > DUET_OVERLAP_S:
+        return bound
+    return max(bound, previous["end"])
+
+
+def _start_from(obj: dict, bound: float) -> dict | None:
+    """``obj`` with a first word starting before ``bound`` cut to start there; None when
+    less than :data:`INSTANT_WORD_DUR_S` of the word is left after it.
+
+    Only the start moves: the word keeps its end. A word left without a duration sat on
+    audio before the line, the aligner's failure sign, so the re-align is not kept. The
+    end side is not trimmed: a last word parked past the end bound is also the aligner's
+    failure sign, and the span check rejects it (:data:`PAUSE_SLACK_S`).
+    """
+    first, *rest = obj["words"]
+    if first["start"] >= bound:
+        return obj
+    if first["end"] < bound + INSTANT_WORD_DUR_S:
+        return None
+    return _line_object(
+        obj["line_id"], obj["text"], [{**first, "start": bound}, *rest], source=obj["source"]
+    )
 
 
 def _repeat_detection_slacks(
@@ -611,8 +986,9 @@ def align_song(
     slice_align: Callable[[float, float, str, str], list[dict] | None],
     *,
     pad_s: float = SECTION_PAD_S,
+    env: np.ndarray | None = None,
     progress: Callable[[list[Section]], Iterable[Section]] | None = None,
-) -> tuple[list[dict], dict]:
+) -> tuple[list[dict], dict, dict]:
     """Windowed-align one song from its 1:1 per-line cue spans.
 
     The cue-align driver: segment the cues into silence-bounded sections
@@ -626,17 +1002,25 @@ def align_song(
 
     ``duration`` clamps the section/fill windows to the audio; ``None`` (an
     unreadable stem) drops the clamp and the song degrades to cue-paced timing.
+    ``env`` (the aligned stem's dB envelope) runs a rescued line's window out to where
+    its singing stops (:func:`repace_bad_lines`); ``None`` keeps the caption windows.
     All GPU/ffmpeg I/O lives behind ``slice_align``, so this stays pure and
     ``test_cue_align`` can drive it with a stub aligner. Display is injected the
     same way: ``progress`` wraps the per-pass section list (e.g. ``tqdm``) so
     the caller owns the terminal; ``None`` iterates silently.
 
-    Returns ``(line_objects, stats)``; ``stats`` carries the section count, the
-    fitted offset, whether a re-section fired, and the repace sub-stats.
+    Returns ``(line_objects, stats, cue_inputs)``; ``stats`` carries the section
+    count, the fitted offset, whether a re-section fired, and the repace sub-stats.
+    ``cue_inputs`` is what the rescue consumed, copied out so a replay re-runs
+    :func:`repace_bad_lines` and the edge snaps after it without the aligner:
+    ``spans``, the cue spans it was given (shifted by the first pass's offset when the
+    song re-sectioned); ``sections``, the line objects the section align produced
+    before any rescue; and ``realigns``, one ``{line_id, w0, w1, words}`` per one-line
+    re-align in call order (``words`` is the aligner's raw result, None when it failed).
     """
     show_progress = progress or (lambda sections: sections)
 
-    def align_pass(spans: list[tuple[float, float]]) -> tuple[list[dict], int]:
+    def align_pass(spans: list[tuple[float, float]]) -> tuple[list[dict], list[Section]]:
         sections = segment_by_gaps(spans, duration=duration)
         logger.info("cue-align: %d cues -> %d sections", len(spans), len(sections))
         objs: list[dict] = []
@@ -648,9 +1032,9 @@ def align_song(
             objs.extend(
                 split_section_to_lines(section, words or [], display_lines, align_lines, spans)
             )
-        return objs, len(sections)
+        return objs, sections
 
-    line_objects, n_sections = align_pass(cue_spans)
+    line_objects, sections = align_pass(cue_spans)
     spans = cue_spans
     offset = fit_offset(line_objects, cue_spans, align_lines)
     resectioned = abs(offset) > pad_s
@@ -663,23 +1047,31 @@ def align_song(
         spans = [
             (max(0.0, c0 + offset), max(0.0, c0 + offset, c1 + offset)) for c0, c1 in cue_spans
         ]
-        line_objects, n_sections = align_pass(spans)
+        line_objects, sections = align_pass(spans)
 
-    def realign_line(lid: int, t0: float, t1: float) -> list[dict] | None:
-        """Narrow per-line forced align over a bad line's offset-corrected window."""
-        w0 = max(0.0, t0 - pad_s)
-        w1 = t1 + pad_s if duration is None else min(duration, t1 + pad_s)
-        if w1 - w0 < 0.2:
-            return None
-        return slice_align(w0, w1, align_lines[lid], f"line {lid}")
+    realigns: list[dict] = []
 
+    def realign(lid: int, w0: float, w1: float) -> list[dict] | None:
+        words = slice_align(w0, w1, align_lines[lid], f"line {lid}")
+        realigns.append({"line_id": lid, "w0": w0, "w1": w1, "words": copy.deepcopy(words)})
+        return words
+
+    sections_aligned = copy.deepcopy(line_objects)
     line_objects, repace_stats = repace_bad_lines(
-        line_objects, spans, display_lines, align_lines, duration=duration, realign=realign_line
+        line_objects,
+        spans,
+        display_lines,
+        align_lines,
+        duration=duration,
+        realign=realign,
+        env=env,
+        pad_s=pad_s,
     )
     stats = {
-        "n_sections": n_sections,
+        "n_sections": len(sections),
         "offset_s": round(offset, 3),
         "resectioned": resectioned,
         "repace": repace_stats,
     }
-    return line_objects, stats
+    cue_inputs = {"spans": list(spans), "sections": sections_aligned, "realigns": realigns}
+    return line_objects, stats, cue_inputs

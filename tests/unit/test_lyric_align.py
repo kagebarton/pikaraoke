@@ -9,6 +9,7 @@ import pytest
 
 from pikaraoke.lib import lrclib
 from pikaraoke.lib.alignment_capture import SCHEMA_VERSION, output_line_timings
+from pikaraoke.lib.cue_align import SOURCE_REALIGN
 from pikaraoke.lib.joint_match import match_words_to_lines_joint_with_stats
 from pikaraoke.lib.srt_provenance import is_generated, mark_generated
 from pikaraoke.lib.windowed_realign import merge_spans, replay_span
@@ -571,6 +572,35 @@ class TestCueAlignRoute:
         assert ass_path.read_text(encoding="utf-8").count("Dialogue:") == 2
         assert ctx.artifacts["lyric_method"] == "srt+cue_align"
 
+    def test_the_bundle_keeps_the_section_words_and_the_realigns(self, tmp_path, monkeypatch):
+        """What the per-line rescue consumed, so it re-runs offline without whisper."""
+        stage, ctx, worker, _ = self._make_srt(tmp_path, monkeypatch)
+        section = [
+            {"word": "glowing", "start": 0.75, "end": 1.15},
+            {"word": "river", "start": 1.75, "end": 2.15},
+            {"word": "phantom", "start": 3.75, "end": 4.15},
+        ]  # "parade" untimed: line 1 is rescued by a one-line align
+        line = [
+            {"word": "phantom", "start": 0.75, "end": 1.15},
+            {"word": "parade", "start": 1.75, "end": 2.15},
+        ]
+        worker.align_refine.side_effect = [section, line]
+
+        stage.run(ctx)
+
+        inputs = _read_bundle(ctx)["cue_inputs"]
+        assert [[w["word"] for w in o["words"]] for o in inputs["sections"]] == [
+            ["glowing", "river"],
+            ["phantom"],
+        ]
+        (realign,) = inputs["realigns"]
+        assert realign["line_id"] == 1
+        assert realign["w1"] > realign["w0"]
+        assert [(w["word"], w["start"]) for w in realign["words"]] == [
+            ("phantom", pytest.approx(13.0)),
+            ("parade", pytest.approx(14.0)),
+        ]
+
     def test_srt_shares_dereverb_gate(self, tmp_path, monkeypatch):
         # Gate transcribes once even though the cue route never uses the words.
         stage, ctx, worker, _ = self._make_srt(tmp_path, monkeypatch)
@@ -593,6 +623,43 @@ class TestCueAlignRoute:
         bundle = _read_bundle(ctx)
         assert bundle["pipeline_decisions"]["method_used"] == "cue_align"
         assert bundle["transcribe_words"] == heard
+
+    def test_one_decode_places_the_windows_and_feeds_the_edge_snap(self, tmp_path, monkeypatch):
+        stage, ctx, _worker, la_mod = self._make_srt(tmp_path, monkeypatch)
+        env = np.full(1201, -20.0)  # 30 s, sung throughout
+        decode = MagicMock(return_value=env)
+        align = MagicMock(wraps=la_mod.align_song)
+        snap = MagicMock(side_effect=lambda objs, _path, env=None, doubted_sources=None: (objs, {}))
+        monkeypatch.setattr(la_mod, "decode_env_db", decode)
+        monkeypatch.setattr(la_mod, "align_song", align)
+        monkeypatch.setattr(la_mod, "snap_line_edges", snap)
+
+        stage.run(ctx)
+
+        decode.assert_called_once()
+        assert decode.call_args.args[0] == ctx.artifacts["aligned_stem"]
+        assert align.call_args.kwargs["env"] is env
+        assert snap.call_args.kwargs["env"] is env
+
+    def test_the_edge_snap_doubts_re_aligned_starts(self, tmp_path, monkeypatch):
+        stage, ctx, _worker, la_mod = self._make_srt(tmp_path, monkeypatch)
+        snap = MagicMock(side_effect=lambda objs, _path, env=None, doubted_sources=None: (objs, {}))
+        monkeypatch.setattr(la_mod, "snap_line_edges", snap)
+
+        stage.run(ctx)
+
+        assert snap.call_args.kwargs["doubted_sources"] == frozenset({SOURCE_REALIGN})
+
+    def test_a_failed_decode_keeps_the_caption_windows(self, tmp_path, monkeypatch):
+        stage, ctx, _worker, la_mod = self._make_srt(tmp_path, monkeypatch)
+        align = MagicMock(wraps=la_mod.align_song)
+        monkeypatch.setattr(la_mod, "decode_env_db", MagicMock(return_value=None))
+        monkeypatch.setattr(la_mod, "align_song", align)
+
+        stage.run(ctx)
+
+        assert align.call_args.kwargs["env"] is None
+        assert (ctx.song_path.parent / "karaoke" / f"{ctx.song_path.stem}.ass").exists()
 
     def test_after_a_dereverb_retry_the_bundle_holds_the_dry_stems_words(
         self, tmp_path, monkeypatch
@@ -637,7 +704,7 @@ class TestEvidenceVetoWiring:
         env = np.array([-30.0, -30.0], dtype=np.float32)
         decode = MagicMock(return_value=env)
         veto = MagicMock(side_effect=lambda objs, _env: (objs, {"n_vetoed": 0}))
-        snap = MagicMock(side_effect=lambda objs, _path, env=None: (objs, {}))
+        snap = MagicMock(side_effect=lambda objs, _path, env=None, doubted_sources=None: (objs, {}))
         monkeypatch.setattr(la_mod, "decode_env_db", decode)
         monkeypatch.setattr(la_mod, "veto_uncorroborated_lines", veto)
         monkeypatch.setattr(la_mod, "snap_line_edges", snap)
@@ -650,6 +717,13 @@ class TestEvidenceVetoWiring:
         assert veto.call_args.args[1] is env
         assert snap.call_args.kwargs["env"] is env
         assert _read_bundle(ctx)["joint_stats"]["evidence_veto"] == {"n_vetoed": 0}
+
+    def test_the_joint_route_has_no_cue_inputs(self, tmp_path):
+        stage, ctx, _ = _make_stage_and_ctx(tmp_path)
+
+        stage.run(ctx)
+
+        assert _read_bundle(ctx)["cue_inputs"] is None
 
     def test_joint_route_records_bail_when_decode_fails(self, tmp_path, monkeypatch):
         import pikaraoke.pipeline.stages.lyric_align as la_mod
