@@ -1,14 +1,17 @@
 """Render test for the /search results page.
 
-Guards the contract between the search route and search.html. The route enriches
-each YouTube result into a 6-tuple (title, url, id, channel, duration,
-existing_path — the library file carrying that ID), but the master-era template
-unpacked only 5 names in its results loop, raising ValueError (too many values
-to unpack) -> 500 the moment a search returned results. The bare /search page
-rendered fine, so a test that actually submits a query is required to catch it.
+Guards the contract between the search route and search.html. The route wraps
+each YouTube result in a SearchRow (the result and existing_path — the library
+file carrying that ID). The master-era template unpacked a positional tuple and
+was a name short, raising ValueError (too many values to unpack) -> 500 the
+moment a search returned results. The bare /search page rendered fine, so a test
+that actually submits a query is required to catch it.
 """
 
+import json
 import os
+import re
+import subprocess
 from unittest.mock import MagicMock, patch
 from urllib.parse import quote
 
@@ -22,6 +25,7 @@ if not hasattr(werkzeug, "__version__"):
 
 import pikaraoke
 from pikaraoke.lib.song_manager import SongManager
+from pikaraoke.lib.youtube_dl import SearchResult
 from pikaraoke.routes.search import search_bp
 
 # Endpoints base.html / search.html resolve via url_for but are not on search_bp.
@@ -34,16 +38,29 @@ _STUB_ENDPOINTS = (
     "queue.enqueue",
 )
 
-# What get_search_results returns: [title, url, id, channel, duration] per row.
-_RAW_RESULTS = [
-    [
-        "Never Gonna Give You Up",
-        "https://youtu.be/dQw4w9WgXcQ",
-        "dQw4w9WgXcQ",
-        "Rick Astley",
-        "3:33",
-    ],
-    ["Africa", "https://youtu.be/FTQbiNvZqaY", "FTQbiNvZqaY", "Toto", "4:55"],
+
+def _result(
+    title: str,
+    video_id: str,
+    channel: str = "Some Channel",
+    duration: str = "3:00",
+    channel_verified: bool = False,
+    description: str = "",
+) -> SearchResult:
+    return SearchResult(
+        title=title,
+        url=f"https://youtu.be/{video_id}",
+        id=video_id,
+        channel=channel,
+        duration=duration,
+        channel_verified=channel_verified,
+        description=description,
+    )
+
+
+_RESULTS = [
+    _result("Never Gonna Give You Up", "dQw4w9WgXcQ", "Rick Astley", "3:33"),
+    _result("Africa", "FTQbiNvZqaY", "Toto", "4:55"),
 ]
 
 
@@ -74,12 +91,12 @@ def client(app):
 
 def _mock_karaoke():
     k = MagicMock()
-    # Empty library -> existing_path is None (the 6th tuple element).
+    # Empty library -> every row's existing_path is None.
     k.song_manager.songs.__iter__.side_effect = lambda: iter([])
     return k
 
 
-@patch("pikaraoke.routes.search.get_search_results", return_value=_RAW_RESULTS)
+@patch("pikaraoke.routes.search.get_search_results", return_value=_RESULTS)
 @patch("pikaraoke.routes.search.get_site_name", return_value="PiKaraoke")
 @patch("pikaraoke.routes.search.get_karaoke_instance")
 def test_search_with_results_renders(mock_get, _site, _results, client):
@@ -93,6 +110,21 @@ def test_search_with_results_renders(mock_get, _site, _results, client):
     assert "Never Gonna Give You Up" in body
     assert "Africa" in body
     assert "search_result_items" in body  # the results list rendered
+
+
+@patch("pikaraoke.routes.search.get_search_results", return_value=_RESULTS)
+@patch("pikaraoke.routes.search.get_site_name", return_value="PiKaraoke")
+@patch("pikaraoke.routes.search.get_karaoke_instance")
+def test_the_saved_search_term_is_a_script_string_of_the_query(mock_get, _site, _results, client):
+    """A backslash or quote in the query must not break out of the script's string literal."""
+    mock_get.return_value = _mock_karaoke()
+    query = 'say "hi" </script> back\\'
+
+    body = client.get(f"/search?search_string={quote(query)}").get_data(as_text=True)
+
+    saved = re.search(r'setItem\("pikaraoke_search_term", (.*)\);', body).group(1)
+    assert json.loads(saved) == query
+    assert "</script>" not in saved
 
 
 @patch("pikaraoke.routes.search.get_site_name", return_value="PiKaraoke")
@@ -118,21 +150,17 @@ _ZAYN_WNW = "/songs/ZAYN, Zhavia Ward - A Whole New World (End Title)---rg_zwK_s
 _MIRRORS = "/songs/Justin Timberlake - Mirrors (Official Video)---uuZE_IRwLNI.mp4"
 
 
-def _result(title: str, video_id: str) -> list[str]:
-    return [title, f"https://youtu.be/{video_id}", video_id, "Some Channel", "3:00"]
-
-
 def _karaoke_with_library(paths: list[str]):
     k = _mock_karaoke()
     k.song_manager.songs.__iter__.side_effect = lambda: iter(paths)
     return k
 
 
-def _search_body(client, mock_get, results, karaoke) -> str:
+def _search_body(client, mock_get, results, karaoke, query="karaoke") -> str:
     mock_get.return_value = karaoke
     with patch("pikaraoke.routes.search.get_search_results", return_value=results):
         with patch("pikaraoke.routes.search.get_site_name", return_value="PiKaraoke"):
-            resp = client.get("/search?search_string=karaoke")
+            resp = client.get(f"/search?search_string={quote(query)}")
     assert resp.status_code == 200
     return resp.get_data(as_text=True)
 
@@ -199,3 +227,154 @@ def test_note_lists_at_most_three_library_copies(mock_get, client):
     body = _search_body(client, mock_get, results, _karaoke_with_library(library))
 
     assert body.count('similar-song-enqueue" data-file-path=') == 3
+
+
+# ---------------------------------------------------------------------------
+# Result cards
+# ---------------------------------------------------------------------------
+
+
+@patch("pikaraoke.routes.search.get_karaoke_instance")
+def test_card_offers_add_to_queue_only_for_a_library_copy(mock_get, client):
+    results = [
+        _result("Justin Timberlake - Mirrors", "uuZE_IRwLNI", "JT Channel", "8:04"),
+        _result("Africa", "FTQbiNvZqaY", channel="", duration=""),
+    ]
+
+    body = _search_body(client, mock_get, results, _karaoke_with_library([_MIRRORS]))
+
+    library_card, other_card = re.findall(r"<li data-ytID=.*?</li>", body, re.S)
+    assert f'data-file-path="{_MIRRORS}"' in library_card
+    assert "search_result_items_enqueue" in library_card
+    assert "search_result_items_select" not in library_card
+    assert "8:04" in library_card
+    assert "JT Channel" in library_card
+    assert "data-file-path" not in other_card
+    assert "search_result_items_select" in other_card
+    assert "duration-badge" not in other_card  # no duration, no badge
+    assert "has-text-grey" not in other_card  # no channel, no channel line
+    assert "data-index" not in body
+
+
+@patch("pikaraoke.routes.search.get_karaoke_instance")
+def test_the_artists_official_video_and_audio_come_first_with_a_badge(mock_get, client):
+    lyrics = _result("Rick Astley - Never Gonna Give You Up (Lyrics)", "lyricsaaaaa")
+    audio = _result(
+        "Never Gonna Give You Up",
+        "audioaaaaaa",
+        channel="Rick Astley - Topic",
+        description="Provided to YouTube by RCA Records",
+    )
+    video = _result(
+        "Rick Astley - Never Gonna Give You Up (Official Video)",
+        "videoaaaaaa",
+        channel="Rick Astley",
+        channel_verified=True,
+    )
+
+    body = _search_body(
+        client,
+        mock_get,
+        [lyrics, audio, video],
+        _karaoke_with_library([]),
+        query="never gonna give you up",
+    )
+
+    cards = re.findall(r"<li data-ytID=.*?</li>", body, re.S)
+    assert [re.search(r'data-ytID="(\w+)"', c).group(1) for c in cards] == [
+        "videoaaaaaa",
+        "audioaaaaaa",
+        "lyricsaaaaa",
+    ]
+    assert "Official video" in cards[0]
+    assert "Official audio" in cards[1]
+    assert "Official" not in cards[2]
+
+
+# ---------------------------------------------------------------------------
+# Show more: /search/more and the button that calls it
+# ---------------------------------------------------------------------------
+
+
+def _ids(n: int, start: int = 0) -> list[str]:
+    return [f"{i:a>11}" for i in range(start, start + n)]
+
+
+def _filler(n: int, start: int = 0) -> list[SearchResult]:
+    return [_result(f"Unrelated upload {video_id}", video_id) for video_id in _ids(n, start)]
+
+
+def _more_body(client, mock_get, fetch, query="some song"):
+    """GET /search/more with ``get_search_results`` patched to ``fetch`` (result or exception)."""
+    mock_get.return_value = _karaoke_with_library([])
+    patch_kwargs = (
+        {"side_effect": fetch} if isinstance(fetch, Exception) else {"return_value": fetch}
+    )
+    with patch("pikaraoke.routes.search.get_search_results", **patch_kwargs) as search_mock:
+        resp = client.get(f"/search/more?search_string={quote(query)}")
+    return resp, search_mock
+
+
+@patch("pikaraoke.routes.search.get_karaoke_instance")
+def test_more_returns_the_second_page_cards_without_the_page_shell(mock_get, client):
+    resp, search_mock = _more_body(client, mock_get, _filler(60))
+
+    assert resp.status_code == 200
+    body = resp.get_data(as_text=True)
+    assert "<html" not in body
+    assert search_mock.call_args.args == ("some song", 60)
+    assert re.findall(r'<li data-ytID="(\w+)"', body) == _ids(30, start=30)
+
+
+@patch("pikaraoke.routes.search.get_karaoke_instance")
+def test_more_picks_the_artist_from_the_first_page_and_ranks_the_second(mock_get, client):
+    """Over all 60 rows Beta would win the vote; the first page's 30 name Alpha."""
+    first_page = [
+        _result("Alpha - Some Song (Lyrics)", i, channel="Lyrics Co", channel_verified=True)
+        for i in _ids(3)
+    ] + _filler(27, start=3)
+    beta = [
+        _result("Beta - Some Song (Official Video)", i, channel="Beta", channel_verified=True)
+        for i in _ids(6, start=30)
+    ]
+    alpha_video = _result(
+        "Alpha - Some Song (Official Video)", "alphavideo1", channel="Alpha", channel_verified=True
+    )
+    second_page = beta + _filler(23, start=36) + [alpha_video]
+
+    resp, _ = _more_body(client, mock_get, first_page + second_page)
+
+    ids = re.findall(r'<li data-ytID="(\w+)"', resp.get_data(as_text=True))
+    assert ids == ["alphavideo1"] + [r.id for r in second_page[:-1]]
+
+
+@patch("pikaraoke.routes.search.get_karaoke_instance")
+def test_more_marks_a_library_copy_of_a_second_page_result(mock_get, client):
+    results = (
+        _filler(30) + [_result("Justin Timberlake - Mirrors", "uuZE_IRwLNI")] + _filler(29, 31)
+    )
+    mock_get.return_value = _karaoke_with_library([_MIRRORS])
+    with patch("pikaraoke.routes.search.get_search_results", return_value=results):
+        body = client.get("/search/more?search_string=mirrors").get_data(as_text=True)
+
+    assert f'data-file-path="{_MIRRORS}"' in body
+
+
+@patch("pikaraoke.routes.search.get_karaoke_instance")
+def test_more_answers_502_when_yt_dlp_fails(mock_get, client):
+    resp, _ = _more_body(client, mock_get, subprocess.CalledProcessError(1, "yt-dlp"))
+
+    assert resp.status_code == 502
+
+
+@pytest.mark.parametrize("n_results, button", [(30, True), (29, False), (0, False)])
+@patch("pikaraoke.routes.search.get_karaoke_instance")
+def test_page_one_offers_show_more_only_when_youtube_filled_it(mock_get, client, n_results, button):
+    # a query with a quote, ampersand and angle bracket: the button must carry it intact
+    query = 'Rock "n" Roll & <b>'
+
+    body = _search_body(client, mock_get, _filler(n_results), _karaoke_with_library([]), query)
+
+    assert ('id="show-more"' in body) is button
+    if button:
+        assert 'data-search-string="Rock &#34;n&#34; Roll &amp; &lt;b&gt;"' in body
