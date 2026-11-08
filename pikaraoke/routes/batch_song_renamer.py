@@ -1,3 +1,4 @@
+import logging
 import os
 import re
 import time
@@ -18,6 +19,7 @@ from marshmallow import Schema, fields
 
 from pikaraoke.lib.current_app import get_karaoke_instance, get_site_name, is_admin
 from pikaraoke.lib.metadata_parser import clear_song_name_cache, get_song_correct_name
+from pikaraoke.routes.files import song_busy_message
 
 _ = flask_babel.gettext
 
@@ -231,6 +233,9 @@ def rename_song(form):
     """Rename a song file."""
     k = get_karaoke_instance()
 
+    if not is_admin():
+        return jsonify(_error_response(_("You don't have permission to edit songs")))
+
     if "new_name" not in form or "old_name" not in form:
         # MSG: Message shown after trying to edit a song without specifying the filename.
         return jsonify(_error_response(_("Error: No filename parameters were specified!")))
@@ -246,13 +251,30 @@ def rename_song(form):
             )
         )
 
+    if busy := song_busy_message(k, old_name):
+        return jsonify(_error_response(busy))
+
     file_extension = os.path.splitext(old_name)[1]
     old_filename = k.song_manager.filename_from_path(old_name, remove_youtube_id=False)
-    new_full_path = os.path.join(k.song_manager.download_path, new_name + file_extension)
     is_case_only_rename = old_filename.lower() == new_name.lower() and old_filename != new_name
 
-    # Block renaming to an existing file (unless it's just a case change)
-    if os.path.isfile(new_full_path) and not is_case_only_rename:
+    try:
+        if is_case_only_rename:
+            # Two-step rename for case-insensitive filesystems (e.g. Windows)
+            temp_name = f"{new_name}_temp_{int(time.time() * 1000)}"
+            temp_path = k.song_manager.rename(old_name, temp_name)
+            try:
+                new_path = k.song_manager.rename(temp_path, new_name)
+            except OSError:
+                # Put the song back rather than leave it under the temp name.
+                k.song_manager.rename(temp_path, old_filename)
+                raise
+        else:
+            new_path = k.song_manager.rename(old_name, new_name)
+    except ValueError:
+        # MSG: Message shown after trying to rename a song to a blank name.
+        return jsonify(_error_response(_("Error: The new name can't be empty")))
+    except FileExistsError:
         # MSG: Message shown after trying to rename a file to a name that already exists.
         return jsonify(
             _error_response(
@@ -260,14 +282,10 @@ def rename_song(form):
                 % (old_name, new_name + file_extension)
             )
         )
+    except OSError as e:
+        logging.error(f"Error renaming file: {e}")
+        return jsonify(
+            _error_response(_("Error renaming file: '%s' to '%s', %s") % (old_name, new_name, e))
+        )
 
-    if is_case_only_rename:
-        # Two-step rename for case-insensitive filesystems (e.g. Windows)
-        temp_name = f"{new_name}_temp_{int(time.time() * 1000)}"
-        k.song_manager.rename(old_name, temp_name)
-        temp_path = os.path.join(k.song_manager.download_path, temp_name + file_extension)
-        k.song_manager.rename(temp_path, new_name)
-    else:
-        k.song_manager.rename(old_name, new_name)
-
-    return jsonify({"success": True, "new_file_name": new_full_path})
+    return jsonify({"success": True, "new_file_name": new_path})

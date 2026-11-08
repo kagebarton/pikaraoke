@@ -10,21 +10,17 @@ import re
 import time
 import unicodedata
 
+# Pictographs and the symbol blocks titles decorate with ("▶", "★", "♥", "⬇"),
+# but no CJK block, so Chinese, Japanese and Korean text stays. A zero-width joiner goes
+# only when it joins emoji ("👨‍👩‍👧"); in Indic and Persian words it is part of the spelling.
+_EMOJI_CHARS = (
+    "\U000024C2-\U00002BFF"  # enclosed letters, shapes, symbols, dingbats, arrows
+    "\U00003030\U0000303D\U00003297\U00003299"  # the emoji inside the CJK blocks
+    "\U0000FE0F"  # emoji presentation selector
+    "\U0001F000-\U0001FAFF"  # cards, enclosed letters, pictographs
+)
 EMOJI_PATTERN = re.compile(
-    "["
-    "\U0001F1E0-\U0001F1FF"
-    "\U0001F300-\U0001F5FF"
-    "\U0001F600-\U0001F64F"
-    "\U0001F680-\U0001F6FF"
-    "\U0001F700-\U0001F77F"
-    "\U0001F780-\U0001F7FF"
-    "\U0001F800-\U0001F8FF"
-    "\U0001F900-\U0001F9FF"
-    "\U0001FA00-\U0001FA6F"
-    "\U0001FA70-\U0001FAFF"
-    "\U00002702-\U000027B0"
-    "\U000024C2-\U0001F251"
-    "]+"
+    rf"(?:[{_EMOJI_CHARS}]|(?<=[{_EMOJI_CHARS}])\u200d|\u200d(?=[{_EMOJI_CHARS}]))+"
 )
 
 NOISE_WORDS = [
@@ -105,12 +101,27 @@ ATTRIBUTION_PATTERNS = [
     ),
 ]
 
+# A trailing bracket holding a junk word is upload junk ("(Official HD Video)",
+# "[4K]", "【MV】"), except for the version it names: "(Official Live Video)" keeps "(Live)".
+# Any other bracket is part of the name ("(Live)", "(feat. Latto)", "(Titanic, 1997)") and
+# stays. Two patterns, not one, so a long title can't make the match backtrack over every
+# junk word. Full-width brackets count as their ASCII twins: Bilibili titles use them.
+_BRACKET = re.compile(r"\([^()]*\)|\[[^\[\]]*\]|（[^（）]*）|【[^【】]*】")
+_TRAILING_BRACKET = re.compile(rf"({_BRACKET.pattern})\s*$")
+_JUNK_WORD = re.compile(
+    r"\b(?:official|video|audio|lyrics?|visuali[sz]er|mv|m/v|hd|hq|uhd|4k|\d{3,4}p"
+    r"|remaster(?:ed)?|blu-ray|karaoke|instrumental)\b",
+    re.IGNORECASE,
+)
+
+_VERSION_WORD = re.compile(r"\b(?:live|acoustic|instrumental)\b", re.IGNORECASE)
+
 TRAILING_NOISE_PATTERNS = [
     # "karaoke" at the trailing end means everything after it is noise
     # (source channels, version labels, etc.) — no need to enumerate them
     re.compile(r"\s*\bkaraoke\b.*$", re.IGNORECASE),
     re.compile(
-        r"\s*\b(?:official\s+(?:music\s+)?video|lyrics?"
+        r"\s*\b(?:official\s+(?:(?:music\s+)?video|m/?v)|lyrics?"
         r"|hd|hq|instrumental|with\s+lyrics|no\s+lead\s+vocal|cc)\b[\s.!]*$",
         re.IGNORECASE,
     ),
@@ -552,17 +563,41 @@ def _extract_attribution_artist(name: str) -> str | None:
     return None
 
 
-def _strip_attribution_and_noise(name: str) -> str:
-    """Remove the matched attribution phrase and trailing noise from the title."""
-    for pattern in ATTRIBUTION_PATTERNS:
-        name = pattern.sub("", name)
-    # Strip remaining trailing bracketed/parenthesised content
-    name = re.sub(r"\s*[\(\[][^\)\]]*[\)\]]\s*$", "", name)
+def _version_of(junk_bracket: str) -> str:
+    """The version words a junk bracket names, bracketed ("(Official Live Video)" -> "(Live)").
+
+    Empty when it names none. Without them, a live, acoustic or instrumental cut would tidy
+    to the same name as the studio one.
+    """
+    words = dict.fromkeys(word.capitalize() for word in _VERSION_WORD.findall(junk_bracket))
+    return f"({' '.join(words)})" if words else ""
+
+
+def _strip_trailing_junk(name: str) -> str:
+    """Drop trailing junk brackets, however many are stacked, then trailing noise.
+
+    The versions the junk brackets named are put back last, in their original order.
+    """
+    versions: list[str] = []
+    while (bracket := _TRAILING_BRACKET.search(name)) and _JUNK_WORD.search(bracket[1]):
+        name = name[: bracket.start()].rstrip()
+        if version := _version_of(bracket[1]):
+            versions.insert(0, version)
     for noise_pat in TRAILING_NOISE_PATTERNS:
         prev = None
         while prev != name:
             prev = name
             name = noise_pat.sub("", name)
+    if not versions:
+        return name
+    return " ".join([re.sub(r"\s*-\s*$", "", name), *versions])  # not "Song - (Live)"
+
+
+def _strip_attribution_and_noise(name: str) -> str:
+    """Remove the matched attribution phrase and trailing noise from the title."""
+    for pattern in ATTRIBUTION_PATTERNS:
+        name = pattern.sub("", name)
+    name = _strip_trailing_junk(name)
     # Strip dangling separator left by noise removal (e.g. "Title -")
     # before the caller composes "Title - Artist"
     name = re.sub(r"\s*-\s*$", "", name)
@@ -578,7 +613,8 @@ def regex_tidy(filename: str) -> str:
     4. Normalize separators and whitespace
     """
     name = EMOJI_PATTERN.sub("", filename)
-    name = name.replace("_", " ")
+    # Collapse whitespace first: a long run of it makes every ``\s*`` below quadratic.
+    name = re.sub(r"\s+", " ", name.replace("_", " "))
 
     # Try to extract artist from attribution phrases
     artist = _extract_attribution_artist(name)
@@ -586,15 +622,7 @@ def regex_tidy(filename: str) -> str:
         title = _strip_attribution_and_noise(name)
         name = f"{title} - {artist}"
     else:
-        # Strip trailing parenthesised/bracketed content
-        name = re.sub(r"\s*\([^)]*\)\s*$", "", name)
-        name = re.sub(r"\s*\[[^\]]*\]\s*$", "", name)
-        # Iteratively strip trailing noise patterns
-        for noise_pat in TRAILING_NOISE_PATTERNS:
-            prev = None
-            while prev != name:
-                prev = name
-                name = noise_pat.sub("", name)
+        name = _strip_trailing_junk(name)
 
     # Normalize separators: en-dash/em-dash -> " - "
     name = re.sub(r"\s*[\u2013\u2014]\s*", " - ", name)
@@ -647,8 +675,12 @@ def has_youtube_id(filename: str) -> bool:
 
 
 def has_artist_title_separator(name: str) -> bool:
-    """Check if a cleaned name contains an artist-title separator (' - ')."""
-    return " - " in name
+    """Whether a cleaned name has an artist-title separator (' - ') outside brackets.
+
+    A dash inside a kept bracket ("Hello (Live at Wembley - 2016)") separates
+    nothing, and neither does one with only a bracket after it ("Film - [1994]").
+    """
+    return " - " in _BRACKET.sub("", name).strip()
 
 
 def search_lastfm_tracks(query: str, limit: int | None = None) -> list[dict]:

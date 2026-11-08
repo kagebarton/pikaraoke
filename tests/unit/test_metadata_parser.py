@@ -523,6 +523,95 @@ class TestRegexTidy:
     def test_no_change_when_clean(self):
         assert regex_tidy("Artist - Song Title") == "Artist - Song Title"
 
+    @pytest.mark.parametrize(
+        "name",
+        [
+            "Jay Chou 周杰倫 - 晴天 (Sunny Day)",
+            "Jung Kook 정국 - Seven",
+            "YOASOBI - アイドル",
+        ],
+    )
+    def test_keeps_chinese_korean_and_japanese_text(self, name):
+        assert regex_tidy(name) == name
+
+    @pytest.mark.parametrize(
+        "name",
+        [
+            "Artist - Song ♥️",
+            "▶ Artist - Song",
+            "Artist - Song (Official Video) ⬇",
+            "Artist - Song 〽️",
+        ],
+    )
+    def test_strips_symbol_emoji(self, name):
+        assert regex_tidy(name) == "Artist - Song"
+
+    @pytest.mark.parametrize(
+        "name",
+        [
+            "Céline Dion - My Heart Will Go On (Titanic, 1997)",
+            "Jung Kook - Seven (feat. Latto)",
+            "Ed Sheeran - Best Part Of Me (Live At Abbey Road)",
+            "Frozen (2013) - In Summer (Sing-Along)",
+            "Backstreet Boys - Quit Playing Games (With My Heart)",
+        ],
+    )
+    def test_keeps_a_trailing_bracket_that_is_part_of_the_name(self, name):
+        assert regex_tidy(name) == name
+
+    @pytest.mark.parametrize(
+        "name",
+        [
+            "Artist - Song (Official 25th Anniversary Alternate Music Video)",
+            "Artist - Song (Official Video) [HD]",
+            "Artist - Song (Blu-ray 1080p HD)",
+            "Artist - Song [4K]",
+            "Artist - Song (Remastered 2009)",
+            "Artist - Song (Official MV)",
+            "Artist - Song（Official Video）",
+            "Artist - Song【MV】",
+            "Artist - Song 【Official HD Video】",
+        ],
+    )
+    def test_strips_trailing_junk_brackets(self, name):
+        assert regex_tidy(name) == "Artist - Song"
+
+    @pytest.mark.parametrize("name", ["Artist - Song Official MV", "Artist - Song official M/V"])
+    def test_strips_a_bare_trailing_official_mv(self, name):
+        assert regex_tidy(name) == "Artist - Song"
+
+    @pytest.mark.parametrize("name", ["米津玄師 - 夢（Live）", "Artist - Song【Live】"])
+    def test_keeps_a_full_width_bracket_that_is_part_of_the_name(self, name):
+        assert regex_tidy(name) == name
+
+    @pytest.mark.parametrize(
+        "name, tidied",
+        [
+            ("Artist - Song (Official Live Video)", "Artist - Song (Live)"),
+            ("Artist - Song (Acoustic Video)", "Artist - Song (Acoustic)"),
+            ("Artist - Song (Instrumental Version)", "Artist - Song (Instrumental)"),
+            ("Artist - Song (Official Live Video) [HD]", "Artist - Song (Live)"),
+            ("Artist - Song 【Official Live Video】", "Artist - Song (Live)"),
+            ("Artist - Song - (Official Live Video)", "Artist - Song (Live)"),
+        ],
+    )
+    def test_a_junk_bracket_keeps_the_version_it_names(self, name, tidied):
+        assert regex_tidy(name) == tidied
+
+    @pytest.mark.parametrize(
+        "name",
+        [
+            "Artist - Song (Official MV) 👨\u200d👩\u200d👧",
+            "Artist - Song 👨\u200d👩\u200d👧 (Official MV)",
+            "Artist - Song 👨\u200d👩\u200d👧",
+        ],
+    )
+    def test_a_joined_emoji_leaves_no_invisible_joiner(self, name):
+        assert regex_tidy(name) == "Artist - Song"
+
+    def test_a_joiner_between_letters_is_part_of_the_spelling(self):
+        assert regex_tidy("বাংলা\u200d গান (Official MV)") == "বাংলা\u200d গান"
+
 
 class TestYoutubeIdSuffix:
     """Tests for the youtube_id_suffix function."""
@@ -599,6 +688,13 @@ class TestHasArtistTitleSeparator:
     def test_dash_without_spaces(self):
         assert has_artist_title_separator("Artist-Title") is False
 
+    @pytest.mark.parametrize("name", ["Hello (Live at Wembley - 2016)", "The Lion King I - [1994]"])
+    def test_a_dash_only_brackets_touch_is_no_separator(self, name):
+        assert has_artist_title_separator(name) is False
+
+    def test_a_bracket_before_the_separator_keeps_it(self):
+        assert has_artist_title_separator("Rent (2005) - Seasons of Love") is True
+
 
 class TestSearchLastfmTracks:
     """Tests for the search_lastfm_tracks function."""
@@ -656,6 +752,13 @@ class TestProvenanceRouting:
         )
         mock_lookup.assert_called_once_with("Sweet Caroline")
         assert result == "Sweet Caroline - Neil Diamond"
+
+    @patch("pikaraoke.lib.metadata_parser.lookup_lastfm")
+    def test_youtube_file_with_a_dash_only_in_a_bracket_falls_through(self, mock_lookup):
+        mock_lookup.return_value = "Adele - Hello (Live at Wembley - 2016)"
+        name = "Hello (Live at Wembley - 2016)"
+        get_song_correct_name(name, raw_filename=f"/songs/{name}---dQw4w9WgXcQ.mp4")
+        mock_lookup.assert_called_once_with(name)
 
     @patch("pikaraoke.lib.metadata_parser.lookup_lastfm")
     def test_non_youtube_file_always_uses_lastfm(self, mock_lookup):
