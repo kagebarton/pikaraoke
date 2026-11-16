@@ -88,6 +88,13 @@ class _CancelledInsideEncoder(Exception):
     """
 
 
+class _AlignmentFailed(Exception):
+    """stable-ts gave up on a forced alignment (``model.align`` returned None).
+
+    Expected on a hard slice, so the job reports it as a one-line warning, not a traceback.
+    """
+
+
 class AlignmentCancelledError(Exception):
     """Raised when alignment was cancelled mid-computation (model still loaded)."""
 
@@ -736,6 +743,9 @@ def _whisper_worker_main_inner(
                 worker_log.info("Cancelled mid-encoder; model still loaded")
                 _terminate_orphaned_audioloaders()
                 result_send.send(("cancelled",))
+            except _AlignmentFailed as e:
+                worker_log.warning(f"Whisper {kind} failed: {e}")
+                result_send.send(("error", str(e)))
             except oom_exc_types as e:
                 # Same posture as stem_worker: report and exit.
                 # OOM leaves CUDA in unsafe condition; fresh subprocess
@@ -867,6 +877,8 @@ def _do_align_refine(
         aligned = _align_pass(
             model, encoder_module, vocal_path, lyrics_text, cancel_recv, config, worker_log
         )
+        if aligned is None:  # stable-ts's failure signal; refine would raise on it
+            raise _AlignmentFailed("stable-ts could not align the lyrics to the audio")
         refined = _refine_pass(
             model, encoder_module, vocal_path, aligned, cancel_recv, config, worker_log
         )

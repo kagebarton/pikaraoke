@@ -154,12 +154,19 @@ class TestTimedBy:
         assert status.timed_by is None
 
 
-def cue_bundle(video: Path, tmp_path: Path, repace: dict, line_count: int = 20, **fields) -> None:
+def cue_bundle(
+    video: Path,
+    tmp_path: Path,
+    repace: dict,
+    line_count: int = 20,
+    backing: dict | None = None,
+    **fields,
+) -> None:
     write_bundle(
         tmp_path,
         video.stem,
         pipeline_decisions={"method_used": "cue_align"},
-        joint_stats={"repace": repace},
+        joint_stats={"repace": repace, **({"backing": backing} if backing else {})},
         **summary(line_count=line_count, lines_timed=line_count),
         **fields,
     )
@@ -170,7 +177,7 @@ class TestCueLines:
         video = make_video(tmp_path)
         cue_bundle(video, tmp_path, {"n_realigned": 3, "n_repaced": 2})
         status = library_status.song_status(video)
-        assert status.cue_lines == {"aligned": 15, "realigned": 3, "paced": 2}
+        assert status.cue_lines == {"aligned": 15, "realigned": 3, "paced": 2, "added": 0}
 
     def test_paced_lines_count_as_guessed(self, tmp_path):
         video = make_video(tmp_path)
@@ -199,6 +206,31 @@ class TestCueLines:
         assert library_status.song_status(poor).poor
         assert not library_status.song_status(fine).poor
 
+    def test_an_added_line_is_counted_apart_from_the_lines_it_was_paced_or_realigned_with(
+        self, tmp_path
+    ):
+        video = make_video(tmp_path)
+        repace = {
+            "n_realigned": 3,
+            "realigned_line_ids": [1, 2, 6],
+            "n_repaced": 3,
+            "repaced_line_ids": [4, 5, 9],
+        }
+        # Lines 5 and 6 were added; the caption's own lines are 0-4 and 7+.
+        old_line_ids = [0, 1, 2, 3, 4, None, None] + list(range(5, 18))
+        cue_bundle(video, tmp_path, repace, backing={"old_line_ids": old_line_ids})
+        status = library_status.song_status(video)
+        assert status.cue_lines == {"aligned": 14, "realigned": 2, "paced": 2, "added": 2}
+        assert status.guessed == 2
+
+    def test_added_lines_alone_do_not_make_a_song_poor(self, tmp_path):
+        video = make_video(tmp_path)
+        repace = {"n_repaced": 4, "repaced_line_ids": [16, 17, 18, 19]}
+        cue_bundle(video, tmp_path, repace, backing={"old_line_ids": [0] * 16 + [None] * 4})
+        status = library_status.song_status(video)
+        assert status.guessed == 0
+        assert not status.poor
+
     def test_a_bundle_without_repace_stats_has_every_line_aligned(self, tmp_path):
         video = make_video(tmp_path)
         write_bundle(
@@ -208,7 +240,7 @@ class TestCueLines:
             **summary(line_count=20, lines_timed=20),
         )
         status = library_status.song_status(video)
-        assert status.cue_lines == {"aligned": 20, "realigned": 0, "paced": 0}
+        assert status.cue_lines == {"aligned": 20, "realigned": 0, "paced": 0, "added": 0}
         assert status.guessed == 0
 
     def test_a_joint_song_has_no_cue_fields(self, tmp_path):

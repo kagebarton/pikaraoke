@@ -53,7 +53,7 @@ class SongStatus:
     media_duration_s: float | None
     captured_at: str | None
     # Cue-align songs only (None otherwise): how each timed line got its times.
-    cue_lines: dict | None = None  # {"aligned", "realigned", "paced"}
+    cue_lines: dict | None = None  # {"aligned", "realigned", "paced", "added"}
     # Words a cue-align line shows with guessed timing (bundles from the guessed-words
     # fix on) or is missing from the screen (older bundles), and the lines they sit in.
     words_guessed: int | None = None
@@ -152,15 +152,24 @@ def _cue_fields(bundle: dict) -> dict:
     can only show the words its lines lost, which the lyric tokens and the lines' word
     counts give.
     """
-    repace = (bundle.get("joint_stats") or {}).get("repace") or {}
+    joint = bundle.get("joint_stats") or {}
+    repace = joint.get("repace") or {}
     lines_timed = (bundle.get("output_summary") or {}).get("lines_with_words")
     fields: dict = {}
     if lines_timed is not None:
-        realigned, paced = repace.get("n_realigned", 0), repace.get("n_repaced", 0)
+        # A backing line added to the song is counted on its own: a pace or a re-align of it is
+        # no sign the caption's lines fit badly, so it stays out of the guessed-lines share.
+        old_ids = (joint.get("backing") or {}).get("old_line_ids") or ()
+        added = {i for i, old in enumerate(old_ids) if old is None}
+        realigned = repace.get("n_realigned", 0) - len(
+            added & set(repace.get("realigned_line_ids", ()))
+        )
+        paced = repace.get("n_repaced", 0) - len(added & set(repace.get("repaced_line_ids", ())))
         fields["cue_lines"] = {
-            "aligned": max(lines_timed - realigned - paced, 0),
+            "aligned": max(lines_timed - realigned - paced - len(added), 0),
             "realigned": realigned,
             "paced": paced,
+            "added": len(added),
         }
     if "n_guessed_words" in repace:
         fields["words_guessed"] = repace["n_guessed_words"]
