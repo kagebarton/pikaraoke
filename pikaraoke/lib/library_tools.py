@@ -56,6 +56,7 @@ from pikaraoke.lib.library_regen import (
     fetch_or_prompt_plan,
     find_local_srt,
     gate_on_disk_caption,
+    genius_start,
     is_edited,
     is_edited_kind,
     media_duration,
@@ -170,6 +171,11 @@ PLAYLIST_USER = "Playlist"
 
 def _pick_text(value: object) -> str:
     return value.strip()[:_PICK_TEXT_MAX] if isinstance(value, str) else ""
+
+
+def is_whole_number(value: object) -> bool:
+    """A posted id is an int; JSON ``true`` reads as one in Python, so a bool is refused."""
+    return isinstance(value, int) and not isinstance(value, bool)
 
 
 def _pasted_text(text: object, kind: str, max_chars: int) -> str:
@@ -304,7 +310,7 @@ class _Entry:
     def genius_id(self) -> int | None:
         """The Genius song the bundle records, which a ``keep`` pick would replay."""
         genius_id = (self.status.genius or {}).get("id")
-        return genius_id if isinstance(genius_id, int) else None
+        return genius_id if is_whole_number(genius_id) else None
 
     @property
     def check_failed(self) -> bool:
@@ -547,7 +553,8 @@ class LibraryTools:
         the saved slice (already clip-timed) if the song has one, else nothing.
         ``query``: the title and artist of the
         Genius song the bundle records, cleaned as the pipeline's LRCLIB search cleans
-        them, else the song's file name.
+        them, else the song's file name. ``genius``: what the Genius search box starts with
+        (``library_regen.genius_start``), whatever the bundle records.
         """
         job = self._song_job(song_path)
         lyrics = (job.bundle or {}).get("lyrics") or {}
@@ -560,6 +567,7 @@ class LibraryTools:
             or "\n".join(lyrics.get("lines") or []),
             "movie": self._sheet_on_disk(job.song_path, "movie"),
             "query": " ".join(term for term in terms if term),
+            "genius": genius_start(job.song_path),
         }
 
     @staticmethod
@@ -1074,7 +1082,7 @@ class LibraryTools:
                     "title": self._song_manager.filename_from_path(entry.song),
                     "needs_pick": True,
                     "now": {"source": entry.source, "reason": entry.reason},
-                    "query": default_query(Path(entry.song)),
+                    **genius_start(Path(entry.song)),
                     "poor": False,
                     "genius_id": None,  # no current pick to keep
                     "caption": None,
@@ -1239,7 +1247,7 @@ class LibraryTools:
             return {"mode": "raw"}
         if kind == "genius":
             genius_id = pick.get("genius_id")
-            if not isinstance(genius_id, int) or isinstance(genius_id, bool):
+            if not is_whole_number(genius_id):
                 raise RegenError("Pick a Genius song first.")
             return {"genius_id": genius_id}
         raise RegenError("Unknown pick.")
@@ -1408,7 +1416,7 @@ class LibraryTools:
             "group": run.group(entry),
             "needs_pick": run.undecided_group(entry) == "needs_pick",
             "now": self._now(status),
-            "query": default_query(status.path),
+            **genius_start(status.path),
             "poor": status.poor,
             "guessed": status.guessed,
             "line_count": status.line_count,
@@ -1456,7 +1464,7 @@ class LibraryTools:
             return {"kind": "keep", "genius_id": entry.genius_id}
         if kind == "genius":
             genius_id = pick.get("genius_id")
-            if not isinstance(genius_id, int) or isinstance(genius_id, bool):
+            if not is_whole_number(genius_id):
                 raise RegenError("Pick a Genius song first.")
             return {
                 "kind": "genius",

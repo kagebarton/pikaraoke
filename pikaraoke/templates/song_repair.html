@@ -120,6 +120,7 @@
     var START_SOURCE = PRESELECT || CURRENT_SOURCE;  // the card chosen on load
     var CURRENT_GENIUS_ID = {{ current_genius_id | tojson }};
     var CUSTOM_QUERY = {{ custom_query | tojson }};  // where a custom song's LRCLIB search starts
+    var GENIUS_START = {{ genius_start | tojson }};  // {file_title, query}: where the Genius box starts
     var LRC_MATCH = {{ lrc_match | tojson }};  // the song's LRCLIB match on disk, as a list row, or null
     var HAS_YOUTUBE_ID = {{ has_youtube_id | tojson }};
     var URLS = {
@@ -286,17 +287,24 @@
     function searchGenius() {
       var query = $.trim($('#genius-q').val());
       if (!query) return;
+      var params = libraryPages.geniusParams(query, GENIUS_START);
       var seq = ++state.geniusSeq;
       var list = $('#genius-results').empty().removeClass('is-hidden');
       list.append(el('div', 'rp-empty', T.searching));
       state.genius = null;
       closePreview('genius');
       refreshStep1();
-      $.getJSON(URLS.geniusSearch, { q: query }).done(function (hits) {
+      $.getJSON(URLS.geniusSearch, params).done(function (found) {
         if (seq !== state.geniusSeq) return;
         list.empty();
-        if (!hits.length) list.append(el('div', 'rp-empty', T.noGenius));
-        $.each(hits, function (i, hit) { list.append(geniusOption(hit)); });
+        if (!found.hits.length) list.append(el('div', 'rp-empty', T.noGenius));
+        $.each(found.hits, function (i, hit) { list.append(geniusOption(hit)); });
+        // The hit to select is ticked through its radio's own change handler, so it is picked.
+        var selected = libraryPages.geniusSelected(found, [CURRENT_GENIUS_ID]);
+        if (selected !== null) {
+          list.find('input').filter(function () { return $(this).val() === String(selected); })
+            .prop('checked', true).trigger('change');
+        }
       }).fail(function () {
         if (seq !== state.geniusSeq) return;
         list.empty().append(el('div', 'rp-empty', T.searchFailed));
@@ -309,7 +317,7 @@
       var body = el('span', 'rp-opt-body');
       var head = el('span', 'rp-opt-head').append(el('span', null, hit.title));
       if (hit.id === CURRENT_GENIUS_ID) head.append(el('span', 'rp-tag', T.current));
-      body.append(head, el('span', 'rp-muted', hit.artist));
+      body.append(head, el('span', 'rp-muted', libraryPages.byline(hit)));
       label.append(input, body);
       input.on('change', function () {
         state.genius = hit;
@@ -846,6 +854,7 @@
 
     /* -------------------------------------------------------------- start */
 
+    if (!$('#genius-q').val()) $('#genius-q').val(GENIUS_START.query);  // searched only when asked
     startCaptionCheck();
     if (START_SOURCE && START_SOURCE !== 'caption') chooseSource(START_SOURCE);  // the caption waits for its check
     renderMovie();

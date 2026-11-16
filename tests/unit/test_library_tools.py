@@ -48,6 +48,7 @@ from pikaraoke.lib.library_tools import (
     LibraryTools,
     LrcTimingRefused,
     MovieSliceRefused,
+    _Entry,
     checked_custom_sheet,
     custom_sheet_lines,
 )
@@ -1857,6 +1858,16 @@ class TestCustomStart:
     def test_without_one_it_starts_from_the_file_name(self, tmp_path, song):
         assert self.start(tmp_path, song)["query"] == "Some Song"
 
+    def test_the_genius_box_starts_from_the_file_name_whatever_the_bundle_records(
+        self, tmp_path, song
+    ):
+        genius_bundle(tmp_path, song.stem)
+
+        start = self.start(tmp_path, song)
+
+        assert start["query"] == "Song Artist"  # the LRCLIB box
+        assert start["genius"] == {"file_title": "Some Song (Official Video)", "query": "Some Song"}
+
 
 class TestGeniusSong:
     def test_a_song_is_fetched_once_for_the_preview_the_search_and_the_queue(self, tmp_path):
@@ -2344,6 +2355,7 @@ class TestOpenRun:
             "group": "reuse",
             "needs_pick": False,
             "now": {"source": "genius", "title": "Song", "artist": "Artist"},
+            "file_title": "Pop Song (Official Video)",
             "query": "Pop Song",
             "poor": True,
             "guessed": 5,
@@ -2692,6 +2704,16 @@ class TestRunsReplayLrcSheets(OpensRuns):
             assert plan.lyrics_path == tmp_path / "lyrics" / f"{stem}.lrclib.srt"
             assert plan.seed == {"lyrics_origin": "lrclib_srt"}
             assert regen.song.replaces_custom is False
+
+
+class TestEntryGeniusId:
+    @pytest.mark.parametrize(
+        "recorded, expected", [(12, 12), (True, None), ("12", None), (None, None)]
+    )
+    def test_only_a_whole_number_id_can_be_kept(self, recorded, expected):
+        entry = _Entry(SimpleNamespace(genius={"id": recorded}), reusable=True)
+
+        assert entry.genius_id == expected
 
 
 class TestRunPicks:
@@ -3927,6 +3949,7 @@ class TestNeedsPickView:
                 "title": "Song",
                 "needs_pick": True,
                 "now": {"source": "download", "reason": "no_caption"},
+                "file_title": "Song",
                 "query": "Song",
                 "poor": False,
                 "genius_id": None,

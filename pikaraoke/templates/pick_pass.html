@@ -235,7 +235,7 @@
         }
         var label = el('label', 'pp-hit' + (selected ? ' is-selected' : '')).append(
           $('<input type="radio" name="genius">').val(hit.id).prop('checked', selected),
-          el('span', 'pp-hit-body').append(title, el('span', 'pp-muted', hit.artist))
+          el('span', 'pp-hit-body').append(title, el('span', 'pp-muted', libraryPages.byline(hit)))
         );
         label.find('input').on('change', function () {
           picker.selected = hit;
@@ -269,18 +269,23 @@
       if (state.open === song.song && picker.hits === null) searchGenius(song);
     }
 
+    // The song carries its box's start ({file_title, query}), so it is the search's start too.
     function searchGenius(song) {
       var query = $.trim(picker.query);
       if (!query) return;
+      var params = libraryPages.geniusParams(query, song);
       var seq = ++state.seq;
       picker.hits = null;
       picker.selected = null;
       picker.message = T.searching;
       render();
-      $.getJSON(URLS.geniusSearch, { q: query }).done(function (hits) {
+      $.getJSON(URLS.geniusSearch, params).done(function (found) {
         if (seq !== state.seq || state.open !== song.song) return;
-        picker.hits = hits;
-        picker.message = hits.length ? null : T.noGenius;
+        picker.hits = found.hits;
+        // The admin's pick in this run, then the song's recorded one.
+        var id = libraryPages.geniusSelected(found, [song.pick && song.pick.genius_id, song.genius_id]);
+        picker.selected = $.grep(found.hits, function (hit) { return hit.id === id; })[0] || null;
+        picker.message = found.hits.length ? null : T.noGenius;
         render();
       }).fail(function () {
         if (seq !== state.seq || state.open !== song.song) return;
