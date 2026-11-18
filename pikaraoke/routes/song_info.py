@@ -11,11 +11,14 @@ import flask_babel
 from flask import abort, flash, jsonify, redirect, render_template, request, url_for
 from flask_smorest import Blueprint
 
+from pikaraoke.lib import lrc_auto_timing
 from pikaraoke.lib.current_app import get_karaoke_instance, get_site_name, is_admin
 from pikaraoke.lib.genius import GeniusUnavailable
 from pikaraoke.lib.library_regen import (
     CUSTOM_ORIGIN,
+    LRC_AUTO_ORIGIN,
     LRC_ORIGIN,
+    LRC_ORIGINS,
     MOVIE_ORIGIN,
     SHEETS,
     RegenError,
@@ -32,8 +35,10 @@ from pikaraoke.lib.library_tools import (
     MovieSliceRefused,
     custom_sheet_lines,
     is_whole_number,
+    pick_text,
 )
 from pikaraoke.lib.lrclib import LrclibUnavailable
+from pikaraoke.lib.source_names import origin_names, qualified_name
 from pikaraoke.lib.srt_slice_fit import (
     DISAGREE,
     FITS,
@@ -134,12 +139,6 @@ def _int_arg(name: str) -> int | None:
         return None
 
 
-def _typed(body: dict, key: str) -> str:
-    """The text a JSON body holds under ``key``, trimmed; anything else counts as empty."""
-    value = body.get(key)
-    return value.strip() if isinstance(value, str) else ""
-
-
 def _mmss(seconds: float) -> str:
     whole = round(seconds)
     return f"{whole // 60}:{whole % 60:02d}"
@@ -196,39 +195,18 @@ def _rejected_texts(reason: str | None) -> tuple[str, str]:
     return _("not checked"), _("Not checked on the last run.")
 
 
-def _edited_name(name: str) -> str:
-    """``name`` as the source of lyrics whose words an admin edited: "LRCLIB (edited)"."""
-    return _("%(source)s (edited)") % {"source": name}
-
-
 def _source_name(status: SongStatus) -> str:
-    name = _origin_name(status)
-    return _edited_name(name) if status.edited else name
-
-
-def _name_of_origin(origin: str | None) -> str | None:
-    """A lyrics ``origin`` in words, or None for one that names no source."""
-    if origin == "genius":
-        return _("Genius")
-    if origin == CUSTOM_ORIGIN:
-        return _("Custom lyrics")
-    if origin == MOVIE_ORIGIN:
-        return _("Movie subtitles")
-    if origin == LRC_ORIGIN:
-        return "LRCLIB"
-    if origin == "srt":
-        return _("YouTube captions")
-    return None
+    return qualified_name(_origin_name(status), origin=status.origin, edited=status.edited)
 
 
 def _sheet_source_name(sheet: WordSheet) -> str:
     """The source of the cue sheet an Edit words page shows, which a bundle may not agree with."""
-    name = _name_of_origin(SHEETS[sheet.kind].origin) or "—"
-    return _edited_name(name) if sheet.edited else name
+    origin = SHEETS[sheet.kind].origin
+    return qualified_name(origin_names().get(origin, "—"), origin=origin, edited=sheet.edited)
 
 
 def _origin_name(status: SongStatus) -> str:
-    name = _name_of_origin(status.origin)
+    name = origin_names().get(status.origin)
     if name:
         return name
     if status.category == "no_lyrics":
@@ -261,7 +239,7 @@ def _timed_tile(status: SongStatus) -> Tile:
 
 def _lrclib_tile(status: SongStatus) -> Tile:
     label = "LRCLIB"
-    if status.origin == LRC_ORIGIN:
+    if status.origin in LRC_ORIGINS:
         return Tile(label, _("Timing"), _("times this song"))
     if status.lrclib_state == "n/a":
         return Tile(label, "—", _("Genius or custom lyrics only"))
@@ -300,6 +278,25 @@ def _lrclib_pick(status: SongStatus) -> str:
     if match.get("duration") is not None:
         text += f" · {_mmss(match['duration'])}"
     return text
+
+
+def _download_check_note(status: SongStatus) -> str | None:
+    """The line under a song's LRCLIB pick when the download checked LRCLIB and timed the song
+    another way: that no record passed, or that the check could not run. A match the joint fill
+    used is named first, so the note reads as the check's finding, not a verdict on that match."""
+    outcome = (status.lrclib_auto or {}).get("outcome")
+    if outcome in (lrc_auto_timing.NO_PICK, lrc_auto_timing.NO_RECORDS):
+        note = _("Checked at download: no LRCLIB record passed the timing check.")
+    elif outcome in (lrc_auto_timing.SEARCH_FAILED, lrc_auto_timing.ERROR):
+        note = _(
+            "LRCLIB could not be checked at download. "
+            "Repair lyrics can time this song from LRCLIB by hand."
+        )
+    else:
+        return None
+    if status.lrclib_state == "used":
+        return _("The joint fill used this match.") + " " + note
+    return note
 
 
 def _alignment(status: SongStatus) -> Alignment | None:
@@ -399,6 +396,10 @@ def _cue_route_text(status: SongStatus) -> str:
         return _("Lyrics from the movie's subtitles, timed against the subtitles' own line times.")
     if status.origin == LRC_ORIGIN:
         return _("Lyrics from an LRCLIB match, timed against its own line times.")
+    if status.origin == LRC_AUTO_ORIGIN:
+        return _(
+            "Lyrics from an LRCLIB match picked at download, timed against its own line times."
+        )
     return _("Lyrics from the YouTube caption, timed against the caption's own line times.")
 
 
@@ -452,19 +453,20 @@ def _versions(history: list[HistoryEntry]) -> list[Version]:
     for i, entry in enumerate(history):
         older = history[i + 1] if i + 1 < len(history) else None
         lrclib_id = (entry.lrclib or {}).get("id")
-        if entry.genius:
-            genius_text = _("Genius · %(artist)s") % {"artist": entry.genius.get("artist", "")}
-            lrclib_text = _lrclib_label(entry.lrclib)
+        # The origin names a version before its Genius identity: an automatic pick's bundle
+        # keeps that identity, and so can any other origin's.
+        if entry.origin in LRC_ORIGINS:
+            genius_text, lrclib_text = _("LRCLIB timing"), None
         elif entry.origin == CUSTOM_ORIGIN:
             genius_text, lrclib_text = _("Custom lyrics"), _lrclib_label(entry.lrclib)
         elif entry.origin == MOVIE_ORIGIN:
             genius_text, lrclib_text = _("Movie subtitles"), None
-        elif entry.origin == LRC_ORIGIN:
-            genius_text, lrclib_text = _("LRCLIB timing"), None
+        elif entry.genius:
+            genius_text = _("Genius · %(artist)s") % {"artist": entry.genius.get("artist", "")}
+            lrclib_text = _lrclib_label(entry.lrclib)
         else:
             genius_text, lrclib_text = _("YouTube captions"), None
-        if entry.edited:
-            genius_text = _edited_name(genius_text)
+        genius_text = qualified_name(genius_text, origin=entry.origin, edited=entry.edited)
         older_lrclib = (older.lrclib or {}).get("id") if older else lrclib_id
         lrclib_changed = lrclib_text is not None and lrclib_id != older_lrclib
         if lrclib_changed and lrclib_id is not None:
@@ -517,7 +519,8 @@ def song_info():
         tiles=_tiles(status),
         source=_("Genius lyrics") if status.origin == "genius" else _source_name(status),
         lrclib_pick=_lrclib_pick(status),
-        lrclib_row=status.lrclib_state != "n/a" or status.origin == LRC_ORIGIN,
+        lrclib_check=_download_check_note(status),
+        lrclib_row=status.lrclib_state != "n/a" or status.origin in LRC_ORIGINS,
         alignment=_alignment(status),
         history=history,
         has_backups=any(not v.current for v in history),
@@ -552,6 +555,13 @@ def _current_source(status: SongStatus) -> str | None:
     if status.origin == "genius":
         return "genius"
     return "transcribe" if status.category == "no_lyrics" else None
+
+
+def _current_label(status: SongStatus) -> str:
+    """The "current" tag's words, qualified as the sheet the next regenerate reads."""
+    kind = status.sheet_kind
+    origin = SHEETS[kind].origin if kind is not None else None
+    return qualified_name(_("current"), origin=origin, edited=is_edited_kind(kind))
 
 
 def _lrc_match(status: SongStatus) -> dict | None:
@@ -595,7 +605,7 @@ def repair_page():
         name=k.song_manager.filename_from_path(song),
         has_youtube_id=status.youtube_id is not None,
         current_source=_current_source(status),
-        current_edited=is_edited_kind(status.sheet_kind),
+        current_label=_current_label(status),
         preselect=source if source in REPAIR_SOURCES else None,
         current_genius_id=(status.genius or {}).get("id"),
         custom_prefill=start["text"],
@@ -699,7 +709,7 @@ def lrclib_search():
     genius_id = _int_arg("genius_id")
     if genius_id is None:
         return _error(_("Not a Genius song"), 400)
-    query = request.args.get("q", "").strip()
+    query = pick_text(request.args.get("q"))
     try:
         sheet = k.library_tools.genius_sheet_lines(genius_id)
     except GeniusUnavailable as e:
@@ -722,7 +732,7 @@ def lrclib_search_custom():
         sheet = custom_sheet_lines(body.get("text"))
     except RegenError as e:
         return _error(str(e), 400)
-    return _lrclib_results(song, sheet, _typed(body, "q"))
+    return _lrclib_results(song, sheet, pick_text(body.get("q")))
 
 
 def _hms(seconds: float) -> str:

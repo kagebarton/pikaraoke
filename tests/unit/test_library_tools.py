@@ -19,7 +19,7 @@ from unittest.mock import MagicMock
 import pytest
 import srt
 
-from pikaraoke.lib import library_status, lrclib
+from pikaraoke.lib import library_status, lrc_auto_timing, lrclib
 from pikaraoke.lib.alignment_capture import SCHEMA_VERSION
 from pikaraoke.lib.events import EventSystem
 from pikaraoke.lib.genius import (
@@ -30,6 +30,10 @@ from pikaraoke.lib.genius import (
 )
 from pikaraoke.lib.library_links import Playlist, PlaylistVideo
 from pikaraoke.lib.library_regen import (
+    CUSTOM_ORIGIN,
+    LRC_AUTO_ORIGIN,
+    LRC_ORIGIN,
+    MOVIE_ORIGIN,
     CaptionCheck,
     RegenError,
     RegenJob,
@@ -44,6 +48,7 @@ from pikaraoke.lib.library_tools import (
     PLAYLIST_ONE_VIDEO,
     PLAYLIST_UNREADABLE,
     PLAYLIST_VIDEO_IN_LIST,
+    REPAIR_SOURCES,
     RUN_LABELS,
     LibraryTools,
     LrcTimingRefused,
@@ -190,6 +195,7 @@ class TestSongsInList:
             "caption": 0,
             "movie": 0,
             "lrc": 0,
+            "lrc_auto": 0,
             "genius": 2,
             "custom": 0,
             "no_timed_source": 0,
@@ -1027,6 +1033,8 @@ class TestRepair:
             ({"source": "genius", "genius_id": 7, "lrclib_id": 5}, "LRCLIB didn't return"),
             ({"source": "lyrics-from-the-moon"}, "Unknown lyric source"),
             ({"source": "lrclib_edited"}, "Unknown lyric source"),
+            ({"source": "lrclib_auto"}, "Unknown lyric source"),
+            ({"source": "lrclib_auto_edited"}, "Unknown lyric source"),
         ],
     )
     def test_a_repair_that_cannot_start_changes_nothing(
@@ -1812,6 +1820,13 @@ class TestCustomStart:
 
         assert (start["text"], start["movie"]) == ("my own words\n", MOVIE_SRT)
 
+    def test_an_edited_movie_sheet_fills_the_movie_box(self, tmp_path, song):
+        genius_bundle(tmp_path, song.stem)
+        edited = write_movie_sheet(tmp_path, song.stem, MOVIE_SRT)
+        edited.rename(edited.with_name(f"{song.stem}.movie-edited.srt"))
+
+        assert self.start(tmp_path, song)["movie"] == MOVIE_SRT
+
     def test_without_a_movie_sheet_the_movie_box_starts_empty(self, tmp_path, song):
         genius_bundle(tmp_path, song.stem)
         write_sheet(tmp_path, song.stem, "my own words\n")
@@ -1867,6 +1882,18 @@ class TestCustomStart:
 
         assert start["query"] == "Song Artist"  # the LRCLIB box
         assert start["genius"] == {"file_title": "Some Song (Official Video)", "query": "Some Song"}
+
+    def test_the_search_is_the_one_a_download_sends_for_the_same_genius_song(
+        self, tmp_path, song, monkeypatch
+    ):
+        genius = {**GENIUS, "title": "Song (Ft. Guest) [Live]", "artist": "Artist (feat. Other)"}
+        write_bundle(tmp_path, song.stem, lyrics={"origin": "genius", "genius": genius})
+        sent = MagicMock(return_value=[])
+        monkeypatch.setattr(lrclib, "search_query", sent)
+
+        lrc_auto_timing.check(genius, [], 100.0)
+
+        sent.assert_called_once_with(self.start(tmp_path, song)["query"])
 
 
 class TestGeniusSong:
@@ -2526,7 +2553,9 @@ class TestRunsReplayCustomSheets(OpensRuns):
 
         now = {Path(s["song"]).stem: s["now"] for s in tools.run_view()["songs"]}
 
-        assert now[self.MINE] == now[self.SHEET_ONLY] == {"source": "custom"}
+        assert (
+            now[self.MINE] == now[self.SHEET_ONLY] == {"source": "custom", "origin": CUSTOM_ORIGIN}
+        )
 
     def test_a_custom_bundle_whose_sheet_is_gone_is_not_custom_now(
         self, tmp_path, monkeypatch, library
@@ -2601,7 +2630,7 @@ class TestRunsReplayMovieSheets(OpensRuns):
         now = {Path(s["song"]).stem: s["now"] for s in tools.run_view()["songs"]}
 
         # The sheet on disk says it, with a bundle (MINE) or without one (SHEET_ONLY).
-        assert now[self.MINE] == now[self.SHEET_ONLY] == {"source": "movie"}
+        assert now[self.MINE] == now[self.SHEET_ONLY] == {"source": "movie", "origin": MOVIE_ORIGIN}
         assert now[self.PLAIN]["source"] == "genius"
 
     @pytest.mark.parametrize(("mode", "reset"), [("all", False), ("reset", True)])
@@ -2679,7 +2708,7 @@ class TestRunsReplayLrcSheets(OpensRuns):
         now = {Path(s["song"]).stem: s["now"] for s in tools.run_view()["songs"]}
 
         # The sheet on disk says it, with a bundle (MINE) or without one (SHEET_ONLY).
-        assert now[self.MINE] == now[self.SHEET_ONLY] == {"source": "lrclib"}
+        assert now[self.MINE] == now[self.SHEET_ONLY] == {"source": "lrclib", "origin": LRC_ORIGIN}
         assert now[self.PLAIN]["source"] == "genius"
 
     @pytest.mark.parametrize(("mode", "reset"), [("all", False), ("reset", True)])
@@ -4371,6 +4400,11 @@ class TestAddPlaylist:
         download.processing.enqueue.assert_not_called()
 
 
+class TestRepairSources:
+    def test_nobody_repairs_to_an_automatic_or_edited_sheet(self):
+        assert REPAIR_SOURCES == ("caption", "genius", "custom", "movie", "lrclib", "transcribe")
+
+
 class TestNowSource:
     """``_now``: where a song stands today, from the sheet on disk; an edit names its source."""
 
@@ -4381,25 +4415,39 @@ class TestNowSource:
         return LibraryTools._now(library_status.song_status(video))
 
     @pytest.mark.parametrize(
-        "kind, source",
-        [("caption_edited", "captions"), ("movie_edited", "movie"), ("lrclib_edited", "lrclib")],
+        "kind, source, origin",
+        [
+            ("caption_edited", "captions", "srt"),
+            ("movie_edited", "movie", MOVIE_ORIGIN),
+            ("lrclib_edited", "lrclib", LRC_ORIGIN),
+        ],
     )
-    def test_an_edited_sheet_names_its_source_and_says_so(self, tmp_path, kind, source):
+    def test_an_edited_sheet_names_its_source_and_says_so(self, tmp_path, kind, source, origin):
         now = self.now(tmp_path, lambda folder, stem: write_edited_sheet(folder, stem, kind))
 
-        assert now == {"source": source, "edited": True}
+        assert now == {"source": source, "origin": origin, "edited": True}
 
     @pytest.mark.parametrize(
-        "write, source",
+        "write, source, origin",
         [
-            (partial(write_movie_sheet, text=WORDS_SRT), "movie"),
-            (partial(write_lrc_sheet, text=WORDS_SRT), "lrclib"),
-            (write_sheet, "custom"),
+            (partial(write_movie_sheet, text=WORDS_SRT), "movie", MOVIE_ORIGIN),
+            (partial(write_lrc_sheet, text=WORDS_SRT), "lrclib", LRC_ORIGIN),
+            (write_sheet, "custom", CUSTOM_ORIGIN),
         ],
         ids=["movie", "lrclib", "custom"],
     )
-    def test_a_plain_sheet_is_as_it_was(self, tmp_path, write, source):
-        assert self.now(tmp_path, write) == {"source": source}
+    def test_a_plain_sheet_is_as_it_was(self, tmp_path, write, source, origin):
+        assert self.now(tmp_path, write) == {"source": source, "origin": origin}
+
+    @pytest.mark.parametrize(
+        ("kind", "edited"), [("lrclib_auto", {}), ("lrclib_auto_edited", {"edited": True})]
+    )
+    def test_the_downloads_lrclib_pick_names_lrclib_and_says_it_was_automatic(
+        self, tmp_path, kind, edited
+    ):
+        now = self.now(tmp_path, lambda folder, stem: write_edited_sheet(folder, stem, kind))
+
+        assert now == {"source": "lrclib", "origin": LRC_AUTO_ORIGIN, **edited}
 
     def test_a_caption_with_no_sheet_is_captions_and_not_edited(self, tmp_path):
         now = self.now(tmp_path, write_cue_caption)

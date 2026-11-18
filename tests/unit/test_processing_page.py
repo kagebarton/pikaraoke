@@ -7,6 +7,7 @@ so these tests look at the page's markup and at the JSON the script reads.
 
 import json
 import os
+import re
 from unittest.mock import MagicMock, patch
 from urllib.parse import quote
 
@@ -106,6 +107,7 @@ class TestProcessingPage:
             "caption",
             "movie",
             "lrc",
+            "lrc_auto",
             "genius",
             "custom",
             "no_timed_source",
@@ -120,10 +122,36 @@ class TestProcessingPage:
         body = get(env, "/processing", admin=True).get_data(as_text=True)
 
         by_source = body[body.index("By lyric source") :]
-        for name in ("caption", "movie", "lrc", "genius", "custom", "no_timed_source"):
+        for name in ("caption", "movie", "lrc", "lrc_auto", "genius", "custom", "no_timed_source"):
             assert f'data-list="{name}"' in by_source
         assert 'data-list="all"' not in by_source
         assert "Cue align times each line from a timed source." in body
+
+    def test_the_automatic_lrclib_list_follows_the_hand_picked_one(self, env):
+        body = get(env, "/processing", admin=True).get_data(as_text=True)
+
+        assert body.index('data-list="lrc"') < body.index('data-list="lrc_auto"')
+        assert "LRCLIB (auto) · cue align" in body
+
+    def test_the_source_lists_name_their_source_as_the_job_rows_do(self, env):
+        body = get(env, "/processing", admin=True).get_data(as_text=True)
+
+        for heading in ("YouTube captions · cue align", "Custom lyrics · joint"):
+            assert heading in body
+
+    def test_a_job_row_names_its_lyric_source_by_origin_as_song_info_does(self, env):
+        """The row's method is ``<origin>+<route>``; the script looks its origin up here."""
+        body = get(env, "/processing", admin=True).get_data(as_text=True)
+
+        sources = json.loads(re.search(r"lyricSources: (\{.*?\}),\n", body).group(1))
+        assert sources == {
+            "genius": "Genius",
+            "custom": "Custom lyrics",
+            "movie_srt": "Movie subtitles",
+            "lrclib_srt": "LRCLIB",
+            "lrclib_auto_srt": "LRCLIB (auto)",
+            "srt": "YouTube captions",
+        }
 
     def test_a_song_row_in_a_list_links_to_song_info_and_to_repair(self, env):
         body = get(env, "/processing", admin=True).get_data(as_text=True)

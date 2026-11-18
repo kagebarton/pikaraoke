@@ -30,6 +30,7 @@ from pikaraoke.lib.genius import GeniusSong, GeniusUnavailable, read_choice
 from pikaraoke.lib.library_links import Playlist, PlaylistVideo
 from pikaraoke.lib.library_regen import CaptionCheck
 from pikaraoke.lib.library_tools import LibraryTools, LrcTimingCheck, MovieSliceCheck
+from pikaraoke.lib.lrc_auto_timing import ERROR, NO_PICK, NO_RECORDS, SEARCH_FAILED
 from pikaraoke.lib.song_list import SongList
 from pikaraoke.lib.song_manager import SongManager
 from pikaraoke.lib.srt_cues import cue_spans_from_srt, cues_to_srt
@@ -471,10 +472,10 @@ class TestSongInfoPage:
         assert "Genius or custom lyrics only" in html  # the cue route never uses LRCLIB
         assert "https://genius.com" not in html
 
-    def lrclib_timed(self, env) -> str:
+    def lrclib_timed(self, env, origin: str = "lrclib_srt", **lyrics) -> str:
         """A song timed on the cue route by an LRCLIB match, whose header the .lrc on disk keeps."""
         bundle = caption_bundle()
-        bundle["lyrics"] = {"origin": "lrclib_srt", "lines": ["one"]}
+        bundle["lyrics"] = {"origin": origin, "lines": ["one"], **lyrics}
         song = env.add_song("A---aaaaaaaaaaa.mp4", bundle)
         path = lrclib.lrc_path(Path(song))
         path.parent.mkdir(exist_ok=True)
@@ -497,6 +498,115 @@ class TestSongInfoPage:
         assert "Captions" not in picks  # the cue route reads no third source
         assert "Lyrics from an LRCLIB match, timed against its own line times." in html
         assert "https://genius.com" not in html
+
+    def test_a_song_the_download_timed_from_lrclib_says_so_in_its_route_and_keeps_no_genius_row(
+        self, env
+    ):
+        song = self.lrclib_timed(env, "lrclib_auto_srt", genius=GENIUS)
+
+        html = text(env.page(song))
+
+        assert (
+            "Lyrics from an LRCLIB match picked at download, timed against its own line times."
+            in html
+        )
+        tiles = html.split('class="tabs is-fullwidth si-tabs"')[0].split("</style>")[-1]
+        assert "LRCLIB (auto)" in tiles  # the Lyrics tile tells it from a hand pick
+        assert "Timing" in tiles and "times this song" in tiles
+        picks = html.split('id="tab-picks"')[1].split('id="tab-alignment"')[0]
+        assert '<span class="si-val">LRCLIB (auto)</span>' in picks
+        assert "Invented Song · Invented Artist · 3:20" in picks  # the pick, from the .lrc's header
+        assert "Genius lyrics" not in html and "https://genius.com" not in html
+        assert "Checked at download" not in html
+
+    def test_a_hand_picked_song_does_not_claim_a_pick_at_download(self, env):
+        html = text(env.page(self.lrclib_timed(env)))
+
+        assert "picked at download" not in html
+
+    def test_an_automatic_version_is_named_before_its_genius_identity(self, env):
+        song = self.lrclib_timed(env, "lrclib_auto_srt", genius=GENIUS)
+        write_bundle(
+            env.folder,
+            "A---aaaaaaaaaaa",
+            root=env.folder / "regen_backups" / "20261019T175506Z",
+            captured_at="2026-09-21T10:00:00+00:00",
+            **poor_genius_bundle(),
+        )
+
+        history = text(env.page(song)).split('id="tab-history"')[1]
+
+        assert 'class="si-chg">LRCLIB timing (auto)' in history  # Genius -> automatic: a new pick
+        assert "Genius · Kristin Chenoweth" in history  # the backup under it keeps its name
+
+    def test_an_edited_automatic_version_reads_auto_edited_in_one_bracket(self, env):
+        song = self.lrclib_timed(env, "lrclib_auto_srt", genius=GENIUS)
+        write_sheet(env.folder, "A---aaaaaaaaaaa", suffix=".lrclib-auto-edited.srt")
+        write_bundle(
+            env.folder,
+            "A---aaaaaaaaaaa",
+            lyrics={
+                "origin": "lrclib_auto_srt",
+                "genius": GENIUS,
+                "lines": ["one"],
+                "source_path": "lyrics/A---aaaaaaaaaaa.lrclib-auto-edited.srt",
+            },
+            pipeline_decisions={"method_used": "cue_align"},
+        )
+
+        html = text(env.page(song))
+        tiles, history = html.split('id="tab-history"')[0], html.split('id="tab-history"')[1]
+
+        assert "LRCLIB (auto, edited)" in tiles  # the Lyrics tile, as History names it
+        assert "LRCLIB timing (auto, edited)" in history
+        assert "(auto) (edited)" not in html
+
+    @pytest.mark.parametrize(
+        ("outcome", "line"),
+        [
+            (NO_PICK, "Checked at download: no LRCLIB record passed the timing check."),
+            (NO_RECORDS, "Checked at download: no LRCLIB record passed the timing check."),
+            (
+                SEARCH_FAILED,
+                "LRCLIB could not be checked at download. "
+                "Repair lyrics can time this song from LRCLIB by hand.",
+            ),
+            (
+                ERROR,
+                "LRCLIB could not be checked at download. "
+                "Repair lyrics can time this song from LRCLIB by hand.",
+            ),
+        ],
+    )
+    def test_a_joint_song_the_download_could_not_time_from_lrclib_says_why(
+        self, env, outcome, line
+    ):
+        bundle = poor_genius_bundle()
+        bundle["pipeline_decisions"]["lrclib_auto"] = {"outcome": outcome, "records": 3}
+
+        html = text(env.page(env.add_song("A---aaaaaaaaaaa.mp4", bundle)))
+
+        picks = html.split('id="tab-picks"')[1].split('id="tab-alignment"')[0]
+        assert line in picks
+        assert picks.count("at download") == 1
+
+    def test_a_match_the_joint_fill_used_is_named_before_the_check_found_none(self, env):
+        bundle = poor_genius_bundle()
+        bundle["pipeline_decisions"]["lrclib_auto"] = {"outcome": NO_PICK, "records": 3}
+        bundle["joint_stats"]["lrclib_fill"] = {"eligible": True, "filled_lids": [3, 9]}
+
+        html = text(env.page(env.add_song("A---aaaaaaaaaaa.mp4", bundle)))
+
+        picks = html.split('id="tab-picks"')[1].split('id="tab-alignment"')[0]
+        assert (
+            "The joint fill used this match. "
+            "Checked at download: no LRCLIB record passed the timing check." in picks
+        )
+
+    def test_a_joint_song_with_no_check_on_record_says_nothing_of_one(self, env):
+        html = text(env.page(env.add_song("A---aaaaaaaaaaa.mp4", poor_genius_bundle())))
+
+        assert "at download" not in html
 
     def test_an_lrclib_version_is_named_as_such_with_no_lrclib_label(self, env):
         stem = "A---aaaaaaaaaaa"
@@ -650,6 +760,20 @@ class TestSongInfoHistory:
         assert "YouTube captions" not in history
         # Genius -> custom is a change of pick, and the LRCLIB match is the same.
         assert history.count("si-chg") == 1
+
+    @pytest.mark.parametrize(
+        ("bundle", "named"),
+        [(custom_bundle, "Custom lyrics"), (movie_bundle, "Movie subtitles")],
+    )
+    def test_a_version_keeping_a_genius_identity_is_named_by_its_origin(self, env, bundle, named):
+        fields = bundle()
+        fields["lyrics"]["genius"] = GENIUS
+        song = env.add_song("A---aaaaaaaaaaa.mp4", fields)
+
+        history = text(env.page(song)).split('id="tab-history"')[1]
+
+        assert named in history
+        assert "Genius" not in history
 
     def test_a_caption_version_before_a_custom_one_is_a_change_too(self, env):
         stem = "A---aaaaaaaaaaa"
@@ -965,6 +1089,12 @@ class TestEditWordsPage:
 
         assert "Source: LRCLIB (edited) · 5 lines" in text(self.page(env, song))
 
+    def test_an_edited_automatic_sheet_reads_auto_edited_in_one_bracket(self, env):
+        song = env.add_cue_song("caption")
+        write_sheet(env.folder, Path(song).stem, EDIT_SRT, ".lrclib-auto-edited.srt")
+
+        assert "Source: LRCLIB (auto, edited) · 5 lines" in text(self.page(env, song))
+
     def test_a_line_is_escaped_in_its_box(self, env):
         sheet = cues_to_srt(['Rock & roll "forever"', "Carry me home"], EDIT_SPANS[:2])
 
@@ -1269,6 +1399,23 @@ class TestEditedLabels:
         assert "current (edited)" not in card(html, source)
 
     @pytest.mark.parametrize(
+        ("suffix", "tag"),
+        [
+            (".lrclib-auto.srt", "current (auto)"),
+            (".lrclib-auto-edited.srt", "current (auto, edited)"),
+        ],
+    )
+    def test_the_repair_page_tags_the_downloads_lrclib_pick_current_auto(self, env, suffix, tag):
+        bundle = caption_bundle()
+        bundle["lyrics"] = {"origin": "lrclib_auto_srt", "genius": GENIUS, "lines": ["one"]}
+        song = env.add_song("A---aaaaaaaaaaa.mp4", bundle)
+        write_sheet(env.folder, "A---aaaaaaaaaaa", suffix=suffix)
+
+        html = text(env.client.get("/song_info/repair", query_string={"song": song}))
+
+        assert f'<span class="rp-tag">{tag}</span>' in card(html, "lrclib")
+
+    @pytest.mark.parametrize(
         "source, now",
         [
             ("caption", "Now: YouTube captions (edited)"),
@@ -1311,6 +1458,7 @@ class TestOverviewRoute:
             "caption": 1,
             "movie": 0,
             "lrc": 0,
+            "lrc_auto": 0,
             "genius": 1,
             "custom": 0,
             "no_timed_source": 1,  # the Genius song is joint-timed with no LRC beside it
@@ -1422,6 +1570,18 @@ class TestSongListsRoute:
 
         assert [r["subline"] for r in song_list(env, "caption")] == ["Cue align"]
         assert [r["subline"] for r in song_list(env, "movie")] == ["Cue align"]
+
+    def test_the_automatic_lrclib_list_holds_only_what_the_download_picked(self, env):
+        hand, auto = caption_bundle(), caption_bundle()
+        hand["lyrics"] = {"origin": "lrclib_srt", "lines": ["one"]}
+        auto["lyrics"] = {"origin": "lrclib_auto_srt", "lines": ["one"]}
+        env.add_song("A---aaaaaaaaaaa.mp4", hand)
+        env.add_song("B---bbbbbbbbbbb.mp4", auto)
+
+        assert [r["name"] for r in song_list(env, "lrc")] == ["A"]
+        assert [r["name"] for r in song_list(env, "lrc_auto")] == ["B"]
+        assert [r["subline"] for r in song_list(env, "lrc_auto")] == ["Cue align"]
+        assert env.client.get("/library/overview").get_json()["lrc_auto"] == 1
 
     @staticmethod
     def joint_bundle(*, ytasr: bool = False, fill: dict | None = None, match=None) -> dict:
@@ -1919,6 +2079,21 @@ class TestRepairPage:
         assert 'var CURRENT_SOURCE = "lrclib"' in html
         assert "rp-tag" in card(html, "lrclib")
         assert all("rp-tag" not in card(html, s) for s in ("caption", "genius", "custom", "movie"))
+
+    def test_a_song_the_download_timed_from_lrclib_opens_on_lrclib_with_its_genius_song_offered(
+        self, env
+    ):
+        bundle = caption_bundle()
+        bundle["lyrics"] = {"origin": "lrclib_auto_srt", "genius": GENIUS, "lines": ["one"]}
+        song = env.add_song("A---aaaaaaaaaaa.mp4", bundle)
+        write_sheet(env.folder, "A---aaaaaaaaaaa", suffix=".lrclib-auto.srt")
+
+        html = text(self.page(env, song))
+
+        assert 'var CURRENT_SOURCE = "lrclib"' in html
+        assert "rp-tag" in card(html, "lrclib")
+        assert all("rp-tag" not in card(html, s) for s in ("caption", "genius", "custom", "movie"))
+        assert "var CURRENT_GENIUS_ID = 7" in html  # Repair to Genius offers it with no search
 
     def test_the_page_hands_the_match_on_disk_to_the_list_as_a_row(self, env):
         song = LrcTimingEnv.song(env)
@@ -3322,6 +3497,11 @@ class TestLrclibSearchRoute:
         assert current["duration_diff_s"] == 97
         assert best["syncedLyrics"] == self.records[1]["syncedLyrics"]
 
+    def test_a_long_search_is_capped_before_it_is_sent(self, env, song):
+        self.search(env, song, q=" " + "x" * 500)
+
+        assert self.searches == ["x" * 200]
+
     def test_each_match_says_how_its_length_fits_the_video(self, env, song):
         no_length = lrclib_record(9, "Line one here")
         no_length["duration"] = None
@@ -3426,6 +3606,11 @@ class TestLrclibSearchCustomRoute:
         assert response.status_code == 400
         assert message in response.get_json()["error"]
         assert self.searches == []
+
+    def test_a_long_search_is_capped_before_it_is_sent(self, env, song):
+        self.search(env, song, q=" " + "x" * 500)
+
+        assert self.searches == ["x" * 200]
 
     def test_the_candidates_are_scored_against_the_posted_sheet(self, env, song):
         lrclib.write_lrc(lrclib.lrc_path(Path(song)), lrclib_record(5, "Line one here"))
@@ -3793,6 +3978,40 @@ class TestOpenRunRoute:
 
         assert song["now"] == "Now: LRCLIB timing"
         assert song["group"] == "reuse"
+
+    @pytest.mark.parametrize(
+        ("suffix", "now"),
+        [
+            (".lrclib-auto.srt", "Now: LRCLIB timing (auto)"),
+            (".lrclib-auto-edited.srt", "Now: LRCLIB timing (auto, edited)"),
+        ],
+    )
+    def test_the_status_says_an_lrclib_song_the_download_picked_is_automatic(
+        self, env, suffix, now
+    ):
+        bundle = caption_bundle()
+        bundle["lyrics"] = {"origin": "lrclib_auto_srt", "genius": GENIUS, "lines": ["one"]}
+        env.add_song("Mine---aaaaaaaaaaa.mp4", bundle)
+        write_sheet(env.folder, "Mine---aaaaaaaaaaa", suffix=suffix)
+        env.client.post("/library/run", json={"mode": "reset"})
+        finish_checks(env)
+
+        [song] = env.client.get("/library/run/status").get_json()["songs"]
+
+        assert song["now"] == now
+        assert song["group"] == "reuse"  # the sheet on disk wins a reset
+
+    def test_an_automatic_song_whose_sheet_is_gone_names_the_genius_song_keep_all_keeps(self, env):
+        bundle = caption_bundle()
+        bundle["lyrics"] = {"origin": "lrclib_auto_srt", "genius": GENIUS, "lines": ["one"]}
+        env.add_song("Mine---aaaaaaaaaaa.mp4", bundle)  # no .lrclib-auto.srt beside it
+        env.client.post("/library/run", json={"mode": "reset"})
+        finish_checks(env)
+
+        [song] = env.client.get("/library/run/status").get_json()["songs"]
+
+        assert song["now"] == "Now: Genius, Defying Gravity · Kristin Chenoweth"
+        assert song["group"] == "needs_pick" and song["genius_id"] == 7  # what Keep all keeps
 
     def test_the_reset_run_says_custom_lyrics_keep_theirs(self, env):
         env.add_song("Mine---aaaaaaaaaaa.mp4", custom_bundle())  # not custom by itself: no sheet

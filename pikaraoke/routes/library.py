@@ -11,6 +11,7 @@ from flask_smorest import Blueprint
 from pikaraoke.lib.current_app import get_karaoke_instance, get_site_name, is_admin
 from pikaraoke.lib.library_regen import RegenError
 from pikaraoke.lib.library_status import SONG_LISTS, SongStatus
+from pikaraoke.lib.source_names import qualified_name
 
 _ = flask_babel.gettext
 ngettext = flask_babel.ngettext
@@ -48,7 +49,7 @@ def _subline(name: str, status: SongStatus) -> str:
         }
     if name == "no_lyrics":
         return _("Transcribed")
-    if name in ("caption", "movie", "lrc"):
+    if name in ("caption", "movie", "lrc", "lrc_auto"):
         return _("Cue align")
     if name in ("genius", "custom", "no_timed_source"):
         return _joint_subline(status)
@@ -150,8 +151,9 @@ def _run_explanation(mode: str) -> str:
 
 def _now_text(now: dict) -> str:
     """The lyric source a song has today, in words."""
-    text = _source_text(now)
-    return _("%(source)s (edited)") % {"source": text} if now.get("edited") else text
+    return qualified_name(
+        _source_text(now), origin=now.get("origin"), edited=now.get("edited", False)
+    )
 
 
 def _source_text(now: dict) -> str:

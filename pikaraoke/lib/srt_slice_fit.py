@@ -66,6 +66,9 @@ DISAGREE = "disagree"
 # confuse an in-order match.
 TRANSCRIBE = "transcribe"
 ASR = "asr"
+# The name for a subtitle file's own words (:func:`sheet_stream`), used where it stands in
+# for a heard stream.
+CAPTION = "caption"
 
 # Speed factors tried first: none, and the PAL speed-up (25 fps release of a
 # 23.976 fps film) with its reverse. A free speed is fitted to the anchors too,
@@ -117,6 +120,11 @@ MIN_FLAGGED_RUN = 2
 # chant or a line in another language the transcriber skipped.
 MIN_UNHEARD_RUN = 3
 
+# A heard line is off when the heard words put its start this far from the fit's, either
+# way. Set under plans/lrclib-shift-check.md ("The bar"): below FLAG_TOLERANCE_S, so a
+# stretch of lines 2-6 s off, which the fit passes with every word claimed, still shows.
+SHIFT_OFFSET_S = 1.5
+
 
 @dataclass(frozen=True)
 class SliceFit:
@@ -137,7 +145,15 @@ class SliceFit:
     from their fitted start, and those nothing was heard for. The flags carry their
     own lines because cleaning ``srt`` again can number them differently: whether a
     file is typed in capitals, which decides speaker labels, is judged over the cues
-    it holds.
+    it holds. ``unclaimed_run`` (``fits`` only) is the longest stretch of consecutive
+    heard words that no line claims: a word is claimed when the pass 2 match gives it to
+    a token and it starts within ``FLAG_TOLERANCE_S`` of that token's time under the final
+    speed and shift. Singing the sheet skips or stops short of shows up here, where
+    ``unheard`` only sees sheet lines nothing was heard for. ``unclaimed_runs`` lists
+    every such run as ``(index of its first heard word, length)``, so a report can say where.
+    ``offsets`` (``fits`` only) is each of ``lines``' heard start minus its fitted start, in
+    seconds, None for an unheard line. ``shift_run`` is the longest stretch of neighbouring
+    lines that are all off the same way (:func:`longest_shift_run`).
     """
 
     status: str
@@ -155,6 +171,14 @@ class SliceFit:
     lines: tuple[tuple[str, float], ...] = ()
     mistimed: tuple[int, ...] = ()
     unheard: tuple[int, ...] = ()
+    unclaimed_run: int = 0
+    unclaimed_runs: tuple[tuple[int, int], ...] = ()
+    offsets: tuple[float | None, ...] = ()
+
+    @property
+    def shift_run(self) -> int:
+        """0 unless the fit ``fits``."""
+        return longest_shift_run(self.offsets)
 
 
 def heard_streams(bundle: dict | None, asr_json3: str | None) -> dict[str, list[dict]]:
@@ -180,6 +204,20 @@ def heard_streams(bundle: dict | None, asr_json3: str | None) -> dict[str, list[
         if asr_words:
             streams[ASR] = [{"norm": w["norm"], "start": w["start"]} for w in asr_words]
     return streams
+
+
+def sheet_stream(srt_text: str) -> list[dict]:
+    """A subtitle file's tokens as a word stream ``[{norm, start}]``, in the shape of
+    :func:`heard_streams`'.
+
+    Each cue's tokens are spread evenly over the cue, as the fit spreads a sheet's, so
+    fitting an LRC to this stream asks whether it agrees with the file. Raises what
+    :func:`cue_spans_from_srt` raises on text that is not SRT.
+    """
+    texts, spans = cue_spans_from_srt(srt_text)
+    tokens = _CueTokens.of(texts)
+    times = _expected_times(tokens, spans, 1.0, 0.0)
+    return [{"norm": norm, "start": time} for norm, time in zip(tokens.norms, times)]
 
 
 def lrc_to_srt(lrc_text: str) -> str:
@@ -314,7 +352,7 @@ def _fit_one_stream(
         return SliceFit(REFUSED, reason=TOO_FEW, total=n_cues, heard_source=name)
 
     speed, stats = pass1
-    anchors, found = _match_by_time(tokens, spans, speed, stats["offset_s"], words)
+    anchors, found, assign = _match_by_time(tokens, spans, speed, stats["offset_s"], words)
     pass2 = _best_speed(anchors, spans)
     if pass2 is None:
         return SliceFit(REFUSED, reason=TOO_FEW, total=n_cues, heard_source=name)
@@ -352,25 +390,28 @@ def _fit_one_stream(
     if not inside or matched / len(inside) < MIN_MATCHED_SHARE:
         return SliceFit(REFUSED, reason=TOO_FEW, **base)
     in_clip = sorted(inside)
+    unclaimed = _unclaimed_runs(assign, _expected_times(tokens, spans, speed, shift), words)
     return SliceFit(
         FITS,
         srt=_corrected_srt(raw_cues, speed, shift, video_length),
         lines=tuple((tokens.texts[k], clip_starts[k]) for k in in_clip),
         **_flagged_lines(in_clip, anchors, clip_starts),
+        unclaimed_run=max((length for _, length in unclaimed), default=0),
+        unclaimed_runs=unclaimed,
         **base,
     )
 
 
 def _flagged_lines(
     in_clip: list[int], anchors: list[dict], clip_starts: dict[int, float]
-) -> dict[str, tuple[int, ...]]:
+) -> dict[str, tuple]:
     """The ``in_clip`` cues (indexes into ``spans``) the heard words do not bear out.
 
     Returns :class:`SliceFit`'s ``mistimed`` (the anchor sits more than
     FLAG_TOLERANCE_S from the cue's start on the clip, clamped as ``lines`` shows
-    it, so a line the clip cuts into is not flagged for its cut-off start) and
+    it, so a line the clip cuts into is not flagged for its cut-off start),
     ``unheard`` (no anchor), numbering the cues by their place in ``in_clip``, as
-    ``lines`` is.
+    ``lines`` is, and ``offsets``.
     """
     heard = {anchor["lid"]: anchor["start"] for anchor in anchors}
     mistimed = tuple(
@@ -379,7 +420,30 @@ def _flagged_lines(
         if k in heard and abs(heard[k] - clip_starts[k]) > FLAG_TOLERANCE_S
     )
     unheard = tuple(line for line, k in enumerate(in_clip) if k not in heard)
-    return {"mistimed": mistimed, "unheard": unheard}
+    offsets = tuple(heard[k] - clip_starts[k] if k in heard else None for k in in_clip)
+    return {"mistimed": mistimed, "unheard": unheard, "offsets": offsets}
+
+
+def longest_shift_run(offsets: tuple[float | None, ...], limit_s: float = SHIFT_OFFSET_S) -> int:
+    """The longest stretch of neighbouring lines all off by ``limit_s`` or more the same way.
+
+    A video cut that differs from the record for a stretch moves a run of lines by a few
+    seconds, below what ``mistimed`` flags. A line is off when it is heard and its offset (see
+    :class:`SliceFit`) is at least ``limit_s`` either way; an unheard line, a line nearer than
+    that and a change of direction each end a stretch.
+    """
+    longest = run = previous = 0
+    for offset in offsets:
+        side = 0 if offset is None or abs(offset) < limit_s else (1 if offset > 0 else -1)
+        if side == 0:
+            run = 0
+        elif side == previous:
+            run += 1
+        else:
+            run = 1
+        longest = max(longest, run)
+        previous = side
+    return longest
 
 
 def _match_by_order(tokens: _CueTokens, words: list[dict]) -> tuple[list[dict], set[int]]:
@@ -398,26 +462,59 @@ def _match_by_order(tokens: _CueTokens, words: list[dict]) -> tuple[list[dict], 
     return _cue_anchors(assign, tokens, words)
 
 
+def _expected_times(
+    tokens: _CueTokens, spans: list[tuple[float, float]], speed: float, shift: float
+) -> list[float]:
+    """Each token's expected clip time under ``(speed, shift)``, in the order of ``tokens.norms``."""
+    expected: list[float] = []
+    for toks, (start, end) in zip(tokens.per_cue, spans):
+        if toks:
+            expected += _token_expected_times(len(toks), speed * start + shift, speed * end + shift)
+    return expected
+
+
 def _match_by_time(
     tokens: _CueTokens,
     spans: list[tuple[float, float]],
     speed: float,
     shift: float,
     words: list[dict],
-) -> tuple[list[dict], set[int]]:
+) -> tuple[list[dict], set[int], list[int | None]]:
     """Pass 2: match again with each token's expected clip time under ``(speed, shift)``.
 
     The time tiebreak hands a repeated line to the instance the pass 1 fit puts
-    it in, which order alone can get wrong.
+    it in, which order alone can get wrong. Returns the anchors and found cues of
+    :func:`_cue_anchors`, and the token->word assignment itself.
     """
-    expected: list[float] = []
-    for toks, (start, end) in zip(tokens.per_cue, spans):
-        if toks:
-            expected += _token_expected_times(len(toks), speed * start + shift, speed * end + shift)
     assign = match_words_to_tokens(
-        tokens.norms, expected, [w["norm"] for w in words], [w["start"] for w in words]
+        tokens.norms,
+        _expected_times(tokens, spans, speed, shift),
+        [w["norm"] for w in words],
+        [w["start"] for w in words],
     )
-    return _cue_anchors(assign, tokens, words)
+    return (*_cue_anchors(assign, tokens, words), assign)
+
+
+def _unclaimed_runs(
+    assign: list[int | None], expected: list[float], words: list[dict]
+) -> tuple[tuple[int, int], ...]:
+    """Every run of consecutive ``words`` that no token claims, as ``(first word, length)``.
+
+    ``expected`` is each token's time under the final speed and shift. The pass 2
+    match can give a word to a token far from where it was sung (a repeated line's
+    other instance), and that is no claim.
+    """
+    claimed = {
+        word
+        for word, time in zip(assign, expected)
+        if word is not None and abs(words[word]["start"] - time) <= FLAG_TOLERANCE_S
+    }
+    runs = []
+    for is_claimed, group in itertools.groupby(range(len(words)), key=claimed.__contains__):
+        if not is_claimed:
+            indexes = list(group)
+            runs.append((indexes[0], len(indexes)))
+    return tuple(runs)
 
 
 def _cue_anchors(

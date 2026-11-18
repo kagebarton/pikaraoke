@@ -40,6 +40,7 @@ from pikaraoke.lib.library_links import (
     read_playlist,
 )
 from pikaraoke.lib.library_regen import (
+    LRC_AUTO_ORIGIN,
     SHEETS,
     VIDEO_EXTS,
     CaptionCheck,
@@ -100,11 +101,11 @@ UNREADABLE_SHEET_MESSAGE = (
 )
 
 # The lyric sources :meth:`LibraryTools.repair` takes: the edited sheet kinds are no
-# source, a word edit is not a repair.
+# source, a word edit is not a repair, and nobody repairs to the automatic LRCLIB pick.
 REPAIR_SOURCES = (
     "caption",
     "genius",
-    *(kind for kind in SHEETS if not is_edited_kind(kind)),
+    *(kind for kind in SHEETS if repair_source(kind) == kind),
     "transcribe",
 )
 
@@ -132,7 +133,8 @@ RUN_LABELS = {"stale": "Update", "all": "Reprocess", "reset": "Reset"}
 # ``needs_pick``, ``caption`` and ``reuse`` (see :meth:`_Run.undecided_group`).
 _PICK_GROUPS = {"genius": "genius", "keep": "genius", "transcribe": "transcribe", "skip": "skip"}
 
-# A typed Genius title or artist is shown back on the pick page; this much is plenty.
+# A typed Genius title or artist is shown back on the pick page, and an LRCLIB search is
+# sent on; this much is plenty for either.
 _PICK_TEXT_MAX = 200
 
 # The longest custom lyric sheet a repair takes; a song's lyrics are a few thousand characters.
@@ -169,7 +171,8 @@ PLAYLIST_UNREADABLE = "Couldn't read that playlist."
 PLAYLIST_USER = "Playlist"
 
 
-def _pick_text(value: object) -> str:
+def pick_text(value: object) -> str:
+    """Text an admin typed, trimmed and capped; anything else counts as empty."""
     return value.strip()[:_PICK_TEXT_MAX] if isinstance(value, str) else ""
 
 
@@ -550,23 +553,23 @@ class LibraryTools:
 
         ``text``: the custom-lyrics box, the song's typed sheet if it has one, else the
         lines of its current lyrics, else nothing. ``movie``: the movie-subtitles box,
-        the saved slice (already clip-timed) if the song has one, else nothing.
-        ``query``: the title and artist of the
-        Genius song the bundle records, cleaned as the pipeline's LRCLIB search cleans
+        the saved slice (already clip-timed) if the song has one, or its edited sheet,
+        which is what the card calls current, else nothing. ``query``: the title and
+        artist of the Genius song the bundle records, cleaned as the pipeline's LRCLIB search cleans
         them, else the song's file name. ``genius``: what the Genius search box starts with
         (``library_regen.genius_start``), whatever the bundle records.
         """
         job = self._song_job(song_path)
         lyrics = (job.bundle or {}).get("lyrics") or {}
         genius = lyrics.get("genius") or {}
-        terms = lrclib.clean_key(
-            genius.get("title") or default_query(job.song_path), genius.get("artist") or ""
-        )
         return {
             "text": self._sheet_on_disk(job.song_path, "custom")
             or "\n".join(lyrics.get("lines") or []),
-            "movie": self._sheet_on_disk(job.song_path, "movie"),
-            "query": " ".join(term for term in terms if term),
+            "movie": self._sheet_on_disk(job.song_path, "movie")
+            or self._sheet_on_disk(job.song_path, "movie_edited"),
+            "query": lrclib.query_text(
+                genius.get("title") or default_query(job.song_path), genius.get("artist") or ""
+            ),
             "genius": genius_start(job.song_path),
         }
 
@@ -1201,7 +1204,7 @@ class LibraryTools:
             with self._state_lock:
                 self._playlist_ids.add(video_id)
             self._download_manager.queue_download(
-                url, enqueue=False, user=PLAYLIST_USER, title=_pick_text(video.get("title")) or None
+                url, enqueue=False, user=PLAYLIST_USER, title=pick_text(video.get("title")) or None
             )
             downloads += 1
         processing = listed = 0
@@ -1432,11 +1435,17 @@ class LibraryTools:
 
         Custom (typed lines) and movie (subtitles) mean a sheet on disk, the record the
         run's groups go by, bundle or not. The edited sheet of a cue source names that
-        source, with ``edited`` set.
+        source, with ``edited`` set, and every sheet gives its ``origin``, which tells the
+        LRCLIB record a download picked from one picked by hand. With the automatic sheet
+        gone, the song is named by the Genius song it was found with, which is what a
+        ``keep`` pick replays.
         """
         if status.sheet_kind is not None:
             source = repair_source(status.sheet_kind)
-            now = {"source": "captions" if source == "caption" else source}
+            now = {
+                "source": "captions" if source == "caption" else source,
+                "origin": SHEETS[status.sheet_kind].origin,
+            }
             if is_edited_kind(status.sheet_kind):
                 now["edited"] = True
             return now
@@ -1444,7 +1453,7 @@ class LibraryTools:
             return {"source": "transcribed"}
         if status.category == "not_processed":
             return {"source": "unprocessed"}
-        if status.origin == "genius" and status.genius:
+        if status.origin in ("genius", LRC_AUTO_ORIGIN) and status.genius:
             return {
                 "source": "genius",
                 "title": status.genius.get("title"),
@@ -1469,8 +1478,8 @@ class LibraryTools:
             return {
                 "kind": "genius",
                 "genius_id": genius_id,
-                "title": _pick_text(pick.get("title")),
-                "artist": _pick_text(pick.get("artist")),
+                "title": pick_text(pick.get("title")),
+                "artist": pick_text(pick.get("artist")),
             }
         raise RegenError("Unknown pick.")
 
