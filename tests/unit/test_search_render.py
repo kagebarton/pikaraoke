@@ -123,9 +123,34 @@ def test_the_saved_search_term_is_a_script_string_of_the_query(mock_get, _site, 
 
     body = client.get(f"/search?search_string={quote(query)}").get_data(as_text=True)
 
-    saved = re.search(r'setItem\("pikaraoke_search_term", (.*)\);', body).group(1)
+    saved = _script_search_string(body)
     assert json.loads(saved) == query
     assert "</script>" not in saved
+
+
+def _script_search_string(body: str) -> str:
+    return re.search(r"const searchString = (.*);", body).group(1)
+
+
+@pytest.mark.parametrize(
+    "url, script_value",
+    [("/search", "null"), ("/search?search_string=xqzzv", '"xqzzv"')],
+    ids=["bare visit restores", "search with no results replaces"],
+)
+@patch("pikaraoke.routes.search.get_search_results", return_value=[])
+@patch("pikaraoke.routes.search.get_site_name", return_value="PiKaraoke")
+@patch("pikaraoke.routes.search.get_karaoke_instance")
+def test_only_a_visit_without_a_query_restores_the_saved_cards(
+    mock_get, _site, _results, client, url, script_value
+):
+    """A search that found nothing still tells the script a query was submitted, so it does not
+    put back the previous search's cards and term (the page has no results block either way)."""
+    mock_get.return_value = _mock_karaoke()
+
+    body = client.get(url).get_data(as_text=True)
+
+    assert 'id="container_search_result"' not in body
+    assert _script_search_string(body) == script_value
 
 
 @patch("pikaraoke.routes.search.get_site_name", return_value="PiKaraoke")
@@ -183,7 +208,71 @@ def test_the_guest_form_is_not_inside_the_page_container(mock_get, _site, _resul
 
 
 # ---------------------------------------------------------------------------
-# "Already in the library" note: a library copy under another YouTube ID
+# The search box: a plain GET form
+# ---------------------------------------------------------------------------
+
+
+def _search_input(body: str) -> str:
+    return re.search(r"<input[^>]*name=\"search_string\"[^>]*>", body).group(0)
+
+
+@patch("pikaraoke.routes.search.get_site_name", return_value="PiKaraoke")
+@patch("pikaraoke.routes.search.get_karaoke_instance")
+def test_the_bare_page_has_a_plain_get_search_form(mock_get, _site, client):
+    mock_get.return_value = _mock_karaoke()
+
+    body = client.get("/search").get_data(as_text=True)
+
+    form = next(tag for tag in re.findall(r"<form[^>]*>", body) if 'action="/search"' in tag)
+    assert 'method="get"' in form
+    box = _search_input(body)
+    assert 'type="text"' in box
+    assert 'autocomplete="off"' in box  # no past-searches list for a guest to tap by accident
+    assert 'value=""' in box
+    assert "selectize" not in body.lower()
+
+
+@patch("pikaraoke.routes.search.get_karaoke_instance")
+def test_a_results_page_fills_the_box_with_the_query(mock_get, client):
+    query = 'say "hi" <b>'
+
+    body = _search_body(client, mock_get, _RESULTS, _karaoke_with_library([]), query=query)
+
+    assert 'value="say &#34;hi&#34; &lt;b&gt;"' in _search_input(body)
+
+
+@patch("pikaraoke.routes.search.get_karaoke_instance")
+def test_the_library_autocomplete_route_is_gone(mock_get, client):
+    mock_get.return_value = _mock_karaoke()
+
+    assert client.get("/autocomplete?q=mirrors").status_code == 404
+
+
+@pytest.mark.parametrize("query", [None, "karaoke"], ids=["bare", "results"])
+@patch("pikaraoke.routes.search.get_site_name", return_value="PiKaraoke")
+@patch("pikaraoke.routes.search.get_karaoke_instance")
+def test_one_ticked_add_to_queue_box_leads_advanced_with_or_without_results(
+    mock_get, _site, client, query
+):
+    """Both downloads read it, so it must be on the page whether or not results are showing."""
+    mock_get.return_value = _mock_karaoke()
+    with patch("pikaraoke.routes.search.get_search_results", return_value=_RESULTS):
+        url = "/search" if query is None else f"/search?search_string={query}"
+        body = client.get(url).get_data(as_text=True)
+
+    assert body.count('id="add-to-queue"') == 1
+    assert re.search(r'<input[^>]*checked[^>]*id="add-to-queue"', body)
+    assert (
+        body.index('id="advanced-settings"')
+        < body.index('id="add-to-queue"')
+        < body.index('id="direct-download-url"')
+    )
+    assert "add-to-queue-search" not in body
+    assert "add-to-queue-direct" not in body
+
+
+# ---------------------------------------------------------------------------
+# Library songs: cards first, and a copy under another YouTube ID noted on its card
 # ---------------------------------------------------------------------------
 
 _MENA_WNW = (
@@ -209,18 +298,144 @@ def _search_body(client, mock_get, results, karaoke, query="karaoke") -> str:
     return resp.get_data(as_text=True)
 
 
+def _cards(body: str) -> list[str]:
+    return re.findall(r"<li data-ytID=.*?</li>", body, re.S)
+
+
+def _card_ids(body: str) -> list[str]:
+    return [re.search(r'data-ytID="(\w+)"', card).group(1) for card in _cards(body)]
+
+
+_NEVER = "never gonna give you up"
+
+
+def _rick_lyrics(video_id="lyricsaaaaa"):
+    return _result("Rick Astley - Never Gonna Give You Up (Lyrics)", video_id)
+
+
+def _rick_audio():
+    return _result(
+        "Never Gonna Give You Up",
+        "audioaaaaaa",
+        channel="Rick Astley - Topic",
+        description="Provided to YouTube by RCA Records",
+    )
+
+
+def _rick_video():
+    return _result(
+        "Rick Astley - Never Gonna Give You Up (Official Video)",
+        "videoaaaaaa",
+        channel="Rick Astley",
+        channel_verified=True,
+    )
+
+
+def _rick_library(*video_ids: str) -> list[str]:
+    return [f"/songs/Rick Astley - Never Gonna Give You Up---{i}.mp4" for i in video_ids]
+
+
 @patch("pikaraoke.routes.search.get_karaoke_instance")
-def test_note_offers_library_copies_of_a_reuploaded_song(mock_get, client):
-    results = [_result("Aladdin - A Whole New World (Lyrics)", "aaaaaaaaaaa")]
+def test_a_song_in_the_library_comes_above_the_official_video(mock_get, client):
+    results = [_rick_lyrics(), _rick_audio(), _rick_video()]
+    k = _karaoke_with_library(_rick_library("lyricsaaaaa"))
+
+    body = _search_body(client, mock_get, results, k, query=_NEVER)
+
+    assert _card_ids(body) == ["lyricsaaaaa", "videoaaaaaa", "audioaaaaaa"]
+    assert "Official video" in _cards(body)[1]  # the badge stays with the video
+
+
+@patch("pikaraoke.routes.search.get_karaoke_instance")
+def test_songs_in_the_library_keep_the_rankings_order_among_themselves(mock_get, client):
+    """YouTube had the lyrics first; the ranking lifts the video, and both are in the library."""
+    other = _result("Unrelated upload", "otheraaaaaa")
+    results = [other, _rick_lyrics(), _rick_audio(), _rick_video()]
+    k = _karaoke_with_library(_rick_library("lyricsaaaaa", "videoaaaaaa"))
+
+    body = _search_body(client, mock_get, results, k, query=_NEVER)
+
+    assert _card_ids(body) == ["videoaaaaaa", "lyricsaaaaa", "otheraaaaaa", "audioaaaaaa"]
+
+
+@patch("pikaraoke.routes.search.get_karaoke_instance")
+def test_more_puts_a_second_page_song_in_the_library_first_in_its_batch(mock_get, client):
+    results = (
+        _filler(30)
+        + _filler(10, 30)
+        + [_result("Justin Timberlake - Mirrors", "uuZE_IRwLNI")]
+        + _filler(19, 41)
+    )
+    mock_get.return_value = _karaoke_with_library([_MIRRORS])
+    with patch("pikaraoke.routes.search.get_search_results", return_value=results):
+        body = client.get("/search/more?search_string=mirrors").get_data(as_text=True)
+
+    assert _card_ids(body)[0] == "uuZE_IRwLNI"
+    assert f'data-file-path="{_MIRRORS}"' in _cards(body)[0]
+
+
+_WNW_LYRICS = "Aladdin - A Whole New World (Lyrics)"
+
+
+@patch("pikaraoke.routes.search.get_karaoke_instance")
+def test_a_library_copy_is_noted_inside_the_card_it_matched(mock_get, client):
+    results = [
+        _result("Ed Sheeran - Shape of You", "shapeaaaaaa"),
+        _result(_WNW_LYRICS, "aaaaaaaaaaa"),
+    ]
     k = _karaoke_with_library([_MENA_WNW, _ZAYN_WNW, _MIRRORS])
 
     body = _search_body(client, mock_get, results, k)
 
-    assert "Already in the library:" in body
-    assert "Mena Massoud, Naomi Scott - A Whole New World" in body
-    assert f'similar-song-enqueue" data-file-path="{_MENA_WNW}"' in body
-    assert f'similar-song-enqueue" data-file-path="{_ZAYN_WNW}"' in body
+    shape, wnw = _cards(body)
+    assert "In library:" not in shape
+    assert "In library: <strong>Mena Massoud, Naomi Scott - A Whole New World" in wnw
+    assert f'library-copy-enqueue" data-file-path="{_MENA_WNW}">Queue</button>' in wnw
+    assert f'library-copy-enqueue" data-file-path="{_ZAYN_WNW}"' in wnw
     assert "Mirrors" not in body
+    assert "Already in the library" not in body
+
+
+@patch("pikaraoke.routes.search.get_karaoke_instance")
+def test_the_noted_file_name_is_escaped_inside_the_translated_line(mock_get, client):
+    path = "/songs/Mena Massoud & Naomi <Scott> - A Whole New World---mmmmmmmmmmm.mp4"
+
+    body = _search_body(
+        client, mock_get, [_result(_WNW_LYRICS, "aaaaaaaaaaa")], _karaoke_with_library([path])
+    )
+
+    assert "In library: <strong>Mena Massoud &amp; Naomi &lt;Scott&gt; - A Whole New World" in body
+
+
+@patch("pikaraoke.routes.search.get_karaoke_instance")
+def test_a_copy_matching_several_cards_is_noted_on_the_first_only(mock_get, client):
+    results = [
+        _result(_WNW_LYRICS, "aaaaaaaaaaa"),
+        _result("Aladdin - A Whole New World (Karaoke)", "bbbbbbbbbbb"),
+    ]
+
+    body = _search_body(client, mock_get, results, _karaoke_with_library([_MENA_WNW]))
+
+    first, second = _cards(body)
+    assert f'library-copy-enqueue" data-file-path="{_MENA_WNW}"' in first
+    assert "In library:" not in second
+
+
+@patch("pikaraoke.routes.search.get_karaoke_instance")
+def test_a_card_in_the_library_is_skipped_and_the_copy_goes_to_the_next_match(mock_get, client):
+    results = [
+        _result("Aladdin - A Whole New World (Karaoke)", "bbbbbbbbbbb"),
+        _result(_WNW_LYRICS, "aaaaaaaaaaa"),
+    ]
+    own = "/songs/Aladdin - A Whole New World (Lyrics)---aaaaaaaaaaa.mp4"
+
+    body = _search_body(client, mock_get, results, _karaoke_with_library([_MENA_WNW, own]))
+
+    own_card, matched = _cards(body)
+    assert f'data-file-path="{own}"' in own_card
+    assert "In library:" not in own_card
+    assert f'library-copy-enqueue" data-file-path="{_MENA_WNW}"' in matched
+    assert body.count('library-copy-enqueue" data-file-path=') == 1
 
 
 @patch("pikaraoke.routes.search.get_karaoke_instance")
@@ -228,19 +443,22 @@ def test_no_note_when_nothing_in_the_library_looks_like_a_result(mock_get, clien
     results = [_result("Ed Sheeran - Shape of You", "aaaaaaaaaaa")]
     k = _karaoke_with_library([_MENA_WNW, _MIRRORS])
 
-    assert "Already in the library:" not in _search_body(client, mock_get, results, k)
+    assert "In library:" not in _search_body(client, mock_get, results, k)
 
 
 @patch("pikaraoke.routes.search.get_karaoke_instance")
 def test_no_note_for_a_song_a_result_already_matches_by_id(mock_get, client):
-    """That row already says "Add to Queue"; the note would repeat it."""
-    results = [_result("Justin Timberlake - Mirrors (Lyrics)", "uuZE_IRwLNI")]
+    """A result's own card says Queue; another card would repeat that song as a note."""
+    results = [
+        _result("Justin Timberlake - Mirrors (Lyrics)", "uuZE_IRwLNI"),
+        _result("Justin Timberlake - Mirrors (Karaoke)", "bbbbbbbbbbb"),
+    ]
     k = _karaoke_with_library([_MIRRORS])
 
     body = _search_body(client, mock_get, results, k)
 
-    assert "Already in the library:" not in body
-    assert f'data-file-path="{_MIRRORS}"' in body  # the row's own button
+    assert "In library:" not in body
+    assert f'data-file-path="{_MIRRORS}"' in _cards(body)[0]  # the row's own button
 
 
 @pytest.mark.parametrize(
@@ -258,19 +476,30 @@ def test_the_row_not_the_note_offers_a_file_find_by_id_misses(mock_get, client, 
 
     body = _search_body(client, mock_get, results, _karaoke_with_library([path]))
 
-    assert "Already in the library:" not in body
+    assert "In library:" not in body
     assert f'data-file-path="{path}"' in body  # the row's own button
 
 
 @patch("pikaraoke.routes.search.get_karaoke_instance")
-def test_note_lists_at_most_three_library_copies(mock_get, client):
+def test_at_most_three_library_copies_are_noted_on_a_page(mock_get, client):
     titles = ["Rainbow Road", "Silver Lining", "Golden Hour", "Midnight Train"]
     library = [f"/songs/Singer {n} - {t}---{n:0>11}.mp4" for n, t in enumerate(titles)]
     results = [_result(f"{t} (Lyrics)", f"{n:a>11}") for n, t in enumerate(titles)]
 
     body = _search_body(client, mock_get, results, _karaoke_with_library(library))
 
-    assert body.count('similar-song-enqueue" data-file-path=') == 3
+    assert body.count('library-copy-enqueue" data-file-path=') == 3
+
+
+@patch("pikaraoke.routes.search.get_karaoke_instance")
+def test_more_notes_no_library_copy(mock_get, client):
+    results = _filler(30) + [_result(_WNW_LYRICS, "aaaaaaaaaab")] + _filler(29, 31)
+    mock_get.return_value = _karaoke_with_library([_MENA_WNW])
+    with patch("pikaraoke.routes.search.get_search_results", return_value=results):
+        body = client.get("/search/more?search_string=whole+new+world").get_data(as_text=True)
+
+    assert "In library:" not in body
+    assert "library-copy" not in body
 
 
 # ---------------------------------------------------------------------------
@@ -279,7 +508,7 @@ def test_note_lists_at_most_three_library_copies(mock_get, client):
 
 
 @patch("pikaraoke.routes.search.get_karaoke_instance")
-def test_card_offers_add_to_queue_only_for_a_library_copy(mock_get, client):
+def test_card_offers_queue_only_for_a_library_copy_and_queue_dots_for_the_dialog(mock_get, client):
     results = [
         _result("Justin Timberlake - Mirrors", "uuZE_IRwLNI", "JT Channel", "8:04"),
         _result("Africa", "FTQbiNvZqaY", channel="", duration=""),
@@ -289,12 +518,13 @@ def test_card_offers_add_to_queue_only_for_a_library_copy(mock_get, client):
 
     library_card, other_card = re.findall(r"<li data-ytID=.*?</li>", body, re.S)
     assert f'data-file-path="{_MIRRORS}"' in library_card
-    assert "search_result_items_enqueue" in library_card
+    assert re.search(r'is-success search_result_items_enqueue">Queue</button>', library_card)
     assert "search_result_items_select" not in library_card
     assert "8:04" in library_card
     assert "JT Channel" in library_card
     assert "data-file-path" not in other_card
-    assert "search_result_items_select" in other_card
+    assert re.search(r'is-success search_result_items_select">Queue…</button>', other_card)
+    assert "search_result_items_enqueue" not in other_card
     assert "duration-badge" not in other_card  # no duration, no badge
     assert "has-text-grey" not in other_card  # no channel, no channel line
     assert "data-index" not in body
@@ -429,7 +659,9 @@ def test_the_dialogs_queue_button_takes_its_colour_from_the_box_not_the_markup(m
 
 
 @patch("pikaraoke.routes.search.get_karaoke_instance")
-def test_the_artists_official_video_and_audio_come_first_with_a_badge(mock_get, client):
+def test_the_official_video_comes_first_and_audio_beside_it_keeps_its_place_with_a_badge(
+    mock_get, client
+):
     lyrics = _result("Rick Astley - Never Gonna Give You Up (Lyrics)", "lyricsaaaaa")
     audio = _result(
         "Never Gonna Give You Up",
@@ -455,12 +687,12 @@ def test_the_artists_official_video_and_audio_come_first_with_a_badge(mock_get, 
     cards = re.findall(r"<li data-ytID=.*?</li>", body, re.S)
     assert [re.search(r'data-ytID="(\w+)"', c).group(1) for c in cards] == [
         "videoaaaaaa",
-        "audioaaaaaa",
         "lyricsaaaaa",
+        "audioaaaaaa",
     ]
     assert "Official video" in cards[0]
-    assert "Official audio" in cards[1]
-    assert "Official" not in cards[2]
+    assert "Official" not in cards[1]
+    assert "Official audio" in cards[2]
 
 
 # ---------------------------------------------------------------------------
@@ -499,7 +731,7 @@ def test_more_returns_the_second_page_cards_without_the_page_shell(mock_get, cli
 
 
 @patch("pikaraoke.routes.search.get_karaoke_instance")
-def test_more_picks_the_artist_from_the_first_page_and_ranks_the_second(mock_get, client):
+def test_more_votes_the_originals_over_the_first_page_and_ranks_the_second(mock_get, client):
     """Over all 60 rows Beta would win the vote; the first page's 30 name Alpha."""
     first_page = [
         _result("Alpha - Some Song (Lyrics)", i, channel="Lyrics Co", channel_verified=True)
@@ -521,15 +753,27 @@ def test_more_picks_the_artist_from_the_first_page_and_ranks_the_second(mock_get
 
 
 @patch("pikaraoke.routes.search.get_karaoke_instance")
-def test_more_marks_a_library_copy_of_a_second_page_result(mock_get, client):
-    results = (
-        _filler(30) + [_result("Justin Timberlake - Mirrors", "uuZE_IRwLNI")] + _filler(29, 31)
-    )
-    mock_get.return_value = _karaoke_with_library([_MIRRORS])
-    with patch("pikaraoke.routes.search.get_search_results", return_value=results):
-        body = client.get("/search/more?search_string=mirrors").get_data(as_text=True)
+def test_more_leaves_second_page_audio_in_place_when_the_first_page_lifted_a_video(
+    mock_get, client
+):
+    """Audio goes first only on a page with no official video; page two follows page one."""
+    first_page = [
+        _result(
+            "Alpha - Some Song (Official Video)", "alphavideo1", "Alpha", channel_verified=True
+        ),
+        _result("Some Song", "alphaaudio1", channel="Alpha - Topic"),
+        _result("Some Song", "alphaaudio2", channel="Alpha - Topic"),
+    ] + _filler(27, start=3)
+    second_page = _filler(29, start=30) + [
+        _result("Some Song", "alphaaudio3", channel="Alpha - Topic")
+    ]
 
-    assert f'data-file-path="{_MIRRORS}"' in body
+    resp, _ = _more_body(client, mock_get, first_page + second_page)
+
+    body = resp.get_data(as_text=True)
+    ids = re.findall(r'<li data-ytID="(\w+)"', body)
+    assert ids == [r.id for r in second_page]
+    assert "Official audio" in re.findall(r"<li data-ytID=.*?</li>", body, re.S)[-1]
 
 
 @patch("pikaraoke.routes.search.get_karaoke_instance")

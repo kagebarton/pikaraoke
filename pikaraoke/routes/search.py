@@ -2,22 +2,14 @@
 
 from __future__ import annotations
 
-import json
 import logging
 import re
 import subprocess
 from collections.abc import Iterable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 import flask_babel
-from flask import (
-    current_app,
-    get_template_attribute,
-    jsonify,
-    render_template,
-    request,
-    url_for,
-)
+from flask import get_template_attribute, jsonify, render_template, request, url_for
 from flask_smorest import Blueprint
 from marshmallow import Schema, fields
 
@@ -26,7 +18,12 @@ from pikaraoke.lib.genius import HITS_PER_QUERY, GeniusHit, write_choice
 from pikaraoke.lib.genius_query import LIBRARY_CALLS, SEARCH_PAGE_CALLS, find_song
 from pikaraoke.lib.library_regen import check_video_caption
 from pikaraoke.lib.metadata_parser import extract_youtube_id
-from pikaraoke.lib.official_rank import OfficialKind, official_first, pick_artist
+from pikaraoke.lib.official_rank import (
+    Acts,
+    OfficialKind,
+    official_first,
+    read_first_page,
+)
 from pikaraoke.lib.song_match import SongIndex, similar_songs
 from pikaraoke.lib.youtube_dl import SearchResult, get_search_results
 
@@ -34,7 +31,7 @@ _ = flask_babel.gettext
 
 search_bp = Blueprint("search", __name__)
 
-# The search page's one note lists library copies, so a long list would bury the results.
+# Library copies noted on a search page, so a long list would bury the results.
 MAX_SIMILAR_SONGS = 3
 
 # YouTube results fetched for a search.
@@ -42,10 +39,6 @@ PAGE_SIZE = 30
 
 # YouTube ID validation: exactly 11 chars of the allowed character set
 _YT_ID_RE = re.compile(r"^[A-Za-z0-9_-]{11}$")
-
-
-class AutocompleteQuery(Schema):
-    q = fields.String(required=True, metadata={"description": "Search query for autocomplete"})
 
 
 class SearchMoreQuery(Schema):
@@ -69,41 +62,52 @@ class DownloadBody(Schema):
 
 @dataclass(frozen=True)
 class SearchRow:
-    """One result card: the YouTube hit, the library file that already carries its ID, and
-    whether it was lifted as the original artist's official upload."""
+    """One result card: the YouTube hit, the library file that already carries its ID, whether
+    it is badged as an original act's official upload, and the library songs noted on it."""
 
     result: SearchResult
     existing_path: str | None
     official: OfficialKind | None
+    library_copies: tuple[str, ...] = ()
 
 
-def _library_copies(songs: Iterable[str], results: list[SearchResult]) -> list[str]:
-    """Library songs that look like a result found under another YouTube ID.
+def _note_library_copies(songs: Iterable[str], rows: list[SearchRow]) -> list[SearchRow]:
+    """The rows with each library song that looks like a result under another YouTube ID noted
+    on the first row it matches.
 
-    A song that carries a result's own ID is left out: that row says "Add to
-    Queue" itself.
+    A copy titled like the song matches nearly every upload of it, so noting it on each match
+    would repeat one line down the page. A row already in the library is skipped (its own button
+    queues it), and so is a song carrying any result's ID.
     """
     library = SongIndex.from_songs(songs)
-    result_ids = {result.id for result in results}
-    copies = dict.fromkeys(
-        path
-        for result in results
-        for path in similar_songs(result.title, library)
-        if extract_youtube_id(path) not in result_ids
-    )
-    return list(copies)[:MAX_SIMILAR_SONGS]
+    result_ids = {row.result.id for row in rows}
+    noted: set[str] = set()
+    noted_rows = []
+    for row in rows:
+        copies: tuple[str, ...] = ()
+        if not row.existing_path and len(noted) < MAX_SIMILAR_SONGS:
+            copies = tuple(
+                path
+                for path in similar_songs(row.result.title, library)
+                if path not in noted and extract_youtube_id(path) not in result_ids
+            )[: MAX_SIMILAR_SONGS - len(noted)]
+            noted.update(copies)
+        noted_rows.append(replace(row, library_copies=copies))
+    return noted_rows
 
 
 def _search_rows(
-    songs: Iterable[str], results: list[SearchResult], query: str, artist: str | None
+    songs: Iterable[str], results: list[SearchResult], query: str, acts: Acts
 ) -> list[SearchRow]:
-    """Result cards in display order: the artist's official uploads first, then YouTube's order."""
+    """Result cards in display order: the songs already in the library, then the official
+    uploads, then YouTube's order."""
     # Read from the song list, not find_by_id, which misses "Title [ID].mp4" and subfolders.
     library_ids = {video_id: path for path in songs if (video_id := extract_youtube_id(path))}
-    return [
+    rows = [
         SearchRow(r, library_ids.get(r.id), official)
-        for r, official in official_first(results, query, artist)
+        for r, official in official_first(results, query, acts)
     ]
+    return sorted(rows, key=lambda row: row.existing_path is None)
 
 
 @search_bp.route("/search", methods=["GET"])
@@ -114,25 +118,21 @@ def search():
     search_string = request.args.get("search_string")
     if search_string:
         results = get_search_results(search_string, PAGE_SIZE)
-        artist = pick_artist(results, search_string)
-        search_rows = _search_rows(k.song_manager.songs, results, search_string, artist)
-        library_copies = _library_copies(k.song_manager.songs, results)
+        acts = read_first_page(results, search_string)
+        songs = list(k.song_manager.songs)
+        search_rows = _note_library_copies(songs, _search_rows(songs, results, search_string, acts))
         show_more = len(results) >= PAGE_SIZE
     else:
         search_string = None
         search_rows = None
-        library_copies = []
         show_more = False
     return render_template(
         "search.html",
         site_title=site_name,
         title="Search",
-        songs=k.song_manager.songs,
         search_rows=search_rows,
         show_more=show_more,
-        similar_songs=library_copies,
         search_string=search_string,
-        genius_client=k.genius_client,
     )
 
 
@@ -141,7 +141,7 @@ def search():
 def search_more(query):
     """The next page of result cards, as HTML without the page shell, for Show more.
 
-    One fetch of two pages, with the artist voted over the first as on /search so the lifted
+    One fetch of two pages, with the originals voted over the first as on /search so the lifted
     rows agree; only the second page is returned.
     """
     k = get_karaoke_instance()
@@ -151,30 +151,10 @@ def search_more(query):
     except subprocess.CalledProcessError as e:
         logging.error(f"Could not fetch more results for {search_string!r}: {e}")
         return "", 502
-    artist = pick_artist(results[:PAGE_SIZE], search_string)
-    rows = _search_rows(k.song_manager.songs, results[PAGE_SIZE:], search_string, artist)
+    acts = read_first_page(results[:PAGE_SIZE], search_string)
+    rows = _search_rows(k.song_manager.songs, results[PAGE_SIZE:], search_string, acts)
     result_card = get_template_attribute("search_result.html", "result_card")
     return "".join(result_card(row) for row in rows)
-
-
-@search_bp.route("/autocomplete")
-@search_bp.arguments(AutocompleteQuery, location="query")
-def autocomplete(query):
-    """Search available songs for autocomplete."""
-    k = get_karaoke_instance()
-    q = query["q"].lower()
-    result = []
-    for each in k.song_manager.songs:
-        if q in each.lower():
-            result.append(
-                {
-                    "path": each,
-                    "fileName": k.song_manager.filename_from_path(each),
-                    "type": "autocomplete",
-                }
-            )
-    response = current_app.response_class(response=json.dumps(result), mimetype="application/json")
-    return response
 
 
 @search_bp.route("/caption_check")

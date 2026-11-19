@@ -2,35 +2,8 @@
 {% from 'search_result.html' import result_card %}
 {% from 'info_tip.html' import info_tip %}
 {% block scripts %}
-<link href="{{  url_for('static', filename='selectize.min.css') }}" rel="stylesheet" />
-<script src="{{  url_for('static', filename='selectize-0.12.6.min.js') }}"></script>
 <script src="{{ url_for('static', filename='library-pages.js') }}"></script>
 <style>
-	.optgroup-header {
-		font-weight: bold;
-	}
-
-	.row {
-		display: flex;
-		border-bottom: 1px solid #cccccc;
-	}
-
-	.col-icon {
-		padding-left: 1px;
-	}
-
-	.col-text {
-		padding-left: 2px;
-		font-size: 120%;
-	}
-
-	.selectize-input {
-		height: 40px;
-		border-top-right-radius: 0;
-		border-bottom-right-radius: 0;
-		font-size: 1rem;
-	}
-
 	/* --- Search result list ---------------------------------- */
 	ul.search_result_items {
 		list-style: none;
@@ -79,31 +52,34 @@
 		transition: opacity 0.3s ease;
 	}
 
+	/* Body: the title row, then the library copies noted on the card; fills the text column */
+	.search_result_items_body {
+		display: flex;
+		flex-direction: column;
+		gap: 0.5rem;
+		flex: 1;
+		min-width: 0;
+		text-align: left;
+	}
 	/* Meta: title fills space, button pinned right */
 	.search_result_items_meta {
 		display: flex;
 		align-items: center;
 		gap: 1rem;
-		flex: 1;
-		min-width: 0;
-		text-align: left;
 	}
 	.search_result_items_meta > div:first-child {
 		flex: 1;
 		min-width: 0;
 	}
-	.search_result_items_download {
-		flex-shrink: 0;
-	}
-
-	/* Library copy of a searched song, noted once above the results */
-	.similar-song {
+	/* A library copy of the searched song, noted on the first card it matches */
+	.search_result_items_body .library-copy {
 		display: flex;
 		align-items: center;
 		gap: 1rem;
-		margin-top: 0.5rem;
+		margin: 0;
+		padding: 0.5rem 0.75rem;
 	}
-	.similar-song > strong {
+	.library-copy > span {
 		flex: 1;
 		min-width: 0;
 	}
@@ -284,125 +260,11 @@
 </style>
 <script>
 	$(function () {
-		$("#search_result_selector").focus();
-
-		$("#search-link").click(function () {
-			if (!$("#search-link").is("[disabled=disabled]")) {
-				$("#search-link").addClass("is-loading");
-			}
-		});
-
 		$("#direct-download-button").click(function () {
 			var url = $("#direct-download-url").val();
 			if (!url) return;
 			downloadSong(url, "", this);
 		});
-
-		$("#add-queue-link").click(function () {});
-
-		//START SELECTIZE CHANGES
-
-		$("#add-queue-link").hide();
-		$("#add-queue-link").attr("disabled", "true");
-		$("#search-link").attr("disabled", "true");
-		var $select = $("#song_to_add").selectize({
-			valueField: "path",
-			labelField: "fileName",
-			searchField: ["fileName"],
-			optgroupField: "type",
-			optgroups: [
-				{
-					value: "autocomplete",
-					label: '{{ _("Available songs in local library") }}',
-				},
-			],
-			createOnBlur: true,
-			openOnFocus: false,
-			createFilter: function (input) {
-				return input.length >= 2;
-			},
-			onInitialize: function () {
-				var that = this;
-
-				this.$control.on("click", function () {
-					that.ignoreFocusOpen = true;
-					setTimeout(function () {
-						that.ignoreFocusOpen = false;
-					}, 50);
-				});
-			},
-
-			onFocus: function () {
-				if ($(window).width() <= 500 && $(window).height() <= 740) {
-					document.getElementById("search-field").scrollIntoView();
-				}
-				if (!this.ignoreFocusOpen) {
-					this.open();
-				}
-			},
-			onBlur: function () {
-				this.setTextboxValue(this.currentResults.query);
-			},
-			onChange: function (id) {
-				if (!id) {
-					$("#add-queue-link").attr("disabled", "true");
-					$("#search-link").attr("disabled", "true");
-					$("#add-queue-link").hide();
-					$("#search-link").show();
-				} else {
-					$("#add-queue-link").removeAttr("disabled");
-					$("#search-link").removeAttr("disabled");
-					$("#add-queue-link").show();
-					$("#search-link").hide();
-				}
-			},
-			onType: function (text) {
-				if (!text) {
-					console.log("no text");
-					$("#search-link").attr("disabled", "true");
-					{# $("#add-queue-link").show();
-					$("#search-link").hide(); #}
-				} else {
-					console.log("has text: " + text);
-					$("#search-link").removeAttr("disabled");
-					$("#add-queue-link").hide();
-					$("#search-link").show();
-				}
-			},
-			render: {
-				option: function (item, escape) {
-					return (
-						'<div class="row">' +
-						'<div class="col-icon"><i class="icon icon-music has-text-info"></i></div>' +
-						'<div class="col-text">' +
-						escape(item.fileName) +
-						"</div>" +
-						"</div>"
-					);
-				},
-				optgroup_header: function (data, escape) {
-					return '<div class="optgroup-header">' + escape(data.label) + "</div>";
-				},
-			},
-			load: function (query, callback) {
-				if (query.length < 2) return callback;
-				$.ajax({
-					url: "{{ url_for('search.autocomplete') }}" + "?q=" + query,
-					type: "get",
-					success: function (data) {
-						callback(data);
-					},
-				});
-			},
-		});
-
-		// re-populate the search field with previous search term
-		const urlParams = new URLSearchParams(window.location.search);
-		const qSearchString = urlParams.get("search_string");
-		if (qSearchString) {
-			$("#song_to_add-selectized").val(qSearchString);
-			$("#song_to_add-selectized").width("100%");
-		}
 
 		function saveSearchResults() {
 			sessionStorage.setItem(
@@ -411,11 +273,21 @@
 			);
 		}
 
-		// Save results to sessionStorage if server-rendered them, otherwise restore from sessionStorage
-		const resultsContainer = document.getElementById("container_search_result");
-		if (resultsContainer) {
-			saveSearchResults();
-			sessionStorage.setItem("pikaraoke_search_term", {{ search_string | tojson }});
+		function forgetSearchResults() {
+			sessionStorage.removeItem("pikaraoke_search_results");
+			sessionStorage.removeItem("pikaraoke_search_term");
+		}
+
+		// A submitted search replaces the saved cards, even when it found nothing; only a visit
+		// without a query (the nav link) brings them back.
+		const searchString = {{ search_string | tojson }};
+		if (searchString !== null) {
+			if (document.getElementById("container_search_result")) {
+				saveSearchResults();
+				sessionStorage.setItem("pikaraoke_search_term", searchString);
+			} else {
+				forgetSearchResults();
+			}
 		} else {
 			const savedResults = sessionStorage.getItem("pikaraoke_search_results");
 			if (savedResults) {
@@ -426,112 +298,48 @@
 				$("#searching_loader").after($saved.children());
 				const savedTerm = sessionStorage.getItem("pikaraoke_search_term");
 				if (savedTerm) {
-					$("#song_to_add-selectized").val(savedTerm);
-					$("#song_to_add-selectized").width("100%");
+					$("#search-input").val(savedTerm);
 				}
 			}
 		}
 
 		$("#clear-search").on("click", function (e) {
 			e.preventDefault();
-			$select[0].selectize.clear();
-			$("#song_to_add-selectized").val("");
-			sessionStorage.removeItem("pikaraoke_search_results");
-			sessionStorage.removeItem("pikaraoke_search_term");
+			$("#search-input").val("");
+			forgetSearchResults();
 			$("#container_search_result").remove();
 		});
 
-		$("#search-link").on("click", function (e) {
-			e.preventDefault();
-			var search_term = $(".search-selectize .selectize-input input").val();
-			if (search_term) {
-				$("#searching_loader").removeClass("is-hidden");
-				$("#searching_loader #search_term").text(search_term);
-				$("#search-link").attr("disabled", "true");
-				$("#search_string").val(search_term);
-				$("#container_search_result").hide();
-				$("#container_search_form form").submit();
+		// The form submits natively, which reloads the page: show the wait first. A blank query
+		// does nothing; a phone keyboard's stray spaces are not sent.
+		$("#search-form").on("submit", function (e) {
+			var searchTerm = $("#search-input").val().trim();
+			if (!searchTerm) {
+				e.preventDefault();
+				return;
 			}
-		});
-		$("#add-queue-link").on("click", function (e) {
-			e.preventDefault();
-			if ($(".search-selectize").find(":selected").text()) {
-				$("#add-queue-link").attr("disabled", "true");
-				$("#add-queue-link").addClass("is-loading");
-				setTimeout(function () {
-					$("#add-queue-link").removeClass("is-loading");
-				}, 1000);
-				$.ajax({
-					url: "{{ url_for('queue.enqueue') }}",
-					type: "post",
-					data: $("#queue-form").serialize(),
-					success: function (data) {
-						var obj = JSON.parse(data);
-						if (obj.success[0]) {
-							showNotification(obj.success[1], "is-success");
-						} else {
-							showNotification(obj.success[1], "is-danger");
-						}
-						$select[0].selectize.clear();
-					},
-					error: function (xhr) {
-						var msg = "";
-						try { msg = JSON.parse(xhr.responseText).error; } catch (err) {}
-						showNotification(msg || "Could not add to the queue.", "is-danger");
-					},
-				});
-			}
+			$("#search-input").val(searchTerm);
+			$("#searching_loader #search_term").text(searchTerm);
+			$("#searching_loader").removeClass("is-hidden");
+			$("#search-link").addClass("is-loading").attr("disabled", true);
+			$("#container_search_result").hide();
 		});
 
-		//END SELECTIZE CHANGES
-
-		$("#youtube-link").attr("href", $("#search_result_selector").val());
-		$("#youtube-link").text($("#search_result_selector").val());
-
-		//get youtube thumbnail based on ID
-		i = -1;
-		changeImage();
+		// Back can bring this page out of the browser's page cache exactly as it was left, mid-wait.
+		$(window)
+			.off("pageshow.search")
+			.on("pageshow.search", function (e) {
+				if (!e.originalEvent.persisted) return;
+				$("#searching_loader").addClass("is-hidden");
+				$("#search-link").removeClass("is-loading").removeAttr("disabled");
+				$("#container_search_result").show();
+			});
 
 		// Remove any previously-registered handlers before rebinding. The SPA
 		// navigation in spa-navigation.js re-executes this inline script on every
 		// visit; without .off() the document-delegated handlers accumulate and a
 		// single download click fires N AJAX calls, creating duplicate pipeline rows.
 		$(document).off(".search");
-
-		// Enter searches, or queues the library song picked in the box. Not while the download
-		// dialog is open: its controls answer Enter themselves, and a click on its text leaves
-		// focus on the page behind it. Not once the SPA has swapped this page out either: the
-		// handler stays on the document until the next visit, and would take Enter from every
-		// other page.
-		$(document).on("keypress.search", function (event) {
-			if (event.which != 13 || _dialog || !_modal.isConnected) return;
-			event.preventDefault();
-			if ($(".search-selectize .selectize-input input").val()) {
-				$("#search-link").trigger("click");
-			} else if ($(".search-selectize").find(":selected").text()) {
-				$("#add-queue-link").trigger("click");
-			}
-		});
-
-		$(document).on("change.search", "#search_result_selector", function () {
-			var url = $("#search_result_selector").val();
-			$("#youtube-link").attr("href", url);
-			$("#youtube-link").text(url);
-			changeImage();
-		});
-		//alow click of images
-		$("#youtube-thumb").click(function (e) {
-			changeImage();
-		});
-		// SPA navigation re-executes this inline script on every visit; clear any
-		// prior interval so cycling speed stays constant and old intervals don't
-		// leak (they keep firing forever since beforeunload doesn't fire in SPA).
-		if (window.searchPage_thumbInterval) {
-			clearInterval(window.searchPage_thumbInterval);
-		}
-		window.searchPage_thumbInterval = setInterval(function () {
-			$("#youtube-thumb").trigger("click");
-		}, 2000);
 
 		$("#advanced-settings").hide();
 
@@ -554,18 +362,13 @@
 			}
 		});
 
-		$(".song_added_by").val(getUserCookie());
-
-		// Restore checkbox states from cookies
-		restoreCheckboxStates();
-
-		$("#add-to-queue-direct, #add-to-queue-search").change(function () {
-			Cookies.set("add-to-queue-on-download", $(this).is(":checked"), {
-				expires: 365,
-			});
-			// Sync both checkboxes to have the same state
-			var isChecked = $(this).is(":checked");
-			$("#add-to-queue-direct, #add-to-queue-search").prop("checked", isChecked);
+		// "Add to queue after download" starts ticked; an untick lasts until the tab closes. The
+		// SPA re-runs this script on every visit to the page, so this also covers page changes.
+		if (sessionStorage.getItem("pikaraoke_add_to_queue") === "false") {
+			$("#add-to-queue").prop("checked", false);
+		}
+		$("#add-to-queue").on("change", function () {
+			sessionStorage.setItem("pikaraoke_add_to_queue", String($(this).is(":checked")));
 			// The open dialog's Queue says what the box will do; once tapped it shows the answer.
 			if (_dialog && !_dialog.sent) syncQueue();
 		});
@@ -583,7 +386,7 @@
 					song_url: songUrl,
 					song_title: songTitle || "",
 					song_added_by: getUserCookie() || "",
-					queue: $("#add-to-queue-direct").is(":checked"),
+					queue: $("#add-to-queue").is(":checked"),
 				}),
 				success: function () {
 					$btn.removeClass("is-loading").addClass("is-success is-flash")
@@ -607,7 +410,7 @@
 		// The box the dialog's button label reads and its tap sends, so what the button says and
 		// what happens cannot disagree.
 		function queueAfterDownload() {
-			return $("#add-to-queue-search").is(":checked");
+			return $("#add-to-queue").is(":checked");
 		}
 
 		// The dialog's /download POST. It touches no button: by the time it is sent the dialog's
@@ -668,7 +471,7 @@
 		$(document).on("click.search", ".search_result_items_enqueue", function () {
 			enqueueLocalSong($(this).closest("li").attr("data-file-path"), this);
 		});
-		$(document).on("click.search", ".similar-song-enqueue", function () {
+		$(document).on("click.search", ".library-copy-enqueue", function () {
 			enqueueLocalSong($(this).attr("data-file-path"), this);
 		});
 
@@ -1154,84 +957,50 @@ $(document).on("click.search", ".search_result_items_select", function () {
 			return false;
 		}
 	}
-
-	function changeImage() {
-		var next = ++i % 4;
-		var youtube_id = $("#search_result_selector").find(":selected").data("ytid");
-		var fn = next == 0 ? "default" : next;
-		var img_src = "https://img.youtube.com/vi/" + youtube_id + "/mq" + fn + ".jpg";
-		$("#youtube-thumb").attr("src", img_src);
-	}
-
-	function restoreCheckboxStates() {
-		// Restore "Add to queue" checkbox state
-		var addToQueue = Cookies.get("add-to-queue-on-download");
-		if (addToQueue !== undefined) {
-			var shouldCheck = addToQueue === "true";
-			$("#add-to-queue-direct, #add-to-queue-search").prop("checked", shouldCheck);
-		}
-	}
 </script>
 {% endblock %} {% block header %} {# MSG: Title for the search page. #}
 <h1>{% block title %}{% trans %}Search / Add New{% endtrans %}{% endblock %}</h1>
 {% endblock %} {% block content %}
 
 <div>
-	<div class="field" id="container_queue_form">
-		<form id="queue-form">
-			<div id="search-field" class="field has-addons mb-1">
-				<div class="control is-expanded">
-					<select id="song_to_add" class="search-selectize is-size-7" name="song_to_add">
-						{# TODO MSG: Label #}
-						<optgroup label="{{ _('Available Songs') }}" id="available-songs"></optgroup>
-					</select>
-				</div>
-				<div class="control">
-					{# MSG: Submit button on the search form for searching YouTube. #}
-					<a class="button is-warning" id="search-link">{% trans %}Search{% endtrans %}</a>
-					{# MSG: Submit button on the search form when selecting a locally downloaded song. The button adds it to
-					the queue. #}
-					<a class="button is-info" id="add-queue-link">{% trans %}Add to queue{% endtrans %}</a>
-				</div>
-				<input class="song_added_by" type="hidden" name="song_added_by" />
+	<form id="search-form" action="{{ url_for('search.search') }}" method="get">
+		<div class="field has-addons mb-1">
+			<div class="control is-expanded">
+				<input
+					class="input"
+					id="search-input"
+					type="text"
+					name="search_string"
+					value="{{ search_string or '' }}"
+					autocomplete="off"
+					enterkeyhint="search"
+				/>
 			</div>
-			<div class="control is-flex is-justify-content-flex-end is-align-items-center mb-2">
-				<a id="clear-search" class="has-text-danger" style="margin-right: 15px">
-					{# MSG: Link which clears the text from the search box. #} {% trans %}Clear{% endtrans %}</a
-				>
-				<label class="checkbox is-flex is-align-items-center">
-					<input type="checkbox" id="show-advanced" class="checkbox" name="show-advanced" />
-					{# MSG: Checkbox label which enables more options when searching. #} {% trans %}Advanced{% endtrans %}
-				</label>
+			<div class="control">
+				{# MSG: Submit button on the search form for searching YouTube. #}
+				<button type="submit" class="button is-warning" id="search-link">{% trans %}Search{% endtrans %}</button>
 			</div>
-
-			<article class="message">
-				<div class="message-body">
-					<div class="columns is-vcentered is-mobile">
-						<div class="column is-narrow">
-							<span class="icon has-text-warning">
-								{# MSG: Info icon at the start of the help text below the search bar. #}
-								<i class="icon icon-info-circled-1 is-size-4" title="Info"></i>
-							</span>
-						</div>
-						<div class="column has-text-warning-light">
-							<p class="mb-1 is-italic">
-								{# MSG: Help text below the search bar. #} {% trans -%}- Type a song (title/artist) to search
-								the available songs and click 'Add to queue' to add it to the queue. {%- endtrans %}
-							</p>
-							<p class="is-italic">
-								{# MSG: Additonal help text below the search bar. #} {% trans -%}- If the song doesn't appear in
-								the "Available Songs" dropdown, click 'Search' to find it on Youtube {%- endtrans %}
-							</p>
-						</div>
-					</div>
-				</div>
-			</article>
-		</form>
+		</div>
+	</form>
+	<div class="control is-flex is-justify-content-flex-end is-align-items-center mb-2">
+		<a id="clear-search" class="has-text-danger" style="margin-right: 15px">
+			{# MSG: Link which clears the text from the search box. #} {% trans %}Clear{% endtrans %}</a
+		>
+		<label class="checkbox is-flex is-align-items-center">
+			<input type="checkbox" id="show-advanced" class="checkbox" name="show-advanced" />
+			{# MSG: Checkbox label which enables more options when searching. #} {% trans %}Advanced{% endtrans %}
+		</label>
 	</div>
 
 	<div>
 		<div id="advanced-settings" class="box has-background-black-bis" style="margin-top: 10px; display: none">
+			<div class="field">
+				<label class="checkbox is-flex is-align-items-center">
+					<input type="checkbox" class="checkbox" checked id="add-to-queue" />
+					{# MSG: Checkbox label, in Advanced, for every download started from the search page (a picked result or a typed link): whether the song is added to the queue as part of the download. #} {% trans %}Add to queue after download{% endtrans %}
+				</label>
+			</div>
+			<hr class="my-3" />
 			<div class="control">
 				<div class="label">
 					{# MSG: Label for an input which takes a YouTube url directly instead of searching titles. #} {% trans
@@ -1244,13 +1013,6 @@ $(document).on("click.search", ".search_result_items_select", function () {
 						type="text"
 						value="https://www.youtube.com/watch?v="
 					/>
-					<div class="field" style="margin-top: 5px">
-						<label class="checkbox is-flex is-align-items-center">
-							<input type="checkbox" class="checkbox" checked id="add-to-queue-direct" />
-							{# MSG: Checkbox label which marks the song to take a place in the queue while it downloads.
-							#} {% trans %}Add to queue{% endtrans %}
-						</label>
-					</div>
 					<div class="has-text-right" style="margin-top: 5px">
 						<button class="button is-rounded is-primary" disabled id="direct-download-button">
 							{# MSG: Button label for the direct download form's submit button. #} {% trans %}Download{%
@@ -1263,12 +1025,6 @@ $(document).on("click.search", ".search_result_items_select", function () {
 	</div>
 
 	<hr />
-
-	<div class="field is-hidden" id="container_search_form">
-		<form action="{{ url_for('search.search') }}" method="get">
-			<input id="search_string" type="text" name="search_string" />
-		</form>
-	</div>
 
 	<div id="searching_loader" class="control is-loading is-hidden">
 		{% set placeholder_search_term %}
@@ -1286,24 +1042,6 @@ $(document).on("click.search", ".search_result_items_select", function () {
 			<small><i>'{{search_string}}'</i></small>
 			{%- endtrans %}
 		</label>
-		{% if similar_songs %}
-		<div class="notification is-info is-light similar-songs">
-			Already in the library:
-			{% for path in similar_songs %}
-			<div class="similar-song">
-				<strong>{{ filename_from_path(path) }}</strong>
-				<button class="button is-success is-small similar-song-enqueue" data-file-path="{{ path }}">Add to Queue</button>
-			</div>
-			{% endfor %}
-		</div>
-		{% endif %}
-		<div class="field">
-			<label class="checkbox is-flex is-align-items-center">
-				<input type="checkbox" checked id="add-to-queue-search" class="checkbox" />
-				{# MSG: Checkbox label which marks the song to take a place in the queue while it downloads. #} {%
-				trans %}Add to queue{% endtrans %}
-			</label>
-		</div>
 		<ul id="search-results" class="search_result_items">
 			{% for row in search_rows %}
 			{{ result_card(row) }}
