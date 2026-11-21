@@ -36,6 +36,7 @@ from pikaraoke.lib.preference_manager import PreferenceManager
 from pikaraoke.lib.processing_manager import ProcessingManager
 from pikaraoke.lib.queue_hold import QueueHold
 from pikaraoke.lib.queue_manager import QueueManager
+from pikaraoke.lib.singers import SingerRegistry
 from pikaraoke.lib.song_manager import SongManager
 from pikaraoke.lib.youtube_dl import get_youtubedl_version, upgrade_youtubedl
 from pikaraoke.version import __version__ as VERSION
@@ -268,6 +269,7 @@ class Karaoke:
             filename_from_path=SongManager.filename_from_path,
             get_available_songs=lambda: self.song_manager.songs,
         )
+        self.singers = SingerRegistry(self.preferences, self.rename_singer)
 
         # Initialize and start download manager
         self.download_manager = DownloadManager(
@@ -578,9 +580,9 @@ class Karaoke:
         Args:
             volume: Vocal volume level (0.0 to 1.0).
         """
-        self.vocal_volume = volume
         self.playback_controller.set_vocal_volume(volume)
-        self.log_and_send(_("Vocal volume: %s%%") % int(volume * 100))
+        # MSG: Message shown on the TV when the original vocals level changes
+        self.log_and_send(_("Original vocals: %s%%") % int(volume * 100))
         self.update_now_playing_socket()
 
     def set_sub_mode(self, mode: str) -> None:
@@ -590,8 +592,16 @@ class Karaoke:
             mode: One of 'karaoke', 'srt', 'off'.
         """
         self.playback_controller.set_sub_mode(mode)
-        mode_labels = {"karaoke": "Karaoke", "srt": "Subtitles", "off": "Off"}
-        self.log_and_send(_("Subtitle mode: %s") % mode_labels.get(mode, mode))
+        mode_labels = {
+            # MSG: Lyric style where each word lights up as it is sung
+            "karaoke": _("Karaoke"),
+            # MSG: Lyric style that shows the song's words a whole line at a time
+            "srt": _("Subtitles"),
+            # MSG: Lyric style that shows no words
+            "off": _("Off"),
+        }
+        # MSG: Message shown on the TV when the lyric style changes. %s is Karaoke, Subtitles or Off
+        self.log_and_send(_("Lyrics: %s") % mode_labels.get(mode, mode))
         self.update_now_playing_socket()
 
     def restart(self) -> bool:
@@ -626,9 +636,31 @@ class Karaoke:
         self.volume = self.preferences.get_or_default("volume")
         # Reset subtitle delay to config default for next song
         self.subtitle_delay = self.preferences.get_or_default("subtitle_delay")
-        # Reset vocal volume to config default for next song
-        self.vocal_volume = self.preferences.get_or_default("vocal_volume")
         self.update_now_playing_socket()
+
+    def rename_singer(self, old: str, new: str) -> None:
+        """Move a renamed guest's songs (queued, held, in processing, playing) to the new name.
+
+        Called by SingerRegistry.save with the registry lock held, so each step takes its
+        own lock and releases it before the next: none may take the registry lock. Every copy
+        of the name moves first and the pages are told after. A notification that raises is
+        logged and not raised: the songs have all moved, so the save must still return the new
+        name to the phone. The notifications after the failing one are skipped; the TV overlay
+        re-renders on its own poll and the pages catch up on their next push.
+        """
+        queue_moved = self.queue_manager.rename_user(old, new)
+        self.pipeline_tracker.rename_user(old, new)
+        playing_moved = self.playback_controller.rename_singer(old, new)
+        try:
+            if queue_moved:
+                self.events.emit("queue_update")
+            if playing_moved:
+                self.playback_controller.refresh_overlays()
+            if queue_moved or playing_moved:
+                # Up Next and Now Playing show the singer's name
+                self.events.emit("now_playing_update")
+        except Exception:
+            logging.exception("Telling the pages about the rename %r -> %r failed", old, new)
 
     def get_now_playing(self) -> dict[str, Any]:
         """Get the current playback state.
@@ -648,7 +680,6 @@ class Karaoke:
             "next_user": next_song["user"] if next_song else None,
             "volume": self.volume,
             "subtitle_delay": self.subtitle_delay,
-            "vocal_volume": self.vocal_volume,
         }
 
     def update_now_playing_socket(self) -> None:
@@ -697,8 +728,13 @@ class Karaoke:
                     song = self.queue_manager.pop_next()
                     if not song:
                         continue
+                    singer = self.singers.settings_for(song["user"])
                     result = self.playback_controller.play_file(
-                        song["file"], song["user"], song["semitones"]
+                        song["file"],
+                        song["user"],
+                        singer.semitones,
+                        singer.vocal_volume,
+                        singer.sub_mode,
                     )
 
                     if not result.success and result.error:

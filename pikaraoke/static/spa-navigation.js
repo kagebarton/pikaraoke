@@ -39,8 +39,8 @@
         // Ensure hamburger menu works across all pages
         initHamburgerMenu();
 
-        // Initialize username change handler
-        initUsernameHandler();
+        // Initialize the guest form's handlers
+        initSingerForm();
 
         // Initialize queue management handlers
         initQueueHandlers();
@@ -71,32 +71,218 @@
         });
     }
 
-    /**
-     * Initialize username change handler with event delegation
-     * This ensures it works reliably across all page transitions
-     */
-    function initUsernameHandler() {
-        // Remove any existing handlers first to avoid duplicates
-        $(document).off('click', '#current-user');
+    function closeBurgerMenu() {
+        $('.navbar-burger').removeClass('is-active');
+        $('.navbar-menu').removeClass('is-active');
+    }
 
-        // Bind with event delegation
-        $(document).on('click', '#current-user', function(e) {
-            e.preventDefault();
-            // Get the current name from the cookie dynamically
-            let currentName = Cookies.get("user");
-            var promptMsg = (window.i18n && window.i18n.promptChangeUsername)
-                ? window.i18n.promptChangeUsername.replace('CURRENT_NAME', currentName)
-                : "Do you want to change the name of the person using this device? This will show up on queued songs. Current: " + currentName;
-            let name = window.prompt(promptMsg);
-            // Only update if user clicked OK and entered a non-empty name
-            // null = Cancel clicked, "" = OK with empty input
-            if (name !== null && name.trim() !== "") {
-                Cookies.set("user", name, { expires: 3650, path: '/' });
-                // Update the displayed name without reloading
-                $("#current-user span").text(name);
+    /**
+     * The guest form (name, original vocals, key, lyric style) in base.html's #singer-modal,
+     * which lives outside .box so navigation never swaps it. Join mode opens on any page until
+     * the phone has joined and has no way out but Save. Edit mode opens from the navbar name and
+     * has Cancel.
+     */
+    let singerFormMode = null;
+    let singerFormPrefilledName = '';
+    let singerFormKeyLimit = 0;
+    // The name click's load of the guest state, while it is out
+    let singerStateLoad = null;
+
+    function setSingerKey(value) {
+        const key = Math.max(-singerFormKeyLimit, Math.min(singerFormKeyLimit, value));
+        $('#singer-key').val(key);
+        $('#singer-key-label').text(getSemitonesLabel(key));
+    }
+
+    /** Show `mode` as the chosen lyric style among the buttons under `scope`. */
+    function markSubModeButtons(scope, mode) {
+        $(scope).find('[data-sub-mode]').each(function() {
+            $(this).toggleClass('is-selected', $(this).attr('data-sub-mode') === mode);
+        });
+    }
+    window.markSubModeButtons = markSubModeButtons;
+
+    /** Mark `mode` ('karaoke', 'srt' or 'off') as the form's lyric style. */
+    function setSingerSubMode(mode) {
+        $('#singer-sub-mode').val(mode);
+        markSubModeButtons('#singer-modal', mode);
+    }
+
+    /**
+     * Open the form in `mode` ('join' or 'edit') with the fields filled from `state`, a guest
+     * state from the server. Does nothing when the form is already open in that mode, so a
+     * navigation keeps what the guest typed and keeps Save disabled while a save is in flight.
+     */
+    function openSingerForm(mode, state) {
+        if (singerFormMode === mode) {
+            return;
+        }
+        singerFormMode = mode;
+        singerFormPrefilledName = mode === 'edit' ? state.name : '';
+        $('#singer-name').val(singerFormPrefilledName).attr('maxlength', state.name_limit);
+        $('#singer-name-error').hide();
+        const percent = Math.round(state.vocal_volume * 100);
+        $('#singer-vocal-volume').val(percent);
+        $('#singer-vocal-volume-label').text(percent + '%');
+        singerFormKeyLimit = state.key_limit;
+        setSingerKey(state.semitones);
+        $('#singer-key-field').toggle(state.transpose_enabled);
+        setSingerSubMode(state.sub_mode);
+        $('.singer-join-only').toggle(mode === 'join');
+        $('.singer-edit-only').toggle(mode === 'edit');
+        $('#singer-save').removeClass('is-loading').prop('disabled', false);
+        $('#singer-modal').addClass('is-active');
+        $('html').addClass('is-clipped');
+        // Neither a click nor the Tab key reaches the page behind the form: an Add link there
+        // would queue a song under no name. SPA navigation never swaps .container.
+        $('body > .container').prop('inert', true);
+    }
+
+    function closeSingerForm() {
+        singerFormMode = null;
+        $('#singer-modal').removeClass('is-active');
+        $('html').removeClass('is-clipped');
+        $('body > .container').prop('inert', false);
+    }
+
+    /**
+     * Show a guest state on the page, and open the form it calls for. Joined: the navbar shows
+     * the registry's name, then edit mode opens when `openEdit` is set (the name click), or else
+     * a join form left open closes. Not joined: the navbar name is hidden and the join form
+     * opens.
+     */
+    function applySingerState(state, openEdit = false) {
+        if (!state.joined) {
+            $('#current-user').addClass('is-hidden');
+            openSingerForm('join', state);
+            return;
+        }
+        $('#current-user .singer-name').text(state.name);
+        $('#current-user').removeClass('is-hidden');
+        if (openEdit) {
+            openSingerForm('edit', state);
+        } else if (singerFormMode === 'join') {
+            closeSingerForm();
+        }
+    }
+    window.applySingerState = applySingerState;
+
+    /** Drop the name click's load, so a late reply never opens the form on another page. */
+    function dropSingerStateLoad() {
+        if (singerStateLoad) {
+            singerStateLoad.abort();
+        }
+    }
+
+    function saveSingerForm() {
+        const $save = $('#singer-save');
+        if ($save.prop('disabled')) {
+            return;
+        }
+        // Read the form once, now: the reply lands on whatever the form has become by then.
+        const editing = singerFormMode === 'edit';
+        const typedName = $('#singer-name').val();
+        // This tab may hold a name the guest has since changed on another tab, and a blank name
+        // keeps the current one, so a name left as it was prefilled is not sent.
+        const name = (editing && typedName === singerFormPrefilledName) ? '' : typedName;
+        // The name the edit would leave the guest with, for the join form a refused edit becomes
+        const keptName = name || singerFormPrefilledName;
+        const semitones = $('#singer-key').val();
+        const vocalVolume = $('#singer-vocal-volume').val() / 100;
+        const subMode = $('#singer-sub-mode').val();
+        $save.addClass('is-loading').prop('disabled', true);
+        $('#singer-name-error').hide();
+        $.post('/singer', {
+            name: name,
+            semitones: semitones,
+            vocal_volume: vocalVolume,
+            sub_mode: subMode,
+            editing: editing
+        }).done(function(reply) {
+            setGuestCookie('user', reply.name);
+            setGuestCookie('singer_token', reply.token);
+            // A save that keeps the name leaves the page as it is, so unsaved work on it stays.
+            // Otherwise reload so every page-level copy of the name is fresh.
+            if (editing && reply.name === window.singer.name) {
+                closeSingerForm();
+            } else {
+                location.reload();
             }
+        }).fail(function(xhr) {
+            // An edit is refused when the app no longer knows this phone: it restarted since the
+            // form opened, or the phone lost its token cookie. The form becomes the join form
+            // where it is, with what the guest chose, so one Save brings them back. A join form
+            // already open (a navigation opened it while this save was out) is left alone.
+            if (xhr.status === 410) {
+                if (singerFormMode !== 'join') {
+                    applySingerState(Object.assign({}, window.singer, {
+                        joined: false, semitones: semitones, vocal_volume: vocalVolume,
+                        sub_mode: subMode
+                    }));
+                    $('#singer-name').val(keptName);
+                    $('#singer-name-error').text(window.i18n.singerJoinAgain).show();
+                }
+                return;
+            }
+            const error = xhr.responseJSON && xhr.responseJSON.error;
+            $('#singer-name-error').text(error || window.i18n.singerSaveFailed).show();
+            $save.removeClass('is-loading').prop('disabled', false);
+        });
+    }
+
+    /**
+     * Bind the guest form's handlers with event delegation, once. The head script re-runs on
+     * every navigation, so binding there would stack them.
+     */
+    function initSingerForm() {
+        $(document).off('.singer');
+
+        $(document).on('click.singer', '#current-user', function(e) {
+            e.preventDefault();
+            // Don't leave the burger menu open behind the form
+            closeBurgerMenu();
             // Remove focus from the link to prevent CSS focus styling (black background)
             $(this).blur();
+            // A second tap while the load is out would open the form twice
+            if (singerStateLoad) {
+                return;
+            }
+            // This page's copy of the guest is only as fresh as its last navigation, so open
+            // from the server's, and from nothing else: after a restart the page's copy says the
+            // phone has joined when it no longer has. window.singer is left alone: it says what
+            // this page's copies of the name were loaded with, which the save's reload rule needs.
+            singerStateLoad = $.ajax({
+                url: '/singer', cache: false, dataType: 'json', timeout: 10000
+            });
+            singerStateLoad.done(function(state) {
+                putBackNameCookie(state);
+                applySingerState(state, true);
+            }).fail(function(xhr, status) {
+                if (status === 'abort') {
+                    return;
+                }
+                console.warn('Could not load the guest state:', status, xhr.status);
+                showNotification(window.i18n.singerLoadFailed, 'is-danger');
+            }).always(function() {
+                singerStateLoad = null;
+            });
+        });
+        $(document).on('click.singer', '#singer-cancel', closeSingerForm);
+        $(document).on('click.singer', '#singer-key-down', function() {
+            setSingerKey(Number($('#singer-key').val()) - 1);
+        });
+        $(document).on('click.singer', '#singer-key-up', function() {
+            setSingerKey(Number($('#singer-key').val()) + 1);
+        });
+        $(document).on('click.singer', '#singer-modal [data-sub-mode]', function() {
+            setSingerSubMode($(this).attr('data-sub-mode'));
+        });
+        $(document).on('input.singer', '#singer-vocal-volume', function() {
+            $('#singer-vocal-volume-label').text(this.value + '%');
+        });
+        $(document).on('submit.singer', '#singer-form', function(e) {
+            e.preventDefault();
+            saveSingerForm();
         });
     }
 
@@ -289,9 +475,8 @@
 
         isNavigating = true;
 
-        // Close hamburger menu if open
-        $('.navbar-burger').removeClass('is-active');
-        $('.navbar-menu').removeClass('is-active');
+        closeBurgerMenu();
+        dropSingerStateLoad();
 
         try {
             // Fetch the new page content with cache-busting to ensure fresh data

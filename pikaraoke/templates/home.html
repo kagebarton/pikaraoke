@@ -1,4 +1,5 @@
 {% extends 'base.html' %}
+{% from 'singer_tips.html' import lyric_style_buttons, lyrics_tip, original_vocals_tip %}
 
 {# ── Control Box Configuration ──────────────────────────────────────── #}
 {% block styles %}
@@ -6,7 +7,6 @@
   :root {
     /* Font sizes */
     --controls-header-size: 1.25rem;        /* h4, section headers */
-    --controls-button-size: 1rem;         /* subtitle mode buttons */
     --controls-icon-size: 1.25rem;          /* large icons (play/pause, +/-) */
 
     /* Time display */
@@ -14,30 +14,9 @@
     --time-text-weight: bold;
     --time-text-color: var(--dark-text-secondary);  /* matches h4 off-white */
 
-    /* Subtitle mode buttons */
-    --controls-button-weight: bold;
-
     /* Interactive element colors */
     --controls-link-color: var(--dark-text-light);  /* links, icons (inactive) */
     --controls-link-hover: var(--bulma-success-dark-invert);         /* hover color (mint) */
-
-    /* Button states - normal */
-    --button-normal-bg: var(--dark-bg-secondary);
-    --button-normal-text: var(--dark-text-muted);
-    --button-normal-border: var(--dark-border);
-
-    /* Button states - hover */
-    --button-hover-bg: var(--dark-bg-tertiary);
-    --button-hover-text: var(--dark-text-light);
-
-    /* Button states - selected/active */
-    --button-selected-bg: var(--bulma-success-dark-invert);
-    --button-selected-text: var(--bulma-dark);
-
-    /* Button states - disabled */
-    --button-disabled-bg: var(--dark-bg-primary);
-    --button-disabled-text: var(--bulma-grey);
-    --button-disabled-opacity: 0.6;
   }
 
   /* Tighten vertical rhythm around Now Playing / Next Song */
@@ -98,15 +77,8 @@ function formatSubtitleDelay(value) {
 function setSubMode(mode) {
   debounceStep(() => $.get("/sub_mode/" + mode), '_submode');
   // optimistic UI — server pushes confirmation via socket
-  applySubModeToButtons(mode);
+  markSubModeButtons("#subtitle-mode-section", mode);
   $("#subtitle-delay-section").toggle(mode === "srt");
-}
-
-function applySubModeToButtons(mode) {
-  document.querySelectorAll("#subtitle-mode-section [data-mode]").forEach(b => {
-    b.classList.toggle("is-info", b.dataset.mode === mode);
-    b.classList.toggle("is-selected", b.dataset.mode === mode);
-  });
 }
 
 // Format seconds as m:ss
@@ -185,11 +157,9 @@ function handleNowPlaying(np) {
   // Subtitle mode section
   if (np.subs_available && (np.subs_available.ass || np.subs_available.srt)) {
     $("#subtitle-mode-section").show();
-    var karaokeBtn = document.querySelector("[data-mode='karaoke']");
-    var srtBtn = document.querySelector("[data-mode='srt']");
-    if (karaokeBtn) karaokeBtn.disabled = !np.subs_available.ass;
-    if (srtBtn) srtBtn.disabled = !np.subs_available.srt;
-    if (np.sub_mode) applySubModeToButtons(np.sub_mode);
+    $("#subtitle-mode-section [data-sub-mode='karaoke']").prop("disabled", !np.subs_available.ass);
+    $("#subtitle-mode-section [data-sub-mode='srt']").prop("disabled", !np.subs_available.srt);
+    if (np.sub_mode) markSubModeButtons("#subtitle-mode-section", np.sub_mode);
     $("#subtitle-delay-section").toggle(np.sub_mode === "srt");
   } else {
     $("#subtitle-mode-section").hide();
@@ -450,7 +420,10 @@ $(function () {
   {# ── Vocal volume section (dual-stem only) ─────────────────────────── #}
   <div id="vocal-volume-section" style="display: none">
     <div class="is-flex" style="justify-content: space-between">
-      <div><h4>{% trans %}Vocal Volume{% endtrans %}</h4></div>
+      <div>
+        {# MSG: Heading of Now Playing's slider for how loud the original recording's singer is. Not the guest's own microphone #}
+        <h4>{% trans %}Original vocals{% endtrans %} {{ original_vocals_tip() }}</h4>
+      </div>
       <div class="is-flex">
         <h4 id="vocal-volume-label">40%</h4>
       </div>
@@ -499,15 +472,13 @@ $(function () {
   {# ── Subtitle mode section ─────────────────────────────────────────── #}
   <div id="subtitle-mode-section" style="display: none">
     <div class="is-flex" style="justify-content: space-between">
-      <div><h4>{% trans %}Subtitles{% endtrans %}</h4></div>
+      <div>
+        {# MSG: Heading of Now Playing's choice between Karaoke, Subtitles and Off for the words on screen #}
+        <h4>{% trans %}Lyrics{% endtrans %} {{ lyrics_tip() }}</h4>
+      </div>
     </div>
     <div class="buttons has-addons is-fullwidth" style="margin-bottom: 0.5rem">
-      <button class="button subtitle-mode-btn" data-mode="karaoke"
-        onclick="setSubMode('karaoke')">Karaoke</button>
-      <button class="button subtitle-mode-btn" data-mode="srt"
-        onclick="setSubMode('srt')">Subtitles</button>
-      <button class="button subtitle-mode-btn is-selected" data-mode="off"
-        onclick="setSubMode('off')">Off</button>
+      {{ lyric_style_buttons(onclick="setSubMode") }}
     </div>
     <hr />
   </div>

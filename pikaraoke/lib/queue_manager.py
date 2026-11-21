@@ -16,6 +16,7 @@ from flask_babel import _
 
 from pikaraoke.lib.events import EventSystem
 from pikaraoke.lib.preference_manager import PreferenceManager
+from pikaraoke.lib.singers import RESERVED_NAMES
 
 
 def _locked(method: Callable[..., Any]) -> Callable[..., Any]:
@@ -60,7 +61,7 @@ class QueueManager:
     def is_user_limited(self, user: str) -> bool:
         """Check if a user has reached their queue limit."""
         limit = self._preferences.get_or_default("limit_user_songs_by")
-        if limit == 0 or user in ("Pikaraoke", "Randomizer"):
+        if limit == 0 or user in RESERVED_NAMES:
             return False
 
         now_playing_user = self._get_now_playing_user() if self._get_now_playing_user else None
@@ -117,7 +118,6 @@ class QueueManager:
         self,
         song_path: str,
         user: str = "Pikaraoke",
-        semitones: int = 0,
         add_to_front: bool = False,
         log_action: bool = True,
         waiting: str | None = None,
@@ -150,7 +150,6 @@ class QueueManager:
             "user": user,
             "file": song_path,
             "title": title,
-            "semitones": semitones,
             "paused": False,
             "waiting": waiting,
         }
@@ -368,6 +367,18 @@ class QueueManager:
         self._events.emit("queue_update")
         self._events.emit("now_playing_update")
         return True
+
+    @_locked
+    def rename_user(self, old: str, new: str) -> bool:
+        """Move every queued song of ``old``, held ones included, to ``new``.
+
+        Returns whether any moved. It tells nobody: the caller does, once every copy of the
+        name has moved.
+        """
+        moved = [item for item in self.queue if item["user"] == old]
+        for item in moved:
+            item["user"] = new
+        return bool(moved)
 
     @_locked
     def queue_edit(self, song_path: str, action: str) -> bool:

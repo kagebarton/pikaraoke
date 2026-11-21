@@ -311,6 +311,69 @@ class TestUserCancelEndpoint:
         assert response.content_type.startswith("application/json")
 
 
+class TestEncodedNameCookie:
+    """The page stores a name with a space or an accent percent-encoded (Mary%20Ann)."""
+
+    ENCODED = "Jos%C3%A9%20Mary"
+    NAME = "José Mary"
+
+    def _karaoke_with_a_download_of(self, user):
+        tracker = _make_tracker()
+        item = PipelineItem(title="My Song", url="https://example.com", user=user)
+        item.download_status = "active"
+        tracker._items.append(item)
+        karaoke = MagicMock()
+        karaoke.pipeline_tracker = tracker
+        return karaoke, item
+
+    @patch(f"{ROUTE_PREFIX}.is_admin", return_value=False)
+    @patch(f"{ROUTE_PREFIX}.get_karaoke_instance")
+    def test_the_guests_row_is_theirs_on_the_status_page(self, mock_get_instance, _admin, client):
+        karaoke, _ = self._karaoke_with_a_download_of(self.NAME)
+        mock_get_instance.return_value = karaoke
+        client.set_cookie("user", self.ENCODED)
+
+        rows = json.loads(client.get("/processing/status").data)
+
+        assert [row["mine"] for row in rows] == [True]
+
+    @patch(f"{ROUTE_PREFIX}.is_admin", return_value=False)
+    @patch(f"{ROUTE_PREFIX}.get_karaoke_instance")
+    def test_another_guests_row_is_not_theirs(self, mock_get_instance, _admin, client):
+        karaoke, _ = self._karaoke_with_a_download_of("Someone Else")
+        mock_get_instance.return_value = karaoke
+        client.set_cookie("user", self.ENCODED)
+
+        rows = json.loads(client.get("/processing/status").data)
+
+        assert [row["mine"] for row in rows] == [False]
+
+    @patch(f"{ROUTE_PREFIX}._", side_effect=lambda x: x)
+    @patch(f"{ROUTE_PREFIX}.get_karaoke_instance")
+    def test_the_guest_can_cancel_their_own_row(self, mock_get_instance, _gettext, client):
+        karaoke, item = self._karaoke_with_a_download_of(self.NAME)
+        mock_get_instance.return_value = karaoke
+        client.set_cookie("user", self.ENCODED)
+
+        response = client.post("/processing/user/cancel", data={"id": item.id})
+
+        assert response.status_code == 200
+        assert json.loads(response.data)["success"] is True
+
+    @patch(f"{ROUTE_PREFIX}._", side_effect=lambda x: x)
+    @patch(f"{ROUTE_PREFIX}.get_karaoke_instance")
+    def test_the_encoded_cookie_cannot_cancel_another_guests_row(
+        self, mock_get_instance, _gettext, client
+    ):
+        karaoke, item = self._karaoke_with_a_download_of("Someone Else")
+        mock_get_instance.return_value = karaoke
+        client.set_cookie("user", self.ENCODED)
+
+        response = client.post("/processing/user/cancel", data={"id": item.id})
+
+        assert response.status_code == 403
+
+
 class TestEnqueueStaysOpen:
     """Tests that /processing/<item_id>/enqueue remains open to all users."""
 
@@ -1975,3 +2038,57 @@ class TestRetrySongRoute:
 
         assert response.status_code == 400
         karaoke.processing_manager.enqueue.assert_not_called()
+
+
+class TestRenameUser:
+    """A renamed guest still owns their rows on the Processing page."""
+
+    def test_every_row_of_the_old_name_moves_finished_ones_included(self):
+        tracker = _make_tracker()
+        waiting = _download_row(tracker, "Waiting", user="Mike")
+        done = _download_row(tracker, "Done", user="Mike", song_path="/songs/D---ddd.mp4")
+        done.processing_status = "complete"
+
+        tracker.rename_user("Mike", "Michael")
+
+        assert (waiting.user, done.user) == ("Michael", "Michael")
+
+    def test_other_guests_rows_stay(self):
+        tracker = _make_tracker()
+        mine = _download_row(tracker, "Mine", user="Mike")
+        theirs = _download_row(tracker, "Theirs", user="Sue")
+
+        tracker.rename_user("Mike", "Michael")
+
+        assert (mine.user, theirs.user) == ("Michael", "Sue")
+
+    def test_the_page_marks_the_row_as_theirs_under_the_new_name_only(self):
+        tracker = _make_tracker()
+        _download_row(tracker, "Mine", user="Mike")
+        tracker.rename_user("Mike", "Michael")
+
+        [as_michael] = tracker.get_status(user="Michael")
+        [as_mike] = tracker.get_status(user="Mike")
+
+        assert (as_michael["mine"], as_mike["mine"]) == (True, False)
+
+    def test_the_page_is_pushed_once_when_something_moved(self):
+        calls = []
+        tracker = _make_tracker()
+        tracker._on_change = lambda: calls.append(1)
+        _download_row(tracker, "One", user="Mike")
+        _download_row(tracker, "Two", user="Mike")
+
+        tracker.rename_user("Mike", "Michael")
+
+        assert len(calls) == 1
+
+    def test_nothing_is_pushed_when_the_guest_has_no_rows(self):
+        calls = []
+        tracker = _make_tracker()
+        tracker._on_change = lambda: calls.append(1)
+        _download_row(tracker, "Theirs", user="Sue")
+
+        tracker.rename_user("Mike", "Michael")
+
+        assert calls == []

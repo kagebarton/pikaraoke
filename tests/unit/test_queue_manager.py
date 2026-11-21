@@ -105,12 +105,6 @@ class TestQueueManagerEnqueue:
         assert queue_manager.queue[0]["file"] == "/songs/song2---def.mp4"
         assert queue_manager.queue[1]["file"] == "/songs/song1---abc.mp4"
 
-    def test_enqueue_with_semitones(self, queue_manager):
-        """Enqueuing should store the semitones value."""
-        queue_manager.enqueue("/songs/test---abc.mp4", "User1", semitones=3)
-
-        assert queue_manager.queue[0]["semitones"] == 3
-
     def test_enqueue_emits_queue_update(self, queue_manager):
         """Enqueuing should emit queue_update event."""
         captured = []
@@ -466,14 +460,13 @@ class TestQueueManagerPopNext:
 
     def test_pop_next_preserves_song_data(self, queue_manager):
         """Popping next should preserve all song data."""
-        queue_manager.enqueue("/songs/test---abc.mp4", "TestUser", semitones=5)
+        queue_manager.enqueue("/songs/test---abc.mp4", "TestUser")
 
         song = queue_manager.pop_next()
 
         assert song is not None
         assert song["file"] == "/songs/test---abc.mp4"
         assert song["user"] == "TestUser"
-        assert song["semitones"] == 5
         assert song["title"] == "test"
 
     def test_pop_next_skips_paused_songs(self, queue_manager):
@@ -1023,3 +1016,62 @@ class TestQueueManagerHelpers:
 
         qm.enqueue("/songs/song1---abc.mp4", "LimitedUser")
         assert qm.is_user_limited("LimitedUser") is True
+
+
+class TestQueueManagerRenameUser:
+    """rename_user moves a renamed guest's songs, held ones included."""
+
+    @pytest.fixture
+    def pushed(self, events):
+        """Names of the queue events emitted after this fixture is requested."""
+        names = []
+        events.on("queue_update", lambda: names.append("queue_update"))
+        events.on("now_playing_update", lambda: names.append("now_playing_update"))
+        return names
+
+    def test_every_song_of_the_old_name_moves_held_ones_included(self, queue_manager):
+        queue_manager.enqueue("/songs/song1---abc.mp4", "Mike")
+        queue_manager.enqueue("/songs/song2---def.mp4", "Mike", waiting="download")
+        queue_manager.enqueue("/songs/song3---ghi.mp4", "Mike", waiting="processing")
+
+        queue_manager.rename_user("Mike", "Michael")
+
+        assert [item["user"] for item in queue_manager.queue] == ["Michael"] * 3
+
+    def test_other_guests_songs_stay(self, queue_manager):
+        queue_manager.enqueue("/songs/song1---abc.mp4", "Mike")
+        queue_manager.enqueue("/songs/song2---def.mp4", "Sue")
+
+        queue_manager.rename_user("Mike", "Michael")
+
+        assert [item["user"] for item in queue_manager.queue] == ["Michael", "Sue"]
+
+    def test_a_case_change_moves_the_songs_too(self, queue_manager):
+        queue_manager.enqueue("/songs/song1---abc.mp4", "mike")
+
+        queue_manager.rename_user("mike", "Mike")
+
+        assert queue_manager.queue[0]["user"] == "Mike"
+
+    def test_the_guest_runs_their_songs_under_the_new_name_afterwards(self, queue_manager):
+        queue_manager.enqueue("/songs/song1---abc.mp4", "Mike")
+        queue_manager.rename_user("Mike", "Michael")
+
+        assert queue_manager.toggle_pause_user("Mike") is False
+        assert queue_manager.toggle_pause_user("Michael") is True
+        assert queue_manager.queue[0]["paused"] is True
+
+    def test_it_reports_whether_any_song_moved(self, queue_manager):
+        queue_manager.enqueue("/songs/song1---abc.mp4", "Mike")
+
+        assert queue_manager.rename_user("Mike", "Michael") is True
+        assert queue_manager.rename_user("Mike", "Michael") is False
+
+    def test_it_tells_nobody_because_the_caller_does(self, queue_manager, pushed):
+        queue_manager.enqueue("/songs/song1---abc.mp4", "Mike")
+        queue_manager.enqueue("/songs/song2---def.mp4", "Mike")
+        pushed.clear()
+
+        queue_manager.rename_user("Mike", "Michael")
+
+        assert pushed == []

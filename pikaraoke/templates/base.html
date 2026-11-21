@@ -1,3 +1,4 @@
+{% from 'singer_tips.html' import lyric_style_buttons, lyrics_tip, original_vocals_tip, sliders_icon -%}
 <!DOCTYPE html>
 <html data-theme="dark">
 
@@ -10,19 +11,44 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <script type=text/javascript src="{{  url_for('static', filename='jquery-3.7.1.min.js') }}"></script>
   <script src="{{  url_for('static', filename='js.cookie-3.0.5.min.js') }}"></script>
+  <script src="{{  url_for('static', filename='info-tip.js') }}"></script>
   <script src="{{  url_for('static', filename='socket.io-4.8.3.min.js') }}"></script>
   <script src="{{  url_for('static', filename='spa-navigation.js') }}"></script>
   <link rel="stylesheet" href="{{  url_for('static', filename='bulma.min.css') }}">
   <link rel="stylesheet" href="{{  url_for('static', filename='bulma-dark.css') }}">
   <link rel="stylesheet" href="{{  url_for('static', filename='custom.css') }}">
+  <link rel="stylesheet" href="{{  url_for('static', filename='info-tip.css') }}">
   <link rel="icon" type="image/png" href="{{  url_for('static', filename='images/microphone.png') }}">
   <link rel="stylesheet" href="{{  url_for('static', filename='fontello/css/fontello.css') }}?v=2">
 
   <script>
+    // This phone's guest, from the server. SPA navigation re-runs this script, so every page
+    // change picks up fresh state, including after the app restarted.
+    window.singer = {{ (singer or {}) | tojson }};
+    // A function declaration, not a const: SPA navigation re-runs this script. Also used by
+    // spa-navigation.js when the guest form saves.
+    function setGuestCookie(name, value) {
+      Cookies.set(name, value, { expires: 3650, path: '/' });
+    }
+    // The add, delete and pause routes post the cookie's name, so keep it the registry's
+    // spelling, even after a save whose reply never reached this phone. Called now, because
+    // page scripts read the cookie as they load, and by spa-navigation.js's name click with the
+    // state it loads.
+    function putBackNameCookie(state) {
+      if (state.joined && Cookies.get("user") !== state.name) {
+        setGuestCookie("user", state.name);
+      }
+    }
+    putBackNameCookie(window.singer);
+
     // Translations for spa-navigation.js (static JS cannot use Jinja2 directly)
     window.i18n = {
-      // {# MSG: Prompt to change the username displayed next to queued songs. CURRENT_NAME is replaced with the name #}
-      promptChangeUsername: "{{ _('Do you want to change the name of the person using this device? This will show up on queued songs. Current: CURRENT_NAME') }}",
+      // {# MSG: Shown on the join form when saving fails for a reason other than the name being taken #}
+      singerSaveFailed: "{{ _('Could not save. Please try again.') }}",
+      // {# MSG: Shown on the join form when a guest's saved settings were lost because the app restarted while they edited them #}
+      singerJoinAgain: "{{ _('The app was restarted. Please join again.') }}",
+      // {# MSG: Shown when a guest taps their name to change their settings and the app can't be reached #}
+      singerLoadFailed: "{{ _('Could not reach the app. Please try again.') }}",
       // {# MSG: Confirmation prompt to clear entire queue. User must type ok to confirm #}
       promptClearQueue: "{{ _('Are you sure you want to clear the ENTIRE queue? Type ok to continue') }}",
       // {# MSG: Confirmation dialog when removing a song from the queue. SONG_TITLE is replaced with the title #}
@@ -30,15 +56,6 @@
       // {# MSG: Confirmation dialog when permanently deleting a song file from the library #}
       confirmDeleteFromLibrary: '{{ _("Are you sure you want to delete this song from the library?") }}'
     };
-
-    function generateRandomString(length) {
-      const characters = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789';
-      let result = '';
-      for (let i = 0; i < length; i++) {
-        result += characters.charAt(Math.floor(Math.random() * characters.length));
-      }
-      return result;
-    }
 
     function getSemitonesLabel(value) {
       if (value > 0) {
@@ -87,23 +104,6 @@
       setTimeout(function () {$("#notification-alt").removeClass(categoryClass)}, timeout + 750)
     }
 
-    function setUserCookie(reload=false) {
-      var user = Cookies.get("user");
-      if (!user) {
-        let name = window.prompt(
-          // {# MSG: Prompt which asks the user their name when they first try to add to the queue. #}
-          "{{ _('Please enter your name. This will show up next to the songs you queue up from this device.') }}"
-        );
-        if (name) {
-          Cookies.set("user", name, { expires: 3650, path: '/' });
-        }
-        else {
-          Cookies.set("user", `Anon-${generateRandomString(4)}`, { expires: 3650 });
-        }
-        reload && location.reload();
-      }
-    }
-
     function getUserCookie() {
       return Cookies.get("user");
     }
@@ -142,16 +142,8 @@
       // handle auto-close flash notifications
       setTimeout(function() { $("#notification").fadeOut()}, 3000);
 
-      // handle current user display
-      var currentUser = Cookies.get("user");
-
-      if (currentUser) {
-        $("#current-user span").text(currentUser)
-        $("#current-user").removeClass("is-hidden");
-      };
-
-      // Username change handler is now in spa-navigation.js
-
+      // Navbar name (the registry's, not the raw cookie) or the join form; spa-navigation.js
+      applySingerState(window.singer);
     });
   </script>
   {% block scripts %}
@@ -164,6 +156,69 @@
   .navbar-item > i {
     margin-right: 2px;
   }
+  /* The guest's name: a thin outlined pill in the navbar, outside the burger menu. Not a
+     .navbar-item, so Bulma's hover colour and the link colour stay off it. */
+  .singer-pill,
+  .singer-pill:hover {
+    color: var(--dark-text-primary);
+  }
+  /* The link fills the bar's height, so a tap just above or below the outline still opens the
+     form; the outline is drawn on the span inside it. min-width: 0 down the chain lets a long
+     name give way to the icons and the burger instead of pushing them off. margin-left: auto
+     puts the pill at the right end at every width, beside the burger or the Pikaraoke link. */
+  .singer-pill {
+    display: flex;
+    align-items: center;
+    min-width: 0;
+    margin-left: auto;
+    padding: 0 2px;
+  }
+  /* Bulma pushes the burger right with its own auto margin; two would split the free space and
+     park the pill mid-bar. Not joined, the pill is hidden and the burger keeps it. */
+  .singer-pill:not(.is-hidden) + .navbar-burger {
+    margin-inline-start: 0;
+  }
+  .singer-pill-outline {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    min-width: 0;
+    padding: 3px 7px;
+    border: 1px solid rgba(255, 255, 255, 0.6);
+    border-radius: 999px;
+    font-size: 0.9rem;
+  }
+  .singer-name {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .sliders-icon {
+    flex: none;
+    width: 1.2em;
+    height: 1.2em;
+  }
+  .help .sliders-icon {
+    vertical-align: -0.3em;
+  }
+  /* At desktop width the menu sits beside the icons, not behind the burger: the brand grows so the
+     name reaches the Pikaraoke link, where it was before it moved into the brand. Bulma keeps the
+     brand and the menu at full width there, so the brand is let shrink to keep the bar inside its
+     container with a long name. */
+  @media screen and (min-width: 1024px) {
+    .navbar-brand {
+      flex-grow: 1;
+      flex-shrink: 1;
+      min-width: 0;
+    }
+    .navbar-menu {
+      flex-grow: 0;
+    }
+    .singer-name {
+      max-width: 12rem;
+    }
+  }
   .base-notification {
     position: fixed;
     width: 500px;
@@ -172,18 +227,17 @@
     margin-left: -250px;
     z-index: 20;
   }
-  .current-user {
-    position: fixed;
-    padding: 3px;
-    bottom: 5px;
-    right: 10px;
-  }
   tr:nth-child(even) {
     background-color: rgb(50, 55, 55);
   }
   @media screen and (max-width: 1088px) {
     .navbar-brand > .navbar-item > span {
       display: none;
+    }
+    /* Narrower than Bulma's 12px, to leave room for the name */
+    .navbar-brand > .navbar-item {
+      padding-left: 9px;
+      padding-right: 9px;
     }
     .base-notification {
       position: fixed;
@@ -236,7 +290,18 @@
           <span>{% trans %}Processing{% endtrans %}</span>
         </a>
 
+        {# The guest's name, filled in by spa-navigation.js; a tap opens the singer settings. #}
+        <a id="current-user" class="singer-pill is-hidden" href="#">
+          <span class="singer-pill-outline">
+            {{ sliders_icon() }}
+            <span class="singer-name" dir="auto"></span>
+          </span>
+        </a>
+
+        {# Bulma 1.0's burger draws four lines: two stacked in the middle (they cross into the X
+           when open), one above and one below. #}
         <a role="button" class="navbar-burger" aria-label="menu" aria-expanded="false">
+          <span aria-hidden="true"></span>
           <span aria-hidden="true"></span>
           <span aria-hidden="true"></span>
           <span aria-hidden="true"></span>
@@ -244,10 +309,6 @@
       </div>
       <div class="navbar-menu" id="menu">
         <div class="navbar-end">
-          <a id="current-user" class="navbar-item is-hidden" href="#">
-            <i class="icon  icon-mic-1" title="Current user"></i>
-            <span></span>
-          </a>
           <a id="info" class="navbar-item" href="{{ url_for('info.info') }}">
             <i class="icon icon-info-circled-1" title="Info"></i>
             <span>Pikaraoke</span>&nbsp;&nbsp;
@@ -283,6 +344,76 @@
   </div>
   {% endif %}
 
+  {# The guest form lives outside .box so SPA navigation never swaps it. Join mode (no close
+     button, background inert) opens on any page until the phone has joined; edit mode opens
+     from the navbar name. Handlers: spa-navigation.js #}
+  <div class="modal" id="singer-modal">
+    <div class="modal-background"></div>
+    <form class="modal-card" id="singer-form" autocomplete="off" style="width: 90%; max-width: 400px;">
+      <header class="modal-card-head" style="padding: 15px;">
+        <p class="modal-card-title is-size-5">
+          {# MSG: Title of the form a guest fills in the first time they open the app #}
+          <span class="singer-join-only">{% trans %}Join the party{% endtrans %}</span>
+          {# MSG: Title of the form a guest opens by tapping their name at the top of the page, to change their name, original vocals level, key and lyric style #}
+          <span class="singer-edit-only">{% trans %}Your singer settings{% endtrans %}</span>
+        </p>
+      </header>
+      <section class="modal-card-body">
+        <div class="field">
+          {# MSG: Label of the field where a guest types their name #}
+          <label class="label" for="singer-name">{% trans %}Your name{% endtrans %}</label>
+          <div class="control">
+            <input class="input" id="singer-name" type="text" autocapitalize="words">
+          </div>
+          <p class="help is-danger" id="singer-name-error" style="display: none"></p>
+          <p class="help">
+            {# MSG: Help under the name field of the guest form. It explains where the name shows up #}
+            {% trans %}This will show up next to the songs you queue up from this device.{% endtrans %}
+          </p>
+        </div>
+
+        <div class="field">
+          <div class="is-flex" style="justify-content: space-between">
+            <div>
+              {# MSG: Label of the slider for how loud the original recording's singer is. Not the guest's own microphone #}
+              <label class="label" for="singer-vocal-volume" style="display: inline">{% trans %}Original vocals{% endtrans %}</label>{{ original_vocals_tip() }}
+            </div>
+            <span class="label" id="singer-vocal-volume-label"></span>
+          </div>
+          <input type="range" min="0" max="100" step="1" id="singer-vocal-volume" style="width: 100%" />
+        </div>
+
+        <div class="field" id="singer-key-field">
+          {# MSG: Label of the control where a guest picks the key their songs start at #}
+          <span class="label">{% trans %}Key{% endtrans %}</span>
+          <div class="is-flex" style="align-items: center; justify-content: space-between">
+            <button type="button" class="button is-medium" id="singer-key-down">-</button>
+            <span class="is-size-5" id="singer-key-label"></span>
+            <button type="button" class="button is-medium" id="singer-key-up">+</button>
+          </div>
+        </div>
+        <input type="hidden" id="singer-key">
+
+        <div class="field">
+          <div>
+            {# MSG: Label of the control where a guest picks how the words show on their songs: Karaoke, Subtitles or Off #}
+            <span class="label" style="display: inline">{% trans %}Lyrics{% endtrans %}</span>{{ lyrics_tip() }}
+          </div>
+          <div class="buttons has-addons is-fullwidth" style="margin-bottom: 0">
+            {{ lyric_style_buttons() }}
+          </div>
+          <input type="hidden" id="singer-sub-mode">
+        </div>
+
+        {# MSG: Line at the bottom of the first-visit form. It says where a guest changes these settings later: the icon stands for the button with their name at the top of the page #}
+        <p class="help singer-join-only">{% trans icon=sliders_icon() %}Change these any time from {{ icon }} your name at the top of the page.{% endtrans %}</p>
+      </section>
+      <footer class="modal-card-foot" style="padding: 15px;">
+        <button type="submit" class="button is-success" id="singer-save" style="margin-right: 8px">{% trans %}Save{% endtrans %}</button>
+        <button type="button" class="button singer-edit-only" id="singer-cancel">{% trans %}Cancel{% endtrans %}</button>
+      </footer>
+    </form>
+  </div>
 
   {% block body %}
   {% endblock %}

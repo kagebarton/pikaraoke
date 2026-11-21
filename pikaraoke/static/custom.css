@@ -77,40 +77,54 @@ input {
   font-size: 16px !important;
 }
 
-/* Subtitle mode button styling */
-#subtitle-mode-section .buttons {
+/* The lyric style buttons (Now Playing's and the guest form's). The colours are defined here,
+   not on a page, because the guest form opens on every page. */
+:root {
+  --controls-button-size: 1rem;
+  --controls-button-weight: bold;
+
+  --button-normal-bg: var(--dark-bg-raised);
+  --button-normal-text: var(--dark-text-muted);
+  --button-normal-border: var(--dark-border);
+
+  --button-hover-bg: var(--dark-bg-tertiary);
+  --button-hover-text: var(--dark-text-light);
+
+  --button-selected-bg: var(--bulma-success-dark-invert);
+  --button-selected-text: var(--bulma-dark);
+}
+
+#subtitle-mode-section .buttons,
+#singer-modal .buttons {
   width: 100%;
 }
 
-#subtitle-mode-section .buttons .button {
+#subtitle-mode-section .buttons .button,
+#singer-modal .buttons .button {
   flex: 1;
 }
 
 .subtitle-mode-btn {
-  background-color: var(--button-normal-bg) !important;
-  color: var(--button-normal-text) !important;
-  border-color: var(--button-normal-border) !important;
   font-size: var(--controls-button-size) !important;
   font-weight: var(--controls-button-weight) !important;
 }
 
-.subtitle-mode-btn:hover {
+/* Disabled ones take the theme's disabled look (bulma-dark.css) */
+.subtitle-mode-btn:not(:disabled) {
+  background-color: var(--button-normal-bg) !important;
+  color: var(--button-normal-text) !important;
+  border-color: var(--button-normal-border) !important;
+}
+
+.subtitle-mode-btn:not(:disabled):hover {
   background-color: var(--button-hover-bg) !important;
   color: var(--button-hover-text) !important;
 }
 
-.subtitle-mode-btn.is-selected {
+.subtitle-mode-btn.is-selected:not(:disabled) {
   background-color: var(--button-selected-bg) !important;
   color: var(--button-selected-text) !important;
   border-color: var(--button-selected-bg) !important;
-}
-
-.subtitle-mode-btn:disabled {
-  background-color: var(--button-disabled-bg) !important;
-  color: var(--button-disabled-text) !important;
-  border-color: var(--button-normal-border) !important;
-  cursor: not-allowed !important;
-  opacity: var(--button-disabled-opacity) !important;
 }
 
 table {

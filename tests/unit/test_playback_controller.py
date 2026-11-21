@@ -6,7 +6,11 @@ from unittest.mock import MagicMock, patch
 import pytest
 
 from pikaraoke.lib.events import EventSystem
-from pikaraoke.lib.playback_controller import PlaybackController, PlaybackResult
+from pikaraoke.lib.playback_controller import (
+    PlaybackController,
+    PlaybackResult,
+    initial_sub_mode,
+)
 from pikaraoke.lib.preference_manager import PreferenceManager
 
 
@@ -89,7 +93,7 @@ class TestPlaybackControllerPlayFile:
         pc = PlaybackController(test_prefs, events, filename_fn, mock_mpv)
         mock_mpv.duration = 180
 
-        result = pc.play_file("/songs/test.mp4", "TestUser", semitones=2)
+        result = pc.play_file("/songs/test.mp4", "TestUser", 2, 0.4, "karaoke")
 
         assert result.success is True
         assert pc.now_playing == "Test Song"
@@ -114,6 +118,26 @@ class TestPlaybackControllerPlayFile:
         assert tick_call_index > play_call_index, "tick_overlays must come after mpv.play"
 
     @patch("pikaraoke.lib.playback_controller.os.path.isfile", return_value=True)
+    def test_play_file_uses_the_given_key_and_vocal_volume_not_the_preference(
+        self, mock_isfile, tmp_path, mock_mpv
+    ):
+        """The singer's values start the song, whatever the house vocal_volume preference says."""
+        prefs = PreferenceManager(config_file_path=str(tmp_path / "config.ini"))
+        prefs.set("vocal_volume", 0.9)
+        pc = PlaybackController(
+            prefs, EventSystem(), lambda x, remove_youtube_id=True: "Song", mock_mpv
+        )
+
+        result = pc.play_file("/songs/test.mp4", "TestUser", -2, 0.15, "karaoke")
+
+        assert result.success is True
+        play_kwargs = mock_mpv.play.call_args[1]
+        assert play_kwargs["semitones"] == -2
+        assert play_kwargs["vocal_volume"] == 0.15
+        assert pc.now_playing_transpose == -2
+        assert pc.now_playing_vocal_volume == 0.15
+
+    @patch("pikaraoke.lib.playback_controller.os.path.isfile", return_value=True)
     def test_play_file_stream_failure(self, mock_isfile, test_prefs, mock_mpv):
         """Test playback when stream manager fails."""
         events = EventSystem()
@@ -123,9 +147,56 @@ class TestPlaybackControllerPlayFile:
 
         # No need to mock stream_manager -- MPV plays directly
         # This test is now about MPV play failure
-        result = pc.play_file("/songs/test.mp4", "TestUser")
+        result = pc.play_file("/songs/test.mp4", "TestUser", 0, 0.4, "karaoke")
 
         assert result.success is True  # MPV play is fire-and-forget in this mock
+
+
+class TestInitialSubMode:
+    """The lyric style a song starts in: the chosen one if the song has its file, else the other."""
+
+    @pytest.mark.parametrize(
+        "chosen, has_ass, has_srt, expected",
+        [
+            ("karaoke", True, True, "karaoke"),
+            ("karaoke", True, False, "karaoke"),
+            ("karaoke", False, True, "srt"),
+            ("karaoke", False, False, "off"),
+            ("srt", True, True, "srt"),
+            ("srt", True, False, "karaoke"),
+            ("srt", False, True, "srt"),
+            ("srt", False, False, "off"),
+            ("off", True, True, "off"),
+            ("off", True, False, "off"),
+            ("off", False, True, "off"),
+            ("off", False, False, "off"),
+        ],
+    )
+    def test_the_chosen_style_then_the_other_lyrics_then_off(
+        self, chosen, has_ass, has_srt, expected
+    ):
+        assert initial_sub_mode(chosen, has_ass, has_srt) == expected
+
+    @patch("pikaraoke.lib.playback_controller.os.path.isfile", return_value=True)
+    def test_play_file_starts_a_song_with_both_files_in_the_chosen_style(
+        self, mock_isfile, test_prefs, mock_mpv, tmp_path
+    ):
+        song = tmp_path / "song.mp4"
+        song.write_text("fake")
+        (tmp_path / "karaoke").mkdir()
+        (tmp_path / "karaoke" / "song.ass").write_text("ass")
+        (tmp_path / "subtitles").mkdir()
+        (tmp_path / "subtitles" / "song.srt").write_text("srt")
+        pc = PlaybackController(
+            test_prefs, EventSystem(), lambda x, remove_youtube_id=True: "Song", mock_mpv
+        )
+
+        result = pc.play_file(str(song), "TestUser", 0, 0.4, "srt")
+
+        assert result.success is True
+        assert mock_mpv.play.call_args[1]["initial_sub_mode"] == "srt"
+        assert pc.now_playing_sub_mode == "srt"
+        assert pc.now_playing_subs_available == {"ass": True, "srt": True}
 
 
 class TestPlaybackControllerMissingFile:
@@ -138,7 +209,7 @@ class TestPlaybackControllerMissingFile:
 
         pc = PlaybackController(test_prefs, events, filename_fn, mock_mpv)
 
-        result = pc.play_file("/nonexistent/song.mp4", "TestUser")
+        result = pc.play_file("/nonexistent/song.mp4", "TestUser", 0, 0.4, "karaoke")
 
         assert result.success is False
         assert "not found" in result.error
@@ -153,7 +224,7 @@ class TestPlaybackControllerMissingFile:
         song = tmp_path / "song.mp4"
         song.write_text("fake")
 
-        result = pc.play_file(str(song), "TestUser")
+        result = pc.play_file(str(song), "TestUser", 0, 0.4, "karaoke")
 
         assert result.success is True
         mock_mpv.play.assert_called_once()
@@ -333,6 +404,55 @@ class TestPlaybackControllerResetNowPlaying:
         assert pc.is_playing is False
 
 
+class TestRenameSinger:
+    """rename_singer shows a renamed guest's new name on the song playing now."""
+
+    @pytest.fixture
+    def events(self):
+        return EventSystem()
+
+    @pytest.fixture
+    def pushed(self, events):
+        """Names of the events the phones are told about, after this fixture is requested."""
+        names = []
+        events.on("now_playing_update", lambda: names.append("now_playing_update"))
+        return names
+
+    @pytest.fixture
+    def controller(self, test_prefs, events, mock_mpv):
+        pc = PlaybackController(test_prefs, events, lambda x, remove_youtube_id=True: x, mock_mpv)
+        pc.is_playing = True
+        pc.now_playing_user = "Mike"
+        return pc
+
+    def test_the_song_of_the_old_name_takes_the_new_one(self, controller):
+        moved = controller.rename_singer("Mike", "Michael")
+
+        assert moved is True
+        assert controller.now_playing_user == "Michael"
+        assert controller.get_now_playing()["now_playing_user"] == "Michael"
+
+    def test_it_refreshes_nothing_because_the_caller_does(self, controller, mock_mpv, pushed):
+        controller.rename_singer("Mike", "Michael")
+
+        mock_mpv.tick_overlays.assert_not_called()
+        assert pushed == []
+
+    def test_another_guests_song_is_left_alone(self, controller):
+        moved = controller.rename_singer("Sue", "Susan")
+
+        assert moved is False
+        assert controller.now_playing_user == "Mike"
+
+    def test_nothing_playing_is_left_alone(self, controller):
+        controller.reset_now_playing()
+
+        moved = controller.rename_singer("Mike", "Michael")
+
+        assert moved is False
+        assert controller.now_playing_user is None
+
+
 class TestPlaybackControllerNewMethods:
     """Tests for methods added in MPV migration."""
 
@@ -407,7 +527,7 @@ class TestPlaybackControllerLoudnorm:
         )
         mock_mpv.duration = 180
 
-        result = pc.play_file("/songs/test.mp4", "TestUser")
+        result = pc.play_file("/songs/test.mp4", "TestUser", 0, 0.4, "karaoke")
 
         assert result.success is True
         get_offset.assert_called_once_with("/songs/test.mp4")
@@ -432,7 +552,7 @@ class TestPlaybackControllerLoudnorm:
         )
         mock_mpv.duration = 180
 
-        result = pc.play_file("/songs/test.mp4", "TestUser")
+        result = pc.play_file("/songs/test.mp4", "TestUser", 0, 0.4, "karaoke")
 
         assert result.success is True
         get_offset.assert_not_called()
@@ -455,7 +575,7 @@ class TestPlaybackControllerLoudnorm:
         )
         mock_mpv.duration = 180
 
-        result = pc.play_file("/songs/test.mp4", "TestUser")
+        result = pc.play_file("/songs/test.mp4", "TestUser", 0, 0.4, "karaoke")
 
         assert result.success is True
         get_offset.assert_called_once_with("/songs/test.mp4")
@@ -478,7 +598,7 @@ class TestPlaybackControllerLoudnorm:
         )
         mock_mpv.duration = 180
 
-        result = pc.play_file("/songs/test.mp4", "TestUser")
+        result = pc.play_file("/songs/test.mp4", "TestUser", 0, 0.4, "karaoke")
 
         assert result.success is True
         get_offset.assert_called_once_with("/songs/test.mp4")
