@@ -324,6 +324,111 @@ def test_a_show_more_card_carries_its_channel_too(mock_get, client):
 
 
 @patch("pikaraoke.routes.search.get_karaoke_instance")
+def test_a_card_carries_its_length_for_the_dialog(mock_get, client):
+    """The dialog opens from the card alone, so the length rides on it; none stays empty."""
+    results = [
+        _result("Some Song", "aaaaaaaaaaa", duration="4:55"),
+        _result("Other Song", "bbbbbbbbbbb", duration=""),
+    ]
+
+    body = _search_body(client, mock_get, results, _karaoke_with_library([]))
+
+    first, second = re.findall(r"<li data-ytID=[^>]*>", body)
+    assert 'data-ytDuration="4:55"' in first
+    assert 'data-ytDuration=""' in second
+
+
+class _Ancestors(HTMLParser):
+    """The ids of the elements an element with the given id sits inside."""
+
+    VOID = {"img", "input", "br", "hr", "meta", "link"}
+
+    def __init__(self, target_id: str):
+        super().__init__()
+        self.target_id = target_id
+        self.stack: list[str | None] = []
+        self.ancestors: list[str] | None = None
+
+    def handle_starttag(self, tag, attrs):
+        element_id = dict(attrs).get("id")
+        if element_id == self.target_id:
+            self.ancestors = [i for i in self.stack if i]
+        if tag not in self.VOID:
+            self.stack.append(element_id)
+
+    def handle_endtag(self, tag):
+        if tag not in self.VOID and self.stack:
+            self.stack.pop()
+
+
+def _ancestor_ids(body: str, element_id: str) -> list[str] | None:
+    parser = _Ancestors(element_id)
+    parser.feed(body)
+    return parser.ancestors
+
+
+@patch("pikaraoke.routes.search.get_site_name", return_value="PiKaraoke")
+@patch("pikaraoke.routes.search.get_karaoke_instance")
+def test_the_dialog_is_on_every_page_and_outside_the_results_a_visit_saves(mock_get, _site, client):
+    """Show more saves #container_search_result for a return visit; a saved copy that held the
+    dialog would put a second one on the page, and a page with no results would have none."""
+    bare = client.get("/search")
+    assert bare.status_code == 200
+    assert _ancestor_ids(bare.get_data(as_text=True), "modal-js-example") is not None
+
+    body = _search_body(client, mock_get, _RESULTS, _karaoke_with_library([]))
+
+    assert "container_search_result" not in _ancestor_ids(body, "modal-js-example")
+    assert body.count('id="modal-js-example"') == 1
+
+
+@patch("pikaraoke.routes.search.get_site_name", return_value="PiKaraoke")
+@patch("pikaraoke.routes.search.get_karaoke_instance")
+def test_the_dialog_has_its_info_notes_and_the_library_pages_script(mock_get, _site, client):
+    """The dialog's (i) is the shared info_tip macro (its styles and script come from
+    base.html), with one line per reason the list can give; the page loads library-pages.js
+    for the Genius hit's byline."""
+    body = _search_body(client, mock_get, _RESULTS, _karaoke_with_library([]))
+
+    assert 'src="/static/library-pages.js"' in body
+    notes = set(re.findall(r'class="info-tip-line" data-note="([a-z-]+)"', body))
+    assert notes == {
+        "passed",
+        "sparse",
+        "failed",
+        "none",
+        "title-hits",
+        "title-none",
+        "typed-hits",
+        "empty",
+    }
+    # The captions view's note and the list view's both give "passed"; the join form's (i)s,
+    # from base.html, give no reason lines.
+    assert body.count('data-note="passed"') == 2
+
+
+@patch("pikaraoke.routes.search.get_karaoke_instance")
+def test_the_dialog_offers_lyrics_only_and_no_raw_transcription(mock_get, client):
+    body = _search_body(client, mock_get, _RESULTS, _karaoke_with_library([]))
+
+    for gone in ("__raw__", "Raw Transcription", "Other Options", "__custom__"):
+        assert gone not in body
+    # The typed search's own Enter handler binds to this id.
+    assert body.count('id="lyrics-custom-input"') == 1
+
+
+@patch("pikaraoke.routes.search.get_karaoke_instance")
+def test_the_dialogs_queue_button_takes_its_colour_from_the_box_not_the_markup(mock_get, client):
+    """Green means a tap that queues (decision 17): the script sets is-success beside the label
+    from the box, so the markup carries no colour of its own (is-primary would stay on when the
+    box is unticked and the button should be plain)."""
+    body = _search_body(client, mock_get, _RESULTS, _karaoke_with_library([]))
+
+    button = re.search(r'<button id="lyrics-queue-btn"[^>]*>', body).group(0)
+    assert not re.search(r"is-(primary|success|info|link|warning|danger)", button)
+
+
+@patch("pikaraoke.routes.search.get_karaoke_instance")
 def test_the_artists_official_video_and_audio_come_first_with_a_badge(mock_get, client):
     lyrics = _result("Rick Astley - Never Gonna Give You Up (Lyrics)", "lyricsaaaaa")
     audio = _result(
