@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import json
-from urllib.parse import unquote
 
 import flask_babel
 from flask import flash, redirect, render_template, request, url_for
@@ -16,6 +15,7 @@ from pikaraoke.lib.current_app import (
     get_site_name,
     is_admin,
 )
+from pikaraoke.lib.song_manager import split_title
 
 _ = flask_babel.gettext
 
@@ -68,9 +68,15 @@ def queue():
 
 @queue_bp.route("/get_queue")
 def get_queue():
-    """Get the current song queue."""
+    """Get the current song queue, each item with its title split into ``artist`` and ``song``."""
     k = get_karaoke_instance()
-    return json.dumps(k.queue_manager.queue)
+    items = []
+    # Worker threads change the queue and its items; copy them under its lock
+    with k.queue_manager.lock:
+        for item in k.queue_manager.queue:
+            artist, song = split_title(item["title"])
+            items.append({**item, "artist": artist, "song": song})
+    return json.dumps(items)
 
 
 @queue_bp.route("/queue/addrandom/<int:amount>", methods=["GET"])
@@ -135,7 +141,8 @@ def queue_edit(query):
         broadcast_event("skip", "clear queue")
         success = True
     else:
-        song = unquote(query.get("song", ""))
+        # Flask has already decoded the query string; decoding again breaks a literal "%XX"
+        song = query.get("song", "")
         song_title = k.song_manager.filename_from_path(song)
 
         # MSG labels for each action
@@ -221,9 +228,12 @@ def enqueue_form(form):
     return _do_enqueue(form["song_to_add"], form["song_added_by"])
 
 
-class UserQueueActionForm(Schema):
-    song = fields.String(required=True)
+class UserForm(Schema):
     user = fields.String(required=True)
+
+
+class UserQueueActionForm(UserForm):
+    song = fields.String(required=True)
 
 
 def _verify_ownership(queue, song_path, user):
@@ -248,7 +258,7 @@ def user_delete(form):
 
 
 @queue_bp.route("/queue/user/pause", methods=["POST"])
-@queue_bp.arguments(UserQueueActionForm, location="form")
+@queue_bp.arguments(UserForm, location="form")
 def user_pause(form):
     """Toggle pause on all of a user's queued songs (step-away mode)."""
     k = get_karaoke_instance()

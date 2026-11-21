@@ -126,8 +126,9 @@ class QueueManager:
         """Add a song to the queue. Returns [success, message].
 
         `waiting` holds the slot for a song that is not ready to play yet
-        ("download", "processing" or "pick"); see QueueHold. `title` overrides the
-        title derived from the path, for a held song whose path is still a URL.
+        ("download", "processing" or "pick"; QueueHold also sets "failed" on a song
+        whose processing failed); see QueueHold. `title` overrides the title
+        derived from the path, for a held song whose path is still a URL.
         """
         title = title or self._resolve_title(song_path)
 
@@ -273,7 +274,7 @@ class QueueManager:
 
     @staticmethod
     def is_playable(item: dict[str, Any]) -> bool:
-        """Neither paused by its singer nor held for download or processing."""
+        """Neither paused by its singer nor held (downloading, processing, a lyrics pick, failed)."""
         return not item.get("paused", False) and not item.get("waiting")
 
     @_locked
@@ -307,12 +308,15 @@ class QueueManager:
         Turns are taken in queue order. A playable song plays in its own turn.
         An unpaused held song's turn goes to its singer's first later playable
         song, which swaps places with it: turns belong to singers, so the ready
-        song plays now and the held one moves back to its slot.
+        song plays now and the held one moves back to its slot. A failed song,
+        like a paused one, has no turn: it stays where it is, so a retry that
+        works finds it in its place.
         """
         for turn, item in enumerate(queue):
             if QueueManager.is_playable(item):
                 return queue.pop(turn)
-            if item.get("waiting") and not item.get("paused", False):
+            waiting = item.get("waiting")
+            if waiting and waiting != "failed" and not item.get("paused", False):
                 later = next(
                     (
                         idx
@@ -350,14 +354,17 @@ class QueueManager:
     def toggle_pause_user(self, user: str) -> bool:
         """Toggle pause on all queued songs for a user (step-away mode).
 
-        Pauses all if any are unpaused; unpauses all if all are paused.
-        Returns False if the user has no songs in the queue.
+        Pauses all if any are unpaused; unpauses all if all are paused. A failed
+        song is left out of that check, since it cannot play either way, but is
+        flipped with the rest, so a retry while its singer is away stays paused.
+        Returns False if the user has no song that can play in the queue.
         """
         user_items = [item for item in self.queue if item["user"] == user]
-        if not user_items:
+        counted = [item for item in user_items if item.get("waiting") != "failed"]
+        if not counted:
             logging.error(f"No queued songs found for user: {user}")
             return False
-        new_state = not all(item.get("paused", False) for item in user_items)
+        new_state = not all(item.get("paused", False) for item in counted)
         for item in user_items:
             item["paused"] = new_state
         logging.info(f"All songs for {user} {'paused' if new_state else 'unpaused'}")

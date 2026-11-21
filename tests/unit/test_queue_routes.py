@@ -1,5 +1,6 @@
 import json
 from unittest.mock import MagicMock, patch
+from urllib.parse import quote
 
 import pytest
 import werkzeug
@@ -64,6 +65,37 @@ class TestQueueApiContract:
         assert "file" in item
         assert "title" in item
         assert "paused" in item
+
+    @patch("pikaraoke.routes.queue.get_karaoke_instance")
+    def test_get_queue_adds_the_song_and_the_artist_to_each_item(self, mock_get_instance, client):
+        """The page shows song and artist from the server; it never splits a title itself."""
+        mock_karaoke = MagicMock()
+        mock_karaoke.queue_manager.queue = [
+            {"user": "A", "file": "/songs/a.mp4", "title": "Queen - Bohemian Rhapsody"},
+            {"user": "B", "file": "/songs/b.mp4", "title": "Bohemian Rhapsody"},
+        ]
+        mock_get_instance.return_value = mock_karaoke
+
+        data = json.loads(client.get("/get_queue").data)
+
+        assert [(i["artist"], i["song"]) for i in data] == [
+            ("Queen", "Bohemian Rhapsody"),
+            ("", "Bohemian Rhapsody"),
+        ]
+        assert data[0]["title"] == "Queen - Bohemian Rhapsody"
+        assert data[0]["user"] == "A"
+
+    @patch("pikaraoke.routes.queue.get_karaoke_instance")
+    def test_get_queue_leaves_the_live_queue_as_it_was(self, mock_get_instance, client):
+        mock_karaoke = MagicMock()
+        item = {"user": "A", "file": "/songs/a.mp4", "title": "Queen - Bohemian Rhapsody"}
+        mock_karaoke.queue_manager.queue = [item]
+        mock_get_instance.return_value = mock_karaoke
+
+        client.get("/get_queue")
+
+        assert item == {"user": "A", "file": "/songs/a.mp4", "title": "Queen - Bohemian Rhapsody"}
+        assert mock_karaoke.queue_manager.queue == [item]
 
     @patch("pikaraoke.routes.queue.get_karaoke_instance")
     def test_get_queue_empty_returns_empty_array(self, mock_get_instance, client):
@@ -172,6 +204,33 @@ class TestQueueEditSocketUpdates:
         assert response.status_code == 302
         assert len(queue_updates) >= 1, "queue_update event should be emitted"
         assert len(now_playing_updates) >= 1, "now_playing_update event should be emitted"
+
+    @patch("pikaraoke.routes.queue.is_admin", return_value=True)
+    @patch("pikaraoke.routes.queue.get_karaoke_instance")
+    @patch("pikaraoke.routes.queue.broadcast_event")
+    @patch("pikaraoke.routes.queue._", side_effect=lambda x: x)
+    def test_queue_edit_finds_a_song_whose_name_holds_a_percent_sequence(
+        self,
+        mock_gettext,
+        mock_broadcast,
+        mock_get_instance,
+        mock_is_admin,
+        client_with_session,
+        queue_env,
+    ):
+        """The page encodes the path once; the route must not decode it a second time."""
+        qm, mock_karaoke, _, _ = queue_env
+        song = "/songs/100%25 Hits---abcdefghijk.mp4"
+        qm.queue = [{**_make_queue_item(1), "file": song}]
+        mock_get_instance.return_value = mock_karaoke
+
+        response = client_with_session.get(
+            f"/queue/edit?action=delete&song={quote(song, safe='')}",
+            headers={"X-Requested-With": "XMLHttpRequest"},
+        )
+
+        assert json.loads(response.data)["success"] is True
+        assert qm.queue == []
 
     @pytest.mark.parametrize(
         "action,song_param,expected_new_index",
@@ -303,14 +362,14 @@ class TestUserQueueEndpoints:
 
     @patch("pikaraoke.routes.queue.get_karaoke_instance")
     def test_user_pause_own_song_succeeds(self, mock_get_instance, client_with_session, queue_env):
-        """User can pause their own queued song."""
+        """Pausing takes the singer only, no song: it toggles all of that user's songs."""
         qm, mock_karaoke = queue_env
         qm.enqueue("/songs/song1---abc.mp4", "User1")
         mock_get_instance.return_value = mock_karaoke
 
         response = client_with_session.post(
             "/queue/user/pause",
-            data={"song": "/songs/song1---abc.mp4", "user": "User1"},
+            data={"user": "User1"},
         )
 
         assert response.status_code == 200
@@ -330,7 +389,7 @@ class TestUserQueueEndpoints:
         # User2 has no songs — returns success=False but does not touch User1's songs
         response = client_with_session.post(
             "/queue/user/pause",
-            data={"song": "/songs/song1---abc.mp4", "user": "User2"},
+            data={"user": "User2"},
         )
 
         assert response.status_code == 200
@@ -350,7 +409,7 @@ class TestUserQueueEndpoints:
 
         response = client_with_session.post(
             "/queue/user/pause",
-            data={"song": "/songs/song1---abc.mp4", "user": "User1"},
+            data={"user": "User1"},
         )
 
         assert response.status_code == 200
