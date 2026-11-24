@@ -62,7 +62,6 @@ def queue():
         queue=k.queue_manager.queue,
         site_title=site_name,
         title="Queue",
-        admin=is_admin(),
     )
 
 
@@ -190,12 +189,11 @@ def queue_edit(query):
 
 def _do_enqueue(song: str, user: str) -> str:
     k = get_karaoke_instance()
-    # Gate: a 'failed' song is refused. A 'pending' one takes a held slot while
-    # processing or a lyrics pick is going to finish it, and is refused when
-    # nothing will.
+    # Gate: a 'failed' or 'pending' song takes a held slot while processing (a retry of a failed
+    # one included) or a lyrics pick is going to finish it, and is refused when nothing will.
     state = k.song_manager.get_pipeline_state(song)
-    waiting = k.queue_hold.waiting_for(song) if state == "pending" else None
-    if state == "failed" or (state == "pending" and waiting is None):
+    outcome = k.queue_hold.add_outcome(song, state)
+    if outcome == "refused":
         return (
             json.dumps(
                 {
@@ -206,6 +204,7 @@ def _do_enqueue(song: str, user: str) -> str:
             ),
             409,
         )
+    waiting = None if outcome == "ready" else outcome
     rc = k.queue_manager.enqueue(song, user, waiting=waiting)
     if waiting and rc[0]:
         k.queue_hold.settle(song)

@@ -59,6 +59,18 @@ class QueueHold:
             return "processing"
         return None
 
+    def add_outcome(self, song_path: str, state: str | None) -> str:
+        """What a manual Add does with a library song in this pipeline ``state``.
+
+        "ready": queue it as playable. "pick" or "processing": a pending song takes a held slot
+        until that finishes. "refused": the song failed, or is pending with nothing to finish it.
+        A failed song stays ``failed`` until its retry ends, so one with a retry running is
+        processing, not refused.
+        """
+        if state not in ("failed", "pending"):
+            return "ready"
+        return self.waiting_for(song_path) or "refused"
+
     def settle(self, song_path: str) -> None:
         """Bring a song a manual Add has just held up to date, if its event came first.
 
@@ -70,7 +82,10 @@ class QueueHold:
         if state is None:
             self._drop(song_path)
         elif state == "failed":
-            self._on_processing_error({"song_path": song_path})
+            # A retry still running keeps the row as it is: a job stays active a moment after
+            # its failure event, so "running" here can also be the failure the event reported.
+            if not self.waiting_for(song_path):
+                self._on_processing_error({"song_path": song_path})
         elif state != "pending":
             self._release(song_path)
         elif waiting := self.waiting_for(song_path):

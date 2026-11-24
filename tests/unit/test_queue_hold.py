@@ -112,6 +112,36 @@ class TestWaitingFor:
         assert hold.waiting_for(SONG) == "pick"
 
 
+class TestAddOutcome:
+    """One rule for what a manual Add does with a library song, shared by Queue and Browse."""
+
+    @pytest.mark.parametrize(
+        "state,waiting_for_pick,busy,expected",
+        [
+            ("failed", False, False, "refused"),
+            ("failed", False, True, "processing"),
+            ("pending", True, False, "pick"),
+            ("pending", False, True, "processing"),
+            ("pending", False, False, "refused"),
+            ("ready", False, False, "ready"),
+            ("ready", False, True, "ready"),
+            ("skipped", False, False, "ready"),
+            ("skipped", False, True, "ready"),
+            (None, False, False, "ready"),
+            (None, False, True, "ready"),
+        ],
+    )
+    def test_the_outcome_by_state_pick_and_busy(
+        self, queue_manager, events, state, waiting_for_pick, busy, expected
+    ):
+        library_tools = MagicMock()
+        library_tools.is_waiting_for_pick.return_value = waiting_for_pick
+        library_tools.is_busy.return_value = busy
+        hold = QueueHold(queue_manager, events, library_tools, MagicMock())
+
+        assert hold.add_outcome(SONG, state) == expected
+
+
 class TestDownloadQueued:
     def test_holds_a_slot_keyed_by_the_url(self, hold, queue_manager, events):
         click(events)
@@ -346,16 +376,29 @@ class TestSettle:
         song_manager.get_pipeline_state.assert_called_once_with(SONG)
 
     def test_a_song_that_failed_meanwhile_leaves_a_failed_row_and_a_danger_toast(
-        self, hold, queue_manager, song_manager, toasts
+        self, hold, queue_manager, song_manager, library_tools, toasts
     ):
         item = hold_item(queue_manager, "processing")
         song_manager.get_pipeline_state.return_value = "failed"
+        library_tools.is_busy.return_value = False
 
         hold.settle(SONG)
 
         assert queue_manager.queue == [item]
         assert item["waiting"] == "failed"
         assert toasts == [("New Song couldn't be processed", "danger")]
+
+    def test_a_failed_song_with_a_retry_running_stays_held(
+        self, hold, queue_manager, song_manager, toasts
+    ):
+        """A failed song keeps its state until the retry ends, which is still processing."""
+        item = hold_item(queue_manager, "processing")
+        song_manager.get_pipeline_state.return_value = "failed"
+
+        hold.settle(SONG)
+
+        assert item["waiting"] == "processing"
+        assert toasts == []
 
     def test_a_failure_the_event_already_reported_is_not_reported_twice(
         self, hold, queue_manager, events, song_manager, toasts
