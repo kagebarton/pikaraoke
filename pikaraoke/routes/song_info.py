@@ -6,12 +6,13 @@ import logging
 from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import datetime
+from pathlib import Path
 
 import flask_babel
 from flask import abort, flash, jsonify, redirect, render_template, request, url_for
 from flask_smorest import Blueprint
 
-from pikaraoke.lib import lrc_auto_timing
+from pikaraoke.lib import lrc_auto_pick, lrc_auto_timing
 from pikaraoke.lib.current_app import get_karaoke_instance, get_site_name, is_admin
 from pikaraoke.lib.genius import GeniusUnavailable
 from pikaraoke.lib.library_regen import (
@@ -27,7 +28,6 @@ from pikaraoke.lib.library_regen import (
 )
 from pikaraoke.lib.library_status import HistoryEntry, SongStatus, length_gap_s
 from pikaraoke.lib.library_tools import (
-    LRC_MAX_GAP_S,
     REPAIR_SOURCES,
     LrcTimingCheck,
     LrcTimingRefused,
@@ -37,7 +37,12 @@ from pikaraoke.lib.library_tools import (
     is_whole_number,
     pick_text,
 )
-from pikaraoke.lib.lrclib import LrclibUnavailable
+from pikaraoke.lib.lrclib import (
+    LrclibUnavailable,
+    read_song_lrc,
+    record_meta,
+    without_id_tags,
+)
 from pikaraoke.lib.source_names import origin_names, qualified_name
 from pikaraoke.lib.srt_slice_fit import (
     DISAGREE,
@@ -47,6 +52,7 @@ from pikaraoke.lib.srt_slice_fit import (
     MIN_UNHEARD_RUN,
     NO_REFERENCE,
     NOT_SRT,
+    REFUSED,
     TOO_LONG,
     SliceFit,
     flagged_runs,
@@ -564,16 +570,21 @@ def _current_label(status: SongStatus) -> str:
     return qualified_name(_("current"), origin=origin, edited=is_edited_kind(kind))
 
 
-def _lrc_match(status: SongStatus) -> dict | None:
-    """The song's LRCLIB match on disk as one row of the page's match list, or None."""
-    meta = status.lrc_match
-    if meta is None:
+def _lrc_match(status: SongStatus, song: str) -> dict | None:
+    """The song's LRCLIB match on disk as one row of the page's match list, or None.
+
+    One read of the file gives the row and its preview, so the two agree; the preview is the
+    timed lines, as the same record's search row shows them. The length colours nothing.
+    """
+    lrc = read_song_lrc(Path(song))
+    if lrc.state != "match":
         return None
-    row = {**meta, "duration_diff_s": length_gap_s(meta.get("duration"), status.media_duration_s)}
-    row["fit"], row["fit_near"] = _candidate_fit(row)
+    meta = record_meta(lrc.meta)
+    gap = length_gap_s(meta.get("duration"), status.media_duration_s)
     return {
-        key: row.get(key)
-        for key in ("id", "trackName", "artistName", "albumName", "fit", "fit_near")
+        **{key: meta.get(key) for key in ("id", "trackName", "artistName", "albumName")},
+        "fit": _candidate_fit({**meta, "duration_diff_s": gap})[0],
+        "syncedLyrics": without_id_tags(lrc.text),
     }
 
 
@@ -612,7 +623,7 @@ def repair_page():
         custom_query=start["query"],
         genius_start=start["genius"],
         movie_prefill=start["movie"],
-        lrc_match=_lrc_match(status),
+        lrc_match=_lrc_match(status, song),
     )
 
 
@@ -740,28 +751,35 @@ def _hms(seconds: float) -> str:
     return f"{whole // 3600}:{whole % 3600 // 60:02d}:{whole % 60:02d}"
 
 
+# A card's detail line: ``(text, tip)``, or ``(text, tip, True)`` for the line to read first.
+CardLine = tuple[str, str | None] | tuple[str, str | None, bool]
+
+
 def _card(
     fit: SliceFit,
     tone: str,
     head: str,
-    lines: Sequence[tuple[str, str | None]] = (),
+    lines: Sequence[CardLine] = (),
     tip: str | None = None,
     song_info_link: bool = False,
 ) -> dict:
     """One Check fit card: the headline (with its tip behind an (i)), then the detail lines.
 
-    ``tone``: ``good`` (fits), ``bad`` (doesn't fit) or ``info`` (can't be checked yet). A
-    line is ``(text, tip)``. Read in the order head, lines, tip, it is the sentence the
-    Repair refuses with (:func:`_card_text`).
+    ``tone``: ``good`` (fits), ``bad`` (doesn't fit) or ``info`` (can't be checked yet). Read
+    in the order head, lines, tip, it is the sentence the Repair refuses with (:func:`_card_text`).
     """
     return {
         "status": fit.status,
         "tone": tone,
         "head": head,
         "tip": tip,
-        "lines": [{"text": text, "tip": line_tip} for text, line_tip in lines],
+        "lines": [_card_line(*line) for line in lines],
         "song_info_link": song_info_link,
     }
+
+
+def _card_line(text: str, tip: str | None, warn: bool = False) -> dict:
+    return {"text": text, "tip": tip, "warn": warn}
 
 
 def _timing_changes(fit: SliceFit) -> tuple[bool, bool]:
@@ -770,21 +788,23 @@ def _timing_changes(fit: SliceFit) -> tuple[bool, bool]:
 
 
 def _fit_lines(
-    fit: SliceFit, earlier: str, later: str, speed_tip: str
-) -> list[tuple[str, str | None]]:
+    fit: SliceFit, earlier: str, later: str, speed_tip: str, speed_warn: bool = False
+) -> list[CardLine]:
     """The lines under a fit's headline: how many matched, how the times move, the speed, the
     lines dropped. ``earlier`` and ``later`` are the move sentence, ``speed_tip`` the speed's note.
+    ``speed_warn`` makes the speed line the warning, kept even when the change rounds to nothing.
     """
-    lines = [(_("matches %(n)s of %(m)s lines") % {"n": fit.matched, "m": fit.total}, None)]
+    lines: list[CardLine] = [
+        (_("matches %(n)s of %(m)s lines") % {"n": fit.matched, "m": fit.total}, None)
+    ]
     moves, speeds = _timing_changes(fit)
     if moves:
         move = later if fit.move_s > 0 else earlier
         lines.append((move % {"time": _hms(fit.move_s)}, None))
-    if speeds:
+    if speeds or speed_warn:
         speed_change = abs(fit.speed - 1) * 100
-        lines.append(
-            (_("Speed adjusted by %(pct)s%%.") % {"pct": f"{speed_change:.1f}"}, speed_tip)
-        )
+        speed = _("Speed adjusted by %(pct)s%%.") % {"pct": f"{speed_change:.1f}"}
+        lines.append((speed, speed_tip, speed_warn))
     if fit.dropped:
         lines.append(
             (
@@ -865,7 +885,7 @@ def _refusal_card(
     no_lines: str,
     disagree_tip: str,
     too_few_tip: str,
-    extra: Sequence[tuple[str, str | None]] = (),
+    extra: Sequence[CardLine] = (),
 ) -> dict:
     """The card for a check with no heard words to go on, or whose lines don't fit.
 
@@ -873,13 +893,13 @@ def _refusal_card(
     name what was checked. ``extra`` lines follow a doesn't-fit card's count.
     """
     fit = check.fit
+    head = _refusal_head(check)
     if fit.status == NO_REFERENCE and not check.regenerate_helps:
-        return _card(fit, "info", _("Can't check."), [(no_words_ever, None)])
+        return _card(fit, *head, [(no_words_ever, None)])
     if fit.status == NO_REFERENCE:
         return _card(
             fit,
-            "info",
-            _("Can't check yet."),
+            *head,
             [
                 (no_words_yet, None),
                 (_("Regenerate the song from Song info first, then come back and check."), None),
@@ -898,7 +918,14 @@ def _refusal_card(
     else:
         lines = [(_("Only %(n)d of %(m)d lines were found in the clip.") % counts, None)]
         tip = too_few_tip
-    return _card(fit, "bad", _("Doesn't fit."), [*lines, *extra], tip=tip)
+    return _card(fit, *head, [*lines, *extra], tip=tip)
+
+
+def _refusal_head(check: MovieSliceCheck | LrcTimingCheck) -> tuple[str, str]:
+    """The tone and head of :func:`_refusal_card`."""
+    if check.fit.status != NO_REFERENCE:
+        return "bad", _("Doesn't fit.")
+    return "info", _("Can't check yet.") if check.regenerate_helps else _("Can't check.")
 
 
 def _card_text(card: dict) -> str:
@@ -926,44 +953,92 @@ def _line_runs(runs: list[tuple[int, int]], lines: Sequence[tuple[str, float]]) 
     ]
 
 
+def _bar_warning(check: LrcTimingCheck) -> str | None:
+    """The line saying what the download's bar refused a fit for, None when it passes or the
+    refusal is the speed, whose own line is the warning."""
+    fit = check.fit
+    if check.refusal == lrc_auto_pick.MISTIMED:
+        return ngettext(
+            "%(num)d line is heard far from its time.",
+            "%(num)d lines are heard far from their time.",
+            len(fit.mistimed),
+        )
+    if check.refusal == lrc_auto_pick.UNCLAIMED:
+        return _(
+            "The clip has %(num)d words in a row that no line of this match has. "
+            "The video may have a section this match lacks."
+        ) % {"num": fit.unclaimed_run}
+    if check.refusal == lrc_auto_pick.SHIFTED:
+        return _(
+            "%(num)d lines in a row are heard a few seconds off their time. "
+            "The video may be a different cut here."
+        ) % {"num": fit.shift_run}
+    return None
+
+
+def _lrc_verdict(check: LrcTimingCheck) -> tuple[str, str]:
+    """The tone and head of a match's card, the one answer the card and the search list's rows give.
+
+    A fit that fits may always time the song; the download's bar (``check.refusal``) only says
+    what to read first. A fit with flagged lines always fails the bar, on its mistimed lines.
+    """
+    if check.fit.status == FITS:
+        if check.refusal is not None:
+            return "bad", _("Fits, but read the warning first.")
+        return "good", _("Fits. This match can time this song.")
+    if check.fit.status == TOO_LONG:
+        return "bad", _("This match has more than %(n)s lines.") % {"n": f"{MAX_CUES:,}"}
+    return _refusal_head(check)
+
+
+def _lrc_row_verdict(check: LrcTimingCheck) -> dict:
+    """What a search row says of its match: the card's tone and a short label with the count."""
+    tone, _head = _lrc_verdict(check)
+    if tone == "good":
+        label = _("fits")
+    elif tone == "info":
+        label = _("can't check")
+    elif check.fit.status == FITS:
+        label = _("fits, check first")
+    else:
+        label = _("doesn't fit")
+    parts = [label]
+    if check.fit.status in (FITS, REFUSED) and check.fit.total:  # the statuses whose card counts
+        parts.append(
+            _("matches %(n)s of %(m)s lines") % {"n": check.fit.matched, "m": check.fit.total}
+        )
+    return {"tone": tone, "text": " · ".join(parts)}
+
+
 def _lrc_fit_card(check: LrcTimingCheck, length: str | None) -> dict:
     """The card for a match whose lines fit: the numbers, then the lines to read before confirming.
 
     ``runs`` are stretches heard far from where the match puts them, the warning; ``unheard``
-    are stretches nothing was heard for, so they could not be checked, a quieter note.
+    are stretches nothing was heard for, so they could not be checked, a quieter note. The
+    length is for reading only: it rules nothing out.
     """
     fit = check.fit
     runs = _line_runs(flagged_runs(fit.mistimed, fit.unheard, MIN_FLAGGED_RUN), fit.lines)
     unheard = _line_runs(unheard_runs(fit.unheard, MIN_UNHEARD_RUN), fit.lines)
+    speed_tip = _(
+        "The match runs at a different speed than the clip. That happens when it was "
+        "made for a different frame rate, or when the video is sped up or slowed down."
+    )
     lines = _fit_lines(
         fit,
         earlier=_("Line times move %(time)s earlier."),
         later=_("Line times move %(time)s later."),
-        speed_tip=_(
-            "The match runs at a different speed than the clip. That happens when it was "
-            "made for a different frame rate, or when the video is sped up or slowed down."
-        ),
+        speed_tip=speed_tip,
+        speed_warn=check.refusal == lrc_auto_pick.SPEED,
     )
-    too_far = not check.viable  # the lines fit, so only the length can be what rules it out
-    tone, head = "good", _("Fits. This match can time this song.")
-    if too_far:
-        tone = "bad"
-        head = _("The lines fit, but the length is too far off.")
-        if length is None:
-            head = _("The lines fit, but the match has no length to check.")
-    elif runs:
-        tone, head = "bad", _("Fits, but check these lines first.")
     if length is not None:
-        limit = _(
-            "A match this much longer or shorter than the video is usually another edit or "
-            "another recording, so its line times would drift. The limit is %(n)d s."
-        )
-        lines.insert(1, (length, limit % {"n": LRC_MAX_GAP_S} if too_far else None))
-    if not (runs or unheard or fit.mistimed):
+        lines.insert(1, (length, None))
+    warning = _bar_warning(check)
+    if warning is not None:
+        lines.append((warning, None, True))
+    elif not (runs or unheard or fit.mistimed):
         lines.append((_("No line was heard far from its time."), None))
-    card = _card(fit, tone, head, lines)
-    if too_far and length is not None:
-        card["lines"][1]["warn"] = True
+    card = _card(fit, *_lrc_verdict(check), lines)
     card.update(runs=runs, unheard=unheard)
     return card
 
@@ -972,11 +1047,9 @@ def _lrc_refusal_card(check: LrcTimingCheck, length: str | None) -> dict:
     """The card for a match that can't be checked or whose lines don't fit."""
     fit = check.fit
     if fit.status == NOT_SRT:
-        return _card(fit, "bad", _("Doesn't fit."), [(_("This match has no timed lines."), None)])
+        return _card(fit, *_lrc_verdict(check), [(_("This match has no timed lines."), None)])
     if fit.status == TOO_LONG:
-        return _card(
-            fit, "bad", _("This match has more than %(n)s lines.") % {"n": f"{MAX_CUES:,}"}
-        )
+        return _card(fit, *_lrc_verdict(check))
     return _refusal_card(
         check,
         no_words_ever=_(
@@ -999,37 +1072,10 @@ def _lrc_refusal_card(check: LrcTimingCheck, length: str | None) -> dict:
     )
 
 
-def _override_tip(check: LrcTimingCheck) -> str:
-    """What using a match whose length is off gives up, for the checkbox's (i).
-
-    The length was the only guard against extra or cut material at the start or end of the
-    song, which the flagged lines can't see, so the admin's ear is that check.
-    """
-    if check.gap_s is None:
-        why = _("The match has no length, so the video can't be compared with it.")
-    else:
-        why = _("The video is more than %(n)d s longer or shorter than this match.") % {
-            "n": LRC_MAX_GAP_S
-        }
-    return " ".join(
-        [
-            why,
-            _(
-                "That's fine if the extra is talk, applause or an intro before or after the "
-                "song; those parts get no lyrics. It's wrong if the video skips or adds a "
-                "section at the start or end. The checks above can't see that, so listen first."
-            ),
-        ]
-    )
-
-
 def _lrc_card(check: LrcTimingCheck) -> dict:
     """The Check fit card for how an LRCLIB match's own line times checked against the clip.
 
-    The movie card's shape, plus ``viable`` (whether Regenerate may be offered),
-    ``overridable`` (it may be, once the admin ticks "use this match anyway", with
-    ``override_tip`` saying what that gives up) and the ``runs`` and ``unheard`` stretches
-    of the match's lines.
+    The movie card's shape, plus the ``runs`` and ``unheard`` stretches of the match's lines.
     """
     fit = check.fit
     length = (
@@ -1042,9 +1088,6 @@ def _lrc_card(check: LrcTimingCheck) -> dict:
     else:
         card = _lrc_refusal_card(check, length)
         card.update(runs=[], unheard=[])
-    card["viable"] = check.viable
-    card["overridable"] = check.overridable
-    card["override_tip"] = _override_tip(check) if check.overridable else None
     return card
 
 
@@ -1102,15 +1145,29 @@ def lrc_fit():
 
 @song_info_bp.route("/song_info/lrc_search")
 def lrc_search():
-    """LRCLIB matches for the typed search, scored against the lyrics the song has now."""
+    """LRCLIB matches for the typed search, each fitted to the clip as Check fit fits it.
+
+    The rows come in the download's pick order, each with its ``verdict``: Check fit's tone
+    and count. The length is shown but colours nothing, being no rule here.
+    """
     if not is_admin():
         return _error(_("Admin only"), 403)
     k = get_karaoke_instance()
     song = library_song(k, request.args.get("song"))
     if song is None:
         return _error(_("Not a song in the library"), 400)
-    sheet = k.library_tools.current_lines(song)
-    return _lrclib_results(song, sheet, request.args.get("q", "").strip())
+    try:
+        found = k.library_tools.lrc_timing_candidates(song, request.args.get("q", "").strip())
+    except LrclibUnavailable as e:
+        logger.warning("LRCLIB search for %s: %s", song, e)
+        return _error(_("LRCLIB can't be reached right now. Try again."), 502)
+    except RegenError as e:
+        return _error(str(e), 400)
+    for candidate in found["candidates"]:
+        candidate["verdict"] = _lrc_row_verdict(candidate.pop("check"))
+        candidate["fit"] = _candidate_fit(candidate)[0]
+    found["video_length"] = _("video is %(length)s") % {"length": _mmss(found["video_duration_s"])}
+    return jsonify(found)
 
 
 @song_info_bp.route("/song_info/repair", methods=["POST"])
@@ -1128,9 +1185,6 @@ def repair():
     skip = body.get("lrclib_skip", False)
     if not isinstance(skip, bool):
         return _error(_("lrclib_skip must be true or false"), 400)
-    allow_gap = body.get("allow_gap", False)
-    if not isinstance(allow_gap, bool):
-        return _error(_("allow_gap must be true or false"), 400)
     try:
         k.library_tools.repair(
             song,
@@ -1139,7 +1193,6 @@ def repair():
             lrclib_id=body.get("lrclib_id"),
             lrclib_skip=skip,
             text=body.get("text"),
-            allow_gap=allow_gap,
         )
     except MovieSliceRefused as e:
         return _error(_card_text(_slice_card(e.check)), 400)

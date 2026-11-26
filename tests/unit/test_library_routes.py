@@ -23,7 +23,7 @@ if not hasattr(werkzeug, "__version__"):
     werkzeug.__version__ = "3.0.0"
 
 import pikaraoke
-from pikaraoke.lib import lrclib
+from pikaraoke.lib import lrc_auto_pick, lrclib
 from pikaraoke.lib.alignment_capture import SCHEMA_VERSION
 from pikaraoke.lib.events import EventSystem
 from pikaraoke.lib.genius import GeniusSong, GeniusUnavailable, read_choice
@@ -36,6 +36,7 @@ from pikaraoke.lib.song_manager import SongManager
 from pikaraoke.lib.srt_cues import cue_spans_from_srt, cues_to_srt
 from pikaraoke.lib.srt_slice_fit import (
     DISAGREE,
+    MAX_CUES,
     NO_REFERENCE,
     NOT_SRT,
     REFUSED,
@@ -2107,8 +2108,10 @@ class TestRepairPage:
             "artistName": "Invented Artist",
             "albumName": "Invented Album",
             "fit": "3:20 · within a few s",
-            "fit_near": True,
+            # for the preview: the timed lines as the record's own, the ID-tag header left out
+            "syncedLyrics": LrcTimingEnv.RECORD["syncedLyrics"],
         }
+        assert row["syncedLyrics"].count("\n") >= SLICE_LINES  # the .lrc's lines, not a stub
 
     @pytest.mark.parametrize("state", ["none", "skipped"])
     def test_a_song_with_no_usable_lrc_hands_the_list_no_row(self, env, state):
@@ -2163,46 +2166,29 @@ class TestRepairPage:
         assert "state.lrcChecking" not in pick
         assert ".prop('disabled', state.lrcPick === null || state.lrcChecking)" in code
 
-    def test_regenerate_is_on_for_a_viable_answer_or_an_overridable_one_with_the_box_ticked(
-        self, env
-    ):
+    def test_regenerate_is_on_for_any_answer_that_fits(self, env):
         code = script(text(self.page(env, env.add_song("A---aaaaaaaaaaa.mp4", caption_bundle()))))
         step1 = code[code.index("function refreshStep1") : code.index("// The LRCLIB matches")]
 
-        assert "state.source === 'lrclib' && state.lrcCard !== null &&" in step1
-        assert "(state.lrcCard.viable || (state.lrcCard.overridable && state.lrcOverride))" in step1
+        assert (
+            "(state.source === 'lrclib' && state.lrcCard !== null && state.lrcCard.status === 'fits');"
+            in step1
+        )
 
-    def test_regenerate_sends_the_id_and_allow_gap_only_when_the_box_is_ticked(self, env):
-        code = script(text(self.page(env, env.add_song("A---aaaaaaaaaaa.mp4", caption_bundle()))))
+    def test_regenerate_sends_the_picked_id_alone(self, env):
+        html = text(self.page(env, env.add_song("A---aaaaaaaaaaa.mp4", caption_bundle())))
+        code = script(html)
         click = code.index("$('#go').on('click'")
         go = code[click : code.index("/* ---", click)]
 
-        assert "var body = { source: 'lrclib', lrclib_id: lrcId() };" in go
-        assert "if (state.lrcOverride) body.allow_gap = true;" in go
-        assert go.count("allow_gap") == 1
+        assert "send({ source: 'lrclib', lrclib_id: lrcId() });" in go
+        assert "allow_gap" not in code
 
-    def test_the_override_box_shows_under_an_overridable_card_with_its_note_and_is_cleared(
-        self, env
-    ):
+    def test_the_page_has_no_override_box(self, env):
         html = text(self.page(env, env.add_song("A---aaaaaaaaaaa.mp4", caption_bundle())))
-        code = script(html)
-        section = html[html.index('id="lrclib-section"') : html.index('id="movie-section"')]
-        check = code[code.index("function checkLrc") : code.index("$('#lt-check').on('click'")]
-        pick = code[code.index("function pickLrc") : code.index("function startLrcSearch")]
 
-        assert 'id="lt-override" class="rp-override is-hidden"' in section
-        assert 'type="checkbox" id="lt-override-box"' in section
-        assert "Use this match anyway" in section
-        assert section.index('id="lt-card"') < section.index('id="lt-override"')
-        assert (
-            "$('#lt-override').toggleClass('is-hidden', state.lrcCard === null || !state.lrcCard.overridable);"
-            in code
-        )
-        # The note comes from the card, not a literal, so the limit it names is the server's.
-        assert "infoTip(card.override_tip)" in check
-        assert "15 s" not in html
-        # A new Check fit or another match unticks the box.
-        assert "state.lrcOverride = false;" in check and "state.lrcOverride = false;" in pick
+        for gone in ("lt-override", "rp-override", "lrcOverride", "Use this match anyway"):
+            assert gone not in html
 
     def test_a_link_from_a_list_checks_the_match_on_disk_at_once(self, env):
         code = script(text(self.page(env, env.add_song("A---aaaaaaaaaaa.mp4", caption_bundle()))))
@@ -2211,7 +2197,7 @@ class TestRepairPage:
         # A song that is merely current on LRCLIB timing is not checked until asked.
         assert code.count("checkLrc();") == 1
 
-    def test_a_search_scores_against_the_songs_lyrics_and_picks_the_best_fit(self, env):
+    def test_a_search_fits_each_match_to_the_clip_and_picks_the_best_fit(self, env):
         code = script(text(self.page(env, env.add_song("A---aaaaaaaaaaa.mp4", caption_bundle()))))
         search = code[code.index("function searchLrc") : code.index("$('#lt-search-go')")]
 
@@ -2235,6 +2221,76 @@ class TestRepairPage:
         assert code.count("function matchOption(") == 1
         assert "return matchOption(candidate, 'lrclib'," in code
         assert "matchOption(row, 'lt-match'," in code
+
+    def test_each_list_hands_its_rows_their_own_score(self, env):
+        code = script(text(self.page(env, env.add_song("A---aaaaaaaaaaa.mp4", caption_bundle()))))
+
+        assert (
+            "function matchOption(candidate, name, selected, currentLabel, score, onPick)" in code
+        )
+        assert "if (score) fit.append(score);" in code
+        # Step 2 keeps its text count; LRCLIB timing shows Check fit's verdict, coloured by tone.
+        assert "fill(T.matches, { n: candidate.mapped, m: candidate.sheet_lines })" in code
+        assert "state.lrcSearchOpen && row.verdict ? verdictScore(row.verdict) : null" in code
+        assert "{ good: 'rp-good', bad: 'rp-bad', info: 'rp-muted' }[verdict.tone]" in code
+        # The match on disk takes its verdict and best tag from its search row, nothing of the text count,
+        # and only from a row the server calls the same record with the same timing, whose id is the
+        # disk row's as the page loaded it (the disk may have changed since).
+        assert "$.extend(rows[0], { verdict: candidate.verdict, best: candidate.best });" in code
+        lrc_rows = code[code.index("function lrcRows") : code.index("function renderLrcMatches")]
+        assert (
+            "if (candidate.current && rows.length && candidate.id === LRC_MATCH.id) {" in lrc_rows
+        )
+        assert "mapped" not in lrc_rows and "sheet_lines" not in lrc_rows
+
+    def test_the_preview_toggle_sits_under_the_match_list_and_starts_off(self, env):
+        html = text(self.page(env, LrcTimingEnv.song(env)))
+        section = html[html.index('id="lrclib-section"') : html.index('id="movie-section"')]
+
+        assert (
+            '<button type="button" id="lt-preview-toggle" class="rp-link" disabled>'
+            "Preview selected timing</button>" in section
+        )
+        assert '<div id="lt-preview" class="rp-preview is-hidden"></div>' in section
+        order = [section.index(f'id="{name}"') for name in ("lt-matches", "lt-preview-toggle")]
+        order += [section.index('id="lt-preview"'), section.index('id="lt-search-toggle"')]
+        assert order == sorted(order)
+        # Each link on its own line, or the two read as one.
+        assert "#lt-preview-toggle, #lt-search-toggle { display: flex; }" in html
+
+    def test_one_function_serves_step_2s_preview_and_the_timing_lists(self, env):
+        code = script(text(self.page(env, env.add_song("A---aaaaaaaaaaa.mp4", caption_bundle()))))
+
+        assert code.count("function showTimingPreview(") == 1
+        assert code.count("function toggleTimingPreview(") == 1
+        for call in (
+            "showTimingPreview('lrclib', pickedCandidate())",
+            "showTimingPreview('lt', pickedLrcRow())",
+            "toggleTimingPreview('lrclib', pickedCandidate())",
+            "toggleTimingPreview('lt', pickedLrcRow())",
+        ):
+            assert call in code
+        # Open, it shows the pick's own lines and goes when there is no pick.
+        shared = code[
+            code.index("function showTimingPreview(") : code.index("function refreshStep2")
+        ]
+        assert "box.text(picked.syncedLyrics); else closePreview(which);" in shared
+
+    def test_the_timing_preview_follows_the_pick_on_every_render_and_is_off_with_no_pick(self, env):
+        code = script(text(self.page(env, env.add_song("A---aaaaaaaaaaa.mp4", caption_bundle()))))
+        render = code[code.index("function renderLrcMatches") : code.index("function lrcIdleText")]
+
+        assert "showTimingPreview('lt', pickedLrcRow());" in render
+        assert "$('#lt-preview-toggle').prop('disabled', !pickedLrcRow());" in render
+        assert "return row.key === state.lrcPick;" in code
+
+    def test_the_genius_preview_keeps_its_fetch(self, env):
+        code = script(text(self.page(env, env.add_song("A---aaaaaaaaaaa.mp4", caption_bundle()))))
+        click = code.index("$('#genius-preview-toggle').on('click'")
+        genius = code[click : code.index("$('#go').on('click'")]
+
+        assert "$.getJSON(URLS.geniusLyrics, { id: pick.id })" in genius
+        assert "TimingPreview" not in genius
 
     def test_a_movie_subtitles_song_is_current_on_the_movie_card_alone(self, env):
         song = env.add_song("A---aaaaaaaaaaa.mp4", movie_bundle())
@@ -2747,20 +2803,22 @@ class TestLrcCard:
         """The fit's lines in the clip: the lines, 5 s apart from 0:10."""
         return tuple((line, 10.0 + 5 * n) for n, line in enumerate(cls.LINES))
 
-    def check(self, status="fits", *, gap=0, viable=True, helps=True, record=None, **fit) -> dict:
+    def made(self, status="fits", *, gap=0, helps=True, refusal="auto", **fit) -> LrcTimingCheck:
+        """A check by hand; its ``refusal`` is the bar's own on the fit unless given."""
         fields = {"matched": 5, "total": 6, "lines": self.fitted()}
         fields.update(fit)
-        duration = None if gap is None else 211 + gap
-        check = LrcTimingCheck(
-            SliceFit(status=status, **fields),
+        fitted = SliceFit(status=status, **fields)
+        return LrcTimingCheck(
+            fitted,
             clip_s=211.0,
             gap_s=gap,
-            record=record or {"id": 11, "duration": duration},
-            viable=viable,
-            overridable=status == "fits" and not viable,  # as the check works it out
+            record={"id": 11, "duration": None if gap is None else 211 + gap},
+            refusal=lrc_auto_pick.refusal(fitted) if refusal == "auto" else refusal,
             regenerate_helps=helps,
         )
-        return _lrc_card(check)
+
+    def check(self, status="fits", **kwargs) -> dict:
+        return _lrc_card(self.made(status, **kwargs))
 
     def texts(self, card: dict) -> list[str]:
         return [line["text"] for line in card["lines"]]
@@ -2768,11 +2826,7 @@ class TestLrcCard:
     def test_a_clean_fit_says_nothing_was_heard_far_from_its_time(self):
         card = self.check()
 
-        assert (card["tone"], card["head"], card["viable"]) == (
-            "good",
-            "Fits. This match can time this song.",
-            True,
-        )
+        assert (card["tone"], card["head"]) == ("good", "Fits. This match can time this song.")
         assert self.texts(card) == [
             "matches 5 of 6 lines",
             "The match is 3:31; this video is 3:31.",
@@ -2791,7 +2845,7 @@ class TestLrcCard:
         )
 
     def test_the_move_speed_and_dropped_lines_follow_the_length_in_the_matchs_words(self):
-        card = self.check(move_s=2.0, speed=23.976 / 25, dropped=2)
+        card = self.check(move_s=2.0, speed=23.976 / 25, dropped=2)  # the speed is also a warning
 
         assert self.texts(card)[2:5] == [
             "Line times move 0:00:02 later.",
@@ -2801,13 +2855,13 @@ class TestLrcCard:
         assert "The match runs at a different speed than the clip." in card["lines"][3]["tip"]
         assert "No line was heard far from its time." in self.texts(card)
 
-    def test_a_run_of_mistimed_lines_is_the_warning_and_does_not_stop_regenerate(self):
+    def test_a_run_of_mistimed_lines_is_a_warning_with_its_lines_to_read(self):
         card = self.check(mistimed=(2, 3, 4))
 
-        assert (card["tone"], card["head"], card["viable"]) == (
+        assert (card["status"], card["tone"], card["head"]) == (
+            "fits",
             "bad",
-            "Fits, but check these lines first.",
-            True,
+            "Fits, but read the warning first.",
         )
         assert card["runs"] == [
             {
@@ -2856,70 +2910,76 @@ class TestLrcCard:
     def test_a_run_and_an_unheard_stretch_can_be_shown_together(self):
         card = self.check(mistimed=(4, 5), unheard=(1, 2, 3))
 
-        assert card["head"] == "Fits, but check these lines first."
+        assert card["head"] == "Fits, but read the warning first."
         assert [r["title"] for r in card["runs"]] == ["0:30–0:35 · 2 lines"]
         assert [r["title"] for r in card["unheard"]] == ["0:15–0:25 · 3 lines"]
 
-    def test_a_length_past_the_limit_is_amber_and_says_what_the_limit_is(self):
-        card = self.check(gap=38, viable=False)
+    @pytest.mark.parametrize("gap", [38, -38, None])
+    def test_a_length_far_off_or_missing_is_a_plain_line_and_rules_nothing_out(self, gap):
+        card = self.check(gap=gap)
 
-        assert (card["tone"], card["head"], card["viable"]) == (
-            "bad",
-            "The lines fit, but the length is too far off.",
-            False,
-        )
-        length = card["lines"][1]
-        assert length["text"] == "The match is 4:09; this video is 3:31 (38 s longer)."
-        assert length["warn"] is True and "The limit is 15 s." in length["tip"]
-        assert "warn" not in card["lines"][0]
-
-    def test_a_length_past_the_limit_offers_the_override_and_says_what_it_gives_up(self):
-        card = self.check(gap=38, viable=False)
-
-        assert (card["viable"], card["overridable"]) == (False, True)
-        assert card["override_tip"] == (
-            "The video is more than 15 s longer or shorter than this match. "
-            "That's fine if the extra is talk, applause or an intro before or after the song; "
-            "those parts get no lyrics. It's wrong if the video skips or adds a section at "
-            "the start or end. The checks above can't see that, so listen first."
-        )
-
-    def test_a_match_with_no_length_offers_the_override_with_its_own_reason(self):
-        card = self.check(gap=None, viable=False)
-
-        assert card["overridable"] is True
-        assert card["override_tip"].startswith(
-            "The match has no length, so the video can't be compared with it. That's fine if"
-        )
-        assert "15 s" not in card["override_tip"]
+        assert (card["tone"], card["head"]) == ("good", "Fits. This match can time this song.")
+        assert not any(line["warn"] for line in card["lines"])
+        assert all(line["tip"] is None for line in card["lines"])
+        assert "viable" not in card and "overridable" not in card and "override_tip" not in card
+        if gap is None:
+            assert self.texts(card) == [
+                "matches 5 of 6 lines",
+                "No line was heard far from its time.",
+            ]
+        else:
+            assert self.texts(card)[1].startswith("The match is ")
 
     @pytest.mark.parametrize(
-        "kwargs",
+        ("fit", "refusal", "warning"),
         [
-            {},
-            {"mistimed": (2, 3, 4)},
-            {"status": REFUSED, "reason": TOO_FEW, "matched": 3, "total": 53, "viable": False},
-            {"status": NOT_SRT, "matched": 0, "total": 0, "viable": False},
-            {"status": NO_REFERENCE, "matched": 0, "total": 0, "viable": False},
+            ({"speed": 23.976 / 25}, "speed", "Speed adjusted by 4.1%."),
+            ({"speed": 1.0004}, "speed", "Speed adjusted by 0.0%."),
+            ({"mistimed": (1, 4)}, "mistimed", "2 lines are heard far from their time."),
+            (
+                {"unclaimed_run": 13},
+                "unclaimed",
+                "The clip has 13 words in a row that no line of this match has. "
+                "The video may have a section this match lacks.",
+            ),
+            (
+                {"offsets": (2.0, 2.0, 2.0, 0.0, None, 0.0)},
+                "shifted",
+                "3 lines in a row are heard a few seconds off their time. "
+                "The video may be a different cut here.",
+            ),
         ],
-        ids=["clean", "flagged", "too_few", "not_srt", "no_reference"],
     )
-    def test_a_viable_or_refused_answer_offers_no_override(self, kwargs):
-        card = self.check(**kwargs)
+    def test_a_fit_the_download_would_refuse_still_fits_and_says_why(self, fit, refusal, warning):
+        check = self.made(**fit)
+        card = _lrc_card(check)
 
-        assert (card["overridable"], card["override_tip"]) == (False, None)
+        assert check.refusal == refusal
+        assert (card["status"], card["tone"], card["head"]) == (
+            "fits",
+            "bad",
+            "Fits, but read the warning first.",
+        )
+        assert [line["text"] for line in card["lines"] if line["warn"]] == [warning]
+        assert card["lines"][0]["warn"] is False  # the count is not a warning
+        assert card["lines"][1]["warn"] is False  # nor is the length
 
-    def test_a_match_with_no_length_says_so_and_has_no_length_line(self):
-        card = self.check(gap=None, viable=False)
+    def test_the_mistimed_warning_counts_the_lines(self):
+        card = self.check(mistimed=(0, 2, 3))
 
-        assert card["head"] == "The lines fit, but the match has no length to check."
-        assert self.texts(card) == ["matches 5 of 6 lines", "No line was heard far from its time."]
-        assert all("warn" not in line for line in card["lines"])
+        assert self.texts(card)[-1] == "3 lines are heard far from their time."
+
+    def test_a_refusal_the_bar_has_no_line_for_is_not_a_warning(self):
+        """A fit that is not ``fits`` is the card's own refusal, not a warning on a fit."""
+        card = self.check(REFUSED, reason=TOO_FEW, matched=3, total=53)
+
+        assert (card["tone"], card["head"]) == ("bad", "Doesn't fit.")
+        assert not any(line["warn"] for line in card["lines"])
 
     def test_too_few_lines_say_how_few_and_what_to_check(self):
-        card = self.check(REFUSED, reason=TOO_FEW, matched=3, total=53, viable=False, gap=5)
+        card = self.check(REFUSED, reason=TOO_FEW, matched=3, total=53, gap=5)
 
-        assert (card["tone"], card["head"], card["viable"]) == ("bad", "Doesn't fit.", False)
+        assert (card["tone"], card["head"]) == ("bad", "Doesn't fit.")
         assert self.texts(card) == [
             "Only 3 of 53 lines were found in the clip.",
             "The match is 3:36; this video is 3:31 (5 s longer).",
@@ -2928,7 +2988,7 @@ class TestLrcCard:
         assert (card["runs"], card["unheard"]) == ([], [])
 
     def test_lines_that_disagree_say_so_and_blame_another_edit(self):
-        card = self.check(REFUSED, reason=DISAGREE, matched=28, total=57, viable=False, gap=97)
+        card = self.check(REFUSED, reason=DISAGREE, matched=28, total=57, gap=97)
 
         assert self.texts(card) == [
             "Found 28 of 57 lines, but they don't agree on one timing.",
@@ -2937,12 +2997,12 @@ class TestLrcCard:
         assert "different edit of the song" in card["tip"]
 
     def test_a_match_with_no_lines_to_check_is_refused_as_such(self):
-        card = self.check(REFUSED, reason=TOO_FEW, matched=0, total=0, viable=False)
+        card = self.check(REFUSED, reason=TOO_FEW, matched=0, total=0)
 
         assert self.texts(card)[0] == "This match has no lines to check."
 
     def test_a_match_with_no_timed_lines_is_not_called_an_srt_file(self):
-        card = self.check(NOT_SRT, matched=0, total=0, viable=False)
+        card = self.check(NOT_SRT, matched=0, total=0)
 
         assert (card["head"], self.texts(card)) == (
             "Doesn't fit.",
@@ -2950,7 +3010,7 @@ class TestLrcCard:
         )
 
     def test_a_match_past_the_cue_limit_is_refused(self):
-        card = self.check(TOO_LONG, matched=0, total=3001, viable=False)
+        card = self.check(TOO_LONG, matched=0, total=3001)
 
         assert card["head"] == "This match has more than 3,000 lines."
 
@@ -2962,14 +3022,13 @@ class TestLrcCard:
         ],
     )
     def test_no_heard_words_say_whether_a_regenerate_would_help(self, helps, head, link, mention):
-        card = self.check(NO_REFERENCE, matched=0, total=0, viable=False, helps=helps)
+        card = self.check(NO_REFERENCE, matched=0, total=0, helps=helps)
 
         assert (card["tone"], card["head"], card["song_info_link"]) == ("info", head, link)
         assert mention in " ".join(self.texts(card))
-        assert card["viable"] is False
 
     def test_the_repairs_refusal_is_the_cards_head_lines_and_tip(self):
-        card = self.check(REFUSED, reason=TOO_FEW, matched=3, total=53, viable=False, gap=5)
+        card = self.check(REFUSED, reason=TOO_FEW, matched=3, total=53, gap=5)
 
         assert _card_text(card) == (
             "Doesn't fit. Only 3 of 53 lines were found in the clip. "
@@ -3065,7 +3124,7 @@ class TestLrcFitRoute:
 
         body = self.check(env, song).get_json()
 
-        assert (body["status"], body["tone"], body["viable"]) == ("fits", "good", True)
+        assert (body["status"], body["tone"]) == ("fits", "good")
         assert body["head"] == "Fits. This match can time this song."
         assert [line["text"] for line in body["lines"]] == [
             f"matches {SLICE_LINES} of {SLICE_LINES} lines",
@@ -3093,34 +3152,29 @@ class TestLrcFitRoute:
 
         self.assert_nothing_written(env)
 
-    def test_a_length_past_the_limit_is_not_viable_and_the_length_line_is_marked(self, env):
+    def test_a_length_far_off_is_a_plain_line_and_the_card_still_fits(self, env):
         song = LrcTimingEnv.song(env, record={"duration": CLIP_S + 38})
 
         body = self.check(env, song).get_json()
 
-        assert (body["status"], body["viable"]) == ("fits", False)
-        assert body["head"] == "The lines fit, but the length is too far off."
-        assert body["lines"][1]["warn"] is True
-        assert body["overridable"] is True and "listen first" in body["override_tip"]
-
-    def test_a_clean_answer_and_a_refused_one_are_not_overridable(self, env):
-        clean = LrcTimingEnv.song(env)
-        refused = LrcTimingEnv.song(
-            env,
-            "B---bbbbbbbbbbb.mp4",
-            record={"duration": CLIP_S + 38, "syncedLyrics": lrc_slice(lines=range(40, 52))},
+        assert (body["status"], body["tone"], body["head"]) == (
+            "fits",
+            "good",
+            "Fits. This match can time this song.",
         )
-
-        for song in (clean, refused):
-            body = self.check(env, song).get_json()
-            assert (body["overridable"], body["override_tip"]) == (False, None)
+        assert body["lines"][1] == {
+            "text": "The match is 3:58; this video is 3:20 (38 s longer).",
+            "tip": None,
+            "warn": False,
+        }
+        assert not {"viable", "overridable", "override_tip"} & body.keys()
 
     def test_lines_the_clip_does_not_sing_are_refused_with_the_length(self, env):
         song = LrcTimingEnv.song(env, record={"syncedLyrics": lrc_slice(lines=range(40, 52))})
 
         body = self.check(env, song).get_json()
 
-        assert (body["status"], body["head"], body["viable"]) == ("refused", "Doesn't fit.", False)
+        assert (body["status"], body["head"]) == ("refused", "Doesn't fit.")
         assert [line["text"] for line in body["lines"]] == [
             f"Only 0 of {SLICE_LINES} lines were found in the clip.",
             "The match is 3:20; this video is 3:20.",
@@ -3132,7 +3186,7 @@ class TestLrcFitRoute:
 
         body = self.check(env, song).get_json()
 
-        assert (body["head"], body["viable"]) == ("Fits. This match can time this song.", True)
+        assert body["head"] == "Fits. This match can time this song."
         assert body["runs"] == []
         [stretch] = body["unheard"]
         assert stretch["title"] == "0:25–0:45 · 5 lines"
@@ -3153,11 +3207,10 @@ class TestLrcFitRoute:
 
         body = self.check(env, song).get_json()
 
-        assert (body["head"], body["tone"], body["viable"]) == (
-            "Fits, but check these lines first.",
-            "bad",
-            True,
-        )
+        assert (body["head"], body["tone"]) == ("Fits, but read the warning first.", "bad")
+        assert [line["text"] for line in body["lines"] if line["warn"]] == [
+            "2 lines are heard far from their time."
+        ]
         assert [r["title"] for r in body["runs"]] == ["1:15–1:20 · 2 lines"]
         assert [r["title"] for r in body["unheard"]] == ["0:25–0:35 · 3 lines"]
 
@@ -3171,14 +3224,31 @@ class TestLrcFitRoute:
             "info",
             "Can't check yet.",
         )
-        assert body["song_info_link"] is True and body["viable"] is False
+        assert body["song_info_link"] is True
 
 
 class TestLrcSearchRoute:
-    """The LRCLIB timing search: matches scored against the lyrics the song has now."""
+    """The LRCLIB timing search: each match fitted to the clip as Check fit fits it, in the
+    download's order."""
+
+    LATE = lrc_slice(offset=lambda k: 20.0 if k >= 8 else 0.0)  # fits, with lines far from time
+    OFF = lrc_slice(lines=range(40, 52))  # words the clip never sings: refused
 
     def search(self, env, song, query="invented song"):
         return env.client.get("/song_info/lrc_search", query_string={"song": song, "q": query})
+
+    @staticmethod
+    def listing(monkeypatch, *records):
+        monkeypatch.setattr(lrclib, "search_query", lambda query: list(records))
+
+    @staticmethod
+    def record(record_id: int, text: str | None = None, **fields) -> dict:
+        return {
+            **LrcTimingEnv.RECORD,
+            "id": record_id,
+            "syncedLyrics": text or lrc_slice(),
+            **fields,
+        }
 
     def test_a_guest_gets_403_json(self, env):
         song = LrcTimingEnv.song(env)
@@ -3189,9 +3259,7 @@ class TestLrcSearchRoute:
     def test_a_path_outside_the_library_is_rejected(self, env):
         assert self.search(env, "/not/in/the/library.mp4").status_code == 400
 
-    def test_matches_are_scored_against_the_lines_the_song_was_last_timed_from(
-        self, env, monkeypatch
-    ):
+    def test_the_query_is_trimmed_and_a_row_is_worded_for_the_page(self, env, monkeypatch):
         song = LrcTimingEnv.song(env)
         searched = []
 
@@ -3206,9 +3274,89 @@ class TestLrcSearchRoute:
         assert searched == ["invented song"]
         assert found["video_length"] == "video is 3:20"
         [candidate] = found["candidates"]
-        assert (candidate["id"], candidate["sheet_lines"]) == (11, 2)  # the bundle's two lines
-        assert candidate["fit"] == "3:20 · within a few s" and candidate["fit_near"] is True
-        assert candidate["current"] is True  # the match on disk
+        assert candidate["id"] == 11 and candidate["current"] is True  # the match on disk
+        assert candidate["best"] is True
+        assert candidate["fit"] == "3:20 · within a few s"
+        assert "fit_near" not in candidate  # the length colours nothing here
+        assert candidate["verdict"] == {"tone": "good", "text": "fits · matches 12 of 12 lines"}
+        assert {"check", "mapped", "sheet_lines"}.isdisjoint(candidate)
+
+    def test_a_far_length_is_shown_and_colours_nothing(self, env, monkeypatch):
+        song = LrcTimingEnv.song(env)
+        self.listing(monkeypatch, self.record(5, duration=CLIP_S + 38))
+
+        [candidate] = self.search(env, song).get_json()["candidates"]
+
+        assert candidate["fit"] == "3:58 · 38 s longer"
+        assert "fit_near" not in candidate
+        assert candidate["verdict"]["tone"] == "good"
+
+    def test_rows_are_in_the_bars_order_with_each_verdict_worded_for_its_fit(
+        self, env, monkeypatch
+    ):
+        song = LrcTimingEnv.song(env)
+        self.listing(
+            monkeypatch, self.record(1, self.LATE), self.record(2, self.OFF), self.record(3)
+        )
+
+        rows = self.search(env, song).get_json()["candidates"]
+
+        assert [(r["id"], r["best"], r["verdict"]) for r in rows] == [
+            (3, True, {"tone": "good", "text": "fits · matches 12 of 12 lines"}),
+            (1, False, {"tone": "bad", "text": "fits, check first · matches 12 of 12 lines"}),
+            (2, False, {"tone": "bad", "text": "doesn't fit · matches 0 of 12 lines"}),
+        ]
+
+    def test_a_match_past_the_cue_limit_gives_no_count_its_card_lacks(self, env, monkeypatch):
+        song = LrcTimingEnv.song(env)
+        too_long = "".join(f"[{k // 60:02d}:{k % 60:02d}.00] la\n" for k in range(MAX_CUES + 1))
+        self.listing(monkeypatch, self.record(1, too_long))
+
+        [row] = self.search(env, song).get_json()["candidates"]
+
+        assert row["verdict"] == {"tone": "bad", "text": "doesn't fit"}
+
+    def test_with_no_passing_record_none_is_best(self, env, monkeypatch):
+        song = LrcTimingEnv.song(env)
+        self.listing(monkeypatch, self.record(1, self.LATE), self.record(2, self.OFF))
+
+        rows = self.search(env, song).get_json()["candidates"]
+
+        assert [(r["id"], r["best"]) for r in rows] == [(1, False), (2, False)]
+
+    def test_a_rows_verdict_is_the_tone_check_fit_gives_the_same_match(self, env, monkeypatch):
+        song = LrcTimingEnv.song(env)
+        self.listing(
+            monkeypatch, self.record(1, self.LATE), self.record(2, self.OFF), self.record(3)
+        )
+        monkeypatch.setattr(lrclib, "get_record", MagicMock(side_effect=AssertionError("fetched")))
+
+        rows = self.search(env, song).get_json()["candidates"]
+
+        for row in rows:
+            card = env.client.post(
+                "/song_info/lrc_fit", json={"song": song, "lrclib_id": row["id"]}
+            ).get_json()
+            assert row["verdict"]["tone"] == card["tone"], row["id"]
+
+    def test_a_song_with_no_heard_words_cannot_check_any_row_and_picks_none(self, env, monkeypatch):
+        song = LrcTimingEnv.song(env, words=[])
+        self.listing(monkeypatch, self.record(1), self.record(2))
+
+        rows = self.search(env, song).get_json()["candidates"]
+
+        assert [(r["best"], r["verdict"]) for r in rows] == [
+            (False, {"tone": "info", "text": "can't check"})
+        ] * 2
+
+    def test_a_song_with_no_bundle_cannot_be_checked_either(self, env, monkeypatch):
+        song = env.add_song("B---bbbbbbbbbbb.mp4")
+        monkeypatch.setattr("pikaraoke.lib.library_regen.probe_duration", lambda path: CLIP_S)
+        self.listing(monkeypatch, self.record(1))
+
+        [row] = self.search(env, song).get_json()["candidates"]
+
+        assert (row["best"], row["verdict"]["text"]) == (False, "can't check")
 
     def test_lrclib_out_of_reach_is_an_error_not_an_empty_list(self, env, monkeypatch):
         song = LrcTimingEnv.song(env)
@@ -3223,14 +3371,24 @@ class TestLrcSearchRoute:
         assert resp.status_code == 502
         assert "LRCLIB can't be reached" in resp.get_json()["error"]
 
-    def test_a_song_with_no_bundle_is_scored_against_no_lines(self, env, monkeypatch):
+    def test_a_clip_whose_length_cannot_be_read_is_a_400_with_the_reason(self, env, monkeypatch):
         song = env.add_song("B---bbbbbbbbbbb.mp4")
-        monkeypatch.setattr(lrclib, "search_query", lambda query: [LrcTimingEnv.RECORD])
-        monkeypatch.setattr("pikaraoke.lib.library_regen.probe_duration", lambda path: CLIP_S)
+        monkeypatch.setattr("pikaraoke.lib.library_regen.probe_duration", lambda path: None)
 
-        [candidate] = self.search(env, song).get_json()["candidates"]
+        resp = self.search(env, song)
 
-        assert candidate["sheet_lines"] == 0
+        assert resp.status_code == 400
+        assert "clip's length" in resp.get_json()["error"]
+
+    def test_a_song_that_is_not_a_video_is_a_400(self, env):
+        track = env.folder / "Track---aaaaaaaaaaa.mp3"
+        track.write_bytes(b"")
+        env.songs.add(str(track))
+
+        resp = self.search(env, str(track))
+
+        assert resp.status_code == 400
+        assert "video songs only" in resp.get_json()["error"]
 
 
 class TestLrcRepairRoute:
@@ -3268,12 +3426,6 @@ class TestLrcRepairRoute:
         ("record", "refusal"),
         [
             (
-                {"duration": CLIP_S + 38},
-                "The lines fit, but the length is too far off. matches 12 of 12 lines "
-                "The match is 3:58; this video is 3:20 (38 s longer). "
-                "No line was heard far from its time.",
-            ),
-            (
                 {"syncedLyrics": lrc_slice(lines=range(40, 52))},
                 "Doesn't fit. Only 0 of 12 lines were found in the clip. "
                 "The match is 3:20; this video is 3:20. "
@@ -3281,7 +3433,7 @@ class TestLrcRepairRoute:
                 "another language won't match the words heard.",
             ),
         ],
-        ids=["too_far", "too_few"],
+        ids=["too_few"],
     )
     def test_a_match_that_cannot_time_the_song_is_refused_in_the_previews_words(
         self, env, record, refusal
@@ -3303,40 +3455,27 @@ class TestLrcRepairRoute:
         assert self.repair(env, song, lrclib_id=lrclib_id).status_code == 400
         env.processing.enqueue_regen.assert_not_called()
 
-    def test_a_fit_past_the_length_limit_is_queued_only_when_the_gap_is_allowed(self, env):
-        song = LrcTimingEnv.song(env, record={"duration": CLIP_S + 38})
+    @pytest.mark.parametrize("gap", [38, -35, None])
+    def test_a_fit_is_queued_whatever_the_matchs_length(self, env, gap):
+        song = LrcTimingEnv.song(env, record={"duration": None if gap is None else CLIP_S + gap})
 
-        assert self.repair(env, song).status_code == 400
-        assert self.repair(env, song, allow_gap=False).status_code == 400
-        env.processing.enqueue_regen.assert_not_called()
-
-        response = self.repair(env, song, allow_gap=True)
+        response = self.repair(env, song)
 
         assert response.get_json() == {"success": True}
         plan = env.processing.enqueue_regen.call_args.args[0].song.plan
         assert plan.seed == {"lyrics_origin": "lrclib_srt"}
 
-    def test_a_refused_fit_is_refused_when_the_gap_is_allowed_too(self, env):
+    def test_a_refused_fit_is_refused_whatever_the_length(self, env):
         song = LrcTimingEnv.song(
             env, record={"duration": CLIP_S + 38, "syncedLyrics": lrc_slice(lines=range(40, 52))}
         )
 
-        response = self.repair(env, song, allow_gap=True)
+        response = self.repair(env, song)
 
         assert response.status_code == 400
         assert response.get_json()["error"].startswith("Doesn't fit.")
         env.processing.enqueue_regen.assert_not_called()
         assert not list(env.folder.glob("regen_backups/*"))
-
-    @pytest.mark.parametrize("allow_gap", ["true", 1, 0, None, [True]])
-    def test_an_allow_gap_that_is_not_true_or_false_is_rejected(self, env, allow_gap):
-        song = LrcTimingEnv.song(env, record={"duration": CLIP_S + 38})
-
-        response = self.repair(env, song, allow_gap=allow_gap)
-
-        assert response.status_code == 400
-        assert response.get_json()["error"] == "allow_gap must be true or false"
-        env.processing.enqueue_regen.assert_not_called()
 
     def test_with_no_lrc_and_no_id_nothing_is_queued(self, env):
         song = LrcTimingEnv.song(env, record=False)
@@ -3480,21 +3619,31 @@ class TestLrclibSearchRoute:
         assert self.searches == []
 
     def test_searches_for_the_typed_terms_and_marks_best_and_current(self, env, song):
-        lrclib.write_lrc(lrclib.lrc_path(Path(song)), lrclib_record(5, "Line one here"))
+        # Heard words, so the download's check has something to fit the records against.
+        song = env.add_song(
+            "B---bbbbbbbbbbb.mp4",
+            poor_genius_bundle(transcribe_words=heard_words(), media_duration_s=CLIP_S),
+        )
         self.records = [
             lrclib_record(5, "Line one here", "Line two here", duration=354.0),
-            lrclib_record(6, "Line one here", "Line two here", "Line three here", "Line four here"),
+            {
+                **lrclib_record(
+                    6, "Line one here", "Line two here", "Line three here", "Line four here"
+                ),
+                "syncedLyrics": lrc_slice(),  # fits the heard words
+            },
         ]
+        lrclib.write_lrc(lrclib.lrc_path(Path(song)), self.records[0])
 
         body = self.search(env, song, q=" defying gravity ").get_json()
 
         assert self.searches == ["defying gravity"]
-        assert body["video_duration_s"] == 257.23
+        assert body["video_duration_s"] == CLIP_S
         current, best = body["candidates"]
         assert (current["id"], current["best"], current["current"]) == (5, False, True)
         assert (best["id"], best["best"], best["current"]) == (6, True, False)
-        assert (current["mapped"], best["mapped"], best["sheet_lines"]) == (2, 4, 4)
-        assert current["duration_diff_s"] == 97
+        assert (current["mapped"], best["sheet_lines"]) == (2, 4)
+        assert current["duration_diff_s"] == 354 - CLIP_S
         assert best["syncedLyrics"] == self.records[1]["syncedLyrics"]
 
     def test_a_long_search_is_capped_before_it_is_sent(self, env, song):
@@ -3613,11 +3762,11 @@ class TestLrclibSearchCustomRoute:
         assert self.searches == ["x" * 200]
 
     def test_the_candidates_are_scored_against_the_posted_sheet(self, env, song):
-        lrclib.write_lrc(lrclib.lrc_path(Path(song)), lrclib_record(5, "Line one here"))
         self.records = [
             lrclib_record(5, "Line one here", "Words from nowhere", duration=354.0),
             lrclib_record(6, "Line one here", "Line two here", "Line three here", "Line four here"),
         ]
+        lrclib.write_lrc(lrclib.lrc_path(Path(song)), self.records[0])
 
         body = self.search(env, song, q=" defying gravity ").get_json()
 
@@ -3626,7 +3775,7 @@ class TestLrclibSearchCustomRoute:
         # the sheet is two lines (the [Verse] header doesn't count), not the Genius song's four
         assert (current["mapped"], current["sheet_lines"]) == (1, 2)
         assert (best["mapped"], best["sheet_lines"]) == (2, 2)
-        assert (current["id"], current["current"], best["id"], best["best"]) == (5, True, 6, True)
+        assert (current["id"], current["current"], best["id"]) == (5, True, 6)
 
     def test_the_matches_are_worded_as_the_genius_search_words_them(self, env, song):
         self.records = [lrclib_record(7, "Line one here", duration=354.0)]
@@ -3732,7 +3881,6 @@ class TestRepairRoute:
             {"source": "genius", "genius_id": 8, "lrclib_id": 5.5},
             {"source": "genius", "genius_id": 8, "lrclib_id": "5"},
             {"source": "genius", "genius_id": 8, "lrclib_skip": "yes"},
-            {"source": "genius", "genius_id": 8, "allow_gap": "yes"},
         ],
     )
     def test_ids_and_flags_of_the_wrong_type_are_rejected(self, env, song, body):

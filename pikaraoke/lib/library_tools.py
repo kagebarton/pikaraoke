@@ -20,7 +20,7 @@ from urllib.parse import parse_qs, urlparse
 
 import srt
 
-from pikaraoke.lib import lrclib
+from pikaraoke.lib import lrc_auto_pick, lrclib
 from pikaraoke.lib.download_manager import DownloadManager
 from pikaraoke.lib.events import EventSystem
 from pikaraoke.lib.genius import (
@@ -145,11 +145,6 @@ CUSTOM_SHEET_MAX_CHARS = 100_000
 # limit took minutes of request time, this much about ten seconds.
 MOVIE_SUBTITLES_MAX_CHARS = 300_000
 
-# How far an LRCLIB match's length may be from the clip's, in seconds, for it to time
-# the song. Measured on the library: fits with no flagged run had gaps of up to 14 s (a
-# music video's longer intro or outro), so the limit sits just past that.
-LRC_MAX_GAP_S = 15
-
 # A caption check that couldn't run (YouTube refusing, often after many calls in a
 # row) is tried once more after this pause.
 CAPTION_RETRY_PAUSE_S = 30
@@ -252,23 +247,46 @@ class LrcTimingCheck:
     """How an LRCLIB match's own line times checked against a song's clip.
 
     ``clip_s``: the clip's length. ``gap_s``: how many seconds longer the match is
-    than the clip (negative: shorter), None when the match has no length. ``record``:
-    the match's provenance (:func:`lrclib.record_meta`), for naming it. ``viable``: the
-    fit passed and the gap is within :data:`LRC_MAX_GAP_S`, so the match may time the
-    song; the flagged lines (``fit.mistimed``, ``fit.unheard``) are for the admin to
-    read first. ``overridable``: the fit passed but the gap is over the limit or unknown,
-    so the admin may use the match anyway (a concert clip's talk before the song makes
-    a long gap); a refused fit never is. ``regenerate_helps`` is as for
-    :class:`MovieSliceCheck`.
+    than the clip (negative: shorter), None when the match has no length; the length
+    rules nothing out, it is for the admin to read. ``record``: the match's provenance
+    (:func:`lrclib.record_meta`), for naming it. ``refusal``: why the download's bar
+    (:func:`lrc_auto_pick.refusal`) would not take this fit, None when it would; a fit
+    with status ``fits`` may time the song whatever it says, the admin being the check,
+    and the flagged lines (``fit.mistimed``, ``fit.unheard``) are for them to read first.
+    ``regenerate_helps`` is as for :class:`MovieSliceCheck`.
     """
 
     fit: SliceFit
     clip_s: float
     gap_s: int | None
     record: dict
-    viable: bool
-    overridable: bool
+    refusal: str | None
     regenerate_helps: bool
+
+
+def _lrc_check(job: SongJob, record: dict, length: float, fit: SliceFit) -> LrcTimingCheck:
+    """The check for ``record``'s ``fit`` to the song's clip, the one way Check fit and the
+    search list's rows make it."""
+    return LrcTimingCheck(
+        fit,
+        length,
+        length_gap_s(record.get("duration"), length),
+        lrclib.record_meta(record),
+        lrc_auto_pick.refusal(fit),
+        regenerate_helps=job.bundle is not None,
+    )
+
+
+def _lrc_timing_key(synced: str) -> str:
+    """:func:`lrc_auto_pick.timing_key` without ID tags, so a record and the ``.lrc`` written
+    from it (:func:`lrclib.write_lrc`, header added) key alike."""
+    return lrc_auto_pick.timing_key(lrclib.without_id_tags(synced))
+
+
+def _lrc_identity(record: dict) -> tuple[object, str]:
+    """A record's id and timing: a search result is the song's ``.lrc`` on disk (``current``)
+    when both match, so a hand-edited file that keeps its id is not taken for the record."""
+    return record.get("id"), _lrc_timing_key(record["syncedLyrics"])
 
 
 class LrcTimingRefused(RegenError):
@@ -639,18 +657,7 @@ class LibraryTools:
         """:meth:`check_lrc_timing` for a song already checked and read, and its match."""
         length = _clip_length(job)
         fit = self._fit_to_clip(job, lrc_to_srt(record["syncedLyrics"]), length)
-        gap_s = length_gap_s(record.get("duration"), length)
-        fits = fit.status == FITS
-        viable = fits and gap_s is not None and abs(gap_s) <= LRC_MAX_GAP_S
-        return LrcTimingCheck(
-            fit,
-            length,
-            gap_s,
-            lrclib.record_meta(record),
-            viable=viable,
-            overridable=fits and not viable,
-            regenerate_helps=job.bundle is not None,
-        )
+        return _lrc_check(job, record, length, fit)
 
     def _fit_to_clip(self, job: SongJob, srt_text: str, length: float) -> SliceFit:
         """``srt_text`` fitted to the song's clip against the words already heard in it."""
@@ -671,14 +678,6 @@ class LibraryTools:
             raise RegenError("This song's LRCLIB match was skipped. Search for one.")
         return {**lrc.meta, "syncedLyrics": lrc.text}
 
-    def current_lines(self, song_path: str) -> list[str]:
-        """The lyric lines the song's last run timed, or none when it has no bundle.
-
-        What an LRCLIB timing search scores its matches against.
-        """
-        lyrics = (self._song_job(song_path).bundle or {}).get("lyrics") or {}
-        return list(lyrics.get("lines") or [])
-
     def genius_sheet_lines(self, genius_id: int) -> list[str]:
         """A Genius song's lyric lines, as they display, for scoring an LRCLIB search.
 
@@ -692,22 +691,18 @@ class LibraryTools:
 
         ``sheet`` is the song's lyric lines: a Genius song's (:meth:`genius_sheet_lines`)
         or the admin's own (:func:`custom_sheet_lines`). Each candidate says how many
-        of them it maps to, how far its length is from the video's, whether the
-        selection rule would pick it (``best``) and whether it is the match on
-        disk (``current``). The listed records are remembered for :meth:`repair`.
+        of them it maps to, how far its length is from the video's, whether it is the
+        record the download would pick (``best``: first in :func:`lrc_auto_pick.evaluate`'s
+        order and past its bar) and whether it is the match on disk (``current``, by
+        :func:`_lrc_identity`). The listed records are remembered for :meth:`repair`.
 
         Raises :class:`~pikaraoke.lib.lrclib.LrclibUnavailable` when LRCLIB can't be reached.
         """
-        video_s = media_duration(self._song_job(song_path))
-        records = [r for r in lrclib.search_query(query) if r.get("syncedLyrics")]
-        with self._lrclib_lock:
-            for record in records:
-                # Only an integer id can come back in a repair request.
-                if isinstance(record.get("id"), int):
-                    _remember(self._lrclib_records, record["id"], record, LRCLIB_CACHE_SIZE)
-        best = lrclib.select_candidate(records, sheet, video_s)
-        lrc = lrclib.read_song_lrc(Path(song_path))
-        current_id = lrc.meta.get("id") if lrc.state == "match" else None
+        job = self._song_job(song_path)
+        video_s = media_duration(job)
+        records = self._search_synced(query)
+        best = self._download_pick(job, records, video_s)
+        on_disk = self._lrc_on_disk(song_path)
         candidates = []
         for record in records:
             cue_texts, _ = lrclib.parse_lrc_lines(record["syncedLyrics"])
@@ -718,11 +713,79 @@ class LibraryTools:
                     "mapped": len(lrclib.map_lines_to_cues(sheet, cue_texts)),
                     "sheet_lines": len(sheet),
                     "best": record is best,
-                    "current": current_id is not None and record.get("id") == current_id,
+                    "current": _lrc_identity(record) == on_disk,
                     "syncedLyrics": record["syncedLyrics"],
                 }
             )
         return {"video_duration_s": video_s, "candidates": candidates}
+
+    def _download_pick(
+        self, job: SongJob, records: list[dict], length: float | None
+    ) -> dict | None:
+        """The record the download's check would pick from ``records``, None when none passes
+        or the clip's length is unknown."""
+        if not length:
+            return None
+        streams = heard_streams(job.bundle, self._asr_on_disk(job.song_path))
+        entries = lrc_auto_pick.evaluate(records, streams, length)
+        return entries[0].record if entries and entries[0].passes else None
+
+    def lrc_timing_candidates(self, song_path: str, query: str) -> dict:
+        """LRCLIB's synced matches for the admin's search, each fitted as Check fit fits it.
+
+        The candidates come in the download's pick order (:func:`lrc_auto_pick.evaluate`): the
+        records that pass the bar first, then the rest in LRCLIB's order, and ``best`` marks
+        the first when it passes. Each carries its :class:`LrcTimingCheck` as ``check``, so a
+        row says what Check fit would say. ``current`` marks a record that is the song's ``.lrc``
+        on disk, same id and same timing, so Check fit on either gives the same verdict (the
+        length line can differ by a second: the file keeps whole seconds). The listed records
+        are remembered for :meth:`repair`.
+
+        Raises :class:`RegenError`, with a message for the admin, for a song that is not a
+        video or a clip whose length can't be read, and
+        :class:`~pikaraoke.lib.lrclib.LrclibUnavailable` when LRCLIB can't be reached.
+        """
+        if not self.is_video(song_path):
+            raise RegenError("Lyrics tools work on video songs only.")
+        job = self._song_job(song_path)
+        length = _clip_length(job)
+        streams = heard_streams(job.bundle, self._asr_on_disk(job.song_path))
+        entries = lrc_auto_pick.evaluate(self._search_synced(query), streams, length)
+        on_disk = self._lrc_on_disk(song_path)
+        candidates = []
+        for rank, entry in enumerate(entries):
+            record = entry.record
+            check = _lrc_check(job, record, length, entry.fit)
+            candidates.append(
+                {
+                    **check.record,
+                    "duration_diff_s": check.gap_s,
+                    "best": rank == 0 and entry.passes,
+                    "current": _lrc_identity(record) == on_disk,
+                    "syncedLyrics": record["syncedLyrics"],
+                    "check": check,
+                }
+            )
+        return {"video_duration_s": length, "candidates": candidates}
+
+    def _search_synced(self, query: str) -> list[dict]:
+        """LRCLIB's records with synced lyrics for ``query``, remembered for :meth:`repair`."""
+        records = [r for r in lrclib.search_query(query) if r.get("syncedLyrics")]
+        with self._lrclib_lock:
+            for record in records:
+                # Only an integer id can come back in a repair request.
+                if isinstance(record.get("id"), int):
+                    _remember(self._lrclib_records, record["id"], record, LRCLIB_CACHE_SIZE)
+        return records
+
+    @staticmethod
+    def _lrc_on_disk(song_path: str) -> tuple[object, str] | None:
+        """The song's LRCLIB match on disk as :func:`_lrc_identity` gives it, None when it has
+        none or the file names no record."""
+        lrc = lrclib.read_song_lrc(Path(song_path))
+        if lrc.state != "match" or lrc.meta.get("id") is None:
+            return None
+        return lrc.meta["id"], _lrc_timing_key(lrc.text)
 
     def repair(
         self,
@@ -732,7 +795,6 @@ class LibraryTools:
         lrclib_id: int | None = None,
         lrclib_skip: bool = False,
         text: object = None,
-        allow_gap: bool = False,
     ) -> None:
         """Queue a regen that replaces the song's lyric pick.
 
@@ -743,9 +805,8 @@ class LibraryTools:
         only a fit is queued, with the corrected slice as the song's sheet),
         ``lrclib`` (an LRCLIB match's own line times, the record ``lrclib_id`` or
         the ``.lrc`` on disk: fitted again here by :meth:`check_lrc_timing`, and
-        only a viable fit is queued, with the fitted lines as the song's sheet,
-        or with ``allow_gap`` a fit that passes but whose length is over the limit;
-        a record given by id becomes the song's ``.lrc``) or ``transcribe``. For
+        only a fit is queued, with the fitted lines as the song's sheet; a record
+        given by id becomes the song's ``.lrc``) or ``transcribe``. For
         Genius and custom the LRCLIB match is the record
         ``lrclib_id``, or none at all with ``lrclib_skip`` (which wins over an
         id); with neither, the automatic rule applies. The song's files are
@@ -767,7 +828,7 @@ class LibraryTools:
         elif source == "movie":
             job.plan = self._movie_repair_plan(job, text)
         elif source == "lrclib":
-            job.plan = self._lrc_repair_plan(job, lrclib_id, allow_gap)
+            job.plan = self._lrc_repair_plan(job, lrclib_id)
         elif source == "transcribe":
             job.plan = self._transcribe_plan()
         else:
@@ -1328,16 +1389,16 @@ class LibraryTools:
             raise MovieSliceRefused(check)
         return sheet_plan(job.song_path, "movie", check.fit.srt)
 
-    def _lrc_repair_plan(self, job: SongJob, lrclib_id: int | None, allow_gap: bool) -> Plan:
+    def _lrc_repair_plan(self, job: SongJob, lrclib_id: int | None) -> Plan:
         """The plan that saves the LRCLIB match's lines, fitted to the clip, as the song's sheet.
 
-        The match is read once, so the lines that were fitted are the ones saved and, for
-        a record given by id, the ``.lrc`` the run writes. ``allow_gap`` lets a fit that
-        passed through when only its length is over the limit; a refused fit never is.
+        Only a fit is saved, whatever the match's length or the download's bar says. The match
+        is read once, so the lines that were fitted are the ones saved and, for a record given
+        by id, the ``.lrc`` the run writes.
         """
         record = self._lrc_record(job.song_path, lrclib_id)
         check = self._fit_lrc_timing(job, record)
-        if not (check.viable or (allow_gap and check.overridable)):
+        if check.fit.status != FITS:
             raise LrcTimingRefused(check)
         plan = sheet_plan(job.song_path, "lrclib", check.fit.srt)
         if lrclib_id is not None:

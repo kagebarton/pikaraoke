@@ -82,9 +82,7 @@
   .rp-check { display: block; width: 100%; min-height: 44px; padding: 0 16px; border-radius: 6px; border: 1px solid var(--dark-link); background: transparent; color: var(--dark-link); font: inherit; font-size: 15px; font-weight: 700; cursor: pointer; }
   .rp-check:disabled { opacity: 0.5; cursor: not-allowed; }
   #lt-check { margin-top: 8px; }
-  .rp-override { display: flex; align-items: center; gap: 4px; margin-top: 10px; min-height: 44px; }
-  .rp-override label { display: flex; align-items: center; gap: 12px; cursor: pointer; }
-  .rp-override input { width: 20px; height: 20px; accent-color: var(--dark-link); margin: 0; flex: none; }
+  #lt-preview-toggle, #lt-search-toggle { display: flex; }  /* one line each, or they read as one link */
   .rp-result { margin-top: 10px; }
   .rp-idle { padding: 12px; border-radius: 8px; border: 1px dashed var(--dark-border); color: var(--dark-text-muted); font-size: 13px; }
   .rp-card-head .info-tip, .rp-card-lines .info-tip { font-weight: 400; }
@@ -187,12 +185,11 @@
       movieAnswered: null, // the text Check fit's last shown answer was for
       movieSeq: 0,       // a check still loading when the text changes is for the old text
       lrcPick: LRC_MATCH ? 'disk' : null, // the match to time from: 'disk', or a search result's LRCLIB id
-      lrcCandidates: [], // LRCLIB's matches for the typed search, scored against the song's lyrics
+      lrcCandidates: [], // LRCLIB's matches for the typed search, each fitted to the clip as Check fit fits it
       lrcVideoLength: null,
       lrcSearchOpen: !LRC_MATCH, // with no match on disk the search is all there is
       lrcCard: null,     // Check fit's answer for the picked match; any other pick clears it
       lrcChecking: false, // a check is on the server; Check fit stays off until it answers, so none stack
-      lrcOverride: false, // "Use this match anyway" is ticked; a new answer or pick unticks it
       lrcSeq: 0,         // a check still loading when the pick changes is for the old pick
       lrcSearchSeq: 0,
       geniusSeq: 0,
@@ -266,8 +263,7 @@
         (state.source === 'genius' && state.genius !== null) ||
         (state.source === 'custom' && $.trim(customText()) !== '') ||  // the server checks the lyrics
         (state.source === 'movie' && state.movieCard !== null && state.movieCard.status === 'fits') ||
-        (state.source === 'lrclib' && state.lrcCard !== null &&
-          (state.lrcCard.viable || (state.lrcCard.overridable && state.lrcOverride)));
+        (state.source === 'lrclib' && state.lrcCard !== null && state.lrcCard.status === 'fits');
       $('#go').prop('disabled', !complete || state.sending);
       $('#genius-preview-toggle').prop('disabled', state.genius === null);
     }
@@ -485,27 +481,30 @@
 
     /* --------------------------------------------------------- LRCLIB timing */
 
-    // The match's key in the list: 'disk' for the song's own .lrc, else the id of a search result.
-    function isOnDisk(candidate) {
-      return LRC_MATCH !== null && candidate.id != null && candidate.id === LRC_MATCH.id;
-    }
-
     // What Check fit and Regenerate send: a search result's id, nothing for the .lrc on disk.
     function lrcId() {
       return state.lrcPick === 'disk' ? null : state.lrcPick;
     }
 
-    // The .lrc on disk first, then the search's other results; it carries its own score if the search listed it.
+    // The .lrc on disk first (key 'disk'), then the search's other results (keyed by id) in the server's
+    // order. The disk row takes the verdict of a result that is the same record with the same timing
+    // (``current``), so its Check fit gives the same verdict; one whose timing differs stays a row of its
+    // own. The id check too: ``current`` is the disk at search time, the disk row the page as loaded.
     function lrcRows() {
       var rows = LRC_MATCH ? [$.extend({ key: 'disk', current: true }, LRC_MATCH)] : [];
       $.each(state.lrcCandidates, function (i, candidate) {
-        if (isOnDisk(candidate)) {
-          $.extend(rows[0], { mapped: candidate.mapped, sheet_lines: candidate.sheet_lines, best: candidate.best });
+        if (candidate.current && rows.length && candidate.id === LRC_MATCH.id) {
+          $.extend(rows[0], { verdict: candidate.verdict, best: candidate.best });
         } else {
           rows.push($.extend({ key: candidate.id }, candidate));
         }
       });
       return rows;
+    }
+
+    // The row the pick names, if it is still listed.
+    function pickedLrcRow() {
+      return $.grep(lrcRows(), function (row) { return row.key === state.lrcPick; })[0];
     }
 
     function renderLrcMatches(message) {
@@ -515,10 +514,13 @@
       if (message) list.append(el('div', 'rp-empty', message));
       $.each(shown, function (i, row) {
         list.append(matchOption(row, 'lt-match', row.key === state.lrcPick, T.onDisk,
-          state.lrcSearchOpen && row.sheet_lines > 0, function () { pickLrc(row.key); }));
+          state.lrcSearchOpen && row.verdict ? verdictScore(row.verdict) : null,
+          function () { pickLrc(row.key); }));
       });
       list.toggleClass('is-hidden', !list.children().length);
       $('#lt-video-length').text(state.lrcVideoLength || '');
+      showTimingPreview('lt', pickedLrcRow());
+      $('#lt-preview-toggle').prop('disabled', !pickedLrcRow());
     }
 
     function lrcIdleText() {
@@ -537,8 +539,6 @@
       $('#lt-idle').toggleClass('is-hidden', state.lrcChecking || state.lrcCard !== null).text(lrcIdleText());
       $('#lt-checking').toggleClass('is-hidden', !state.lrcChecking);
       $('#lt-card').toggleClass('is-hidden', state.lrcCard === null);
-      $('#lt-override').toggleClass('is-hidden', state.lrcCard === null || !state.lrcCard.overridable);
-      $('#lt-override-box').prop('checked', state.lrcOverride);
     }
 
     // A different match is a different answer: the old one is dropped, Regenerate goes off, and a check
@@ -547,7 +547,6 @@
       state.lrcPick = key;
       state.lrcSeq++;
       state.lrcCard = null;
-      state.lrcOverride = false;
       renderLrc();
       refreshStep1();
     }
@@ -594,7 +593,6 @@
       var seq = ++state.lrcSeq;
       state.lrcChecking = true;
       state.lrcCard = null;
-      state.lrcOverride = false;
       renderLrc();
       refreshStep1();
       $.ajax({
@@ -608,8 +606,6 @@
         if (seq === state.lrcSeq) {
           state.lrcCard = card;
           showCard('lt', card);
-          $('#lt-override-tip').empty();
-          if (card.override_tip) $('#lt-override-tip').append(infoTip(card.override_tip));
         }
         renderLrc();
         refreshStep1();
@@ -623,9 +619,8 @@
 
     $('#lt-check').on('click', checkLrc);
 
-    $('#lt-override-box').on('change', function () {
-      state.lrcOverride = this.checked;
-      refreshStep1();
+    $('#lt-preview-toggle').on('click', function () {
+      toggleTimingPreview('lt', pickedLrcRow());
     });
 
     $('#genius-search').on('click', searchGenius);
@@ -657,9 +652,7 @@
       } else if (state.source === 'movie') {
         send({ source: 'movie', text: movieText() });  // the server checks the fit again
       } else if (state.source === 'lrclib') {
-        var body = { source: 'lrclib', lrclib_id: lrcId() };  // the server fits the match again
-        if (state.lrcOverride) body.allow_gap = true;  // and passes a long match only if its fit passed
-        send(body);
+        send({ source: 'lrclib', lrclib_id: lrcId() });  // the server fits the match again
       } else {
         send({ source: state.source });
       }
@@ -742,9 +735,15 @@
       return el('span', tone, candidate.fit);
     }
 
+    // The score under a row of the LRCLIB timing list: Check fit's verdict, coloured by its tone.
+    function verdictScore(verdict) {
+      var tone = { good: 'rp-good', bad: 'rp-bad', info: 'rp-muted' }[verdict.tone];
+      return el('span', tone, verdict.text);
+    }
+
     // One row of an LRCLIB match list: step 2's, and LRCLIB timing's. ``currentLabel`` names the match
-    // on disk; ``showMapped`` adds how many of the song's lines the match maps to.
-    function matchOption(candidate, name, selected, currentLabel, showMapped, onPick) {
+    // on disk; ``score``, when given, is the element saying how well the match does.
+    function matchOption(candidate, name, selected, currentLabel, score, onPick) {
       var label = el('label', 'rp-opt' + (selected ? ' is-selected' : ''));
       var input = $('<input type="radio">').attr('name', name).val(candidate.id).prop('checked', selected);
       var head = el('span', 'rp-opt-head').append(el('span', null, candidate.trackName));
@@ -752,14 +751,15 @@
       if (candidate.current) head.append(el('span', 'rp-tag', currentLabel));
       var sub = $.grep([candidate.artistName, candidate.albumName], Boolean).join(' · ');
       var fit = el('span', 'rp-fit').append(fitLine(candidate));
-      if (showMapped) fit.append(el('span', null, fill(T.matches, { n: candidate.mapped, m: candidate.sheet_lines })));
+      if (score) fit.append(score);
       label.append(input, el('span', 'rp-opt-body').append(head, el('span', 'rp-muted', sub), fit));
       input.on('change', onPick);
       return label;
     }
 
     function lrclibOption(candidate) {
-      return matchOption(candidate, 'lrclib', state.lrclib === candidate.id, T.current, true,
+      var score = el('span', null, fill(T.matches, { n: candidate.mapped, m: candidate.sheet_lines }));
+      return matchOption(candidate, 'lrclib', state.lrclib === candidate.id, T.current, score,
         function () { selectLrclib(candidate.id); });
     }
 
@@ -778,7 +778,7 @@
       $('#lrclib-results input').each(function () {
         $(this).closest('.rp-opt').toggleClass('is-selected', $(this).prop('checked'));
       });
-      showTimingPreview();
+      showTimingPreview('lrclib', pickedCandidate());
       refreshStep2();
     }
 
@@ -788,7 +788,7 @@
       $.each(state.candidates, function (i, candidate) { list.append(lrclibOption(candidate)); });
       list.append(noneOption());
       $('#video-length').text(state.videoLength || '');
-      showTimingPreview();
+      showTimingPreview('lrclib', pickedCandidate());
       refreshStep2();
     }
 
@@ -796,11 +796,20 @@
       return $.grep(state.candidates, function (c) { return c.id === state.lrclib; })[0];
     }
 
-    function showTimingPreview() {
-      var box = $('#lrclib-preview');
+    // The timing preview of an LRCLIB list (``which``: 'lrclib' for step 2, 'lt' for LRCLIB timing) shows the
+    // ``picked`` match's lines with LRCLIB's own times. Open, it follows the pick and closes when none is left.
+    function showTimingPreview(which, picked) {
+      var box = $('#' + which + '-preview');
       if (box.hasClass('is-hidden')) return;
-      var candidate = pickedCandidate();
-      if (candidate) box.text(candidate.syncedLyrics); else closePreview('lrclib');
+      if (picked) box.text(picked.syncedLyrics); else closePreview(which);
+    }
+
+    function toggleTimingPreview(which, picked) {
+      var box = $('#' + which + '-preview');
+      if (!box.hasClass('is-hidden')) { closePreview(which); return; }
+      box.removeClass('is-hidden');
+      $('#' + which + '-preview-toggle').text(T.hidePreview);
+      showTimingPreview(which, picked);
     }
 
     function refreshStep2() {
@@ -815,11 +824,7 @@
     });
 
     $('#lrclib-preview-toggle').on('click', function () {
-      var box = $('#lrclib-preview');
-      if (!box.hasClass('is-hidden')) { closePreview('lrclib'); return; }
-      box.removeClass('is-hidden');
-      $(this).text(T.hidePreview);
-      showTimingPreview();
+      toggleTimingPreview('lrclib', pickedCandidate());
     });
 
     $('#send').on('click', function () {
@@ -941,13 +946,11 @@
       <div class="rp-sec"><span>{% trans %}Results{% endtrans %}</span><span id="lt-video-length"></span></div>
     </div>
     <div id="lt-matches" class="rp-list is-hidden" style="margin-top: 0"></div>
+    <button type="button" id="lt-preview-toggle" class="rp-link" disabled>{% trans %}Preview selected timing{% endtrans %}</button>
+    <div id="lt-preview" class="rp-preview is-hidden"></div>
     <button type="button" id="lt-search-toggle" class="rp-link">{% trans %}Search LRCLIB{% endtrans %}</button>
     <button type="button" id="lt-check" class="rp-check" disabled>{% trans %}Check fit{% endtrans %}</button>
     {{ answer_area('lt', _('Finding where this match sits in the clip…'), stretches=True) }}
-    <div id="lt-override" class="rp-override is-hidden">
-      <label><input type="checkbox" id="lt-override-box"><span>{% trans %}Use this match anyway{% endtrans %}</span></label>
-      <span id="lt-override-tip"></span>
-    </div>
   </div>
 
   <div id="movie-section" class="is-hidden">

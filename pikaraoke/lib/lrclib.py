@@ -421,7 +421,8 @@ def read_lrc(path: Path) -> tuple[str, dict]:
     ``synced_text`` is the full file (its header tags are harmless to the cue
     parser); ``record_meta`` reconstructs provenance from the ID-tag header.
     """
-    text = path.read_text(encoding="utf-8")
+    # utf-8-sig: a hand-placed file saved with a byte-order mark keeps its first tag.
+    text = path.read_text(encoding="utf-8-sig")
     meta: dict = {}
     for line in text.splitlines():
         m = _ID_TAG_RE.match(line.strip())
@@ -441,9 +442,20 @@ def read_lrc(path: Path) -> tuple[str, dict]:
     return text, meta
 
 
+def without_id_tags(text: str) -> str:
+    """A persisted ``.lrc``'s text without its ID-tag header, as the record's own synced
+    lyrics read: what a person reads, and what compares with the record."""
+    return "".join(
+        line
+        for line in text.splitlines(keepends=True)
+        if _LRC_STAMP.match(line.strip()) or not _ID_TAG_RE.match(line.strip())
+    )
+
+
 def _format_tag(tag: str, value: object) -> str:
     """An LRC ID tag with the value sanitised so it can't break the brackets."""
-    safe = str(value).replace("\n", " ").replace("]", ")")
+    # Every line break the reader splits on, not just "\n", or the tag reads back as two lines.
+    safe = " ".join(str(value).splitlines()).replace("]", ")")
     return f"[{tag}:{safe}]"
 
 

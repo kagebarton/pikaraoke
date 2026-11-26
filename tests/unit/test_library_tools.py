@@ -19,7 +19,7 @@ from unittest.mock import MagicMock
 import pytest
 import srt
 
-from pikaraoke.lib import library_status, lrc_auto_timing, lrclib
+from pikaraoke.lib import library_status, lrc_auto_pick, lrc_auto_timing, lrclib
 from pikaraoke.lib.alignment_capture import SCHEMA_VERSION
 from pikaraoke.lib.events import EventSystem
 from pikaraoke.lib.genius import (
@@ -42,7 +42,6 @@ from pikaraoke.lib.library_regen import (
 )
 from pikaraoke.lib.library_tools import (
     CUSTOM_SHEET_MAX_CHARS,
-    LRC_MAX_GAP_S,
     MOVIE_SUBTITLES_MAX_CHARS,
     PLAYLIST_NOT_A_LINK,
     PLAYLIST_ONE_VIDEO,
@@ -61,6 +60,7 @@ from pikaraoke.lib.song_list import SongList
 from pikaraoke.lib.song_manager import SongManager
 from pikaraoke.lib.srt_cues import cue_spans_from_srt, cues_to_srt
 from pikaraoke.lib.srt_slice_fit import (
+    ASR,
     DISAGREE,
     FITS,
     NO_REFERENCE,
@@ -69,6 +69,7 @@ from pikaraoke.lib.srt_slice_fit import (
     TOO_FEW,
     TOO_LONG,
     fit_slice,
+    heard_streams,
 )
 from pikaraoke.lib.word_edit import WordsCleaned, WordSheet
 from tests.unit.movie_slices import (
@@ -1011,11 +1012,6 @@ class TestRepair:
         assert regen.reset is True
         assert regen.song.plan.kind == "transcribe"
 
-    def test_the_other_sources_ignore_allow_gap(self, tmp_path, song):
-        regen = self.repaired(tmp_path, song, "transcribe", allow_gap=True)
-
-        assert regen.song.plan.kind == "transcribe"
-
     def test_backs_up_only_that_song(self, tmp_path, song):
         other = make_video(tmp_path, "B---bbbbbbbbbbb")
         genius_bundle(tmp_path, other.stem)
@@ -1368,8 +1364,8 @@ LRC_RECORD = {
 
 
 class TestLrcTimingRepair:
-    """Repair with an LRCLIB match's own line times: the fit runs again here, and only a viable
-    one is queued."""
+    """Repair with an LRCLIB match's own line times: the fit runs again here, and only a fit is
+    queued, whatever the match's length."""
 
     @pytest.fixture
     def song(self, tmp_path):
@@ -1409,8 +1405,7 @@ class TestLrcTimingRepair:
 
         check = tools.check_lrc_timing(str(song), None)
 
-        assert (check.fit.status, check.gap_s, check.viable) == (FITS, 0, True)
-        assert check.overridable is False
+        assert (check.fit.status, check.gap_s, check.refusal) == (FITS, 0, None)
         assert check.clip_s == CLIP_S
         assert (check.record["id"], check.record["trackName"]) == (11, "Invented Song")
         assert check.regenerate_helps is True
@@ -1439,45 +1434,25 @@ class TestLrcTimingRepair:
         monkeypatch.setattr(lrclib, "get_record", MagicMock(side_effect=AssertionError("fetched")))
         monkeypatch.setattr(lrclib, "search_query", lambda query: [{**LRC_RECORD, "id": 13}])
         tools, _ = make_tools(tmp_path, [str(song)])
-        tools.lrclib_candidates(str(song), ["one"], "t a")
+        tools.lrc_timing_candidates(str(song), "t a")
 
         assert tools.check_lrc_timing(str(song), 13).record["id"] == 13
 
-    @pytest.mark.parametrize(
-        ("gap", "viable"),
-        [
-            (0, True),
-            (LRC_MAX_GAP_S, True),
-            (-LRC_MAX_GAP_S, True),
-            (LRC_MAX_GAP_S + 1, False),
-            (-LRC_MAX_GAP_S - 1, False),
-        ],
-    )
-    def test_the_match_may_be_a_little_longer_or_shorter_than_the_clip(
-        self, tmp_path, song, gap, viable
-    ):
-        self.write_match(song, {**LRC_RECORD, "duration": CLIP_S + gap})
-        tools, _ = make_tools(tmp_path, [str(song)])
+    @pytest.mark.parametrize("gap", [0, 14, -14, 35, -35, None])
+    def test_a_fit_may_time_the_song_whatever_the_matchs_length(self, tmp_path, song, gap):
+        self.write_match(song, {**LRC_RECORD, "duration": None if gap is None else CLIP_S + gap})
+        tools, processing = make_tools(tmp_path, [str(song)])
 
         check = tools.check_lrc_timing(str(song), None)
+        tools.repair(str(song), "lrclib")
 
-        assert check.fit.status == FITS  # the lines fit either way: only the length is judged
-        assert (check.gap_s, check.viable) == (gap, viable)
-        assert check.overridable is not viable
+        assert (check.fit.status, check.gap_s, check.refusal) == (FITS, gap, None)
+        plan = processing.enqueue_regen.call_args.args[0].song.plan
+        assert plan.seed == {"lyrics_origin": "lrclib_srt"}
+        assert plan.custom_text == check.fit.srt
 
-    def test_a_match_with_no_length_is_not_viable(self, tmp_path, song):
-        self.write_match(song, {**LRC_RECORD, "duration": None})
-        tools, _ = make_tools(tmp_path, [str(song)])
-
-        check = tools.check_lrc_timing(str(song), None)
-
-        assert (check.fit.status, check.gap_s, check.viable) == (FITS, None, False)
-        assert check.overridable is True
-
-    @pytest.mark.parametrize("gap", [0, LRC_MAX_GAP_S + 38])
-    def test_a_fit_that_is_refused_is_not_viable_or_overridable_whatever_the_length(
-        self, tmp_path, song, gap
-    ):
+    @pytest.mark.parametrize("gap", [0, 38])
+    def test_a_fit_that_is_refused_says_so_whatever_the_length(self, tmp_path, song, gap):
         self.write_match(
             song,
             {
@@ -1491,7 +1466,7 @@ class TestLrcTimingRepair:
         check = tools.check_lrc_timing(str(song), None)
 
         assert (check.fit.status, check.fit.reason, check.gap_s) == (REFUSED, TOO_FEW, gap)
-        assert (check.viable, check.overridable) == (False, False)
+        assert check.refusal == lrc_auto_pick.NO_FIT
 
     def test_a_match_with_no_timed_lines_is_refused_as_not_srt(self, tmp_path, song):
         self.write_match(song, {**LRC_RECORD, "syncedLyrics": "no stamps here\n"})
@@ -1507,17 +1482,16 @@ class TestLrcTimingRepair:
 
         check = tools.check_lrc_timing(str(video), None)
 
-        assert (check.fit.status, check.viable, check.overridable, check.regenerate_helps) == (
+        assert (check.fit.status, check.refusal, check.regenerate_helps) == (
             NO_REFERENCE,
-            False,
-            False,
+            lrc_auto_pick.NO_FIT,
             True,
         )
 
-    def test_lines_heard_far_from_their_time_are_flagged_and_do_not_stop_a_viable_fit(
+    def test_lines_heard_far_from_their_time_are_flagged_and_do_not_stop_a_fit(
         self, tmp_path, song
     ):
-        """Decision 4: the admin reads the flagged lines, then confirms."""
+        """The admin reads the flagged lines, then confirms: the bar's refusal is a warning here."""
         self.write_match(
             song,
             {**LRC_RECORD, "syncedLyrics": lrc_slice(offset=lambda k: 20.0 if k >= 8 else 0.0)},
@@ -1526,8 +1500,9 @@ class TestLrcTimingRepair:
 
         check = tools.check_lrc_timing(str(song), None)
 
-        assert check.viable is True
+        assert (check.fit.status, check.refusal) == (FITS, lrc_auto_pick.MISTIMED)
         assert check.fit.mistimed == (8, 9, 10, 11)
+        assert self.repaired(tmp_path, song).song.plan.custom_text == check.fit.srt
 
     @pytest.mark.parametrize("remove", ["missing", "skipped"])
     def test_a_song_with_no_usable_lrc_and_no_id_says_to_search(self, tmp_path, song, remove):
@@ -1583,7 +1558,7 @@ class TestLrcTimingRepair:
         with pytest.raises(RegenError, match="video songs only"):
             tools.check_lrc_timing(str(mp3), None)
 
-    def test_a_viable_match_queues_the_fitted_lines_as_the_songs_sheet(self, tmp_path, song):
+    def test_a_fit_queues_the_fitted_lines_as_the_songs_sheet(self, tmp_path, song):
         self.write_match(song, {**LRC_RECORD, "syncedLyrics": lrc_slice(offset=lambda k: 3.0)})
 
         regen = self.repaired(tmp_path, song)
@@ -1617,7 +1592,7 @@ class TestLrcTimingRepair:
         listed = {**LRC_RECORD, "id": 14, "trackName": "Listed"}
         monkeypatch.setattr(lrclib, "search_query", lambda query: [listed])
         tools, processing = make_tools(tmp_path, [str(song)])
-        tools.lrclib_candidates(str(song), ["one"], "t a")
+        tools.lrc_timing_candidates(str(song), "t a")
 
         tools.repair(str(song), "lrclib", lrclib_id=14)
 
@@ -1639,36 +1614,8 @@ class TestLrcTimingRepair:
         assert sheet.read_text(encoding="utf-8") == "the old words\n"
         return refused.value
 
-    @pytest.mark.parametrize("kwargs", [{}, {"allow_gap": False}], ids=["default", "false"])
-    def test_a_match_too_far_off_in_length_changes_nothing(self, tmp_path, song, kwargs):
-        self.write_match(song, {**LRC_RECORD, "duration": CLIP_S + 38})
-
-        check = self.refused(tmp_path, song, **kwargs).check
-
-        assert (check.fit.status, check.gap_s, check.viable) == (FITS, 38, False)
-
-    @pytest.mark.parametrize("gap", [38, None])
-    def test_a_fit_that_passes_is_queued_past_the_length_limit_when_the_gap_is_allowed(
-        self, tmp_path, song, gap
-    ):
-        self.write_match(song, {**LRC_RECORD, "duration": None if gap is None else CLIP_S + gap})
-        tools, processing = make_tools(tmp_path, [str(song)])
-        check = tools.check_lrc_timing(str(song), None)
-
-        tools.repair(str(song), "lrclib", allow_gap=True)
-
-        assert (check.viable, check.overridable) == (False, True)
-        regen = processing.enqueue_regen.call_args.args[0]
-        assert regen.song.plan.seed == {"lyrics_origin": "lrclib_srt"}
-        assert regen.song.plan.custom_text == check.fit.srt
-
-    def test_allowing_the_gap_changes_nothing_for_a_match_within_the_limit(self, tmp_path, song):
-        regen = self.repaired(tmp_path, song, allow_gap=True)
-
-        assert regen.song.plan.seed == {"lyrics_origin": "lrclib_srt"}
-
     @pytest.mark.parametrize("gap", [0, 38])
-    def test_a_fit_that_is_refused_stays_refused_when_the_gap_is_allowed(self, tmp_path, song, gap):
+    def test_a_fit_that_is_refused_changes_nothing_whatever_the_length(self, tmp_path, song, gap):
         self.write_match(
             song,
             {
@@ -1677,35 +1624,6 @@ class TestLrcTimingRepair:
                 "syncedLyrics": lrc_slice(lines=range(40, 52)),
             },
         )
-
-        check = self.refused(tmp_path, song, allow_gap=True).check
-
-        assert (check.fit.status, check.overridable) == (REFUSED, False)
-
-    def test_allowing_the_gap_passes_only_what_the_repairs_own_fit_allows(
-        self, tmp_path, song, monkeypatch
-    ):
-        """The first fit (the preview's) is overridable; the repair's own second fit is refused."""
-        self.write_match(song, {**LRC_RECORD, "duration": CLIP_S + 38})
-        real = fit_slice
-        calls = []
-
-        def second_fit_differs(srt_text, streams, length):
-            calls.append(1)
-            return real(srt_text if len(calls) == 1 else "", streams, length)
-
-        monkeypatch.setattr("pikaraoke.lib.library_tools.fit_slice", second_fit_differs)
-        tools, processing = make_tools(tmp_path, [str(song)])
-
-        assert tools.check_lrc_timing(str(song), None).overridable is True
-        with pytest.raises(LrcTimingRefused) as refused:
-            tools.repair(str(song), "lrclib", allow_gap=True)
-
-        assert (refused.value.check.fit.status, refused.value.check.overridable) == (NOT_SRT, False)
-        processing.enqueue_regen.assert_not_called()
-
-    def test_a_fit_that_is_refused_changes_nothing(self, tmp_path, song):
-        self.write_match(song, {**LRC_RECORD, "syncedLyrics": lrc_slice(lines=range(40, 52))})
 
         check = self.refused(tmp_path, song).check
 
@@ -1723,7 +1641,7 @@ class TestLrcTimingRepair:
         monkeypatch.setattr("pikaraoke.lib.library_tools.fit_slice", second_fit_differs)
         tools, processing = make_tools(tmp_path, [str(song)])
 
-        assert tools.check_lrc_timing(str(song), None).viable is True
+        assert tools.check_lrc_timing(str(song), None).fit.status == FITS
         with pytest.raises(LrcTimingRefused) as refused:
             tools.repair(str(song), "lrclib")
 
@@ -1756,25 +1674,243 @@ class TestLrcTimingRepair:
         assert processing.enqueue_regen.call_args.args[0].song.plan.custom_text == check.fit.srt
 
 
-class TestCurrentLines:
-    """What an LRCLIB timing search scores its matches against."""
+class TestLrcTimingCandidates:
+    """The LRCLIB timing search: every match fitted as Check fit fits it, in the download's order."""
 
-    def lines(self, tmp_path, song):
-        tools, _ = make_tools(tmp_path, [str(song)])
-        return tools.current_lines(str(song))
+    LATE = lrc_slice(offset=lambda k: 20.0 if k >= 8 else 0.0)  # fits, with lines far from time
+    OFF = lrc_slice(lines=range(40, 52))  # words the clip never sings: refused
 
-    def test_the_lines_the_last_run_timed(self, tmp_path):
+    @pytest.fixture
+    def song(self, tmp_path):
+        """A song with heard words and the LRC on disk (record 11)."""
         [video] = make_videos(tmp_path, "A---aaaaaaaaaaa")
-        write_bundle(tmp_path, video.stem, lyrics={"origin": "genius", "lines": ["one", "two"]})
+        write_bundle(
+            tmp_path,
+            video.stem,
+            lyrics={"origin": "genius", "genius": GENIUS, "lines": ["one", "two"]},
+            media_duration_s=CLIP_S,
+            transcribe_words=heard_words(),
+        )
+        TestLrcTimingRepair.write_match(video, LRC_RECORD)
+        return video
 
-        assert self.lines(tmp_path, video) == ["one", "two"]
+    @staticmethod
+    def record(record_id: int, text: str | None = None, **fields) -> dict:
+        return {**LRC_RECORD, "id": record_id, "syncedLyrics": text or lrc_slice(), **fields}
 
-    def test_a_song_with_no_bundle_or_no_lines_has_none(self, tmp_path):
-        [video, bare] = make_videos(tmp_path, "A---aaaaaaaaaaa", "B---bbbbbbbbbbb")
-        write_bundle(tmp_path, bare.stem, lyrics={"origin": "srt"})
+    def search(self, tmp_path, song, records, monkeypatch):
+        """The candidates for a search that finds ``records``, and the tools that made them."""
+        monkeypatch.setattr(lrclib, "search_query", lambda query: records)
+        tools, _ = make_tools(tmp_path, [str(song)])
+        return tools.lrc_timing_candidates(str(song), "t a"), tools
 
-        assert self.lines(tmp_path, video) == []
-        assert self.lines(tmp_path, bare) == []
+    def test_the_passing_record_comes_first_then_the_rest_in_the_searchs_order(
+        self, tmp_path, song, monkeypatch
+    ):
+        records = [
+            self.record(1, self.LATE),
+            self.record(2, self.OFF),
+            self.record(3),
+            self.record(4, self.LATE, trackName="Another"),
+        ]
+
+        found, _ = self.search(tmp_path, song, records, monkeypatch)
+
+        assert [(c["id"], c["best"]) for c in found["candidates"]] == [
+            (3, True),
+            (1, False),
+            (2, False),
+            (4, False),
+        ]
+        assert found["video_duration_s"] == CLIP_S
+
+    def test_best_is_the_first_only_and_only_when_it_passes(self, tmp_path, song, monkeypatch):
+        records = [self.record(1, self.LATE), self.record(2, self.OFF)]
+
+        found, _ = self.search(tmp_path, song, records, monkeypatch)
+
+        assert [c["id"] for c in found["candidates"]] == [1, 2]
+        assert [c["best"] for c in found["candidates"]] == [False, False]
+
+    def test_each_candidate_carries_the_check_a_check_fit_of_it_makes(
+        self, tmp_path, song, monkeypatch
+    ):
+        records = [
+            self.record(1, self.LATE),
+            self.record(2, self.OFF, duration=CLIP_S + 38),
+            self.record(3),
+        ]
+        found, tools = self.search(tmp_path, song, records, monkeypatch)
+        monkeypatch.setattr(lrclib, "get_record", MagicMock(side_effect=AssertionError("fetched")))
+
+        for candidate in found["candidates"]:
+            assert candidate["check"] == tools.check_lrc_timing(str(song), candidate["id"])
+
+        by_id = {c["id"]: c["check"] for c in found["candidates"]}
+        assert (by_id[3].fit.status, by_id[3].refusal) == (FITS, None)
+        assert (by_id[1].fit.status, by_id[1].refusal) == (FITS, lrc_auto_pick.MISTIMED)
+        assert (by_id[2].fit.status, by_id[2].refusal) == (REFUSED, lrc_auto_pick.NO_FIT)
+
+    def test_a_candidates_refusal_is_the_bars_own(self, tmp_path, song, monkeypatch):
+        records = [self.record(1, self.LATE), self.record(2, self.OFF), self.record(3)]
+        monkeypatch.setattr(lrclib, "search_query", lambda query: records)
+        clip_streams = heard_streams({"transcribe_words": heard_words()}, None)
+
+        found, _ = self.search(tmp_path, song, records, monkeypatch)
+
+        entries = lrc_auto_pick.evaluate(records, clip_streams, CLIP_S)
+        assert [c["check"].refusal for c in found["candidates"]] == [e.refusal for e in entries]
+        assert [c["id"] for c in found["candidates"]] == [e.record["id"] for e in entries]
+
+    def test_the_candidate_names_its_match_and_how_far_its_length_is(
+        self, tmp_path, song, monkeypatch
+    ):
+        found, _ = self.search(tmp_path, song, [self.record(5, duration=CLIP_S + 9)], monkeypatch)
+
+        [candidate] = found["candidates"]
+        assert (candidate["id"], candidate["trackName"], candidate["albumName"]) == (
+            5,
+            "Invented Song",
+            "Invented Album",
+        )
+        assert (candidate["duration_diff_s"], candidate["syncedLyrics"]) == (9, lrc_slice())
+        assert {"mapped", "sheet_lines"}.isdisjoint(candidate)
+
+    def test_current_is_the_match_the_lrc_on_disk_records(self, tmp_path, song, monkeypatch):
+        found, _ = self.search(tmp_path, song, [self.record(11), self.record(12)], monkeypatch)
+
+        assert {c["id"]: c["current"] for c in found["candidates"]} == {11: True, 12: False}
+
+    def test_the_lrc_on_disk_with_other_times_is_not_current(self, tmp_path, song, monkeypatch):
+        """A hand-edited .lrc keeps its record's id, but its Check fit fits other times."""
+        TestLrcTimingRepair.write_match(song, {**LRC_RECORD, "syncedLyrics": self.LATE})
+
+        found, _ = self.search(tmp_path, song, [self.record(11)], monkeypatch)
+
+        assert [c["current"] for c in found["candidates"]] == [False]
+
+    @pytest.mark.parametrize("extra", ["[offset:+200]", "[by:uploader]", "[ti:Song]", "[00:5.20]"])
+    def test_a_record_with_tag_shaped_lines_is_current_once_written(
+        self, tmp_path, song, monkeypatch, extra
+    ):
+        """Lines the disk side reads as ID tags are dropped from the record's side too."""
+        record = self.record(11, f"{extra}\n{lrc_slice()}")
+        TestLrcTimingRepair.write_match(song, record)
+
+        found, _ = self.search(tmp_path, song, [record], monkeypatch)
+
+        assert [c["current"] for c in found["candidates"]] == [True]
+
+    @pytest.mark.parametrize("on_disk", ["marker", "not-utf8"])
+    def test_no_candidate_is_current_without_a_readable_match_on_disk(
+        self, tmp_path, song, monkeypatch, on_disk
+    ):
+        lrc = lrclib.lrc_path(song)
+        if on_disk == "marker":
+            lrclib.write_skip_marker(lrc)
+        else:
+            lrc.write_bytes("[ti:Caf\xe9]\n".encode("latin-1"))
+
+        found, _ = self.search(tmp_path, song, [self.record(11)], monkeypatch)
+
+        assert [c["current"] for c in found["candidates"]] == [False]
+
+    def test_a_record_without_synced_lyrics_is_left_out(self, tmp_path, song, monkeypatch):
+        plain = {"id": 3, "trackName": "Plain only", "syncedLyrics": None}
+
+        found, _ = self.search(tmp_path, song, [plain, self.record(1)], monkeypatch)
+
+        assert [c["id"] for c in found["candidates"]] == [1]
+
+    def test_no_matches_is_an_empty_list(self, tmp_path, song, monkeypatch):
+        found, _ = self.search(tmp_path, song, [], monkeypatch)
+
+        assert found == {"video_duration_s": CLIP_S, "candidates": []}
+
+    def test_a_song_with_no_heard_words_says_it_cannot_check_any_and_picks_none(
+        self, tmp_path, monkeypatch
+    ):
+        [video] = make_videos(tmp_path, "A---aaaaaaaaaaa")
+        write_bundle(tmp_path, video.stem, lyrics={"origin": "srt"}, media_duration_s=CLIP_S)
+
+        found, _ = self.search(tmp_path, video, [self.record(1), self.record(2)], monkeypatch)
+
+        checks = [c["check"] for c in found["candidates"]]
+        assert [c.fit.status for c in checks] == [NO_REFERENCE, NO_REFERENCE]
+        assert [c.regenerate_helps for c in checks] == [True, True]
+        assert [c["best"] for c in found["candidates"]] == [False, False]
+
+    def test_a_song_with_no_bundle_is_checked_against_nothing_too(self, tmp_path, monkeypatch):
+        [video] = make_videos(tmp_path, "A---aaaaaaaaaaa")
+        monkeypatch.setattr("pikaraoke.lib.library_regen.probe_duration", lambda path: CLIP_S)
+
+        found, _ = self.search(tmp_path, video, [self.record(1)], monkeypatch)
+
+        [candidate] = found["candidates"]
+        assert (candidate["check"].fit.status, candidate["check"].regenerate_helps) == (
+            NO_REFERENCE,
+            False,
+        )
+        assert candidate["best"] is False
+
+    def test_the_youtube_auto_caption_is_a_stream_the_rows_are_fitted_to(
+        self, tmp_path, monkeypatch
+    ):
+        [video] = make_videos(tmp_path, "A---aaaaaaaaaaa")
+        write_bundle(tmp_path, video.stem, lyrics={"origin": "srt"}, media_duration_s=CLIP_S)
+        asr = tmp_path / "subtitles" / f"{video.stem}.en.asr.json3"
+        asr.parent.mkdir()
+        asr.write_text(asr_json3(), encoding="utf-8")
+
+        found, _ = self.search(tmp_path, video, [self.record(1)], monkeypatch)
+
+        [candidate] = found["candidates"]
+        assert (candidate["check"].fit.status, candidate["check"].fit.heard_source) == (FITS, ASR)
+        assert candidate["best"] is True
+
+    def test_the_listed_records_are_remembered_for_the_repair(self, tmp_path, song, monkeypatch):
+        listed = self.record(14, trackName="Listed")
+        monkeypatch.setattr(lrclib, "get_record", MagicMock(side_effect=AssertionError("fetched")))
+        monkeypatch.setattr(lrclib, "search_query", lambda query: [listed])
+        tools, processing = make_tools(tmp_path, [str(song)])
+        tools.lrc_timing_candidates(str(song), "t a")
+
+        tools.repair(str(song), "lrclib", lrclib_id=14)
+
+        assert processing.enqueue_regen.call_args.args[0].song.plan.lrclib_record is listed
+
+    def test_lrclib_out_of_reach_raises(self, tmp_path, song, monkeypatch):
+        def search_query(query):
+            raise lrclib.LrclibUnavailable("timed out")
+
+        monkeypatch.setattr(lrclib, "search_query", search_query)
+        tools, _ = make_tools(tmp_path, [str(song)])
+
+        with pytest.raises(lrclib.LrclibUnavailable):
+            tools.lrc_timing_candidates(str(song), "t a")
+
+    def test_a_clip_whose_length_cannot_be_read_is_refused_before_lrclib_is_asked(
+        self, tmp_path, monkeypatch
+    ):
+        [video] = make_videos(tmp_path, "A---aaaaaaaaaaa")
+        write_bundle(tmp_path, video.stem, lyrics={"origin": "srt"}, transcribe_words=heard_words())
+        monkeypatch.setattr("pikaraoke.lib.library_regen.probe_duration", lambda path: None)
+        asked = MagicMock(return_value=[])
+        monkeypatch.setattr(lrclib, "search_query", asked)
+        tools, _ = make_tools(tmp_path, [str(video)])
+
+        with pytest.raises(RegenError, match="clip's length"):
+            tools.lrc_timing_candidates(str(video), "t a")
+
+        asked.assert_not_called()
+
+    def test_the_search_takes_video_songs_only(self, tmp_path):
+        mp3 = tmp_path / "Track---aaaaaaaaaaa.mp3"
+        mp3.write_bytes(b"")
+        tools, _ = make_tools(tmp_path, [str(mp3)])
+
+        with pytest.raises(RegenError, match="video songs only"):
+            tools.lrc_timing_candidates(str(mp3), "t a")
 
 
 class TestCustomStart:
@@ -2019,22 +2155,65 @@ class TestLrclibCandidates:
         assert (full["duration_diff_s"], partial["duration_diff_s"]) == (-2, 97)
         assert full["syncedLyrics"] == records[0]["syncedLyrics"]
 
-    def test_best_is_the_candidate_the_selection_rule_picks(self, tmp_path, song, monkeypatch):
-        records = [{**RECORD, "id": 2, "duration": 254.0}, self.full(id=1, duration=300.0)]
-        tools, _ = self.tools(tmp_path, song, records, monkeypatch)
+    @pytest.fixture
+    def heard_song(self, tmp_path):
+        """A song with heard words, so the download's check has something to fit against."""
+        [video] = make_videos(tmp_path, "A---aaaaaaaaaaa")
+        write_bundle(
+            tmp_path,
+            video.stem,
+            lyrics={"origin": "genius", "genius": GENIUS, "lines": ["one", "two"]},
+            media_duration_s=CLIP_S,
+            transcribe_words=heard_words(),
+        )
+        return video
+
+    def test_best_is_the_record_the_download_would_pick(self, tmp_path, heard_song, monkeypatch):
+        records = [
+            {**LRC_RECORD, "id": 1, "syncedLyrics": TestLrcTimingCandidates.OFF},
+            {**LRC_RECORD, "id": 2, "syncedLyrics": lrc_slice()},
+        ]
+        tools, _ = self.tools(tmp_path, heard_song, records, monkeypatch)
+
+        found = tools.lrclib_candidates(str(heard_song), SHEET, "t a")
+
+        # The search's order stays; only the one the download would pick is marked.
+        assert [(c["id"], c["best"]) for c in found["candidates"]] == [(1, False), (2, True)]
+
+    def test_nothing_is_best_when_no_record_passes_the_downloads_check(
+        self, tmp_path, heard_song, monkeypatch
+    ):
+        records = [{**LRC_RECORD, "id": 1, "syncedLyrics": TestLrcTimingCandidates.OFF}]
+        tools, _ = self.tools(tmp_path, heard_song, records, monkeypatch)
+
+        found = tools.lrclib_candidates(str(heard_song), SHEET, "t a")
+
+        assert [c["best"] for c in found["candidates"]] == [False]
+
+    def test_nothing_is_best_for_a_song_with_no_heard_words(self, tmp_path, song, monkeypatch):
+        tools, _ = self.tools(tmp_path, song, [self.full(id=1)], monkeypatch)
 
         found = tools.lrclib_candidates(str(song), SHEET, "t a")
 
-        assert [(c["id"], c["best"]) for c in found["candidates"]] == [(2, False), (1, True)]
+        assert [c["best"] for c in found["candidates"]] == [False]
 
     def test_current_is_the_match_the_lrc_on_disk_records(self, tmp_path, song, monkeypatch):
-        lrclib.write_lrc(lrclib.lrc_path(song), {**RECORD, "id": 2})
+        lrclib.write_lrc(lrclib.lrc_path(song), self.full(id=2))
         records = [self.full(id=1), self.full(id=2)]
         tools, _ = self.tools(tmp_path, song, records, monkeypatch)
 
         found = tools.lrclib_candidates(str(song), SHEET, "t a")
 
         assert [(c["id"], c["current"]) for c in found["candidates"]] == [(1, False), (2, True)]
+
+    def test_the_lrc_on_disk_with_other_times_is_not_current(self, tmp_path, song, monkeypatch):
+        """The same rule as LRCLIB timing's list: a hand-edited .lrc keeps its record's id."""
+        lrclib.write_lrc(lrclib.lrc_path(song), {**RECORD, "id": 2})
+        tools, _ = self.tools(tmp_path, song, [self.full(id=2)], monkeypatch)
+
+        found = tools.lrclib_candidates(str(song), SHEET, "t a")
+
+        assert [c["current"] for c in found["candidates"]] == [False]
 
     @pytest.mark.parametrize("on_disk", ["marker", "not-utf8", "none"])
     def test_no_candidate_is_current_without_a_readable_match_on_disk(
