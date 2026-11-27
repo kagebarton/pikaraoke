@@ -1,27 +1,128 @@
 {% extends 'base.html' %}
 {% from 'search_result.html' import result_card %}
 {% from 'info_tip.html' import info_tip %}
+{% block styles %}
+<link rel="stylesheet" href="{{ url_for('static', filename='phone-rows.css') }}">
+{% endblock %}
 {% block scripts %}
 <script src="{{ url_for('static', filename='library-pages.js') }}"></script>
 <style>
+	/* --- The search row, Advanced and the results label ------- */
+	/* The row pins to the top (phone-rows.css .pin-top, which bleeds to the card's edges), so it
+	   takes the card's side inset itself. */
+	#search-form {
+		display: flex;
+		gap: 8px;
+		margin: 0 20px;
+	}
+	/* The page's dark fields: the search box, Advanced's link, the dialog's typed search and its list. */
+	#search-input,
+	#direct-download-url,
+	#lyrics-custom-input,
+	#lyrics-select-wrap select {
+		border-radius: 6px;
+		background-color: var(--dark-bg-secondary);
+		color: var(--dark-text-primary);
+	}
+	#search-input,
+	#direct-download-url,
+	#lyrics-custom-input {
+		height: 44px;
+		padding: 0 12px;
+	}
+	/* The search box and the dialog's typed search each fill their row beside a button. */
+	#search-input,
+	#lyrics-custom-input {
+		flex: 1;
+		width: auto;
+		min-width: 0;
+	}
+	/* The grey .button at the phone pages' size. Its text colour comes from the theme, which also
+	   greys it while disabled and recolours it for a result. */
+	#search-link,
+	#direct-download-button,
+	#lyrics-custom-btn,
+	#show-more {
+		height: 44px;
+		border-radius: 6px;
+		font-size: 15px;
+		font-weight: 700;
+	}
+	#search-link,
+	#direct-download-button,
+	#lyrics-custom-btn {
+		padding: 0 16px;
+	}
+	#search-options {
+		display: flex;
+		justify-content: flex-end;
+		align-items: center;
+		gap: 16px;
+	}
+	#search-options > * {
+		display: flex;
+		align-items: center;
+		min-height: 44px;
+		font-size: 15px;
+	}
+	#clear-search {
+		color: var(--dark-danger-text);
+		cursor: pointer;
+	}
+	#search-options label {
+		color: var(--dark-text-light);
+	}
+	/* Advanced: an inset on the card. Its URL field is a step darker than the inset so it shows. */
+	#advanced-settings {
+		margin-top: 10px;
+		padding: 16px;
+		border-radius: 6px;
+		background-color: var(--dark-bg-secondary);
+	}
+	#advanced-settings hr {
+		height: 1px;
+		background-color: var(--dark-bg-raised);
+	}
+	#advanced-settings .label {
+		margin-bottom: 4px;
+		font-size: 13px;
+		font-weight: 400;
+		color: var(--dark-text-sub);
+	}
+	#advanced-settings #direct-download-url {
+		background-color: var(--dark-bg-primary);
+	}
+	/* What the search found, or is looking for, as one small line above the cards. */
+	#searching_loader,
+	#container_search_result .results-label {
+		margin: 0 0 8px;
+		font-size: 13px;
+		color: var(--dark-text-sub);
+	}
+	#container_search_result .no-more {
+		margin-top: 12px;
+		text-align: center;
+		font-size: 13px;
+		color: var(--dark-text-sub);
+	}
+
 	/* --- Search result list ---------------------------------- */
 	ul.search_result_items {
 		list-style: none;
 		padding: 0;
 		margin: 0;
 	}
-	ul.search_result_items li {
-		display: flex;
+	/* A card is a phone-rows.css .sr-row (its even-card shading, its 8px bleed into the page card),
+	   stacked on a phone and side by side from 768px. Bulma's li + li gap is not wanted: cards touch. */
+	#search-results li.sr-row {
 		flex-direction: column;
 		align-items: stretch;
-		gap: 0.75rem;
-		padding: 0.75rem;
-	}
-	ul.search_result_items li:nth-child(odd) {
-		background-color: rgb(50, 55, 55);
+		gap: 12px;
+		padding: 12px 8px;
+		margin-top: 0;
 	}
 	@media screen and (min-width: 768px) {
-		ul.search_result_items li {
+		#search-results li.sr-row {
 			flex-direction: row;
 			align-items: center;
 		}
@@ -42,12 +143,93 @@
 		position: relative;
 		overflow: hidden;
 		aspect-ratio: 16 / 9;
+		border-radius: 6px;
 	}
 	#search-results .img-wrapper img {
 		display: block;
 		width: 100%;
 		height: 100%;
 		object-fit: cover;
+	}
+
+	/* The badges on the thumbnail's top left: In library, then Official. Over the video, so not
+	   tappable, and above the card's player (z-index 2). Their size is a set of variables, so the
+	   small size (P5: while the player is in the card, and always from 768px) is one block of values. */
+	#search-results .card-badges {
+		--badge-inset: 10px;
+		--badge-gap: 6px;
+		--badge-pad: 6px 12px 6px 10px;
+		--badge-radius: 6px;
+		--badge-font: 15px;
+		--badge-line: normal;
+		--badge-icon: 18px;
+		--badge-icon-gap: 7px;
+		--badge-check: 2.4;
+		position: absolute;
+		top: var(--badge-inset);
+		left: var(--badge-inset);
+		right: var(--badge-inset);
+		z-index: 3;
+		display: flex;
+		flex-wrap: wrap;
+		gap: var(--badge-gap);
+		pointer-events: none;
+	}
+	#search-results li[data-preview="playing"] .card-badges,
+	#search-results li[data-preview="paused"] .card-badges {
+		--badge-inset: 8px;
+		--badge-gap: 4px;
+		--badge-pad: 3px 7px 3px 5px;
+		--badge-radius: 4px;
+		--badge-font: 12px;
+		--badge-line: 1.2;
+		--badge-icon: 13px;
+		--badge-icon-gap: 4px;
+		--badge-check: 2.8;
+	}
+	@media screen and (min-width: 768px) {
+		#search-results .card-badges {
+			--badge-inset: 8px;
+			--badge-gap: 4px;
+			--badge-pad: 3px 7px 3px 5px;
+			--badge-radius: 4px;
+			--badge-font: 12px;
+			--badge-line: 1.2;
+			--badge-icon: 13px;
+			--badge-icon-gap: 4px;
+			--badge-check: 2.8;
+		}
+	}
+	#search-results .card-badge {
+		display: flex;
+		align-items: center;
+		gap: var(--badge-icon-gap);
+		padding: var(--badge-pad);
+		border-radius: var(--badge-radius);
+		background: var(--thumb-overlay);
+		color: var(--dark-text-primary);
+		font-size: var(--badge-font);
+		font-weight: 700;
+		line-height: var(--badge-line);
+	}
+	#search-results .card-badge .icon {
+		width: var(--badge-icon);
+		height: var(--badge-icon);
+		font-size: var(--badge-icon);
+		color: var(--dark-success);
+	}
+	#search-results .card-badge svg {
+		flex: none;
+		width: var(--badge-icon);
+		height: var(--badge-icon);
+	}
+	#search-results .badge-seal { fill: var(--dark-info); }
+	#search-results .badge-check {
+		fill: none;
+		stroke: var(--dark-text-primary);
+		stroke-width: var(--badge-check);
+		stroke-linecap: round;
+		stroke-linejoin: round;
 	}
 
 	/* Body: the title row, then the library copies noted on the card; fills the text column */
@@ -59,27 +241,44 @@
 		min-width: 0;
 		text-align: left;
 	}
-	/* Meta: title fills space, button pinned right */
-	.search_result_items_meta {
+	/* Meta: the title and channel (.sr-main) fill the space, the button is pinned right */
+	#search-results .search_result_items_meta {
 		display: flex;
 		align-items: center;
-		gap: 1rem;
+		gap: 12px;
 	}
-	.search_result_items_meta > div:first-child {
-		flex: 1;
-		min-width: 0;
+	/* The card's button and the library row's Queue: one size. */
+	#search-results .search_result_items_enqueue,
+	#search-results .search_result_items_select,
+	#search-results .library-copy-enqueue {
+		flex: none;
+		min-width: 60px;
+		height: 44px;
+		padding: 0 12px;
+		border-radius: 6px;
+		font-size: 15px;
+		font-weight: 700;
 	}
-	/* A library copy of the searched song, noted on the first card it matches */
-	.search_result_items_body .library-copy {
+	/* A library copy of the searched song, noted on the first card it matches: a dark row with the
+	   folder, the file's name under "In library", and a Queue for that file. */
+	#search-results .library-copy {
 		display: flex;
 		align-items: center;
-		gap: 1rem;
-		margin: 0;
-		padding: 0.5rem 0.75rem;
+		gap: 10px;
+		padding: 8px 8px 8px 12px;
+		border-radius: 6px;
+		background-color: var(--dark-bg-secondary);
 	}
-	.library-copy > span {
-		flex: 1;
-		min-width: 0;
+	#search-results .library-copy > .icon {
+		flex: none;
+		width: 18px;
+		height: 18px;
+		font-size: 18px;
+		color: var(--dark-text-sub);
+	}
+	#search-results .library-copy strong {
+		font-size: 15px;
+		line-height: 1.3;
 	}
 
 	/* The thumbnail's play button starts the card's preview; nothing else on the thumbnail is tappable. */
@@ -93,7 +292,7 @@
 		padding: 0;
 		border: none;
 		border-radius: 50%;
-		background: rgba(0, 0, 0, 0.6);
+		background: var(--thumb-overlay);
 		color: #fff;
 		cursor: pointer;
 		display: flex;
@@ -152,7 +351,7 @@
 		display: flex;
 		align-items: center;
 		gap: 4px;
-		background: rgba(0, 0, 0, 0.6);
+		background: var(--thumb-overlay);
 		color: #fff;
 		font-size: 12px;
 	}
@@ -203,11 +402,13 @@
 	#card-seek::-moz-range-progress { height: 3px; border-radius: 2px; background: #fff; }
 	#card-seek::-moz-range-thumb { width: 11px; height: 11px; border: none; border-radius: 50%; background: #fff; }
 
-	.video-container {
+	#modal-js-example .video-container {
 		position: relative;
 		aspect-ratio: 16 / 9;
+		border-radius: 6px;
+		overflow: hidden;
 	}
-	.video-container video {
+	#modal-js-example .video-container video {
 		width: 100%;
 		height: 100%;
 	}
@@ -219,7 +420,7 @@
 		display: flex;
 		align-items: center;
 		justify-content: center;
-		background: #343c3d;
+		background: var(--dark-bg-secondary);
 	}
 	#modal-thumb {
 		position: absolute;
@@ -235,7 +436,7 @@
 		padding: 0;
 		border: none;
 		border-radius: 50%;
-		background: rgba(0, 0, 0, 0.6);
+		background: var(--thumb-overlay);
 		color: #fff;
 		font-size: 1.6rem;
 		cursor: pointer;
@@ -246,21 +447,21 @@
 	#modal-preview-unavailable {
 		position: relative;
 		padding: 0.4rem 0.9rem;
-		border-radius: 4px;
-		background: rgba(0, 0, 0, 0.6);
+		border-radius: 6px;
+		background: var(--thumb-overlay);
 		color: #fff;
 	}
 	@keyframes breathe { 0%, 100% { opacity: 0.35; } 50% { opacity: 1; } }
 	#modal-play.is-waiting { animation: breathe 2.4s ease-in-out infinite; }
 
-	.duration-badge {
+	#search-results .duration-badge {
 		position: absolute;
-		bottom: 4px;
-		right: 4px;
-		background: rgba(0, 0, 0, 0.8);
+		bottom: 6px;
+		right: 6px;
+		background: var(--thumb-overlay);
 		color: #fff;
-		font-size: 0.75rem;
-		padding: 2px 4px;
+		font-size: 12px;
+		padding: 1px 5px;
 		border-radius: 3px;
 		pointer-events: none;
 		z-index: 3; /* above the card's player (z-index 2) while it loads */
@@ -270,20 +471,25 @@
 :root {
   --lyrics-dropdown-font-size: 1.1rem;
   --modal-width: 640px;
+  /* Black at 60%: every overlay on a thumbnail or a video (the badges, the duration, the play
+     circles, the player's bar, "Preview unavailable"). It holds the white text above it at 4.5:1
+     on a white frame. */
+  --thumb-overlay: rgba(0, 0, 0, 0.6);
 }
 #modal-js-example { align-items: flex-start; overflow-y: auto; }
+/* The dialog's content sits on a card, like every page and Queue's confirm dialog. */
 #modal-js-example .modal-content {
   width: 95vw;
   max-width: var(--modal-width);
   max-height: none;
   margin: 20px auto;
+  padding: 16px;
   overflow: visible;
+  border-radius: 8px;
+  background-color: var(--dark-bg-tertiary);
 }
 #lyrics-dropdown,
-#lyrics-custom-input,
-#lyrics-custom-btn { font-size: var(--lyrics-dropdown-font-size) !important; }
-#lyrics-custom-input,
-#lyrics-custom-btn { height: 2.5em; line-height: 2.5em; }
+#lyrics-custom-input { font-size: var(--lyrics-dropdown-font-size) !important; }
 #lyrics-dropdown { max-width: 100%; }
 /* The list is full size, 48px like Queue. Bulma draws its arrow with borders in em of the wrapper, so
    the wrapper takes the list's font size and the arrow scales with it; the box height is Bulma's
@@ -296,12 +502,28 @@
 .lyrics-label-row { display: flex; align-items: center; margin-bottom: 4px; font-size: 15px; color: #dbdee0; }
 .lyrics-label-row strong { color: #fff; }
 #modal-js-example .info-tip-btn { margin: -8px -4px -8px -6px; }
-.lyrics-hint { display: block; margin-bottom: 4px; font-size: 13px; color: #a3b0b2; }
+#modal-js-example .lyrics-hint { display: block; margin-bottom: 4px; font-size: 13px; color: var(--dark-text-sub); }
 #lyrics-empty { display: flex; align-items: center; min-height: 44px; margin: 0; font-size: var(--lyrics-dropdown-font-size); color: var(--dark-warning); }
 #lyrics-search-none { margin: 4px 0 0; font-size: 13px; color: var(--dark-warning); }
-#lyrics-search-open { height: 44px; gap: 8px; }
-#lyrics-queue-btn { height: 48px; margin-top: 8px; font-size: var(--lyrics-dropdown-font-size); font-weight: 700; }
-#lyrics-other { display: block; margin: -4px auto 0; min-height: 44px; padding: 0 12px; background: none; border: 0; font-size: 14px; color: #a3b0b2; cursor: pointer; }
+/* "Search for other lyrics…" is an outline: it is the quieter way, beside Queue. */
+#lyrics-search-open {
+  height: 44px;
+  gap: 8px;
+  border-radius: 6px;
+  background-color: transparent;
+  border-color: var(--dark-border);
+  font-size: 15px;
+  color: var(--dark-text-primary);
+}
+/* The typed search: the box and its button on one row. */
+#lyrics-custom-row { display: flex; gap: 8px; }
+#lyrics-queue-btn { height: 48px; margin-top: 8px; border-radius: 6px; font-size: var(--lyrics-dropdown-font-size); font-weight: 700; }
+/* Why Queue did not go through, under it; it stays until the next tap or the dialog closes. */
+#lyrics-send-error { margin: -4px 0 0; text-align: center; font-size: 13px; color: var(--dark-danger-text); }
+/* "In library" on a button shows a green folder. */
+#lyrics-queue-btn .icon-folder-open-empty,
+#direct-download-button .icon-folder-open-empty { color: var(--dark-success); }
+#lyrics-other { display: block; margin: -4px auto 0; min-height: 44px; padding: 0 12px; background: none; border: 0; font-size: 14px; color: var(--dark-text-sub); cursor: pointer; }
 #lyrics-other:hover { color: #fff; }
 /* The wait line sits where the Queue button will appear, 36px below the thumbnail. */
 #lyrics-wait {
@@ -318,7 +540,25 @@
   #modal-play.is-waiting { animation: none; opacity: 0.5; }
   #search-results li[data-preview="loading"] .card-play { animation: none; opacity: 0.5; }
 }
-#modal-video-head { margin-bottom: 0.5rem; }
+#modal-video-head { display: flex; align-items: flex-start; gap: 8px; margin-bottom: 0.5rem; }
+#modal-video-text { flex: 1; min-width: 0; }
+/* The X sits inside the card, its 44px tap area pulled into the corner so the 16px mark is not far
+   from the title. A tap on the backdrop closes the dialog as well. */
+#modal-close {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  margin: -12px -12px 0 0;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: var(--dark-text-primary);
+  cursor: pointer;
+}
 #modal-video-title {
   color: #fff;
   font-size: 1.1rem;
@@ -326,7 +566,7 @@
   margin: 0;
   word-break: break-word;
 }
-#modal-video-meta { margin: 0; font-size: 13px; color: #a3b0b2; }
+#modal-video-meta { margin: 0; font-size: 13px; color: var(--dark-text-sub); }
 #modal-js-example.is-fading-out { transition: opacity 2s; opacity: 0; pointer-events: none; }
 </style>
 <script>
@@ -334,47 +574,70 @@
 		$("#direct-download-button").click(function () {
 			var url = $("#direct-download-url").val();
 			if (!url) return;
-			downloadSong(url, "", this);
+			answerOnButton(this, function () {
+				return requestDownload(url, "", queueAfterDownload());
+			});
 		});
 
-		// The saved copy is parsed by DOMParser, which requests nothing: a copy of a playing video
-		// made by cloneNode or innerHTML would request the video again. A restored page shows every
-		// card idle, with no player.
-		function saveSearchResults() {
-			var copy = new DOMParser().parseFromString(
-				document.getElementById("container_search_result").outerHTML,
-				"text/html"
-			);
-			copy.querySelectorAll("#card-player").forEach(function (el) { el.remove(); });
-			copy.querySelectorAll("[data-preview]").forEach(function (el) {
-				el.removeAttribute("data-preview");
-			});
-			sessionStorage.setItem("pikaraoke_search_results", copy.body.innerHTML);
-		}
+		// The cards a returning visit puts back, kept in sessionStorage as the server sent them: the
+		// copy is made at load, before anything can be tapped, and Show more adds to it from the answer
+		// it received, never from the live cards, which can hold a button mid-flash or a playing
+		// preview. The key changed when saving stopped reading the live cards: a copy under the old
+		// name can hold such state, and is never put back.
+		const CARDS_KEY = "pikaraoke_search_cards";
 
 		function forgetSearchResults() {
-			sessionStorage.removeItem("pikaraoke_search_results");
+			sessionStorage.removeItem(CARDS_KEY);
 			sessionStorage.removeItem("pikaraoke_search_term");
+		}
+
+		// Show more's answer in a results container: the new cards at the end of the list, and the
+		// button gone, or "No more results" in its place when the answer held nothing new.
+		function endShowMore($root, cardsHtml) {
+			$root.find("#search-results").append(cardsHtml);
+			var $btn = $root.find("#show-more");
+			if (cardsHtml) {
+				$btn.remove();
+			} else {
+				$btn.replaceWith($("<p>").addClass("no-more").text(TEXT.noMoreResults));
+			}
+		}
+
+		// Storage can be full or blocked. The page then works on with nothing to put back, rather
+		// than stopping here or keeping an older search's copy.
+		function saveCards(cardsHtml, term) {
+			try {
+				sessionStorage.setItem(CARDS_KEY, cardsHtml);
+				if (term != null) sessionStorage.setItem("pikaraoke_search_term", term);
+			} catch (err) {
+				console.warn("Could not save the search results:", err);
+				forgetSearchResults();
+			}
+		}
+
+		// Show more's answer in the saved copy. DOMParser requests nothing, so no thumbnail is fetched.
+		function saveMoreCards(cardsHtml) {
+			var saved = sessionStorage.getItem(CARDS_KEY);
+			if (!saved) return;
+			var copy = new DOMParser().parseFromString(saved, "text/html");
+			endShowMore($(copy.body), cardsHtml);
+			saveCards(copy.body.innerHTML);
 		}
 
 		// A submitted search replaces the saved cards, even when it found nothing; only a visit
 		// without a query (the nav link) brings them back.
 		const searchString = {{ search_string | tojson }};
 		if (searchString !== null) {
-			if (document.getElementById("container_search_result")) {
-				saveSearchResults();
-				sessionStorage.setItem("pikaraoke_search_term", searchString);
+			var results = document.getElementById("container_search_result");
+			if (results) {
+				saveCards(results.outerHTML, searchString);
 			} else {
 				forgetSearchResults();
 			}
 		} else {
-			const savedResults = sessionStorage.getItem("pikaraoke_search_results");
+			const savedResults = sessionStorage.getItem(CARDS_KEY);
 			if (savedResults) {
-				// A copy saved before the dialog moved out of the results holds its own dialog,
-				// with the page's ids: drop it, so the page's own is the only one.
-				var $saved = $("<div>").html(savedResults);
-				$saved.find("#modal-js-example").remove();
-				$("#searching_loader").after($saved.children());
+				$("#searching_loader").after(savedResults);
 				const savedTerm = sessionStorage.getItem("pikaraoke_search_term");
 				if (savedTerm) {
 					$("#search-input").val(savedTerm);
@@ -453,106 +716,133 @@
 			if (_dialog && !_dialog.sent) syncQueue();
 		});
 
-		function downloadSong(songUrl, songTitle, button) {
-			var $btn = $(button);
-			var originalText = $btn.html();
-			$btn.css("min-width", $btn.outerWidth() + "px");
-			$btn.addClass("is-loading").attr("disabled", true);
-			$.ajax({
-				url: "{{ url_for('search.download') }}",
-				type: "POST",
-				contentType: "application/json",
-				data: JSON.stringify({
-					song_url: songUrl,
-					song_title: songTitle || "",
-					song_added_by: getUserCookie() || "",
-					queue: $("#add-to-queue").is(":checked"),
-				}),
-				success: function () {
-					$btn.removeClass("is-loading").addClass("is-success is-flash")
-						.html('<i class="icon icon-ok"></i>');
-					setTimeout(function () {
-						$btn.removeClass("is-success is-flash").html(originalText)
-							.removeAttr("disabled").css("min-width", "");
-					}, 3000);
-				},
-				error: function () {
-					$btn.removeClass("is-loading").addClass("is-danger is-flash")
-						.text("!");
-					setTimeout(function () {
-						$btn.removeClass("is-danger is-flash").html(originalText)
-							.removeAttr("disabled").css("min-width", "");
-					}, 3000);
-				},
-			});
-		}
-
 		// The box the dialog's button label reads and its tap sends, so what the button says and
 		// what happens cannot disagree.
 		function queueAfterDownload() {
 			return $("#add-to-queue").is(":checked");
 		}
 
-		// The dialog's /download POST. It touches no button: by the time it is sent the dialog's
-		// Queue says Queued or Added, or the dialog has closed, so a failure can only be a notice.
-		function postDownload(songUrl, songTitle, queue) {
-			$.ajax({
-				url: "{{ url_for('search.download') }}",
-				type: "POST",
-				contentType: "application/json",
-				data: JSON.stringify({
-					song_url: songUrl,
-					song_title: songTitle || "",
-					song_added_by: getUserCookie() || "",
-					queue: queue,
-				}),
-				error: function (xhr) {
-					console.warn("Download failed:", xhr && xhr.responseText ? xhr.responseText : "network error");
-					showNotification(TEXT.downloadFailed, "is-danger");
-				},
+		// One /enqueue for a library file, as a card's Queue sends it. Resolves the answer to show:
+		// queued, or "Already queued" carrying the queue's own message when it says no (the song is
+		// in the queue already, or the guest has reached the per-user limit). Rejects with the
+		// message to show when the queue refuses the song (a 409), cannot be reached, or answers
+		// something unreadable.
+		function enqueueFile(filePath) {
+			return new Promise(function (resolve, reject) {
+				$.ajax({
+					url: "{{ url_for('queue.enqueue') }}",
+					type: "GET",
+					data: { song: filePath, user: getUserCookie() || "" },
+					success: function (data) {
+						// A throw here would never reach the promise and leave the spinner turning.
+						try {
+							var result = typeof data === "string" ? JSON.parse(data) : data;
+							resolve(result.success[0]
+								? ANSWERS.queued
+								: $.extend({ message: result.success[1] }, ANSWERS["already-queued"]));
+						} catch (err) {
+							console.warn("Enqueue answer unreadable:", err);
+							reject(TEXT.couldNotQueue);
+						}
+					},
+					error: function (xhr) {
+						var msg = "";
+						try { msg = JSON.parse(xhr.responseText).error; } catch (err) {}
+						reject(msg || TEXT.couldNotQueue);
+					},
+				});
 			});
 		}
 
-		function enqueueLocalSong(filePath, button) {
+		// The library already has the video: queue its file when the box is ticked, as a card's Queue
+		// would, else there is nothing more to do. Resolves the answer to show; rejects with the
+		// message to show.
+		function useLibraryCopy(filePath, queue) {
+			return queue ? enqueueFile(filePath) : Promise.resolve(ANSWERS["in-library"]);
+		}
+
+		// The one /download call. Resolves the answer to show: queued or added (a download was
+		// accepted, with the box ticked or not), or useLibraryCopy's when the library already has
+		// the video. Rejects with the message to show.
+		function requestDownload(songUrl, songTitle, queue) {
+			return new Promise(function (resolve, reject) {
+				$.ajax({
+					url: "{{ url_for('search.download') }}",
+					type: "POST",
+					contentType: "application/json",
+					data: JSON.stringify({
+						song_url: songUrl,
+						song_title: songTitle || "",
+						song_added_by: getUserCookie() || "",
+						queue: queue,
+					}),
+					success: function (data) {
+						if (data && data.status === "in_library") resolve(useLibraryCopy(data.song_path, queue));
+						else resolve(queue ? ANSWERS.queued : ANSWERS.added);
+					},
+					error: function (xhr) {
+						console.warn("Download failed:", xhr && xhr.responseText ? xhr.responseText : "network error");
+						reject(TEXT.downloadFailed);
+					},
+				});
+			});
+		}
+
+		// The lyric choice, saved before the download starts. Resolves the library file's path when
+		// the server answers that the library already has the video (it wrote nothing), else null.
+		function postLyricChoice(choice) {
+			return new Promise(function (resolve, reject) {
+				$.ajax({
+					url: "{{ url_for('search.lyrics_select') }}",
+					type: "POST",
+					contentType: "application/json",
+					data: JSON.stringify(choice),
+					success: function (data) {
+						resolve(data && data.status === "in_library" ? data.song_path : null);
+					},
+					error: function (xhr) {
+						console.warn("Lyrics select failed:", xhr && xhr.responseText ? xhr.responseText : "network error");
+						reject(TEXT.lyricsSelectFailed);
+					},
+				});
+			});
+		}
+
+		// A small button (a card's Queue, Advanced's Download) waits on its request: a spinner,
+		// disabled, held at its width. The answer shows for 3 seconds, its message (or a failure's)
+		// in the page's notice, then the button is put back as it was. A tap on a button already
+		// waiting does nothing: Advanced's link box can enable it mid-wait, and a second wait would
+		// save the first one's spinner as the look to put back.
+		function answerOnButton(button, request) {
 			var $btn = $(button);
-			var originalText = $btn.html();
-			$btn.css("min-width", $btn.outerWidth() + "px");
-			$btn.addClass("is-loading").attr("disabled", true);
-			$.ajax({
-				url: "{{ url_for('queue.enqueue') }}",
-				type: "GET",
-				data: { song: filePath, user: getUserCookie() || "" },
-				success: function (data) {
-					var result = typeof data === "string" ? JSON.parse(data) : data;
-					if (result.success[0]) {
-						$btn.removeClass("is-loading").addClass("is-flash").html('<i class="icon icon-ok"></i>');
-					} else {
-						showNotification(result.success[1], "is-danger");
-						$btn.removeClass("is-loading").addClass("is-warning is-flash").text("Already queued");
-					}
-					setTimeout(function () {
-						$btn.removeClass("is-warning is-flash").html(originalText)
-							.removeAttr("disabled").css("min-width", "");
-					}, 3000);
-				},
-				error: function (xhr) {
-					var msg = "";
-					try { msg = JSON.parse(xhr.responseText).error; } catch (err) {}
-					showNotification(msg || "Could not add to the queue.", "is-danger");
-					$btn.removeClass("is-loading").addClass("is-danger is-flash").text("!");
-					setTimeout(function () {
-						$btn.removeClass("is-danger is-flash").html(originalText)
-							.removeAttr("disabled").css("min-width", "");
-					}, 3000);
-				},
+			if ($btn.data("waiting")) return;
+			var original = { html: $btn.html(), className: $btn.attr("class") };
+			$btn.data("waiting", true).css("min-width", $btn.outerWidth() + "px")
+				.addClass("is-loading").attr("disabled", true);
+			function show(answer) {
+				showAnswer($btn, answer, true);
+				setTimeout(function () {
+					$btn.attr("class", original.className).html(original.html)
+						.removeAttr("disabled").css("min-width", "").removeData("waiting");
+				}, 3000);
+			}
+			request().then(function (answer) {
+				if (answer.message) showNotification(answer.message, "is-danger");
+				show(answer);
+			}, function (message) {
+				showNotification(message, "is-danger");
+				show(ANSWERS.failed);
 			});
 		}
 
+		function enqueueOnTap(button, filePath) {
+			answerOnButton(button, function () { return enqueueFile(filePath); });
+		}
 		$(document).on("click.search", ".search_result_items_enqueue", function () {
-			enqueueLocalSong($(this).closest("li").attr("data-file-path"), this);
+			enqueueOnTap(this, $(this).closest("li").attr("data-file-path"));
 		});
 		$(document).on("click.search", ".library-copy-enqueue", function () {
-			enqueueLocalSong($(this).attr("data-file-path"), this);
+			enqueueOnTap(this, $(this).attr("data-file-path"));
 		});
 
 		// Show more appends the next page of cards once. YouTube can reorder between the two
@@ -566,19 +856,15 @@
 					var onPage = new Set(
 						$("#search-results > li").map(function () { return $(this).attr("data-ytID"); }).get()
 					);
-					var $cards = $($.parseHTML(html)).filter("li").filter(function () {
+					// Taken as strings before the cards are inserted: the saved copy must be what arrived.
+					var cardsHtml = $($.parseHTML(html)).filter("li").filter(function () {
 						return !onPage.has($(this).attr("data-ytID"));
-					});
-					$("#search-results").append($cards);
-					if ($cards.length) {
-						$btn.remove();
-					} else {
-						$btn.replaceWith('<p class="has-text-centered has-text-grey mt-3">No more results</p>');
-					}
-					saveSearchResults();
+					}).map(function () { return this.outerHTML; }).get().join("");
+					endShowMore($(document), cardsHtml);
+					saveMoreCards(cardsHtml);
 				},
 				error: function () {
-					showNotification("Couldn't load more results.", "is-danger");
+					showNotification(TEXT.couldNotLoadMore, "is-danger");
 					$btn.prop("disabled", false).removeClass("is-loading");
 				},
 			});
@@ -606,7 +892,11 @@
 //        is safe to preselect; with none, the list opens on "Choose the lyrics" and Queue
 //        stays off. With nothing to offer at all, the search box opens by itself and Queue
 //        stays off.
-//   4. Queue posts the lyric choice, then the download. Play: the thumbnail covers the video
+//   4. Queue waits for both answers before it says what happened: it posts the lyric choice,
+//      then the download, with a spinner on the button until then. A video the library already
+//      has is answered by either call with its file, which is queued from the library (or only
+//      noted, with the box unticked), never downloaded again. A failure shows in a red line
+//      under Queue, and Queue comes back for another tap. Play: the thumbnail covers the video
 //      until the guest taps Play. The link came with the lookup, so there is no second
 //      request, and a tap before it arrives starts the video when it does. A card's own preview
 //      (its thumbnail's play button) may have fetched the link already, so Play can start at
@@ -640,6 +930,12 @@ var TEXT = {
   addToLibrary: {{ _("Add to library") | tojson }},
   queued: {{ _("Queued") | tojson }},
   added: {{ _("Added") | tojson }},
+  {# MSG: What the download dialog's button, or Advanced's Download button, shows for a moment when the library already has the video, so nothing was downloaded. #}
+  inLibrary: {{ _("In library") | tojson }},
+  {# MSG: What a button shows for a moment when the song is in the queue already. #}
+  alreadyQueued: {{ _("Already queued") | tojson }},
+  {# MSG: Shown when adding a library song to the queue failed. #}
+  couldNotQueue: {{ _("Could not add to the queue.") | tojson }},
   lyricsSelectFailed: {{ _("Could not save the lyric choice, so the song was not downloaded.") | tojson }},
   downloadFailed: {{ _("Could not start the download.") | tojson }},
   play: {{ _("Play") | tojson }},
@@ -647,7 +943,31 @@ var TEXT = {
   {# MSG: Accessible name of the speaker button under a search result's video preview while it has sound: it turns the sound off. #}
   mute: {{ _("Mute") | tojson }},
   unmute: {{ _("Unmute") | tojson }},
+  {# MSG: Shown under the search results when Show more found nothing new. #}
+  noMoreResults: {{ _("No more results") | tojson }},
+  {# MSG: Shown when the Show more button could not load the next page of search results. #}
+  couldNotLoadMore: {{ _("Couldn't load more results.") | tojson }},
 };
+
+// What a button shows for each way a tap can end: its colour, an icon and a label. Green means
+// the song is queued. A small button (a card's Queue, Advanced's Download) shows the icon alone
+// where `bare` is set.
+var ANSWERS = {
+  queued: { tone: "is-success", icon: "icon-ok", label: TEXT.queued, bare: true },
+  added: { tone: "", icon: "icon-ok", label: TEXT.added, bare: true },
+  "in-library": { tone: "", icon: "icon-folder-open-empty", label: TEXT.inLibrary },
+  "already-queued": { tone: "is-warning", icon: "", label: TEXT.alreadyQueued },
+  failed: { tone: "is-danger", icon: "", label: "!" },
+};
+
+// A button showing how its tap ended, in the answer's colour alone (a green Queue drops its green).
+// The label goes in its own span: Bulma spaces an icon from its label only when the label is an
+// element, and pulls a lone icon into the middle of the button.
+function showAnswer($btn, answer, small) {
+  $btn.removeClass("is-loading is-success").addClass("is-flash " + answer.tone).empty();
+  if (answer.icon) $btn.append($("<i>").addClass("icon " + answer.icon));
+  if (!(small && answer.bare)) $btn.append($("<span>").text(answer.label));
+}
 
 // Puts back every element the dialog changes, on open and on close.
 function resetDialog() {
@@ -672,9 +992,10 @@ function resetDialog() {
     .find(".info-tip-btn").attr("aria-expanded", "false");
   $("#lyrics-queue-btn")
     .addClass("is-hidden")
-    .removeClass("is-success is-danger is-flash")
+    .removeClass("is-loading is-success is-warning is-danger is-flash")
     .prop("disabled", false)
     .text(TEXT.queue);
+  $("#lyrics-send-error").addClass("is-hidden").text("");
 }
 
 // Whether the captions view shows: the caption passed and the guest has not asked for the list.
@@ -920,49 +1241,54 @@ $(document).on("click.search", "#lyrics-other", function () {
   renderLyrics();
 });
 
-// Queue: write the lyric choice, then send the download. Everything sent is taken now, the
-// queue box included, so a dialog that closes before the answer still sends what was tapped;
-// the list is held still so it keeps showing it.
+// Queue: write the lyric choice, then send the download, and show what happened once both have
+// answered. Everything sent is taken at the tap, the queue box included, so a dialog that closes
+// before the answer still sends what was tapped; the list is held still so it keeps showing it.
+// A message (a failure's, or the queue's own "no") goes in the line under Queue; the page's notice
+// sits under the dialog's backdrop, so it serves only once the dialog is gone.
+function showSendMessage(d, message) {
+  if (isCurrent(d)) $("#lyrics-send-error").text(message).removeClass("is-hidden");
+  else showNotification(message, "is-danger");
+}
+
 $(document).on("click.search", "#lyrics-queue-btn", function () {
   var d = _dialog;
   var $btn = $(this);
   if (!d || d.sent || $btn.is(":disabled")) return;
   var picked = inCaptionsView(d) ? "__srt__" : $("#lyrics-dropdown").val();
   if (!picked) return;
-  var id = d.id;
-  var title = d.title;
-  var url = d.url;
   var queued = queueAfterDownload();
   var choice = picked === "__srt__" ? { mode: "srt" } : { genius_id: parseInt(picked, 10) };
   d.sent = true;
-  $btn.prop("disabled", true);
+  $("#lyrics-send-error").addClass("is-hidden").text("");
   $("#lyrics-dropdown").prop("disabled", true);
-  $.ajax({
-    url: "{{ url_for('search.lyrics_select') }}",
-    type: "POST",
-    contentType: "application/json",
-    data: JSON.stringify($.extend({ yt_id: id, yt_title: title }, choice)),
-    success: function () {
-      postDownload(url, title, queued);
-      if (!isCurrent(d)) return;
-      $btn.toggleClass("is-success", queued).addClass("is-flash").html('<i class="icon icon-ok"></i>')
-        .append(document.createTextNode("  " + (queued ? TEXT.queued : TEXT.added)));
-      fadeOutPreviewModal(d, 1000);
-    },
-    error: function (xhr) {
-      console.warn("Lyrics select failed:", xhr && xhr.responseText ? xhr.responseText : "network error");
-      showNotification(TEXT.lyricsSelectFailed, "is-danger");
-      if (!isCurrent(d)) return;
-      $btn.addClass("is-danger is-flash").text("!");
-      setTimeout(function () {
+  $btn.prop("disabled", true).addClass("is-loading");
+  postLyricChoice($.extend({ yt_id: d.id, yt_title: d.title }, choice))
+    .then(function (libraryFile) {
+      return libraryFile
+        ? useLibraryCopy(libraryFile, queued)
+        : requestDownload(d.url, d.title, queued);
+    })
+    .then(
+      function (answer) {
+        if (answer.message) showSendMessage(d, answer.message);
         if (!isCurrent(d)) return;
-        $btn.removeClass("is-danger is-flash");
-        $("#lyrics-dropdown").prop("disabled", false);
-        d.sent = false;
-        renderLyrics();
-      }, 3000);
-    },
-  });
+        showAnswer($btn, answer, false);
+        fadeOutPreviewModal(d, 1000);
+      },
+      function (message) {
+        showSendMessage(d, message);
+        if (!isCurrent(d)) return;
+        showAnswer($btn, ANSWERS.failed, false);
+        setTimeout(function () {
+          if (!isCurrent(d)) return;
+          $btn.removeClass("is-danger is-flash");
+          $("#lyrics-dropdown").prop("disabled", false);
+          d.sent = false;
+          renderLyrics();
+        }, 3000);
+      }
+    );
 });
 
 // ── Card preview ─────────────────────────────────────────────────────────
@@ -1261,7 +1587,7 @@ function openPreviewModal($li) {
 
   _modal.classList.remove("is-fading-out");
   _modal.classList.add("is-active");
-  var closeButton = _modal.querySelector(".modal-close");
+  var closeButton = document.getElementById("modal-close");
   closeButton.focus();
   closeButton.onclick = closePreviewModal;
   _modal.querySelector(".modal-background").onclick = closePreviewModal;
@@ -1285,41 +1611,38 @@ $(document).on("click.search", ".search_result_items_select", function () {
 	}
 </script>
 {% endblock %} {% block header %} {# MSG: Title for the search page. #}
-<h1>{% block title %}{% trans %}Search / Add New{% endtrans %}{% endblock %}</h1>
+<h1>{% block title %}{% trans %}Search{% endtrans %}{% endblock %}</h1>
 {% endblock %} {% block content %}
 
 <div>
-	<form id="search-form" action="{{ url_for('search.search') }}" method="get">
-		<div class="field has-addons mb-1">
-			<div class="control is-expanded">
-				<input
-					class="input"
-					id="search-input"
-					type="text"
-					name="search_string"
-					value="{{ search_string or '' }}"
-					autocomplete="off"
-					enterkeyhint="search"
-				/>
-			</div>
-			<div class="control">
-				{# MSG: Submit button on the search form for searching YouTube. #}
-				<button type="submit" class="button is-warning" id="search-link">{% trans %}Search{% endtrans %}</button>
-			</div>
-		</div>
-	</form>
-	<div class="control is-flex is-justify-content-flex-end is-align-items-center mb-2">
-		<a id="clear-search" class="has-text-danger" style="margin-right: 15px">
+	{# Only the search box and its button pin; Clear, Advanced and the list scroll under them. #}
+	<div class="pin-top">
+		<form id="search-form" action="{{ url_for('search.search') }}" method="get">
+			<input
+				class="input"
+				id="search-input"
+				type="text"
+				name="search_string"
+				value="{{ search_string or '' }}"
+				autocomplete="off"
+				enterkeyhint="search"
+			/>
+			{# MSG: Submit button on the search form for searching YouTube. #}
+			<button type="submit" class="button" id="search-link">{% trans %}Search{% endtrans %}</button>
+		</form>
+	</div>
+	<div id="search-options">
+		<a id="clear-search">
 			{# MSG: Link which clears the text from the search box. #} {% trans %}Clear{% endtrans %}</a
 		>
-		<label class="checkbox is-flex is-align-items-center">
+		<label class="checkbox">
 			<input type="checkbox" id="show-advanced" class="checkbox" name="show-advanced" />
 			{# MSG: Checkbox label which enables more options when searching. #} {% trans %}Advanced{% endtrans %}
 		</label>
 	</div>
 
 	<div>
-		<div id="advanced-settings" class="box has-background-black-bis" style="margin-top: 10px; display: none">
+		<div id="advanced-settings" style="display: none">
 			<div class="field">
 				<label class="checkbox is-flex is-align-items-center">
 					<input type="checkbox" class="checkbox" checked id="add-to-queue" />
@@ -1340,7 +1663,7 @@ $(document).on("click.search", ".search_result_items_select", function () {
 						value="https://www.youtube.com/watch?v="
 					/>
 					<div class="has-text-right" style="margin-top: 5px">
-						<button class="button is-rounded is-primary" disabled id="direct-download-button">
+						<button class="button" disabled id="direct-download-button">
 							{# MSG: Button label for the direct download form's submit button. #} {% trans %}Download{%
 							endtrans %}
 						</button>
@@ -1349,8 +1672,6 @@ $(document).on("click.search", ".search_result_items_select", function () {
 			</div>
 		</div>
 	</div>
-
-	<hr />
 
 	<div id="searching_loader" class="control is-loading is-hidden">
 		{% set placeholder_search_term %}
@@ -1362,31 +1683,34 @@ $(document).on("click.search", ".search_result_items_select", function () {
 	</div>
 	{% if search_rows %}
 	<div class="field" id="container_search_result">
-		<label class="label">
+		<p class="results-label">
 			{# MSG: Html text which displays what was searched for, in quotes. #} {% trans search_term=search_string -%}
 			Search results for
 			<small><i>'{{search_string}}'</i></small>
 			{%- endtrans %}
-		</label>
+		</p>
 		<ul id="search-results" class="search_result_items">
 			{% for row in search_rows %}
 			{{ result_card(row) }}
 			{% endfor %}
 		</ul>
 			{% if show_more %}
-			<button id="show-more" class="button is-fullwidth mt-3" data-search-string="{{ search_string }}">Show more</button>
+			<button id="show-more" class="button is-fullwidth mt-3" data-search-string="{{ search_string }}">{# MSG: Button under the search results which loads the next page of results. #}{% trans %}Show more{% endtrans %}</button>
 			{% endif %}
 	</div>
 	{% endif %}
 
-	{# The dialog and the card player are outside #container_search_result: Show more saves that
-	element's copy for a return visit, and a saved copy must carry neither. #}
+	{# The dialog and the card player are outside #container_search_result: that element is saved
+	for a return visit, and putting the copy back must not add a second of either. #}
 	<div id="modal-js-example" class="modal">
 		<div class="modal-background"></div>
 		<div class="modal-content">
 			<div id="modal-video-head">
-				<p id="modal-video-title"></p>
-				<p id="modal-video-meta" class="is-hidden"></p>
+				<div id="modal-video-text">
+					<p id="modal-video-title"></p>
+					<p id="modal-video-meta" class="is-hidden"></p>
+				</div>
+				<button type="button" id="modal-close" aria-label="{{ _('Close') }}"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M5 5l14 14M19 5L5 19"></path></svg></button>
 			</div>
 			<div class="video-container">
 				<video id="modal-video" controls playsinline muted preload="metadata"></video>
@@ -1429,23 +1753,19 @@ $(document).on("click.search", ".search_result_items_select", function () {
 					</button>
 					<div id="lyrics-custom-search" class="mt-3 is-hidden">
 						<label class="lyrics-hint" for="lyrics-custom-input">{% trans %}Type the song title and artist{% endtrans %}</label>
-						<div class="field has-addons mb-0">
-							<div class="control is-expanded">
-								<input id="lyrics-custom-input" class="input" type="text" />
-							</div>
-							<div class="control">
-								<button id="lyrics-custom-btn" type="button" class="button is-warning">{% trans %}Search{% endtrans %}</button>
-							</div>
+						<div id="lyrics-custom-row">
+							<input id="lyrics-custom-input" class="input" type="text" />
+							<button id="lyrics-custom-btn" type="button" class="button">{% trans %}Search{% endtrans %}</button>
 						</div>
 						<p id="lyrics-search-none" class="is-hidden">{% trans %}Nothing found for that search.{% endtrans %}</p>
 					</div>
 				</div>
 				<p id="lyrics-wait" class="is-hidden"></p>
 				<button id="lyrics-queue-btn" type="button" class="button is-fullwidth is-hidden"></button>
+				<p id="lyrics-send-error" class="is-hidden" role="alert"></p>
 				<button id="lyrics-other" type="button" class="is-hidden">{% trans %}Other lyrics…{% endtrans %}</button>
 			</div>
 		</div>
-		<button class="modal-close is-large" aria-label="close"></button>
 	</div>
 
 	{# The one card player, hidden here; the script moves it into the frame of the card that previews,

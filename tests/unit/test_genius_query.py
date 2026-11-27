@@ -172,22 +172,36 @@ KEPT_RIGHT = {
 }
 
 
-# Wrong preselects GATE G found, each an open issue (plans/open-issues.md, "A Genius hit is
-# preselected when it does not account for the whole video title"). Pinned as they are, so a change
-# that moves one is seen, a guard that withholds it included. (video id, the preselected hit's
-# id, what that hit is, where the right pages are, as (hit id, place)).
-GATE_G_WRONG_PRESELECTS = {
-    "mamma_mia_the_winner_takes_it_all": (
-        "ed1RIhS7lDA",
-        3173170,
-        "`Mamma Mia — Meryl Streep`, its only hit: the parse dropped the middle part",
-        (),
-    ),
+# A wrong preselect GATE G found that no guard catches: the parse dropped the title's middle part,
+# and a guard on that withheld no wrong preselect on fresh videos. Pinned as it is, so a change
+# that moves it is seen. (video id, the preselected hit's id: `Mamma Mia — Meryl Streep`, its only
+# hit).
+MAMMA_MIA_WRONG_PRESELECT = ("ed1RIhS7lDA", 3173170)
+
+# Frozen rows where the first hit names a reprise or remix the video's title does not: listed
+# first, not preselected. (fixture, run, video id, first hit's id, what that hit is).
+UNNAMED_VERSIONS = {
     "dear_evan_hansen_you_will_be_found": (
+        "gate_g",
+        "search_page",
         "mSfH2AuhXfw",
         3122072,
-        "the cast's `You Will Be Found (Reprise)`",
-        ((11102040, 2), (2895849, 3)),
+        "the cast's `You Will Be Found (Reprise)`, for the full song",
+    ),
+    "butter_hotter_remix": (
+        "rows",
+        "with_channel",
+        "YLXfyHsfFz0",
+        7137353,
+        "the Megan Thee Stallion remix, for the Hotter one",
+    ),
+    "bad_guy": ("rows", "with_channel", "KdhStVBpyPw", 4252607, "`Bad Guy (Dj Mimo Remix)`"),
+    "all_of_me_lindsey_stirling": (
+        "rows",
+        "with_channel",
+        "xwsYvBYZcx4",
+        5258900,
+        "`All of Me (Violin Remix)`, likely the right page: what the guard costs",
     ),
 }
 
@@ -208,14 +222,20 @@ def test_known_hole_is_pinned_as_it_is(name, library, answers):
         assert found.hits[place - 1].id == hit_id
 
 
-@pytest.mark.parametrize("name", GATE_G_WRONG_PRESELECTS)
-def test_gate_g_wrong_preselect_is_pinned_as_it_is(name, gate_g, gate_g_answers):
-    video_id, preselect, _what, right = GATE_G_WRONG_PRESELECTS[name]
+def test_the_mamma_mia_wrong_preselect_is_pinned_as_it_is(gate_g, gate_g_answers):
+    video_id, preselect = MAMMA_MIA_WRONG_PRESELECT
     row = next(r for r in gate_g if r["id"] == video_id)
     found = _replay(row, "search_page", gate_g_answers)[1]
     assert found.preselect == preselect == found.hits[0].id
-    for hit_id, place in right:
-        assert found.hits[place - 1].id == hit_id
+
+
+@pytest.mark.parametrize("name", UNNAMED_VERSIONS)
+def test_a_frozen_row_with_an_unnamed_version_is_not_preselected(name, request):
+    fixture, run, video_id, first_id, _what = UNNAMED_VERSIONS[name]
+    row = next(r for r in request.getfixturevalue(fixture) if r["id"] == video_id)
+    answers = request.getfixturevalue("gate_g_answers" if fixture == "gate_g" else "answers")
+    found = _replay(row, run, answers)[1]
+    assert (found.hits[0].id, found.preselect) == (first_id, None)
 
 
 @pytest.mark.parametrize("name", KEPT_RIGHT)
@@ -308,6 +328,43 @@ def test_an_empty_title_asks_nothing(text):
     found = gq.find_song(search, text, max_calls=3)
     assert (search.asked, found.hits, found.preselect) == ([], [], None)
     assert gq.start_query(text) == ""
+
+
+def test_for_forever_full_song_is_not_preselected_on_its_reprise():
+    """The wrong preselect the guard stopped on fresh videos (46.1, xkdPRcY0k4o): the reprise
+    stays first and still ends the ladder."""
+    cast = "Original Broadway Cast of Dear Evan Hansen"
+    reprise = GeniusHit(
+        id=3405686,
+        title="For Forever (Reprise)",
+        artist=f"{cast} (Ft. Mike Faist)",
+        primary_artist=cast,
+        year=2017,
+        views=7687,
+    )
+    query = "from the DEAR EVAN HANSEN Original Broadway Cast Recording For Forever"
+    search = FakeSearch({query: [reprise]})
+    found = gq.find_song(
+        search,
+        '"For Forever" from the DEAR EVAN HANSEN Original Broadway Cast Recording',
+        channel="Dear Evan Hansen",
+        max_calls=3,
+    )
+    assert search.asked == [query]
+    assert (found.hits, found.preselect) == ([reprise], None)
+
+
+@pytest.mark.parametrize(
+    "video,preselect",
+    [
+        ("Queen - Bohemian Rhapsody (Hotter Remix)", 1),
+        ("Queen - Bohemian Rhapsody (Remix)", None),
+    ],
+)
+def test_a_version_is_preselected_only_when_the_video_names_all_of_it(video, preselect):
+    hit = _hit(1, "Bohemian Rhapsody (Hotter Remix)", "Queen")
+    found = gq.find_song(lambda _query: [hit], video, max_calls=3)
+    assert found.preselect == preselect
 
 
 # --- The typed term -----------------------------------------------------------------------------

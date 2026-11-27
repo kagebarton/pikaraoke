@@ -153,6 +153,16 @@ def test_only_a_visit_without_a_query_restores_the_saved_cards(
     assert _script_search_string(body) == script_value
 
 
+@patch("pikaraoke.routes.search.get_karaoke_instance")
+def test_saved_cards_use_a_new_session_key_so_an_old_copy_is_never_put_back(mock_get, client):
+    """A copy saved by the old script can hold a stuck button or pre-restyle markup; it sits
+    under the old key, which nothing reads or writes any more."""
+    body = _search_body(client, mock_get, _RESULTS, _karaoke_with_library([]))
+
+    assert "pikaraoke_search_cards" in body
+    assert "pikaraoke_search_results" not in body
+
+
 @patch("pikaraoke.routes.search.get_site_name", return_value="PiKaraoke")
 @patch("pikaraoke.routes.search.get_karaoke_instance")
 def test_bare_search_renders(mock_get, _site, client):
@@ -162,31 +172,6 @@ def test_bare_search_renders(mock_get, _site, client):
     resp = client.get("/search")
 
     assert resp.status_code == 200
-
-
-class _FormAncestors(HTMLParser):
-    """Collects the class of every element open around base.html's guest form."""
-
-    _VOID = {"meta", "link", "input", "br", "hr", "img"}
-
-    def __init__(self, html: str):
-        super().__init__()
-        self._open: list[tuple[str, str]] = []
-        self.ancestors: list[str] | None = None
-        self.feed(html)
-
-    def handle_starttag(self, tag, attrs):
-        if tag in self._VOID:
-            return
-        attributes = dict(attrs)
-        if attributes.get("id") == "singer-modal":
-            self.ancestors = [classes for _, classes in self._open]
-        self._open.append((tag, attributes.get("class") or ""))
-
-    def handle_endtag(self, tag):
-        names = [name for name, _ in self._open]
-        if tag in names:
-            del self._open[len(names) - 1 - names[::-1].index(tag) :]
 
 
 @pytest.mark.parametrize("query", ["", "?search_string=karaoke"], ids=["bare", "with-results"])
@@ -201,10 +186,12 @@ def test_the_guest_form_is_not_inside_the_page_container(mock_get, _site, _resul
     """
     mock_get.return_value = _mock_karaoke()
 
-    page = _FormAncestors(client.get(f"/search{query}").get_data(as_text=True))
+    classes = _ancestor_classes(
+        client.get(f"/search{query}").get_data(as_text=True), "singer-modal"
+    )
 
-    assert page.ancestors is not None
-    assert not any("container" in classes.split() for classes in page.ancestors)
+    assert classes is not None
+    assert "container" not in classes
 
 
 # ---------------------------------------------------------------------------
@@ -271,6 +258,60 @@ def test_one_ticked_add_to_queue_box_leads_advanced_with_or_without_results(
     assert "add-to-queue-direct" not in body
 
 
+@patch("pikaraoke.routes.search.get_karaoke_instance")
+def test_only_the_search_box_pins_to_the_top_not_clear_or_advanced(mock_get, client):
+    """Pinned rows cover what scrolls under them, so the pin holds just the box and its button;
+    Clear and Advanced are seldom used and scroll away. The pin is Browse's shared class."""
+    body = _search_body(client, mock_get, _RESULTS, _karaoke_with_library([]))
+
+    assert "pin-top" in _ancestor_classes(body, "search-form")
+    assert "pin-top" in _ancestor_classes(body, "search-link")
+    for outside in (
+        "clear-search",
+        "show-advanced",
+        "advanced-settings",
+        "container_search_result",
+    ):
+        assert "pin-top" not in _ancestor_classes(body, outside)
+    assert 'href="/static/phone-rows.css"' in body
+
+
+@patch("pikaraoke.routes.search.get_karaoke_instance")
+def test_the_search_page_takes_the_phone_look_without_bulmas_amber_button_or_box(mock_get, client):
+    body = _search_body(client, mock_get, _RESULTS, _karaoke_with_library([]))
+
+    assert 'id="search-link"' in body
+    for tag, element_id in (("button", "search-link"), ("div", "advanced-settings")):
+        element = re.search(rf'<{tag}[^>]*id="{element_id}"[^>]*>', body).group(0)
+        assert not re.search(r"is-(warning|primary|rounded)|has-background|\bbox\b", element)
+    download = re.search(r'<button[^>]*id="direct-download-button"[^>]*>', body).group(0)
+    assert not re.search(r"is-(warning|primary|rounded)", download)
+    # The Advanced inset's own rule is the only <hr> on the page; none sits above the results.
+    page = body[body.index('id="search-form"') :]
+    assert page.count("<hr") == 1
+    assert page.index("<hr") < page.index('id="direct-download-url"')
+
+
+@patch("pikaraoke.routes.search.get_karaoke_instance")
+def test_the_labels_keep_their_text_and_show_more_reads_show_more(mock_get, client):
+    """The restyle changes no msgid: the translations already made still apply."""
+    body = _search_body(client, mock_get, _filler(30), _karaoke_with_library([]), query="abc")
+
+    label = re.search(r'<p class="results-label">(.*?)</p>', body, re.S).group(1)
+    assert " ".join(label.split()) == "Search results for <small><i>'abc'</i></small>"
+    assert "Direct download YouTube url:" in body
+    assert re.search(r'id="show-more"[^>]*>\s*Show more\s*</button>', body)
+
+
+@patch("pikaraoke.routes.search.get_karaoke_instance")
+def test_the_heading_reads_search_like_the_nav_link(mock_get, client):
+    """ "Add New" promised a second job; adding a song is only the downloads, from the cards."""
+    body = _search_body(client, mock_get, _RESULTS, _karaoke_with_library([]))
+
+    heading = re.search(r"<h1>(.*?)</h1>", body, re.S).group(1)
+    assert heading.strip() == "Search"
+
+
 # ---------------------------------------------------------------------------
 # Library songs: cards first, and a copy under another YouTube ID noted on its card
 # ---------------------------------------------------------------------------
@@ -300,6 +341,101 @@ def _search_body(client, mock_get, results, karaoke, query="karaoke") -> str:
 
 def _cards(body: str) -> list[str]:
     return re.findall(r"<li data-ytID=.*?</li>", body, re.S)
+
+
+class _Node:
+    def __init__(self, tag: str, attrs: dict, parent: "_Node | None") -> None:
+        self.tag, self.attrs, self.parent, self.children = tag, attrs, parent, []
+
+    @property
+    def classes(self) -> list[str]:
+        return (self.attrs.get("class") or "").split()
+
+    @property
+    def text(self) -> str:
+        return " ".join(
+            " ".join(c if isinstance(c, str) else c.text for c in self.children).split()
+        )
+
+    def find_all(
+        self, tag: str | None = None, cls: str | None = None, id: str | None = None
+    ) -> list["_Node"]:
+        found = []
+        for child in self.children:
+            if isinstance(child, str):
+                continue
+            if (
+                (tag is None or child.tag == tag)
+                and (cls is None or cls in child.classes)
+                and (id is None or child.attrs.get("id") == id)
+            ):
+                found.append(child)
+            found.extend(child.find_all(tag, cls, id))
+        return found
+
+
+class _Fragment(HTMLParser):
+    """A card's markup as a tree, so a test reads what is inside what, not the text around it."""
+
+    _VOID = {"img", "input", "br", "hr", "meta", "link"}
+
+    def __init__(self, html: str) -> None:
+        super().__init__()
+        self.root = _Node("root", {}, None)
+        self._open = self.root
+        self.feed(html)
+
+    def handle_starttag(self, tag, attrs):
+        node = _Node(tag, dict(attrs), self._open)
+        self._open.children.append(node)
+        if tag not in self._VOID:
+            self._open = node
+
+    def handle_endtag(self, tag):
+        node = self._open
+        while node is not self.root and node.tag != tag:
+            node = node.parent
+        if node is not self.root:
+            self._open = node.parent
+
+    def handle_data(self, data):
+        self._open.children.append(data)
+
+    def find_all(
+        self, tag: str | None = None, cls: str | None = None, id: str | None = None
+    ) -> list[_Node]:
+        return self.root.find_all(tag, cls, id)
+
+
+def _ancestors(body: str, element_id: str) -> list[_Node] | None:
+    """The elements the element with this id sits inside, outermost first; None if it is absent."""
+    found = _Fragment(body).find_all(id=element_id)
+    if not found:
+        return None
+    chain, node = [], found[0].parent
+    while node.parent is not None:  # stop below the fragment's root
+        chain.append(node)
+        node = node.parent
+    return chain[::-1]
+
+
+def _ancestor_ids(body: str, element_id: str) -> list[str] | None:
+    chain = _ancestors(body, element_id)
+    return None if chain is None else [n.attrs["id"] for n in chain if n.attrs.get("id")]
+
+
+def _ancestor_classes(body: str, element_id: str) -> list[str] | None:
+    chain = _ancestors(body, element_id)
+    return None if chain is None else [name for n in chain for name in n.classes]
+
+
+def _badges(card: str) -> list[str]:
+    """The text of each badge inside the card's thumbnail frame, left to right."""
+    [frame] = _Fragment(card).find_all(cls="img-frame")
+    return [badge.text for badge in frame.find_all(cls="card-badge")]
+
+
+_NOTE = '<div class="library-copy">'  # the page's own style block names the class, so count markup
 
 
 def _card_ids(body: str) -> list[str]:
@@ -388,23 +524,29 @@ def test_a_library_copy_is_noted_inside_the_card_it_matched(mock_get, client):
     body = _search_body(client, mock_get, results, k)
 
     shape, wnw = _cards(body)
-    assert "In library:" not in shape
-    assert "In library: <strong>Mena Massoud, Naomi Scott - A Whole New World" in wnw
-    assert f'library-copy-enqueue" data-file-path="{_MENA_WNW}">Queue</button>' in wnw
+    assert _NOTE not in shape
+    mena, zayn = _Fragment(wnw).find_all(cls="library-copy")
+    assert [label.text for label in mena.find_all(cls="sr-sub")] == ["In library"]
+    [name] = mena.find_all("strong")
+    assert name.text.startswith("Mena Massoud, Naomi Scott - A Whole New World")
+    [queue] = mena.find_all(cls="library-copy-enqueue")
+    assert queue.attrs["data-file-path"] == _MENA_WNW and queue.text == "Queue"
     assert f'library-copy-enqueue" data-file-path="{_ZAYN_WNW}"' in wnw
+    assert "In library:" not in body  # the old one-line note, with its name inside the sentence
     assert "Mirrors" not in body
     assert "Already in the library" not in body
 
 
 @patch("pikaraoke.routes.search.get_karaoke_instance")
-def test_the_noted_file_name_is_escaped_inside_the_translated_line(mock_get, client):
+def test_the_noted_file_name_is_escaped_in_its_row(mock_get, client):
     path = "/songs/Mena Massoud & Naomi <Scott> - A Whole New World---mmmmmmmmmmm.mp4"
 
     body = _search_body(
         client, mock_get, [_result(_WNW_LYRICS, "aaaaaaaaaaa")], _karaoke_with_library([path])
     )
 
-    assert "In library: <strong>Mena Massoud &amp; Naomi &lt;Scott&gt; - A Whole New World" in body
+    assert "<strong>Mena Massoud &amp; Naomi &lt;Scott&gt; - A Whole New World" in body
+    assert "<Scott>" not in body
 
 
 @patch("pikaraoke.routes.search.get_karaoke_instance")
@@ -418,7 +560,7 @@ def test_a_copy_matching_several_cards_is_noted_on_the_first_only(mock_get, clie
 
     first, second = _cards(body)
     assert f'library-copy-enqueue" data-file-path="{_MENA_WNW}"' in first
-    assert "In library:" not in second
+    assert _NOTE not in second
 
 
 @patch("pikaraoke.routes.search.get_karaoke_instance")
@@ -433,7 +575,7 @@ def test_a_card_in_the_library_is_skipped_and_the_copy_goes_to_the_next_match(mo
 
     own_card, matched = _cards(body)
     assert f'data-file-path="{own}"' in own_card
-    assert "In library:" not in own_card
+    assert _NOTE not in own_card
     assert f'library-copy-enqueue" data-file-path="{_MENA_WNW}"' in matched
     assert body.count('library-copy-enqueue" data-file-path=') == 1
 
@@ -443,7 +585,7 @@ def test_no_note_when_nothing_in_the_library_looks_like_a_result(mock_get, clien
     results = [_result("Ed Sheeran - Shape of You", "aaaaaaaaaaa")]
     k = _karaoke_with_library([_MENA_WNW, _MIRRORS])
 
-    assert "In library:" not in _search_body(client, mock_get, results, k)
+    assert _NOTE not in _search_body(client, mock_get, results, k)
 
 
 @patch("pikaraoke.routes.search.get_karaoke_instance")
@@ -457,7 +599,7 @@ def test_no_note_for_a_song_a_result_already_matches_by_id(mock_get, client):
 
     body = _search_body(client, mock_get, results, k)
 
-    assert "In library:" not in body
+    assert _NOTE not in body
     assert f'data-file-path="{_MIRRORS}"' in _cards(body)[0]  # the row's own button
 
 
@@ -476,7 +618,7 @@ def test_the_row_not_the_note_offers_a_file_find_by_id_misses(mock_get, client, 
 
     body = _search_body(client, mock_get, results, _karaoke_with_library([path]))
 
-    assert "In library:" not in body
+    assert _NOTE not in body
     assert f'data-file-path="{path}"' in body  # the row's own button
 
 
@@ -488,7 +630,7 @@ def test_at_most_three_library_copies_are_noted_on_a_page(mock_get, client):
 
     body = _search_body(client, mock_get, results, _karaoke_with_library(library))
 
-    assert body.count('library-copy-enqueue" data-file-path=') == 3
+    assert body.count(_NOTE) == body.count('library-copy-enqueue" data-file-path=') == 3
 
 
 @patch("pikaraoke.routes.search.get_karaoke_instance")
@@ -498,8 +640,7 @@ def test_more_notes_no_library_copy(mock_get, client):
     with patch("pikaraoke.routes.search.get_search_results", return_value=results):
         body = client.get("/search/more?search_string=whole+new+world").get_data(as_text=True)
 
-    assert "In library:" not in body
-    assert "library-copy" not in body
+    assert "library-copy" not in body  # a /search/more answer has no page shell, so no style block
 
 
 # ---------------------------------------------------------------------------
@@ -526,7 +667,7 @@ def test_card_offers_queue_only_for_a_library_copy_and_queue_dots_for_the_dialog
     assert re.search(r'is-success search_result_items_select">Queue…</button>', other_card)
     assert "search_result_items_enqueue" not in other_card
     assert "duration-badge" not in other_card  # no duration, no badge
-    assert "has-text-grey" not in other_card  # no channel, no channel line
+    assert "sr-sub" not in other_card  # no channel, no channel line
     assert "data-index" not in body
 
 
@@ -598,33 +739,133 @@ def test_every_card_has_one_play_button_in_its_frame_and_no_thumbnail_link(mock_
         assert "data-url" not in card
 
 
-class _Ancestors(HTMLParser):
-    """The ids of the elements an element with the given id sits inside."""
-
-    VOID = {"img", "input", "br", "hr", "meta", "link"}
-
-    def __init__(self, target_id: str):
-        super().__init__()
-        self.target_id = target_id
-        self.stack: list[str | None] = []
-        self.ancestors: list[str] | None = None
-
-    def handle_starttag(self, tag, attrs):
-        element_id = dict(attrs).get("id")
-        if element_id == self.target_id:
-            self.ancestors = [i for i in self.stack if i]
-        if tag not in self.VOID:
-            self.stack.append(element_id)
-
-    def handle_endtag(self, tag):
-        if tag not in self.VOID and self.stack:
-            self.stack.pop()
+_RICK = "Rick Astley - Never Gonna Give You Up"
 
 
-def _ancestor_ids(body: str, element_id: str) -> list[str] | None:
-    parser = _Ancestors(element_id)
-    parser.feed(body)
-    return parser.ancestors
+def _page_cards(client, mock_get, page, results, library=()):
+    """The cards of /search, or of /search/more with `results` on the second page."""
+    mock_get.return_value = _karaoke_with_library(list(library))
+    if page == "search":
+        fetched, url = results, f"/search?search_string={quote(_NEVER)}"
+    else:
+        # The first page names the act (as the ranking's vote needs); `results` are page two.
+        voters = [
+            _result(f"{_RICK} (Lyrics)", i, channel="Lyrics Co", channel_verified=True)
+            for i in _ids(3, 200)
+        ]
+        fetched = voters + _filler(27, 300) + results
+        url = f"/search/more?search_string={quote(_NEVER)}"
+    with patch("pikaraoke.routes.search.get_search_results", return_value=fetched):
+        with patch("pikaraoke.routes.search.get_site_name", return_value="PiKaraoke"):
+            return _cards(client.get(url).get_data(as_text=True))
+
+
+def _card_by_id(cards: list[str], video_id: str) -> str:
+    return next(card for card in cards if f'data-ytID="{video_id}"' in card)
+
+
+@pytest.mark.parametrize("page", ["search", "more"])
+@patch("pikaraoke.routes.search.get_karaoke_instance")
+def test_a_card_in_the_library_has_one_in_library_badge_in_its_frame_and_no_other_does(
+    mock_get, client, page
+):
+    results = [_result("Justin Timberlake - Mirrors", "uuZE_IRwLNI"), *_filler(2, 100)]
+
+    cards = _page_cards(client, mock_get, page, results, [_MIRRORS])
+
+    assert len(cards) == 3
+    assert _badges(_card_by_id(cards, "uuZE_IRwLNI")) == ["In library"]
+    assert all(_badges(card) == [] for card in cards if "uuZE_IRwLNI" not in card)
+
+
+@pytest.mark.parametrize("page", ["search", "more"])
+@patch("pikaraoke.routes.search.get_karaoke_instance")
+def test_an_official_card_has_its_badge_in_the_frame_and_no_tag_in_the_channel_line(
+    mock_get, client, page
+):
+    """Official moved from beside the channel onto the thumbnail; with In library, that one
+    comes first. Audio from a label's topic channel reads Official audio."""
+    results = [_rick_lyrics(), _rick_audio(), _rick_video()]
+    library = _rick_library("videoaaaaaa")
+
+    owned = _page_cards(client, mock_get, page, results, library)
+    video = _card_by_id(owned, "videoaaaaaa")
+    audio = _card_by_id(owned, "audioaaaaaa")
+    plain = _card_by_id(owned, "lyricsaaaaa")
+    assert _badges(video) == ["In library", "Official video"]  # both, in that order
+    assert _badges(audio) == ["Official audio"]
+    assert _badges(plain) == []
+    for card in (video, audio, plain):
+        [meta] = _Fragment(card).find_all(cls="search_result_items_meta")
+        assert not meta.find_all(cls="tag")
+    [channel] = _Fragment(video).find_all(cls="sr-sub")
+    assert channel.text == "Rick Astley"
+    assert not [c for c in channel.children if not isinstance(c, str)]  # no element beside the name
+
+    alone = _page_cards(client, mock_get, page, results)
+    assert _badges(_card_by_id(alone, "videoaaaaaa")) == ["Official video"]
+
+
+@pytest.mark.parametrize("page", ["search", "more"])
+@patch("pikaraoke.routes.search.get_karaoke_instance")
+def test_no_card_links_to_youtube(mock_get, client, page):
+    """The thumbnail's play button previews the video in the card; a link would leave the app."""
+    cards = _page_cards(client, mock_get, page, [_rick_lyrics(), _rick_video()])
+
+    assert len(cards) == 2
+    for card in cards:
+        assert not _Fragment(card).find_all("a")
+        assert "YouTube ↗" not in card
+
+
+@patch("pikaraoke.routes.search.get_karaoke_instance")
+def test_a_card_with_a_library_copy_offers_a_grey_download_and_the_rest_a_green_queue(
+    mock_get, client
+):
+    """Download… steers a guest to the copy the library has; the dialog still opens from it."""
+    results = [
+        _result(_WNW_LYRICS, "aaaaaaaaaaa"),
+        _result("Ed Sheeran - Shape of You", "shapeaaaaaa"),
+        _result("Justin Timberlake - Mirrors", "uuZE_IRwLNI"),
+    ]
+
+    cards = _page_cards(client, mock_get, "search", results, [_MENA_WNW, _MIRRORS])
+
+    def button(video_id):
+        [found] = _Fragment(_card_by_id(cards, video_id)).find_all(
+            "button", cls="search_result_items_select"
+        ) or _Fragment(_card_by_id(cards, video_id)).find_all(
+            "button", cls="search_result_items_enqueue"
+        )
+        return found
+
+    noted = button("aaaaaaaaaaa")
+    assert noted.text == "Download…" and "is-success" not in noted.classes
+    assert "search_result_items_select" in noted.classes
+    plain = button("shapeaaaaaa")
+    assert plain.text == "Queue…" and "is-success" in plain.classes
+    assert "search_result_items_select" in plain.classes
+    owned = button("uuZE_IRwLNI")
+    assert owned.text == "Queue" and "is-success" in owned.classes
+    assert "search_result_items_enqueue" in owned.classes
+
+
+@pytest.mark.parametrize("page", ["search", "more"])
+@patch("pikaraoke.routes.search.get_karaoke_instance")
+def test_a_cards_title_and_channel_use_the_shared_row_text_classes(mock_get, client, page):
+    results = [
+        _result("Africa", "FTQbiNvZqaY", channel="Toto"),
+        _result("No Channel", "bbbbbbbbbbb", channel=""),
+    ]
+
+    cards = _page_cards(client, mock_get, page, results)
+
+    africa = _Fragment(_card_by_id(cards, "FTQbiNvZqaY"))
+    assert [n.text for n in africa.find_all(cls="sr-title")] == ["Africa"]
+    assert [n.text for n in africa.find_all(cls="sr-sub")] == ["Toto"]
+    unnamed = _Fragment(_card_by_id(cards, "bbbbbbbbbbb"))
+    assert [n.text for n in unnamed.find_all(cls="sr-title")] == ["No Channel"]
+    assert unnamed.find_all(cls="sr-sub") == []
 
 
 @patch("pikaraoke.routes.search.get_site_name", return_value="PiKaraoke")
@@ -704,6 +945,39 @@ def test_the_dialog_offers_lyrics_only_and_no_raw_transcription(mock_get, client
 
 
 @patch("pikaraoke.routes.search.get_karaoke_instance")
+def test_the_dialog_has_one_labelled_close_button_inside_its_card_and_no_bulma_close(
+    mock_get, client
+):
+    """The X sits at the card's top right, inside it (Bulma's .modal-close hung off the page
+    corner); a tap on the backdrop closes the dialog as well."""
+    body = _search_body(client, mock_get, _RESULTS, _karaoke_with_library([]))
+
+    page = _Fragment(body)
+    [dialog] = page.find_all(id="modal-js-example")
+    [card] = dialog.find_all(cls="modal-content")
+    [close] = card.find_all(id="modal-close")
+    assert close.tag == "button" and close.attrs["type"] == "button"
+    assert close.attrs["aria-label"] == "Close"
+    assert page.find_all(id="modal-close") == [close]  # the one close button on the page
+    assert dialog.find_all(cls="modal-background")  # the backdrop still closes it
+    assert not page.find_all(cls="modal-close")
+    assert ".modal-close" not in body
+
+
+@patch("pikaraoke.routes.search.get_karaoke_instance")
+def test_the_typed_lyrics_search_is_one_row_with_a_plain_button(mock_get, client):
+    body = _search_body(client, mock_get, _RESULTS, _karaoke_with_library([]))
+
+    page = _Fragment(body)
+    [row] = page.find_all(id="lyrics-custom-row")
+    assert len(row.find_all(id="lyrics-custom-input")) == 1
+    [button] = row.find_all(id="lyrics-custom-btn")
+    assert "is-warning" not in button.classes
+    [dialog] = page.find_all(id="modal-js-example")
+    assert not dialog.find_all(cls="has-addons")
+
+
+@patch("pikaraoke.routes.search.get_karaoke_instance")
 def test_the_dialogs_queue_button_takes_its_colour_from_the_box_not_the_markup(mock_get, client):
     """Green means a tap that queues (decision 17): the script sets is-success beside the label
     from the box, so the markup carries no colour of its own (is-primary would stay on when the
@@ -712,6 +986,19 @@ def test_the_dialogs_queue_button_takes_its_colour_from_the_box_not_the_markup(m
 
     button = re.search(r'<button id="lyrics-queue-btn"[^>]*>', body).group(0)
     assert not re.search(r"is-(primary|success|info|link|warning|danger)", button)
+
+
+@patch("pikaraoke.routes.search.get_karaoke_instance")
+def test_the_dialog_has_one_hidden_error_line_after_queue(mock_get, client):
+    """Queue waits for the download's answer, so a failure has somewhere to say why: one hidden
+    line under the button, inside the lyrics section, announced to screen readers."""
+    body = _search_body(client, mock_get, _RESULTS, _karaoke_with_library([]))
+
+    assert body.count('id="lyrics-send-error"') == 1
+    assert "lyrics-section" in _ancestor_ids(body, "lyrics-send-error")
+    line = re.search(r'<p id="lyrics-send-error"[^>]*>', body).group(0)
+    assert "is-hidden" in line and 'role="alert"' in line
+    assert body.index('id="lyrics-queue-btn"') < body.index('id="lyrics-send-error"')
 
 
 @patch("pikaraoke.routes.search.get_karaoke_instance")

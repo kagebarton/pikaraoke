@@ -19,6 +19,7 @@ from typing import Literal
 
 from pikaraoke.lib.genius import HITS_LISTED, GeniusHit
 from pikaraoke.lib.metadata_parser import EMOJI_PATTERN
+from pikaraoke.lib.youtube_channel import channel_words
 
 SEARCH_PAGE_CALLS = 3
 LIBRARY_CALLS = 2
@@ -62,9 +63,7 @@ VARIANT = re.compile(rf"\b({_VARIANT_WORDS})\b", re.I)
 STAGE = re.compile(r"\b(?:broadway|west end|musical|stage|tour)\b", re.I)
 SCREEN = re.compile(r"\b(?:movie|film|motion picture)\b", re.I)
 DUB = re.compile(r"\bOST\b")
-CHANNEL_NOISE = re.compile(
-    r"\s*-\s*topic$|vevo$|\bofficial\b|\bvideos?\b|\bchannel\b|\bmusic\b|\btv\b|官方專屬頻道", re.I
-)
+NAMED_VERSION = re.compile(r"reprise|remix", re.I)
 
 BRACKET = re.compile(r"\(([^()]*)\)|\[([^\[\]]*)\]")
 CJK_QUOTE = re.compile(r"[【《]([^】》]*)[】》]")
@@ -200,7 +199,7 @@ def channel_name(channel: str) -> str:
     """
     if not channel or NOT_AN_ACT.search(channel):
         return ""
-    name = CHANNEL_NOISE.sub(" ", channel)
+    name = re.sub(r"vevo$", "", _tidy(channel_words(channel)), flags=re.I)
     return _tidy(re.sub(r"(?<=[a-z])(?=[A-Z])", " ", name))  # BackstreetBoys -> Backstreet Boys
 
 
@@ -509,9 +508,19 @@ def _order_key(hit: GeniusHit, parsed: Parsed) -> tuple:
 
 
 def _confident(hit: GeniusHit, parsed: Parsed) -> bool:
-    """Safe to preselect, and what stops the ladder: title and act match, page has views."""
+    """Title and act match, page has views: stops the ladder, and a preselect needs it."""
     title, strong, _ = _match(hit, parsed)
     return title == 2 and strong and hit.views > 0
+
+
+def _unnamed_version(hit: GeniusHit, parsed: Parsed) -> bool:
+    """The hit's title names a reprise or remix that the video's does not: not safe to preselect.
+
+    Title matching ignores brackets, so 'For Forever (Reprise)' matches a video of the full song.
+    """
+    words = _folded_words(parsed.raw)
+    brackets = (m.group(1) or m.group(2) or "" for m in BRACKET.finditer(hit.title))
+    return any(NAMED_VERSION.search(b) and not _folded_words(b) <= words for b in brackets)
 
 
 # --- Finding the song ---------------------------------------------------------------------------
@@ -555,5 +564,7 @@ def find_song(
         ask(typed.strip())
     ordered = sorted(merged.values(), key=lambda h: _order_key(h, parsed), reverse=True)
     hits = ordered[:HITS_LISTED]
-    preselect = hits[0].id if hits and _confident(hits[0], parsed) else None
+    preselect = None
+    if hits and _confident(hits[0], parsed) and not _unnamed_version(hits[0], parsed):
+        preselect = hits[0].id
     return Found(hits=hits, preselect=preselect)
