@@ -477,8 +477,10 @@ Ken can overrule any of these at Phase 6. Each is one constant or one rule.
 4. `static/fonts/Arial.ttf` and `DroidSansFallback.ttf` are deleted (nothing references them).
 5. The play clock that times the full card restarts on Restart. Seeking does not move it.
 6. Text widths are measured with Pillow and the bundled Lato files. East Asian wide characters
-   (CJK, Hangul, most emoji) count as one em each, because libass draws them from a fallback
-   font. Phase 2 checks this against libass's own measurement.
+   (CJK, Hangul, most emoji) count as **0.83 em** each (`WIDE_EM` in `text_fit.py`), because
+   libass draws them from the fallback font, Noto Sans CJK, at that size. Phase 2 checks the
+   measurer against what libass actually inks. Ruled by Opus on 2026-11-28 (below), replacing
+   "one em each" and a check against `compute_bounds`.
 7. The key tag reads `Key 0` when the key is unchanged, otherwise `Key +2` or `Key -1`.
    Single-stem songs have no vocal tag.
 8. Each AFTER THAT row keeps its phone number (its place among the queue's non-failed songs),
@@ -492,6 +494,46 @@ Ken can overrule any of these at Phase 6. Each is one constant or one rule.
     Lato Bold 66 (TV-session ruling 8). `pipeline/config.py` does not change.
 12. TV text is written in plain English in the code, without `_()` (inter-song ruling 12).
 13. The up-next card cuts the singer's name short before it cuts ", you're up next".
+
+### Ruling (Opus, 2026-11-28): the Phase 2 measurer stop
+
+Phase 2 VM check 1 fired its stop: against `compute_bounds`, 104 titles came out more than 8 px
+under at Black 36. Data: `/home/ken/projects/pikaraoke/.claude/tv-shots/phase2/measure.json`
+from `measure_check.py` beside it. 249 library titles (21 with wide characters), drawn at
+x 20 in an exact 1920 x 1080 window (Xephyr `:7`) and shot; ink is the columns brighter than
+60. All figures are `text_width` minus the reference, in px: negative means under-measured.
+
+| Titles | Style | vs `compute_bounds` (min / mean) | vs ink width (min / mean / max) | bounds past ink |
+| --- | --- | --- | --- | --- |
+| 228 Latin | Black 36 | −15.7 / −6.4 | −0.2 / 3.4 / 7.9 | 1-17 |
+| 228 Latin | Regular 30 | −16.3 / −3.9 | 0.0 / 3.3 / 6.2 | 1-18 |
+| 21 CJK, 1 em | Black 36 | 4.8 / 43.6 | 18.6 / 51.1 / 138.9 | 4-15 |
+| 21 CJK, 1 em | Regular 30 | 5.7 / 33.1 | 15.5 / 42.6 / 115.0 | 2-18 |
+
+Two checks Opus added the same day. The ink figure above is min-to-max width, so it leaves out
+the first glyph's left bearing (−0.5 to 2.8 px, from Pillow renders of each title). Adding it
+gives the true right edge from x: at most 0.6 px past `text_width` at Black 36 and 1.2 px at
+Regular 30. The CJK overshoot is 0.172-0.183 em per wide character on titles with 8-22 of them,
+and 0.26-0.28 on the three Hangul titles with 2, where the Latin part's error is spread over
+fewer characters. The OS/2 tables explain it: libass sizes every font so that its win ascent
+plus descent equals `\fs`. That box is 1.2 em in Lato (hence `\fs` = px × 1.2) and 1.448 em in
+Noto Sans CJK (Regular and Bold), so a CJK glyph is drawn at 1.2 / 1.448 = 0.829 of Lato's em.
+`fc-match` on `kenskaraoke` picks Noto Sans CJK first for both Han and Hangul. Recomputed at
+0.83 em from the same data, every CJK title still measures 0.6-14 px wider than its ink width.
+
+1. **Keep the Pillow measurer.** `compute_bounds` is not the truth either: its box runs 1-18 px
+   past the ink, by an amount that changes from title to title, so it would cut text early by a
+   varying margin. It would also make each measure an mpv round trip from the render thread (a
+   `fit` makes about seven), and the layouts could no longer be tested without mpv. Against
+   ink, Pillow is at most 0.6 px short on any Latin title.
+2. **Wide characters count 0.83 em.** It is the fallback's real size: the font tables predict
+   0.829 and the shots give 0.827. One em over-measured every CJK title, by up to 139 px at
+   Black 36, so titles would be cut with `…` about a fifth of a line early, with the room
+   visibly left over on the TV. The constant holds only while Noto Sans CJK is the fallback
+   (Accepted edge 5).
+3. **The stop rule compares against ink, measured as the right edge from the x the text is
+   drawn at.** The rule exists to catch text running into a card's padding, and only ink shows.
+   The threshold stays 8 px at Black 36. Check 1 is re-run after the change to 0.83 em.
 
 ### The code today (read 2026-11-26 at `dev` `efb91f2d`)
 
@@ -541,6 +583,8 @@ The new package is `pikaraoke/lib/tv/`:
 | Module | Holds | Phase |
 | --- | --- | --- |
 | `fonts.py` | `FONTS_DIR` (`static/fonts`), the three Lato files by weight, the `\fn` names | 1 |
+| `state.py` | `ScreenMode`, `QueuedSong`, `OverlayState`, moved from `overlay_manager.py` | 2 |
+| `legacy.py` | the old builders the `legacy` layer still draws, moved from `overlay_manager.py`; deleted in Phase 4 | 2-4 |
 | `draw.py` | pure ASS helpers: colours, alpha, escaping, text events, rounded rects, rings, dashed rects, clipped strips, the mic, pause and logo drawings | 2 |
 | `text_fit.py` | `text_width`, `fit` (one line, ellipsis), `wrap` (n lines, last one ellipsized) | 2 |
 | `screens.py` | `Layer`, `Frame`, `compute_layers(state)`; the corners, and the black layer (Phase 5) | 2 |
@@ -549,8 +593,12 @@ The new package is `pikaraoke/lib/tv/`:
 | `inter_song.py` | the inter-song and empty-queue layers | 3 |
 | `during_song.py` | the stage rules and the cards' layers | 4 |
 
-`overlay_manager.py` keeps `OverlayState`, `ScreenMode` and `OverlayManager`. `OverlayManager`
-becomes the render thread and the animator. Its old builders go in Phases 2-4.
+`overlay_manager.py` keeps `OverlayManager`, which becomes the render thread and the animator.
+The state types and the old builders leave it in Phase 2 commit 2, because `screens.py` needs
+both and `overlay_manager.py` imports `screens.py`: left in place, that is an import cycle
+(found in Phase 2, 2026-11-28). Every importer (`karaoke.py`, `mpv_controller.py`,
+`playback_controller.py`, the tests) imports from the new module, with no re-export left
+behind.
 
 #### Render loop (Phase 2)
 
@@ -630,8 +678,8 @@ old builders in Phases 3-4, and `QueuedSong` goes in Phase 4.
   `\r` into spaces: one osd-overlay string holds one event per line, so a newline in a singer's
   name would start a new event.
 - `text_width(text, px, weight)`: Pillow's `ImageFont.truetype(<Lato file>, px).getlength()`
-  for runs of narrow characters, plus `px` for each character whose
-  `unicodedata.east_asian_width` is `W` or `F`. Cache the results.
+  for runs of narrow characters, plus `WIDE_EM × px` (0.83, Decided item 6) for each character
+  whose `unicodedata.east_asian_width` is `W` or `F`. Cache the results.
 - `fit(text, max_w, ...)` returns the text, or else the longest start of it plus `…` that fits.
   `wrap(text, max_w, lines, ...)` breaks at spaces and between wide characters, and the last
   line `fit`s whatever is left. A word longer than a whole line is cut with `…`.
@@ -850,8 +898,11 @@ Which boxes show is a pure function of the state:
 3. If the next song changes during the 0.4 s start fade, the song that plays is the new next
    one, under a name that already faded out.
 4. A Restart during a skip's fade doesn't stop the skip.
-5. CJK widths are estimated (Decided item 6); a few px of overrun into a card's padding is
-   possible.
+5. Wide-character widths assume Noto Sans CJK draws them (Decided item 6). A wide character
+   drawn from another font is measured short: Droid Sans Fallback, next in `fc-match`'s list,
+   draws at 0.917 em, about 3 px more per character at Black 36. So does an emoji (none in the
+   library on 2026-11-28). Either can push a few px into a card's padding. So can CJK on a box
+   whose fallback is not Noto Sans CJK.
 6. A held song is never named as Next during a song, because only `upcoming()` songs are.
 7. The provider re-reads `config.ini` on every frame (up to 20 a second during animations).
    That's cheap, and the cache it would need isn't worth it.
@@ -910,7 +961,9 @@ note in the Results anything that differs from its board beyond font hinting.
    render loop, `Layer`/`Frame`/animator, `screens.compute_layers` with the three corners, the
    QR at the margin in canvas units, `overlay_margin`, `overlay_scale` 0.5-2, and the callback
    cleanup. The URL and clock builders are deleted. The idle list, now-playing, timecode and
-   up-next builders stay, joined into one `legacy` layer (`z` 1, `fade_s` 0) until Phases 3-4.
+   up-next builders move to `legacy.py`, joined into one `legacy` layer (`z` 1, `fade_s` 0)
+   until Phases 3-4, and `ScreenMode`, `QueuedSong` and `OverlayState` move to `state.py`
+   (Modules).
    Tests:
    - A 400 ms fade gives exactly 8 distinct strings, then stops resending.
    - A key change crossfades; a fading-out layer is dropped after its fade; a key that returns
@@ -923,16 +976,21 @@ note in the Results anything that differs from its board beyond font hinting.
 
 VM checks:
 
-1. Measurer against libass: at least 150 titles from the library's file names (including every
-   CJK one), each at Black 36 and Regular 30. Tabulate the `text_width` against the
-   `compute_bounds` width (x1 − x0). Record the max and the mean difference in px, split into
-   CJK and the rest.
+1. Measurer against libass's ink, re-run with `WIDE_EM` 0.83: every title from the library's
+   file names (including every CJK one), each at Black 36 and Regular 30, drawn at a known x in
+   an exact 1920 x 1080 window and shot. A title's ink edge is the last column brighter than 60
+   in its row band, minus that x. Use
+   `/home/ken/projects/pikaraoke/.claude/tv-shots/phase2/measure_check.py`, changed to record
+   that edge instead of the min-to-max width. Tabulate `text_width` against the ink edge, and
+   record the worst under, the worst over and the mean, in px, split into CJK and the rest.
+   `compute_bounds` is not the reference (Ruling 2026-11-28).
 2. Shots of the corners on the black placeholder and over each still, at scales 1 and 2,
    margins 0 / 16 / 40, and with `hide_url` and `hide_clock`.
 3. The CPU of the process on an idle inter-song screen over 30 s (`ps -o %cpu`).
 
-**Stop** and report if any title is under-measured by more than 8 px at Black 36. That decides
-whether the measurer switches to `compute_bounds`, which is Opus's call.
+**Stop** and report if any title's ink edge passes its `text_width` by more than 8 px at Black 36.
+The measurer itself is settled (Ruling 2026-11-28), so a stop now means something changed, such
+as the fallback font. Opus's call.
 
 A `/code-review` is due after Phase 2 (a new render thread). The session writes the line at its
 checkpoint.
@@ -981,8 +1039,8 @@ queue over HTTP, and take shots through the socket (`screenshot-to-file`). Recor
 1. `feat(tv): during-song cards in three stages`: the timeline's play clock (`song_started`,
    `paused`, `resumed`, `restarted`, `song_cleared`) wired into `PlaybackController`, and
    `during_song.py` with the stage rules, pause, short songs, the hide setting and long titles.
-   Delete the legacy layer and everything only it used: the old builders, `Overlay`,
-   `render_ass`, `_OVERLAY_STYLE`, the old colours and icons, `_qr_height`,
+   Delete the legacy layer, `legacy.py`, and everything only they used: the old builders,
+   `Overlay`, `render_ass`, `_OVERLAY_STYLE`, the old colours and icons, `_qr_height`,
    `_overlay_font_size`, `QueuedSong`, `_get_queue_preview` and the old `OverlayState` fields,
    along with their tests.
    Tests:
