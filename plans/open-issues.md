@@ -1584,6 +1584,25 @@ listening sheets are in its `plans/backing-vocal-lines/probes/`).
   ("An echo on its cue can show over the next line's early first word"). Not ruled; no echo
   seen placed wrong. Record: Results row 24 and row 23's disk read.
 
+## TV screens (branch `tv_screens`)
+
+- **A failed overlay send is never retried.** `OverlayManager.render_frame` and `_apply_qr`
+  record the text and the QR placement as sent whether or not the mpv call worked:
+  `osd_overlay` and `send_qr_bitmap` go through `_safe`, which logs and returns None, and
+  `send_qr_bitmap` also returns early, silently, when `qrcode_mpv.png` is missing. One failed
+  send leaves the TV blank until the text next changes (up to a minute while idle, when only
+  the clock moves), or with no QR until a resize. Already so before the branch (the old
+  `_last_sent = desired`). Fix shape: the mpv calls return success and the manager records a
+  send only when it worked. Not seen. Record: `/code-review` of `5cbd22d8..e25398ee`,
+  finding 2.
+- **The address pill is never fitted to the screen.** `screens._address_layer` sizes it to the
+  whole `server_url`, so only a long hostname passed with `--url`, at a scale near 2, runs it
+  into the clock pill (`http://karaoke-livingroom.local:5555` overlaps by about 110 px at 2). An
+  IP address never does: the widest possible one, `http://255.255.255.255:65535`, clears the
+  clock by 53 px at 2, and Ken's by 700 px at his 1.2. Fix shape: an ellipsis (`text_fit.fit`)
+  or a smaller font, so the pill fits the width left after the clock. Not seen. Record: same
+  review, finding 4.
+
 ## Test suite (Windows box)
 
 - Three known failures: `test_pipeline_stem_worker.py` (two
