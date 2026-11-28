@@ -124,6 +124,7 @@
     <div id="pr-rows" class="is-hidden"></div>
     <p id="pr-empty" class="has-text-warning has-text-centered is-hidden">{% trans %}No songs in the processing pipeline.{% endtrans %}</p>
     <p id="pr-empty-list" class="pr-muted has-text-centered is-hidden">{% trans %}No songs in this list.{% endtrans %}</p>
+    <p id="pr-failed" class="sr-reason has-text-centered is-hidden">{% trans %}Couldn't load this list.{% endtrans %}</p>
     <button type="button" id="pr-clear" class="button pr-btn is-outline is-fullwidth is-hidden"></button>
   </div>
 
@@ -288,7 +289,6 @@ var T = {
   optionsFor: {{ _('Options for %(song)s', song='{song}') | tojson }},
   retry: {{ _('Retry') | tojson }},
   songInfo: {{ _('Song info') | tojson }},
-  repair: {{ _('Repair') | tojson }},
   cancel: {{ _('Cancel') | tojson }},
   deleteSong: {{ _('Delete song') | tojson }},
   dismiss: {{ _('Dismiss') | tojson }},
@@ -308,6 +308,7 @@ var T = {
   runChecking: {{ _('%(mode)s is open: checking captions (%(k)s of %(n)s).', mode='{mode}', k='{k}', n='{n}') | tojson }},
   runReady: {{ _('%(mode)s is open: ready to queue.', mode='{mode}') | tojson }},
   runFailed: {{ _('Could not open the run.') | tojson }},
+  toolsFailed: {{ _("Couldn't load Library tools.") | tojson }},
   listLoading: {{ _('Loading…') | tojson }},
   listEmpty: {{ _('No songs in this list.') | tojson }},
   listFailed: {{ _("Couldn't load this list.") | tojson }}
@@ -332,8 +333,6 @@ var URLS = {
   retrySong: {{ url_for('processing.retry_song') | tojson }},
   picks: {{ url_for('library.picks_page') | tojson }},
   playlistPage: {{ url_for('library.playlist_page') | tojson }},
-  songInfo: {{ url_for('song_info.song_info') | tojson }},
-  deleteFile: {{ url_for('files.delete_file') | tojson }},
   cancel: {{ url_for('processing.cancel_item', item_id='ITEM_ID') | tojson }},
   remove: {{ url_for('processing.remove_item', item_id='ITEM_ID') | tojson }},
   retry: {{ url_for('processing.retry_item', item_id='ITEM_ID') | tojson }},
@@ -547,19 +546,20 @@ function actionsHtml(row) {
   var html = '';
   if (has('retry')) html += button('retry', key, row.db && row.state === 'unfinished' ? T.labels.Reprocess : T.retry);
   if (has('pick')) html += '<a class="button pr-btn no-spa" href="' + escapeHtml(URLS.picks) + '">' + escapeHtml(T.pickLyrics) + '</a>';
-  if (has('song_info') && row.song_path) {
-    html += '<a class="button pr-btn is-outline no-spa" href="' + escapeHtml(URLS.songInfo + '?song=' + encodeURIComponent(row.song_path)) +
-      '">' + escapeHtml(T.songInfo) + '</a>';
+  if (has('song_info') && row.info_url) {
+    html += '<a class="button pr-btn is-outline no-spa" href="' + escapeHtml(row.info_url) + '">' + escapeHtml(T.songInfo) + '</a>';
   }
   if (has('cancel')) html += button('cancel', key, T.cancel, 'is-outline');
   if (has('dismiss')) html += button('dismiss', key, T.dismiss, 'is-outline');
   if (offers(row, 'delete')) html += button('delete', key, T.deleteSong, 'is-delete');
-  return '<div class="pr-buttons">' + html + '</div>';
+  return html && '<div class="pr-buttons">' + html + '</div>';
 }
 
+// What an opened row shows, or '' when it has nothing to show (a cancelling job has no actions).
 function detailHtml(row) {
   var error = row.error_message ? '<div class="pr-error">' + escapeHtml(row.error_message) + '</div>' : '';
-  return '<div class="pr-detail">' + error + actionsHtml(row) + '</div>';
+  var inner = error + actionsHtml(row);
+  return inner && '<div class="pr-detail">' + inner + '</div>';
 }
 
 function stateKeyOf(row, extra) {
@@ -582,7 +582,9 @@ function mainHtml(row, withWhen, lineThree) {
     (sub ? '<span class="sr-sub">' + escapeHtml(sub) + '</span>' : '') + (lineThree || '') + '</span>';
 }
 
-function chevronHtml(row, open) {
+// No chevron on a row with nothing to open.
+function chevronHtml(row, open, detail) {
+  if (!detail) return '';
   return '<button type="button" class="button sr-btn pr-chev" aria-label="' +
     escapeHtml(fill(T.optionsFor, { song: row.song || row.title })) + '" aria-expanded="' + open + '">' +
     '<i class="icon icon-angle-down" aria-hidden="true"></i></button>';
@@ -590,12 +592,13 @@ function chevronHtml(row, open) {
 
 function adminRow(row) {
   var key = rowKey(row);
-  var open = !!state.expanded[key];
+  var detail = detailHtml(row);
+  var open = !!(state.expanded[key] && detail);
   var line = lineOf(row);
   var tone = line.strip === 'red' || line.strip === 'amber' ? ' is-' + line.strip : '';
   var html = '<span class="pr-strip is-' + line.strip + '"></span><div class="pr-body"><div class="pr-line">' +
     mainHtml(row, true, '<span class="pr-state' + tone + '">' + line.html + '</span>') +
-    chevronHtml(row, open) + '</div>' + (open ? detailHtml(row) : '') + '</div>';
+    chevronHtml(row, open, detail) + '</div>' + (open ? detail : '') + '</div>';
   return { key: key, cls: 'sr-row pr-row' + (open ? ' is-open' : ''), state: stateKeyOf(row, line.html), html: html };
 }
 
@@ -611,15 +614,16 @@ function stepsHtml(row) {
 
 function nowBox(row) {
   var key = rowKey(row);
-  var open = !!state.expanded[key];
+  var detail = detailHtml(row);
+  var open = !!(state.expanded[key] && detail);
   var cancelling = row.processing_status === 'cancelling';
   var word = cancelling ? T.cancelling : (T.phases[row.processing_phase] || T.processing);
   var html = '<div class="pr-now-top"><span class="pr-strip is-' + (cancelling ? 'red' : 'blue') + '"></span>' +
-    '<div class="pr-line">' + mainHtml(row, false) + chevronHtml(row, open) + '</div></div>' +
+    '<div class="pr-line">' + mainHtml(row, false) + chevronHtml(row, open, detail) + '</div></div>' +
     '<div class="pr-phase"><span class="pr-spin"></span><span class="pr-phase-text">' +
     escapeHtml(upperFirst(word)) + (cancelling ? '' : ' · <span id="pr-now-elapsed"></span>') +
     '</span></div>' +
-    stepsHtml(row) + (open ? detailHtml(row) : '');
+    stepsHtml(row) + (open ? detail : '');
   return { key: key, state: stateKeyOf(row, word), html: html };
 }
 
@@ -658,8 +662,10 @@ function renderAdmin() {
   $('#pr-empty').toggleClass('is-hidden', total > 0);
   $('#pr-empty-list').toggleClass('is-hidden', !(total > 0 && !listed.length && !showNow));
 
+  // Clear sits under the finished rows it clears, so only where they are listed.
   var nFinished = finished.length;
-  $('#pr-clear').toggleClass('is-hidden', nFinished === 0).text(fill(T.clearFinished, { n: nFinished }));
+  var clearShown = nFinished > 0 && (state.filter === 'all' || state.filter === 'finished');
+  $('#pr-clear').toggleClass('is-hidden', !clearShown).text(fill(T.clearFinished, { n: nFinished }));
 }
 
 function tickElapsed() {
@@ -700,16 +706,25 @@ function takeItems(items) {
   state.nowBase = running && running.elapsed_s != null ? { s: running.elapsed_s, at: Date.now() } : null;
 }
 
+// Each fetch is numbered (across SPA visits too), and an answer older than the one last drawn
+// is dropped, so a slow poll never brings back a row a newer answer has removed.
 function refresh() {
   clearTimeout(page.poll);
   if (!document.getElementById('pr-root')) return; // left the page
+  var seq = page.seq = (page.seq || 0) + 1;
+  var stale = function () { return seq < (page.drawn || 0); };
   fetchJson(URLS.status).done(function (items) {
-    fetchJson(URLS.attention).done(function (attention) {
-      state.attention = attention.map(attentionRow);
-    }).always(function () {
+    fetchJson(URLS.attention).always(function (attention, outcome) {
+      if (stale()) return;
+      page.drawn = seq;
+      var loaded = outcome === 'success';
+      if (loaded) state.attention = attention.map(attentionRow);
       takeItems(items);
       render();
+      $('#pr-failed').toggleClass('is-hidden', loaded);
     });
+  }).fail(function () {
+    if (!stale()) $('#pr-failed').removeClass('is-hidden');
   });
   page.poll = setTimeout(refresh, POLL_MS);
 }
@@ -732,6 +747,8 @@ function loadOverview() {
     $('.pr-run-open').each(function () {
       $(this).prop('disabled', !counts[$(this).find('[data-count]').attr('data-count')]);
     });
+  }).fail(function (xhr) {
+    showNotification(libraryPages.errorOf(xhr, T.toolsFailed), 'is-danger');
   });
 }
 
@@ -753,7 +770,7 @@ function songRow(row, list) {
       libraryPages.el('span', 'pr-song-name', row.song || row.name),
       sub
     ),
-    libraryPages.el('a', 'pr-repair no-spa', T.repair).attr('href', row.repair_url)
+    libraryPages.el('a', 'pr-repair no-spa', T.labels.Repair).attr('href', row.repair_url)
   );
 }
 
@@ -798,32 +815,24 @@ function loadRun() {
     state.run = run.open ? run : null;
     if (!state.run) state.discarding = false;
     renderRun();
+  }).fail(function (xhr) {
+    showNotification(libraryPages.errorOf(xhr, T.toolsFailed), 'is-danger');
   });
 }
 
-function post(url, data) {
-  $.ajax({ url: url, type: 'POST', data: data }).done(function (response) {
-    var result = response;
-    if (typeof response === 'string') {
-      try { result = JSON.parse(response); } catch (err) { result = null; }
-    }
-    if (result && result.success === false) {
-      showNotification(result.error || T.actionFailed, 'is-danger');
-    }
-  }).fail(function (xhr) {
-    var message = '';
-    try { message = JSON.parse(xhr.responseText).error; } catch (err) {}
-    showNotification(message || T.actionFailed, 'is-danger');
-  }).always(refreshSoon);
+function actionFailed(xhr) {
+  showNotification(libraryPages.errorOf(xhr, T.actionFailed), 'is-danger');
+}
+
+function post(url) {
+  $.ajax({ url: url, type: 'POST', dataType: 'json' }).done(function (result) {
+    if (result && result.success === false) showNotification(result.error || T.actionFailed, 'is-danger');
+  }).fail(actionFailed).always(refreshSoon);
 }
 
 function postJson(url, body) {
   $.ajax({ url: url, type: 'POST', contentType: 'application/json', data: JSON.stringify(body) })
-    .fail(function (xhr) {
-      var message = '';
-      try { message = JSON.parse(xhr.responseText).error; } catch (err) {}
-      showNotification(message || T.actionFailed, 'is-danger');
-    }).always(refreshSoon);
+    .fail(actionFailed).always(refreshSoon);
 }
 
 function runAction(row, act) {
@@ -841,13 +850,14 @@ function runAction(row, act) {
       break;
     case 'confirm-cancel':
       delete state.confirming[key];
+      // Cancel is sent: don't offer it again before the refresh says the job is cancelling.
+      row.actions = (row.actions || []).filter(function (name) { return name !== 'cancel'; });
       post(urlFor(URLS.cancel, row.id));
       render();
       break;
     case 'confirm-delete':
       if (row.db) {
-        window.location.href = URLS.deleteFile + '?song=' + encodeURIComponent(row.song_path) +
-          '&referrer=' + encodeURIComponent('/processing');
+        window.location.href = row.delete_url;
       } else {
         post(urlFor(URLS.remove, row.id));
       }
@@ -869,7 +879,7 @@ $(document).off('.processing');
 
 // A tap anywhere on a row or the Now card opens it, except inside its opened detail.
 $(document).on('click.processing', '.pr-row, #pr-now', function (e) {
-  if ($(e.target).closest('.pr-detail').length) return;
+  if ($(e.target).closest('.pr-detail').length || !$(this).find('.pr-chev').length) return;
   var key = $(this).attr('data-key');
   state.expanded[key] = !state.expanded[key];
   if (!state.expanded[key]) delete state.confirming[key];
@@ -901,9 +911,7 @@ $(document).on('click.processing', '.pr-run-open', function () {
   }).done(function () {
     window.location.href = URLS.runPage;
   }).fail(function (xhr) {
-    var message = '';
-    try { message = JSON.parse(xhr.responseText).error; } catch (err) {}
-    showNotification(message || T.runFailed, 'is-danger');
+    showNotification(libraryPages.errorOf(xhr, T.runFailed), 'is-danger');
     button.prop('disabled', false);
   });
 });

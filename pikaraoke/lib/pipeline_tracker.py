@@ -158,7 +158,9 @@ class PipelineTracker:
         # Cancelling overrides all other processing status
         if item.cancelling:
             item.processing_status = "cancelling"
-            item.processing_phase = None
+            # A running job keeps its step lit while it stops; one that never ran has none.
+            running = item.song_path is not None and item.song_path == active_job
+            item.processing_phase = active_phase if running else None
             return
 
         # A row its complete or error event finished keeps that status:

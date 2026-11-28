@@ -31,7 +31,7 @@ from pikaraoke.routes.song_info import song_info_bp
 
 ROUTE_PREFIX = "pikaraoke.routes.processing"
 
-# Endpoints base.html and the page's script resolve that these blueprints don't provide.
+# Endpoints base.html and the routes resolve that these blueprints don't provide.
 _STUB_ENDPOINTS = ("home.home", "queue.queue", "search.search", "files.browse", "info.info")
 _STUB_RULES = {"files.delete_file": "/files/delete"}
 
@@ -261,7 +261,7 @@ class TestProcessingPage:
         body = get(env, "/processing", admin=True).get_data(as_text=True)
 
         assert "'pr-song-main no-spa'" in body and "row.info_url" in body
-        assert "'pr-repair no-spa', T.repair" in body and "row.repair_url" in body
+        assert "'pr-repair no-spa', T.labels.Repair" in body and "row.repair_url" in body
 
     def test_a_song_row_names_the_song_and_puts_the_artist_and_the_note_under_it(self, env):
         body = get(env, "/processing", admin=True).get_data(as_text=True)
