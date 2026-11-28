@@ -412,21 +412,21 @@ measurements: `plans/search-official-captions.md` on the tag.
   the same day). No row is trusted then, so such a page gets no badges and no lifts, and the
   channel line is missing, as before the rewrite. YouTube-side; recorded, not chased. A fourth
   case on 2026-11-27: the first fetch of `the_beatles` had no channel fields, and the fixture
-  is its second fetch. Chased on branch `artist_search` 2026-11-28: see the next entry.
-- **A search can still end on a page with no verified flags or descriptions** (branch
-  `artist_search`, `dcaab285`, 2026-11-28). About 1 search in 4 comes back in a newer YouTube
-  layout that yt-dlp parses with no verified flag and no description on any row, and a channel
-  on about 1 row in 30, so the ranker lifts and badges nothing. yt-dlp 2026.11.23 is the
+  is its second fetch. Chased on `archive/artist_search` 2026-11-28: see the next entry.
+- **A search can still end on a page with no verified flags or descriptions**
+  (`archive/artist_search`, `73cbbeaa`, 2026-11-28). About 1 search in 4 comes back in a newer
+  YouTube layout that yt-dlp parses with no verified flag and no description on any row, and a
+  channel on about 1 row in 30, so the ranker lifts and badges nothing. yt-dlp 2026.11.23 is the
   latest release and its master parser reads the layout the same way, so upgrading does not
-  help. `get_search_results` now fetches a page again when it has video rows and no video has
-  a description: at most 2 more fetches, a warning each time, and a page still bare after the
+  help. `get_search_results` now fetches a page again when it has video rows and no video has a
+  description: at most 2 more fetches, a warning each time, and a page still bare after the
   third is returned as it is. The trigger is the description, not the channel or the verified
   flag, because new-layout pages keep a channel on 1 row and a real song page can have no
   verified row. Left over: about 1 search in 80 ends bare, if each fetch is independent, which
-  is unproven (two back-to-back fetches both came back in the new layout). The retry can go
-  once yt-dlp's new-layout parser (upstream PR #16965) reads the badge and the description.
-  Ruled out: trusting a channel named like the query (those pages carry no channel names) and
-  parsing the raw page ourselves. Not ruled further.
+  is unproven (two back-to-back fetches both came back in the new layout). The retry can go once
+  yt-dlp's new-layout parser (upstream PR #16965) reads the badge and the description. Ruled
+  out: trusting a channel named like the query (those pages carry no channel names) and parsing
+  the raw page ourselves. Not ruled further.
 - **The ranking misses a few searches and leaves YouTube's order.** Found on the 44 fixtures
   and 40 held-out searches (2026-11-16): "for good wicked" and "popular wicked" (the vote
   picks the song's name, or nothing), "colors of the wind" (the vote picks the film's name
@@ -483,16 +483,16 @@ measurements: `plans/search-official-captions.md` on the tag.
   no official title carries. Fix, if wanted: strip a short list of browsing words (songs,
   greatest hits, best of, karaoke, lyrics) from the query before the act-search test; that
   touches song searches too, so the 50-search gate has to be re-run. Not ruled.
-- **An artist search lifts a plain-titled compilation from the act's own channel** (branch
-  `artist_search`). In an act search the song a title names counts as explained (that plan's
-  decision 2), and only brackets and the existing marks still have to say what the upload
+- **An artist search lifts a plain-titled compilation from the act's own channel**
+  (`archive/artist_search`). In an act search the song a title names counts as explained (that
+  plan's decision 2), and only brackets and the existing marks still have to say what the upload
   is. So "Queen - Greatest Hits Full Album" or "Alpha - Song Dance Practice" on the act's own
-  channel is badged and lifted as a video. None of the 20 artist captures has one; the
-  bracketed compilations there ("Queen - Greatest Hits (1) [1 hour long]") fail as they should.
-  Fix: marks such as "full album", "greatest hits", "dance practice" and "interview". They
-  would apply to song searches too, so the 50-search gate has to be re-run. Not ruled.
-  Record: `/code-review` of `61dbaa99..3324be12` on `artist_search`, finding 1.
-- **A song named like an act reads as an artist search** (branch `artist_search`). Two
+  channel is badged and lifted as a video. None of the 20 artist captures has one; the bracketed
+  compilations there ("Queen - Greatest Hits (1) [1 hour long]") fail as they should. Fix: marks
+  such as "full album", "greatest hits", "dance practice" and "interview". They would apply to
+  song searches too, so the 50-search gate has to be re-run. Not ruled. Record: `/code-review`
+  of `b628c438..dad6b236` on `archive/artist_search`, finding 1.
+- **A song named like an act reads as an artist search** (`archive/artist_search`). Two
   trusted rows from a channel named exactly as the query make an act search, so for "kiss"
   (wanting Prince) KISS's verified channel takes the page: KISS's videos lift, and Prince's
   "Kiss" can lift only if Prince ties KISS in the vote. On a made-up page with three KISS rows and
@@ -503,7 +503,7 @@ measurements: `plans/search-official-captions.md` on the tag.
   own-channel test strips "music", "tv", "official", "records" and the like from the channel
   but not from the name a title credits, so Roxy Music's channel reads "roxy" and never
   equals "roxymusic". Its own videos do not lift for "roxy music avalon" (checked on made-up
-  rows). On branch `artist_search`, "roxy music" alone is never read as an artist search and
+  rows). On `archive/artist_search`, "roxy music" alone is never read as an artist search and
   keeps YouTube's order. The same applies to TV on the Radio, Music Soulchild and Official HIGE
   DANdism. Cleaning the query the same way fixes only the act-search test, not the lift.
   Not ruled. Record: as above, finding 4.
