@@ -1177,3 +1177,77 @@ Departures from the spec:
 - Not looked at: `subtitle_scale` / `subtitle_pos_offset` against the override (plan: Phase 6),
   and SRT mode over a 4:3 video.
 - The harness (`phase1_harness.py`) lived in the session scratchpad and was not kept.
+
+### Phase 2: drawing kit, render thread, corners (Claude Sonnet 5.5, 2026-11-28)
+
+Commits on `tv_screens`, on top of the ruling `5cbd22d8`:
+
+- `d8a58433` `feat(tv): an ASS drawing kit and a text measurer for the TV screens`: `draw.py`,
+  `text_fit.py` (`WIDE_EM = 0.83`), `test_tv_draw.py`, `test_tv_text_fit.py`. Nothing wired in.
+- `e25398ee` `feat(tv): one render thread draws the TV overlay with stepped fades; new corners`:
+  19 files, `state.py`, `legacy.py`, `screens.py`, the new `overlay_manager.py`, the callback
+  cleanup, `overlay_margin`, `overlay_scale` 0.5-2.
+
+Suite: 4552 before, 4683 passed after (`pytest`, 73 s). Pre-commit on the changed files: all hooks
+passed on both commits. Mutation pass over the new logic: ten mutants (invalidate not resending the
+text or the QR, QR removed every frame, reversal from the clock, stacking by place before `z`,
+failure never re-armed, wake never cleared, QR margin or scale ignored, address bottom margin
+ignored); nine failed a test at once, and the tenth (wake never cleared) got its own test.
+
+VM checks, on the production box in Xephyr `:7` (exact 1920 x 1080 window, libmpv 0.42.0), with the
+real `MpvController.start()`, `OverlayManager` and, for check 3, the real `PlaybackController`
+provider. Harnesses and shots in `/home/ken/projects/pikaraoke/.claude/tv-shots/phase2/`
+(`measure_check.py`, `phase2_corners.py`, `phase2_cpu.py`; local, gitignored).
+
+1. Measurer against libass's ink, re-run at `WIDE_EM` 0.83 (`measure_083.json`): 249 library titles
+   (21 with wide characters), each at Black 36 and Regular 30, drawn at x 20; ink is the columns
+   brighter than 60, and the edge is the last of them plus 1, minus 20. No row touched the right
+   edge of the window. `text_width` minus ink edge, in px (negative means under-measured):
+
+   | Titles | Style | Worst under | Worst over | Mean |
+   | --- | --- | --- | --- | --- |
+   | 228 Latin | Black 36 | -0.24 | 5.93 | 2.16 |
+   | 21 CJK | Black 36 | 0.13 | 12.05 | 3.27 |
+   | 228 Latin | Regular 30 | -0.44 | 4.07 | 1.52 |
+   | 21 CJK | Regular 30 | -0.43 | 9.51 | 2.40 |
+
+   Stop rule (ink edge past `text_width` by more than 8 px at Black 36): 0 titles. Worst under:
+   `Wicked (2003) - Popular` at Black 36, `Moana (2016) - Shiny` at Regular 30. Worst over:
+   `BTS 방탄소년단 - Butter` at Black 36 (12.05 px of room left at the right).
+2. Corners, `corners/<background>-s<scale>-m<margin>.png`: backgrounds `black` (a pure black 1920 x 1080
+   still), `placeholder` (today's `placeholder.png`, which still has its artwork until Phase 3),
+   `16x9`, `4x3` and `cinema` (the three stills); scales 1 and 2; margins 0, 16 and 40. Plus
+   `black-s1-m16-hide_url`, `-hide_clock` and `-hide_both`, and the same three over the
+   placeholder. 36 shots. Read back: the clock and address pills and the QR sit where the spec
+   puts them over every background and read well; the pills darken the picture without hiding it.
+   On `black`, the QR's lit box is exactly (m, m) to (m + 180 s, m + 180 s) in all six
+   scale/margin shots, and in `hide_url` / `hide_both` there is no QR. The clock's ink starts 2 px
+   inside its padding (glyph bearing) and the address's ink ends 2 px inside its right padding, at
+   every margin. At scale 2 the address pill's left edge is near x 784 and the clock pill ends near
+   x 446, so they do not touch.
+3. Idle inter-song screen (IDLE, empty queue, both corners), 30 s, CPU ticks from `/proc`: the
+   overlay thread used 8 ticks of 100/s, 0.27% of one core, and the whole process 0.27%. With the
+   thread stopped, mpv alone used 0.00%. (`ps -o %cpu` reads 9.4 and 4.9: lifetime averages, mostly
+   start-up.)
+
+Departures from the spec:
+
+- The mic, pause and logo drawings are not in `draw.py`. Phase 2 draws none of them, so they would
+  be unused and unshot code; the first phase that draws each adds it (mic and logos in Phase 3,
+  pause in Phase 4), and the Modules table's "Phase 2" for them moves with it.
+- `OverlayState` gained `overlay_margin` and `clock_text` only. `now` (monotonic) has no reader
+  until the timeline in Phase 3, so it comes with that phase.
+- The reversal rule is exact about "where it was": a layer that comes back (or goes) mid-fade
+  ramps on from the opacity last drawn, one step per frame, and each ramp keeps the `fade_s` it
+  began with.
+- The corner layers use the default 400 ms fade, so hiding the URL or the clock from the settings
+  page fades the pill out over 400 ms instead of cutting it. Spec silent; Ken judges at Phase 6.
+- The preference clamp falls back to the default when a saved value is no number (a cleared
+  number box saves an empty string, which would otherwise raise on every frame and stop the
+  overlay updating). Beyond the spec; `PlaybackController._numeric_pref`.
+- `_qr_height` is folded into the legacy `_overlay_font_size`, its only reader now, and the legacy
+  `Overlay` lost its `id` (one OSD id now). Both go in Phase 4 with the module.
+- The old overlay tests are replaced, not edited: the escape tests are `test_tv_draw.py`'s, the
+  builder tests are `test_tv_legacy.py`, the corner tests `test_tv_screens.py`.
+- The first VM check's harness change: `measure_check.py` records the ink's right edge instead of
+  the min-to-max width, and no longer asks `compute_bounds`.
