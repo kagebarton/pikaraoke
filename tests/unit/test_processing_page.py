@@ -66,7 +66,6 @@ def env():
     tracker = PipelineTracker(
         download_manager=download,
         processing_manager=processing,
-        queue_manager=MagicMock(),
         song_manager=MagicMock(),
         events=EventSystem(),
     )

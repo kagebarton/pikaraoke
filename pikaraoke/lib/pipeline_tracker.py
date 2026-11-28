@@ -15,7 +15,6 @@ from pikaraoke.lib.library_regen import RegenJob
 from pikaraoke.lib.library_status import song_status
 from pikaraoke.lib.metadata_parser import youtube_id_suffix
 from pikaraoke.lib.processing_manager import ProcessingManager
-from pikaraoke.lib.queue_manager import QueueManager
 from pikaraoke.lib.song_manager import SongManager
 from pikaraoke.lib.youtube_dl import get_youtube_id_from_url
 
@@ -89,14 +88,12 @@ class PipelineTracker:
         self,
         download_manager: DownloadManager,
         processing_manager: ProcessingManager,
-        queue_manager: QueueManager,
         song_manager: SongManager,
         events: EventSystem,
         on_change: Any | None = None,
     ) -> None:
         self._download_manager = download_manager
         self._processing_manager = processing_manager
-        self._queue_manager = queue_manager
         self._song_manager = song_manager
         self._events = events
         self._on_change = on_change
@@ -357,18 +354,6 @@ class PipelineTracker:
         with self._lock:
             item = self._find_item(item_id)
             return item.user if item else None
-
-    def enqueue(self, item_id: str) -> bool:
-        """Queue a completed song for playback."""
-        with self._lock:
-            item = self._find_item(item_id)
-            if item is None or item.song_path is None:
-                return False
-
-            self._queue_manager.enqueue(item.song_path, item.user, log_action=False)
-            self._remove_item(item_id)
-        self._notify_change()
-        return True
 
     def remove(self, item_id: str) -> bool:
         """Remove an item from the tracker and delete its file from disk.
@@ -761,15 +746,6 @@ class PipelineTracker:
                     actions.append("pick")
                 if item.song_path:
                     actions.append("song_info")
-
-            # Enqueue: available when both stages are complete and song exists
-            if (
-                is_download
-                and item.download_status == "complete"
-                and item.processing_status == "complete"
-                and item.song_path
-            ):
-                actions.append("enqueue")
 
         return {
             "id": item.id,

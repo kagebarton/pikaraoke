@@ -125,14 +125,6 @@ def cancel_item(item_id):
     return jsonify({"success": success})
 
 
-@processing_bp.route("/processing/<item_id>/enqueue", methods=["POST"])
-def enqueue_item(item_id):
-    """Queue a completed song for playback."""
-    k = get_karaoke_instance()
-    success = k.pipeline_tracker.enqueue(item_id)
-    return json.dumps({"success": success})
-
-
 @processing_bp.route("/processing/<item_id>/remove", methods=["POST"])
 def remove_item(item_id):
     """Remove a completed or errored item from the tracker (admin only)."""

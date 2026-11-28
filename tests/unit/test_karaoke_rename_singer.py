@@ -29,7 +29,7 @@ def party(tmp_path):
         preferences, events, lambda path, remove_youtube_id=True: path, mpv
     )
     queue = QueueManager(preferences=preferences, events=events)
-    tracker = PipelineTracker(MagicMock(), MagicMock(), queue, MagicMock(), events)
+    tracker = PipelineTracker(MagicMock(), MagicMock(), MagicMock(), events)
     # A real Karaoke would own these; rename_singer only needs the collaborators and the events.
     karaoke = SimpleNamespace(
         queue_manager=queue, pipeline_tracker=tracker, playback_controller=playback, events=events
