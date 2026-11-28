@@ -20,6 +20,7 @@ from pikaraoke.lib.mpv_controller import (
     _RB_VOCAL,
     MpvController,
 )
+from pikaraoke.lib.tv.fonts import FONTS_DIR
 
 
 @pytest.fixture
@@ -140,6 +141,33 @@ def test_set_subtitle_style_clamps_position_to_mpv_range(controller):
     controller._current_sub_mode = "srt"
     controller.set_subtitle_style(1.0, -80)  # would push sub-pos to 180
     assert controller._player.sub_pos == 150
+
+
+def test_start_loads_bundled_lato_and_restyles_karaoke_lyrics(monkeypatch):
+    player_cls = MagicMock()
+    monkeypatch.setattr(mpv, "MPV", player_cls)
+    c = MpvController()
+    monkeypatch.setattr(c, "_generate_qr", lambda: None)
+    monkeypatch.setattr(c, "load_placeholder", lambda: None)
+    monkeypatch.setattr(c, "_detect_audio_backend", lambda: "wpctl")
+
+    c.start()
+
+    options = player_cls.call_args.kwargs
+    assert options["osd_fonts_dir"] == str(FONTS_DIR)
+    assert options["sub_fonts_dir"] == str(FONTS_DIR)
+    assert (
+        options["sub_ass_style_overrides"]
+        == "Karaoke.Fontname=Lato,Karaoke.Fontsize=66,Karaoke.Bold=-1"
+    )
+
+
+def test_apply_srt_style_draws_srt_in_lato_bold(controller):
+    controller.apply_srt_style()
+    player = controller._player
+    assert player.sub_font == "Lato"
+    assert player.sub_font_size == 44
+    assert player.sub_bold == "yes"
 
 
 def test_set_pitch_rebuilds_filter_at_new_pitch(controller):
