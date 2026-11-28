@@ -4,8 +4,9 @@ import re
 
 import pytest
 
-from pikaraoke.lib.tv.screens import Z_CORNERS, Z_SCREEN, compute_layers, qr_placement
-from pikaraoke.lib.tv.state import OverlayState, QueuedSong, ScreenMode
+from pikaraoke.lib.tv.layer import Z_CORNERS, Z_SCREEN
+from pikaraoke.lib.tv.screens import compute_layers, qr_placement
+from pikaraoke.lib.tv.state import OverlayState, ScreenMode
 from pikaraoke.lib.tv.text_fit import text_width
 
 BOLD, REGULAR = 700, 400
@@ -13,8 +14,9 @@ URL = "http://pikaraoke.local:5555"
 
 
 def state(**overrides) -> OverlayState:
+    """A playing state with no song, so only the corners draw."""
     defaults = dict(
-        mode=ScreenMode.IDLE,
+        mode=ScreenMode.PLAYING,
         now_playing_title=None,
         queue_preview=(),
         semitones=0,
@@ -25,6 +27,7 @@ def state(**overrides) -> OverlayState:
         hide_now_playing=False,
         hide_clock=False,
         server_url=URL,
+        song_countdown=8,
         clock_text="9:42 PM",
     )
     defaults.update(overrides)
@@ -72,15 +75,13 @@ class TestWhichLayersShow:
         assert Z_CORNERS > Z_SCREEN
 
     def test_the_old_screens_share_one_layer_with_no_fade(self):
-        keys = layers_by_key(queue_preview=(QueuedSong("Halo", "Ann"),))
+        keys = layers_by_key(now_playing_title="Halo")
         assert keys["legacy"].fade_s == 0 and keys["legacy"].z == Z_SCREEN
         assert any("Halo" in event for event in keys["legacy"].draw(1.0))
 
     def test_no_legacy_layer_when_the_old_screens_draw_nothing(self):
         assert "legacy" not in layers_by_key()
-        assert "legacy" not in layers_by_key(
-            queue_preview=(QueuedSong("Halo", "Ann"),), hide_now_playing=True
-        )
+        assert "legacy" not in layers_by_key(now_playing_title="Halo", hide_now_playing=True)
 
     def test_the_frame_is_not_animating_on_its_own(self):
         assert compute_layers(state()).animating is False

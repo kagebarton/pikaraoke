@@ -131,6 +131,11 @@ class TestRing:
         xs, ys = zip(*_points(inner))
         assert (min(xs), max(xs), min(ys), max(ys)) == (3, 97, 3, 47)
 
+    def test_it_can_start_away_from_the_origin(self):
+        pts = _points(draw.ring_path(100, 50, 14, 3, dx=20, dy=10))
+        xs, ys = [p[0] for p in pts], [p[1] for p in pts]
+        assert (min(xs), max(xs), min(ys), max(ys)) == (20, 120, 10, 60)
+
     def test_thick_border_keeps_a_valid_inner_radius(self):
         # r < t would make a negative inner radius; it must clamp to square corners.
         _, inner = _subpaths(draw.ring_path(100, 50, 2, 6))
@@ -166,3 +171,52 @@ class TestDashedRing:
         xs, ys = [p[0] for p in pts], [p[1] for p in pts]
         assert min(xs) >= 0 and max(xs) <= 100 and min(ys) >= 0 and max(ys) <= 50
         assert re.fullmatch(r"[mlb\d. -]+", draw.dashed_ring_path(100, 50, 10, 2))
+
+
+class TestMic:
+    def test_every_piece_but_the_hole_winds_the_same_way_so_they_join(self):
+        pieces = _subpaths(draw.mic_path(24))
+        windings = [_signed_area(piece) for piece in pieces]
+        assert len(pieces) == 6  # capsule outer and hole, cup, two caps, stem
+        assert sorted(w < 0 for w in windings) == [False] * 5 + [True]  # only the hole is reversed
+
+    @pytest.mark.parametrize("size", [24, 52, 104])
+    def test_it_fills_the_box_the_boards_svg_does_and_no_more(self, size):
+        pts = _points(draw.mic_path(size))
+        xs, ys = [p[0] for p in pts], [p[1] for p in pts]
+        k = size / 24
+        # The capsule starts 0.9 down, the stem ends 1.1 past 22, and the cup's caps reach 3.9 across.
+        assert min(ys) == pytest.approx(0.9 * k, abs=0.01 * k)
+        assert max(ys) == pytest.approx(23.1 * k, abs=0.01 * k)
+        assert min(xs) == pytest.approx(3.9 * k, abs=0.01 * k)
+        assert max(xs) == pytest.approx(20.1 * k, abs=0.01 * k)
+
+    def test_it_is_centred_on_the_boxs_middle_line(self):
+        pts = _points(draw.mic_path(24))
+        xs = [p[0] for p in pts]
+        assert (min(xs) + max(xs)) / 2 == pytest.approx(12)
+
+
+class TestLogo:
+    def test_two_events_amber_then_teal(self):
+        amber, teal = draw.logo_events(10, 20, 200, 4)
+        assert "\\c&H0EB7F1&" in amber and "\\c&H9CBC1A&" in teal
+        assert "\\pos(10,20)" in amber and "\\pos(10,20)" in teal
+
+    @pytest.mark.parametrize(("bars", "size"), [(4, 52), (5, 240)])
+    def test_each_colour_has_a_rounded_bar_per_column_inside_the_box(self, bars, size):
+        for event in draw.logo_events(0, 0, size, bars):
+            path = event.split("\\p1}")[1]
+            assert len(_subpaths(path)) == bars
+            pts = _points(path)
+            assert min(p[0] for p in pts) >= 0 and max(p[0] for p in pts) <= size
+            assert min(p[1] for p in pts) >= 0 and max(p[1] for p in pts) <= size
+
+    def test_the_big_mark_has_one_more_bar_than_the_footers(self):
+        four = draw.logo_events(0, 0, 100, 4)
+        five = draw.logo_events(0, 0, 100, 5)
+        assert [e.count("m ") for e in four] == [4, 4]
+        assert [e.count("m ") for e in five] == [5, 5]
+
+    def test_opacity_reaches_both_colours(self):
+        assert all("\\1a&H80&" in e for e in draw.logo_events(0, 0, 52, 4, 0.5))

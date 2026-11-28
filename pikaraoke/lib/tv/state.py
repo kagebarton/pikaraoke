@@ -5,6 +5,9 @@ from __future__ import annotations
 from dataclasses import dataclass
 from enum import Enum
 
+from pikaraoke.lib.tv.queue_view import QueueView
+from pikaraoke.lib.tv.timeline import TimelineSnapshot
+
 
 class ScreenMode(Enum):
     IDLE = "idle"  # placeholder loaded; splash overlays visible
@@ -43,6 +46,7 @@ class OverlayState:
     hide_now_playing: bool
     hide_clock: bool
     server_url: str
+    song_countdown: int  # seconds, as saved: what the screen shows before its countdown starts
     # dual-stem vocal volume (for timecode overlay)
     dual_stem: bool = False
     vocal_volume: float = 0.0
@@ -53,3 +57,6 @@ class OverlayState:
     overlay_margin: int = 16
     # the wall clock as shown in the corner ("9:42 PM"), read by the caller so frames stay pure
     clock_text: str = ""
+    # the queue as the screen between songs shows it, and the countdown running on it
+    queue: QueueView = QueueView()
+    timeline: TimelineSnapshot = TimelineSnapshot()

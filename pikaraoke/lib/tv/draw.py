@@ -10,6 +10,19 @@ from __future__ import annotations
 
 from pikaraoke.lib.tv.fonts import FONT_NAME, FONT_NAME_BLACK
 
+# The boards' colours.
+WHITE = "#ffffff"
+BLACK = "#000000"
+AMBER = "#f1b70e"  # song titles
+GREEN = "#2ecc71"  # singers
+TEAL = "#1abc9c"  # the address
+BLUE = "#3298dc"  # progress
+MUTED = "#b5bfc0"  # labels
+SOFT = "#dbdee0"  # secondary text
+TRACK = "#282f2f"  # an empty bar, a ready slot
+PANEL = "#1f2424"  # the queue panel
+DASH = "#8c9b9d"  # the dashed border of a slot that is not ready
+
 # libass draws a Lato line 1.2 em tall, so ``\fs`` is the board's CSS px times this.
 LINE_BOX = 1.2
 
@@ -145,14 +158,14 @@ def rrect_path(
     )
 
 
-def ring_path(w: float, h: float, r: float, t: float) -> str:
+def ring_path(w: float, h: float, r: float, t: float, *, dx: float = 0.0, dy: float = 0.0) -> str:
     """A border ``t`` thick inside a w x h rounded box, as a rounded rect with a hole.
 
     Drawn as a ring, not with ``\\bord``: libass fills an outline as one shape under the fill,
     which tints a see-through fill.
     """
-    inner = rrect_path(w - 2 * t, h - 2 * t, max(0.0, r - t), dx=t, dy=t, reverse=True)
-    return f"{rrect_path(w, h, r)} {inner}"
+    inner = rrect_path(w - 2 * t, h - 2 * t, max(0.0, r - t), dx=dx + t, dy=dy + t, reverse=True)
+    return f"{rrect_path(w, h, r, dx=dx, dy=dy)} {inner}"
 
 
 def _corner_ring(cx: float, cy: float, r: float, t: float, quarter: int) -> str:
@@ -211,3 +224,96 @@ def dashed_ring_path(
                 f"m {_n(x)} {_n(y)} l {_n(x + t)} {_n(y)} {_n(x + t)} {_n(y + size)} {_n(x)} {_n(y + size)}"
             )
     return " ".join(parts)
+
+
+def _circle_path(cx: float, cy: float, r: float) -> str:
+    """A circle wound clockwise on screen, like ``rrect_path``, so overlapping shapes join."""
+    k = _ARC_K * r
+
+    def pt(x: float, y: float) -> str:
+        return f"{_n(x)} {_n(y)}"
+
+    return (
+        f"m {pt(cx - r, cy)} b {pt(cx - r, cy - k)} {pt(cx - k, cy - r)} {pt(cx, cy - r)} "
+        f"b {pt(cx + k, cy - r)} {pt(cx + r, cy - k)} {pt(cx + r, cy)} "
+        f"b {pt(cx + r, cy + k)} {pt(cx + k, cy + r)} {pt(cx, cy + r)} "
+        f"b {pt(cx - k, cy + r)} {pt(cx - r, cy + k)} {pt(cx - r, cy)}"
+    )
+
+
+def _cup_path(cx: float, cy: float, outer: float, inner: float) -> str:
+    """The lower half of a ring about (cx, cy), wound clockwise on screen."""
+    ko, ki = _ARC_K * outer, _ARC_K * inner
+
+    def pt(x: float, y: float) -> str:
+        return f"{_n(x)} {_n(y)}"
+
+    return (
+        f"m {pt(cx - outer, cy)} l {pt(cx - inner, cy)} "
+        f"b {pt(cx - inner, cy + ki)} {pt(cx - ki, cy + inner)} {pt(cx, cy + inner)} "
+        f"b {pt(cx + ki, cy + inner)} {pt(cx + inner, cy + ki)} {pt(cx + inner, cy)} "
+        f"l {pt(cx + outer, cy)} "
+        f"b {pt(cx + outer, cy + ko)} {pt(cx + ko, cy + outer)} {pt(cx, cy + outer)} "
+        f"b {pt(cx - ko, cy + outer)} {pt(cx - outer, cy + ko)} {pt(cx - outer, cy)}"
+    )
+
+
+def mic_path(size: float) -> str:
+    """The singer's mic, ``size`` px square, as one shape with its origin at the top-left.
+
+    The boards' SVG (a 24-unit box, strokes 2.2 wide with round caps) as filled outlines: a
+    capsule ring, a cup under it with a round cap on each end, and a stem. Every piece is wound
+    the same way, so where they touch they join instead of cancelling.
+    """
+    k = size / 24
+    half = 1.1  # half the stroke
+    capsule = ring_path(8.2 * k, 14.2 * k, 4.1 * k, 2.2 * k, dx=7.9 * k, dy=0.9 * k)
+    cup = _cup_path(12 * k, 10 * k, (7 + half) * k, (7 - half) * k)
+    caps = f"{_circle_path(5 * k, 10 * k, half * k)} {_circle_path(19 * k, 10 * k, half * k)}"
+    stem = rrect_path(2.2 * k, 7.2 * k, half * k, dx=10.9 * k, dy=15.9 * k)
+    return f"{capsule} {cup} {caps} {stem}"
+
+
+# The logo's bars as (x, y, width, height, radius) on a 200-unit box: the amber ones, then the
+# teal ones that sit under them. The wide mark has five bars, the footer's has four.
+_LOGO_FIVE = (
+    (
+        (16, 60, 24, 24, 12),
+        (52, 30, 24, 50, 12),
+        (88, 10, 24, 76, 12),
+        (124, 40, 24, 36, 12),
+        (160, 65, 24, 16, 8),
+    ),
+    (
+        (16, 90, 24, 50, 12),
+        (52, 86, 24, 84, 12),
+        (88, 92, 24, 98, 12),
+        (124, 82, 24, 78, 12),
+        (160, 87, 24, 48, 12),
+    ),
+)
+_LOGO_FOUR = (
+    ((16, 56, 28, 28, 14), (56, 26, 28, 54, 14), (96, 8, 28, 78, 14), (136, 40, 28, 36, 14)),
+    ((16, 94, 28, 50, 14), (56, 90, 28, 84, 14), (96, 96, 28, 96, 14), (136, 86, 28, 76, 14)),
+)
+
+
+def logo_events(x: float, y: float, size: float, bars: int, opacity: float = 1.0) -> list[str]:
+    """The logo's stem bars with its top-left corner at (x, y), in a ``size`` px square.
+
+    ``bars`` is 5 for the big mark on the empty screen and 4 for the footer's.
+    """
+    k = size / 200
+    amber, teal = _LOGO_FIVE if bars == 5 else _LOGO_FOUR
+    return [
+        shape_event(
+            x,
+            y,
+            " ".join(
+                rrect_path(w * k, h * k, r * k, dx=bx * k, dy=by * k) for bx, by, w, h, r in group
+            ),
+            color,
+            opacity,
+        )
+        for group, color in ((amber, AMBER), (teal, TEAL))
+    ]
