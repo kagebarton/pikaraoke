@@ -585,9 +585,10 @@ The new package is `pikaraoke/lib/tv/`:
 | `fonts.py` | `FONTS_DIR` (`static/fonts`), the three Lato files by weight, the `\fn` names | 1 |
 | `state.py` | `ScreenMode`, `QueuedSong`, `OverlayState`, moved from `overlay_manager.py` | 2 |
 | `legacy.py` | the old builders the `legacy` layer still draws, moved from `overlay_manager.py`; deleted in Phase 4 | 2-4 |
-| `draw.py` | pure ASS helpers: colours, alpha, escaping, text events, rounded rects, rings, dashed rects, clipped strips, the mic, pause and logo drawings | 2 |
+| `draw.py` | pure ASS helpers: colours, alpha, escaping, text events, rounded rects, rings, dashed rects, clipped strips, the palette (2); the mic and logo drawings (3); the pause drawing (4) | 2-4 |
+| `layer.py` | `Layer`, `Frame`, the canvas size, the stacking levels (moved out of `screens.py` in Phase 3 so `screens.py` and `inter_song.py` do not import each other) | 3 |
 | `text_fit.py` | `text_width`, `fit` (one line, ellipsis), `wrap` (n lines, last one ellipsized) | 2 |
-| `screens.py` | `Layer`, `Frame`, `compute_layers(state)`; the corners, and the black layer (Phase 5) | 2 |
+| `screens.py` | `compute_layers(state)`; the corners, and the black layer (Phase 5) | 2 |
 | `timeline.py` | `TvTimeline`: countdown, play clock, settings change, starting and ending | 3-5 |
 | `queue_view.py` | the pure `queue_view(items, up_next)` -> `QueueView` | 3 |
 | `inter_song.py` | the inter-song and empty-queue layers | 3 |
@@ -1251,3 +1252,88 @@ Departures from the spec:
   builder tests are `test_tv_legacy.py`, the corner tests `test_tv_screens.py`.
 - The first VM check's harness change: `measure_check.py` records the ink's right edge instead of
   the min-to-max width, and no longer asks `compute_bounds`.
+
+### Phase 3: the inter-song screen (Claude Sonnet 5.5, 2026-11-28)
+
+Commits on `tv_screens`, on top of `faacc7bd`:
+
+- `f2ea21b0` `feat(tv): the countdown before each song replaces splash_delay and restarts when the next
+  song changes`: `song_countdown` (default 8, `-s` / `--song-countdown`, `--splash-delay` as an alias),
+  `PreferenceManager.migrate_splash_delay()`, `timeline.py` (countdown part), `Karaoke._count_down()`.
+- `84f54566` `feat(tv): the inter-song screen: up next with its countdown, the queue as on the phone, the
+  empty screen`: `queue_view.py`, `inter_song.py`, `layer.py`, the mic and logo drawings, a black
+  `placeholder.png`.
+
+Suite: 4687 before, 4718 after commit 1, 4814 after commit 2 (`pytest`, 59 s). Pre-commit on the changed
+files: all hooks passed on both (commit 1: pycln dropped an unused `import os` from `args.py`; commit 2:
+isort and black reformatted the new files, then a clean run). Mutation passes over the new logic: commit 1,
+8 mutants, all failed a test (the one that stops the countdown from ever running out hangs the fake-clock
+loop, caught by a timeout); commit 2, 19 mutants, 18 failed a test at once and the 19th (the text column's
+x) got its own test.
+
+VM checks, on the production box in Xephyr `:7` (exact 1920 x 1080, libmpv 0.42.0, software GL). The real
+`Karaoke` (run loop, `MpvController`, `OverlayManager`, provider) ran in one process under a throwaway
+`HOME`, with `DownloadManager.start` and `ProcessingManager.start` as no-ops, `set_system_volume` stubbed
+(`Karaoke.__init__` would have set the machine's volume), and a library of symlinks to one real mp4. The
+queue was driven in-process with the `QueueManager` calls the routes make (`enqueue(waiting=...)`,
+`toggle_pause_song`, the `waiting` field cleared for "ready"), not over HTTP: there is no `ui-check` here, so
+no `run_app.py` window mode and no `FAKE_JOB_S`. `song_countdown` was 20 for checks 1-6 so each shot fits
+inside one countdown, and 3 for check 7. Harness `phase3_inter.py` and the shots are in
+`/home/ken/projects/pikaraoke/.claude/tv-shots/phase3/` (local, gitignored).
+
+1. `Empty.png`, `EmptyNoUrl.png`: five-bar logo, wordmark, message, corners; with `hide_url` the message
+   reads "Add a song from your phone." and there is no QR or address.
+2. `InterPreparing.png`: "Getting the first song ready." and the panel `IN THE QUEUE` with rows 1-4 (words
+   `downloading`, `processing`, `lyrics`, `paused`), all dashed.
+3. `Main-a.png` and `Main-b.png` (3.5 s apart): Up next with the countdown (`left` 18.23 then 14.71 of 20,
+   text "Starts in 0:19" then "0:16", the bar longer in the second). `InterShort.png`: one song after the
+   next. The panel's ready rows show a filled slot and a white number.
+4. Pause of the Up next song, with the timeline logged every 0.5 s: Mina 14.71, 14.21, 13.71, 13.20 (paused),
+   then Leo's song (`Toto - Africa`, the next playable one, since Jae, Ken and Sam are held) 19.52 of 20,
+   19.02, 18.52, 18.02. `PauseUpNext-a.png` (17.01 left) and `PauseUpNext-b.png` (14.49 left), 2.5 s apart;
+   Mina shows as row 1 "paused" and slot 6 (Leo's) is skipped in the numbering. Unpausing Mina: the key flips
+   back and the countdown restarts at 19.51.
+5. `InterAllPaused.png`: "Every song in the queue is paused." on two lines, panel `IN THE QUEUE`, "+ 2 more".
+6. `InterLong.png` (12 songs): singer cut to "Mina and th…", the title on two lines with the second cut
+   ("Wembley Stadium, Remastered…"), long names in the panel cut to the text column, "+ 6 more in the queue".
+7. `song_countdown` 3: the timeline reads `countdown_s` 3 and counts 2.83 down to 0.07; the song started 3.26 s
+   after it was queued (polled at 0.25 s steps); the timeline was cleared once it started.
+
+Re-run on the final code (after the review fixes and black): the static regions of seven shots (everything but
+the clock and the countdown) are pixel-identical to the first run. Every shot is 1920 x 1080. Read back, a
+zoom on the mic shows the capsule ring with its hole, the cup with round caps and the stem joined, so
+libass takes the pieces' winding as intended.
+
+Differences from the boards beyond font hinting:
+
+- "downloading" at 14 px is 79 px wide in a slot whose inner width is 76, so it touches the dashed border by
+  about 1.5 px each side. The board's CSS lays it out the same way. Not changed; Ken judges it.
+- The panel always runs down to y 930, so with one song behind the next it is a tall box with one row, as in
+  the `InterShort` board.
+
+Departures from the spec:
+
+- `layer.py` is a new module: `Layer`, `Frame`, `FADE_S`, the canvas and the `Z_*` levels moved out of
+  `screens.py`, because `screens.py` imports `inter_song.py`, which needs `Layer`. Importers updated, nothing
+  re-exported. The Modules table is updated.
+- The boards' palette is in `draw.py`, and `screens.py` uses it instead of its own two colours.
+- `song_key(item)` (`file:user`) lives in `timeline.py`; the run loop's countdown key, the Up next layer key and
+  `NextSong.key` all come from it. Renaming a guest changes the key, so the countdown restarts and the screen
+  crossfades to the new name.
+- `PreferenceManager.get_number(key, low, high)` replaces `PlaybackController._numeric_pref` (the run loop needs
+  the same clamp for `song_countdown`, 0-99).
+- `OverlayState.now` was not added (still no reader). `song_countdown` is a required field of the state.
+- The run loop clears the countdown after `play_file` returns, not when time runs out, so the screen keeps
+  "Starts in 0:00" until the song has taken over; `_count_down` clears it itself when it gives up. It looks at
+  the queue every 0.1 s.
+- Spec silent: with a song next and nothing behind it there is no panel (the footer logo stays). The empty
+  screen is one layer, `inter:empty`, so toggling `hide_url` changes its message in place.
+- `queue_view` splits titles only for the rows that show (the provider runs it up to 20 times a second).
+- `docs/README.md` used `placeholder.png` as its banner (the spec said only `mpv_controller.py` references it):
+  the artwork is kept as `docs/banner.png` and the README points at it.
+- While a song loads, the inter-song layers fade out over 400 ms on top of the starting video, until Phase 5's
+  black layer. `Frame.animating` runs the 50 ms cadence for the bar; the CPU of that was not measured.
+- No `.po` updates (as the spec says); the Settings label is a new message: "Countdown before the next song
+  (seconds)".
+- Self-review: commit 1 is simple enough that the review above covers it. Commit 2 adds layout code across
+  several files, so it is pending for the `/code-review` of Phases 3-4.
