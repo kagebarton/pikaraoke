@@ -67,7 +67,7 @@ class PipelineItem:
         # processing-page label so the lyric source is visible at a glance.
         self.lyric_method: str | None = None
         # Set at completion when the song looks poor (see library_status): how
-        # many of its lines have no word timing. Shown to admins only.
+        # many of its lines have no word timing.
         self.guessed: int | None = None
         self.line_count: int | None = None
 
@@ -116,22 +116,16 @@ class PipelineTracker:
         self._events.on("song_deleted", self._on_song_deleted)
         self._events.on("pipeline_stage_changed", self._on_pipeline_stage_changed)
 
-    def get_status(self, admin: bool = False, user: str | None = None) -> list[dict[str, Any]]:
+    def get_status(self) -> list[dict[str, Any]]:
         """Return enriched status for all pipeline items, in the order the page shows them.
 
         Derives processing status from ProcessingManager state and flips
         the active download status by reading DownloadManager.active_url.
         Includes an ``actions`` list per item so the client doesn't have
-        to re-derive which buttons to show — auth logic lives here, in
-        one place. Each row also carries its ``group`` and, in the active
-        group, its queue ``position`` (see :meth:`_in_display_order`).
-
-        Only ``download`` rows are shown to non-admins: regen and process
-        rows are library maintenance.
-
-        Args:
-            admin: Whether the requesting user is an admin.
-            user: The requesting user's identifier (from cookie).
+        to re-derive which buttons to show. Each row also carries its
+        ``group`` and, in the active group, its queue ``position`` (see
+        :meth:`_in_display_order`). The caller gates access: the page is the
+        admin's.
         """
         with self._lock:
             active_job = self._processing_manager.get_active_job()
@@ -142,16 +136,14 @@ class PipelineTracker:
 
             rows = []
             for item in self._items:
-                if item.kind != "download" and not admin:
-                    continue
                 if active_url == item.url and item.download_status == "pending":
                     item.download_status = "active"
                 self._derive_processing_status(item, active_job, active_phase, pending_jobs)
                 running = item.song_path is not None and item.song_path == active_job
                 elapsed_s = active_elapsed_s if running and item.finished_at is None else None
-                rows.append((item, self._item_to_dict(item, admin, user, elapsed_s)))
+                rows.append((item, self._item_to_dict(item, elapsed_s)))
 
-            return self._in_display_order(rows, active_job, pending_jobs, admin)
+            return self._in_display_order(rows, active_job, pending_jobs)
 
     @staticmethod
     def _derive_processing_status(
@@ -194,7 +186,6 @@ class PipelineTracker:
         rows: list[tuple[PipelineItem, dict[str, Any]]],
         active_job: str | None,
         pending_jobs: list[str],
-        admin: bool,
     ) -> list[dict[str, Any]]:
         """Sort rows for display and stamp each with its ``group`` and ``position``.
 
@@ -204,18 +195,14 @@ class PipelineTracker:
           waiting to start, in the order they were added; then songs waiting
           for processing in the order the manager will run them (the download
           lane, which holds downloads and process rows, before the regen lane).
-          Every active row but the running one gets a ``position`` from 1. A
-          song waiting for a lyrics pick is here too, for a guest: nothing is
-          wrong, and the pick is the host's.
-        - ``attention``: downloads and jobs that failed, newest first; for an
-          admin, the songs waiting for a lyrics pick.
+          Every active row but the running one gets a ``position`` from 1.
+        - ``attention``: downloads and jobs that failed, newest first, and the
+          songs waiting for a lyrics pick.
         - ``finished``: complete rows, newest first.
         """
 
         def group_of(item: PipelineItem) -> str:
-            if item.processing_status == "error" or (
-                admin and item.processing_status == "needs_pick"
-            ):
+            if item.processing_status in ("error", "needs_pick"):
                 return "attention"
             return "finished" if item.processing_status == "complete" else "active"
 
@@ -230,8 +217,6 @@ class PipelineTracker:
                 return 1, 0
             if item.download_status == "pending":
                 return 2, 0
-            if item.processing_status == "needs_pick":  # a guest's row; not in any queue
-                return 5, 0
             queued = pending_jobs.index(item.song_path) if item.song_path in pending_jobs else 0
             return (4 if item.kind == "regen" else 3), queued
 
@@ -349,12 +334,6 @@ class PipelineTracker:
             self._notify_change()
         return True
 
-    def get_item_user(self, item_id: str) -> str | None:
-        """Return the user who submitted a pipeline item, or None if not found."""
-        with self._lock:
-            item = self._find_item(item_id)
-            return item.user if item else None
-
     def remove(self, item_id: str) -> bool:
         """Remove an item from the tracker and delete its file from disk.
 
@@ -441,7 +420,7 @@ class PipelineTracker:
         return True
 
     def rename_user(self, old: str, new: str) -> None:
-        """Move every row of ``old`` to ``new``, so the guest still owns them on the page."""
+        """Move every row of ``old`` to ``new``, so its rows show the new name."""
         with self._lock:
             moved = [item for item in self._items if item.user == old]
             for item in moved:
@@ -707,18 +686,10 @@ class PipelineTracker:
         return len(self._items) < initial_len
 
     @staticmethod
-    def _item_to_dict(
-        item: PipelineItem,
-        admin: bool = False,
-        user: str | None = None,
-        elapsed_s: float | None = None,
-    ) -> dict[str, Any]:
+    def _item_to_dict(item: PipelineItem, elapsed_s: float | None = None) -> dict[str, Any]:
         is_download = item.kind == "download"
-        # A regen or process row has no singer: only an admin operates it.
-        is_owner = is_download and user is not None and item.user == user
-        can_operate = admin or is_owner
 
-        # --- Compute allowed actions (auth lives here, not in the client) ---
+        # --- Compute allowed actions (the client does not re-derive them) ---
         actions: list[str] = []
 
         # Nothing can be done while cancellation is in flight
@@ -728,24 +699,21 @@ class PipelineTracker:
                 "active",
                 "pending",
             ):
-                if can_operate:
-                    actions.append("cancel")
-
-            if admin:
-                # Remove deletes the song, so only a download that has a file offers it.
-                if is_download and item.song_path:
-                    actions.append("remove")
-                # Dismiss drops a finished row and touches no file.
-                if item.is_terminal:
-                    actions.append("dismiss")
-                # Retry: processing failed on a song that is in the library.
-                if item.processing_status == "error" and item.song_path:
-                    actions.append("retry")
-                # Pick: the song has no usable caption; its lyrics need choosing.
-                if item.processing_status == "needs_pick":
-                    actions.append("pick")
-                if item.song_path:
-                    actions.append("song_info")
+                actions.append("cancel")
+            # Remove deletes the song, so only a download that has a file offers it.
+            if is_download and item.song_path:
+                actions.append("remove")
+            # Dismiss drops a finished row and touches no file.
+            if item.is_terminal:
+                actions.append("dismiss")
+            # Retry: processing failed on a song that is in the library.
+            if item.processing_status == "error" and item.song_path:
+                actions.append("retry")
+            # Pick: the song has no usable caption; its lyrics need choosing.
+            if item.processing_status == "needs_pick":
+                actions.append("pick")
+            if item.song_path:
+                actions.append("song_info")
 
         return {
             "id": item.id,
@@ -761,9 +729,8 @@ class PipelineTracker:
             "error_message": item.error_message,
             "actions": actions,
             "lyric_method": item.lyric_method,
-            "mine": is_owner and bool(user),  # a guest with no name owns no row
-            "guessed": item.guessed if admin else None,
-            "line_count": item.line_count if admin else None,
+            "guessed": item.guessed,
+            "line_count": item.line_count,
             "finished_ago_s": (
                 time.time() - item.finished_at if item.finished_at is not None else None
             ),

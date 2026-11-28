@@ -31,12 +31,6 @@
   .pr-buttons .button { min-height: 44px; font-weight: 700; }
   .pr-confirm { display: flex; flex-direction: column; gap: 8px; }
   .pr-sec { display: flex; align-items: center; justify-content: space-between; margin: 22px 0 8px; font-size: 13px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--dark-text-muted); }
-  .pr-grow { padding: 12px; display: flex; gap: 10px; align-items: flex-start; }
-  .pr-gicon { flex: none; width: 18px; padding-top: 3px; text-align: center; color: var(--dark-text-muted); }
-  .pr-gmain { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 5px; }
-  .pr-gbtn { flex: none; min-width: 44px; min-height: 44px; padding: 0; }
-  .pr-gtags { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
-  .pr-you { font-size: 11px; font-weight: 700; background: var(--dark-link); color: #0f1a17; border-radius: 4px; padding: 1px 6px; }
   .pr-link { display: flex; align-items: center; justify-content: space-between; gap: 8px; width: 100%; min-height: 48px; padding: 0 12px; background: none; border: 0; color: inherit; font: inherit; text-align: left; cursor: pointer; }
   .pr-list + .pr-list { border-top: 1px solid var(--dark-border); }
   .pr-link-end { flex: none; display: inline-flex; align-items: center; gap: 6px; }
@@ -184,31 +178,17 @@
     </div>
   </div>
   {% else %}
-  <p class="pr-muted">{% trans %}Songs being downloaded and prepared for karaoke.{% endtrans %}</p>
-  <p id="pr-empty" class="has-text-warning has-text-centered is-hidden mt-4">{% trans %}No songs in the processing pipeline.{% endtrans %}</p>
-  <section id="pr-sec-active" class="is-hidden">
-    <div class="pr-sec"><span>{% trans %}Getting ready{% endtrans %} (<span class="pr-sec-n"></span>)</span></div>
-    <div class="pr-card"></div>
-  </section>
-  <section id="pr-sec-finished" class="is-hidden">
-    <div class="pr-sec"><span>{% trans %}Ready{% endtrans %} (<span class="pr-sec-n"></span>)</span></div>
-    <div class="pr-card"></div>
-  </section>
-  <section id="pr-sec-attention" class="is-hidden">
-    <div class="pr-sec"><span>{% trans %}Problems{% endtrans %} (<span class="pr-sec-n"></span>)</span></div>
-    <div class="pr-card"></div>
-  </section>
+  <p class="pr-muted">{% trans %}This page is for the host. Your songs show on Queue while they are prepared.{% endtrans %}</p>
   {% endif %}
 </div>
 {% endblock %}
 
 {% block scripts %}
+{% if admin %}
 <script src="{{ url_for('static', filename='library-pages.js') }}"></script>
 <script>
 (function () {
 'use strict';
-
-var isAdmin = {{ admin | tojson }};
 
 // The tab the URL names (#tools): the SPA's init drops the hash before the page is ready.
 var firstTab = window.location.hash.replace('#', '');
@@ -244,8 +224,6 @@ var T = {
     transcribe: {{ _('transcribing lyrics') | tojson }}
   },
   by: {{ _('by %(user)s', user='{user}') | tojson }},
-  addedBy: {{ _('added by %(user)s', user='{user}') | tojson }},
-  you: {{ _('YOU') | tojson }},
   justNow: {{ _('just now') | tojson }},
   minAgo: {{ _('%(n)s min ago', n='{n}') | tojson }},
   hourAgo: {{ _('%(n)s h ago', n='{n}') | tojson }},
@@ -270,9 +248,6 @@ var T = {
   confirmCancelYes: {{ _('Cancel job') | tojson }},
   confirmDelete: {{ _('Delete this song from the library?') | tojson }},
   clearFinished: {{ _('Clear %(n)s finished', n='{n}') | tojson }},
-  readyToSing: {{ _('Ready to sing') | tojson }},
-  downloadFailed: {{ _('The download failed. Try another video of this song.') | tojson }},
-  processingFailed: {{ _("This song couldn't be prepared. The host can retry it.") | tojson }},
   actionFailed: {{ _('That did not work.') | tojson }},
   runNames: {
     stale: {{ _('Update stale songs') | tojson }},
@@ -290,7 +265,6 @@ var T = {
 
 var URLS = {
   status: {{ url_for('processing.processing_status') | tojson }},
-  userCancel: {{ url_for('processing.user_cancel_item') | tojson }}{% if admin %},
   attention: {{ url_for('processing.processing_attention') | tojson }},
   overview: {{ url_for('library.overview') | tojson }},
   songs: {{ url_for('library.songs') | tojson }},
@@ -307,7 +281,7 @@ var URLS = {
   cancel: {{ url_for('processing.cancel_item', item_id='ITEM_ID') | tojson }},
   remove: {{ url_for('processing.remove_item', item_id='ITEM_ID') | tojson }},
   retry: {{ url_for('processing.retry_item', item_id='ITEM_ID') | tojson }},
-  dismiss: {{ url_for('processing.dismiss_item', item_id='ITEM_ID') | tojson }}{% endif %}
+  dismiss: {{ url_for('processing.dismiss_item', item_id='ITEM_ID') | tojson }}
 };
 
 var POLL_MS = 10000; // fallback poll; the pipeline_updated push is the primary update
@@ -392,8 +366,7 @@ function statusOf(row) {
   if (row.processing_status === 'cancelling') return ['cancelling', T.cancelling];
   if (row.processing_status === 'error') return ['failed', T.failed];
   if (row.processing_status === 'complete') return ['done', T.done];
-  // A guest's song waiting for a pick is only waiting: choosing lyrics is the host's job.
-  if (row.processing_status === 'needs_pick') return isAdmin ? ['needspick', T.needsPick] : ['waiting', T.waiting];
+  if (row.processing_status === 'needs_pick') return ['needspick', T.needsPick];
   if (row.download_status === 'active') return ['running', T.downloading];
   if (row.processing_status === 'active') return ['running', T.processing];
   return ['waiting', T.waiting];
@@ -610,55 +583,6 @@ function tickElapsed() {
   el.textContent = state.nowBase ? fmtElapsed(state.nowBase.s + (Date.now() - state.nowBase.at) / 1000) : '';
 }
 
-/* ------------------------------------------------------------ guest view */
-
-function guestIcon(row) {
-  var status = statusOf(row)[0];
-  if (status === 'done') return '&#10003;';
-  if (status === 'failed') return '&#10007;';
-  if (status === 'running' || status === 'cancelling') return '<span class="pr-spin"></span>';
-  return '&#9719;';
-}
-
-function guestRow(row) {
-  var key = rowKey(row);
-  var who = row.mine ? '<span class="pr-you">' + escapeHtml(T.you) + '</span>'
-    : (row.user ? '<span class="pr-muted">' + escapeHtml(fill(T.addedBy, { user: row.user })) + '</span>' : '');
-  var note = '';
-  if (row.group === 'attention') {
-    note = row.download_status === 'error' ? T.downloadFailed : T.processingFailed;
-  } else if (row.group === 'finished') {
-    note = T.readyToSing + (row.finished_ago_s != null ? ' · ' + fmtAgo(row.finished_ago_s) : '');
-  }
-  var allowed = row.actions || [];
-  var side = '';
-  if (allowed.indexOf('cancel') !== -1 && !state.confirming[key]) {
-    side = '<button type="button" class="button pr-act pr-gbtn" data-act="cancel" data-key="' + escapeHtml(key) +
-      '" aria-label="' + escapeHtml(T.cancel) + '">&times;</button>';
-  }
-  var confirm = state.confirming[key] === 'cancel'
-    ? '<div class="pr-confirm"><span>' + escapeHtml(T.confirmCancel) + '</span><div class="pr-buttons">' +
-      button('confirm-cancel', key, T.confirmCancelYes, 'is-danger') + button('keep', key, T.keep) + '</div></div>'
-    : '';
-  var html = '<div class="pr-grow"><span class="pr-gicon">' + guestIcon(row) + '</span><div class="pr-gmain">' +
-    '<span class="pr-title" title="' + escapeHtml(row.title) + '">' + escapeHtml(row.title) + '</span>' +
-    '<div class="pr-gtags">' + tagHtml(row) + who + '</div>' +
-    (note ? '<span class="pr-muted">' + escapeHtml(note) + '</span>' : '') + confirm + '</div>' + side + '</div>';
-  return { key: key, state: stateKeyOf(row, row.mine ? 'mine' : ''), html: html };
-}
-
-function renderGuest() {
-  var rows = state.items;
-  ['active', 'finished', 'attention'].forEach(function (group) {
-    var members = rows.filter(function (r) { return r.group === group; });
-    var $section = $('#pr-sec-' + group);
-    $section.toggleClass('is-hidden', members.length === 0);
-    $section.find('.pr-sec-n').text(members.length);
-    syncList($section.find('.pr-card'), members.map(guestRow));
-  });
-  $('#pr-empty').toggleClass('is-hidden', rows.length > 0);
-}
-
 /* ------------------------------------------------------------ data flow */
 
 // Forget the open and confirming state of rows that are gone, and close a
@@ -677,7 +601,7 @@ function pruneState(rows) {
 
 function render() {
   pruneState(allRows());
-  if (isAdmin) renderAdmin(); else renderGuest();
+  renderAdmin();
 }
 
 function fetchJson(url) {
@@ -695,11 +619,6 @@ function refresh() {
   clearTimeout(page.poll);
   if (!document.getElementById('pr-root')) return; // left the page
   fetchJson(URLS.status).done(function (items) {
-    if (!isAdmin) {
-      takeItems(items);
-      render();
-      return;
-    }
     fetchJson(URLS.attention).done(function (attention) {
       state.attention = attention.map(attentionRow);
     }).always(function () {
@@ -825,8 +744,7 @@ function runAction(row, act) {
       break;
     case 'confirm-cancel':
       delete state.confirming[key];
-      if (isAdmin) post(urlFor(URLS.cancel, row.id));
-      else post(URLS.userCancel, { id: row.id });
+      post(urlFor(URLS.cancel, row.id));
       render();
       break;
     case 'confirm-delete':
@@ -963,9 +881,10 @@ $(function () {
   // ready handler on, and the SPA re-runs this script each visit, so detach first.
   window.socket.off('pipeline_updated');
   window.socket.on('pipeline_updated', refreshSoon);
-  if (isAdmin) showTab(firstTab);
+  showTab(firstTab);
   refresh();
 });
 })();
 </script>
+{% endif %}
 {% endblock %}

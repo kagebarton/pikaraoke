@@ -1,4 +1,4 @@
-"""Render tests for the Processing page: what an admin and a guest are handed.
+"""Render tests for the Processing page: what an admin is handed, and the one line a guest gets.
 
 A Flask app with the real templates and the processing, library and song-info
 blueprints. The page's rows are drawn by its script from ``/processing/status``,
@@ -23,6 +23,7 @@ import pikaraoke
 from pikaraoke.lib.events import EventSystem
 from pikaraoke.lib.pipeline_tracker import PipelineTracker
 from pikaraoke.lib.song_manager import SongManager
+from pikaraoke.routes.admin import admin_bp
 from pikaraoke.routes.library import library_bp
 from pikaraoke.routes.processing import processing_bp
 from pikaraoke.routes.song_info import song_info_bp
@@ -45,7 +46,7 @@ def env():
         static_folder=os.path.join(pkg_dir, "static"),
     )
     app.secret_key = "test"
-    for blueprint in (processing_bp, library_bp, song_info_bp):
+    for blueprint in (admin_bp, processing_bp, library_bp, song_info_bp):
         app.register_blueprint(blueprint)
     for endpoint in _STUB_ENDPOINTS:
         app.add_url_rule(f"/__stub/{endpoint}", endpoint=endpoint, view_func=lambda *a, **k: "")
@@ -77,9 +78,10 @@ def env():
 
 def get(env, path, *, admin):
     app, karaoke = env
+    # The page takes `admin` from admin_bp's context processor, the routes from their own import.
     with patch(f"{ROUTE_PREFIX}.get_karaoke_instance", return_value=karaoke), patch(
         f"{ROUTE_PREFIX}.is_admin", return_value=admin
-    ):
+    ), patch("pikaraoke.routes.admin.is_admin", return_value=admin):
         return app.test_client().get(path)
 
 
@@ -207,17 +209,11 @@ class TestProcessingPage:
         for gone in ("sources:", "reasons:", "T.sources", "T.reasons", "caption too sparse"):
             assert gone not in body
 
-    def test_a_guests_song_waiting_for_a_pick_is_only_waiting(self, env):
-        body = get(env, "/processing", admin=False).get_data(as_text=True)
-
-        assert "isAdmin ? ['needspick', T.needsPick] : ['waiting', T.waiting]" in body
-        assert 'id="pr-playlist-url"' not in body and "/library/picks" not in body
-
     def test_the_page_takes_fill_from_the_shared_file(self, env):
         body = get(env, "/processing", admin=True).get_data(as_text=True)
 
         tag = '<script src="/static/library-pages.js"></script>'
-        assert tag in body and body.index(tag) < body.index("var isAdmin")
+        assert tag in body and body.index(tag) < body.index("var T = {")
         assert "function fill(" not in body
         assert "var fill = libraryPages.fill;" in body
 
@@ -225,13 +221,6 @@ class TestProcessingPage:
         body = get(env, "/processing", admin=True).get_data(as_text=True)
 
         assert "(run.to_pick - run.picked > 0 ? T.runPicks : T.runReady)" in body
-
-    def test_a_guest_gets_no_tabs_chips_or_library_links(self, env):
-        body = get(env, "/processing", admin=False).get_data(as_text=True)
-
-        assert "data-tab=" not in body and "data-filter=" not in body
-        assert 'id="pr-tools"' not in body and "/library/" not in body
-        assert "Library tools" not in body
 
     def test_a_guest_who_has_the_address_still_opens_the_page_without_the_nav_icon(self, env):
         guest = get(env, "/processing", admin=False)
@@ -241,27 +230,18 @@ class TestProcessingPage:
         assert 'id="processing"' not in guest.get_data(as_text=True)
         assert 'id="processing"' in admin.get_data(as_text=True)
 
-    def test_a_guest_gets_no_run_controls(self, env):
-        body = get(env, "/processing", admin=False).get_data(as_text=True)
+    def test_a_guest_who_has_the_address_gets_one_line_and_nothing_else(self, env):
+        response = get(env, "/processing", admin=False)
+        body = response.get_data(as_text=True)
 
-        assert "data-mode=" not in body and 'id="pr-run-banner"' not in body
-        assert "/library/run" not in body
-
-    def test_a_guest_gets_the_intro_and_three_headed_sections(self, env):
-        body = get(env, "/processing", admin=False).get_data(as_text=True)
-
-        assert "Songs being downloaded and prepared for karaoke." in body
-        for section in ("Getting ready", "Ready", "Problems"):
-            assert f"{section} (<span" in body
-        assert "Library maintenance" not in body
-
-    def test_a_guest_is_not_handed_the_admin_routes(self, env):
-        body = get(env, "/processing", admin=False).get_data(as_text=True)
-
-        for admin_only in ("/processing/attention", "/processing/song/retry", "/files/delete"):
-            assert admin_only not in body
-        assert "/processing/ITEM_ID/cancel" not in body
-        assert "/processing/user/cancel" in body
+        assert response.status_code == 200
+        assert (
+            "This page is for the host. Your songs show on Queue while they are prepared." in body
+        )
+        assert "data-tab=" not in body and "data-filter=" not in body
+        assert 'id="pr-rows"' not in body and 'id="pr-tools"' not in body
+        assert "library-pages.js" not in body and "var T = {" not in body
+        assert "/processing/" not in body and "/library/" not in body
 
     def test_the_page_script_has_no_window_confirm_and_no_tiling_code(self, env):
         body = get(env, "/processing", admin=True).get_data(as_text=True)
@@ -316,10 +296,21 @@ class TestStatusJson:
             1,
         )
 
-    def test_a_guest_reads_no_regen_row(self, env):
+    def test_a_guest_reads_no_rows_not_even_their_own_download(self, env):
         _, karaoke = env
         self.queue_regen(karaoke)
+        karaoke.pipeline_tracker._events.emit(
+            "download_queued",
+            {
+                "title": "Mine",
+                "video_url": "https://www.youtube.com/watch?v=dQw4w9WgXcQ",
+                "user": "Sue",
+            },
+        )
 
         rows = json.loads(get(env, "/processing/status", admin=False).get_data(as_text=True))
 
         assert rows == []
+        assert (
+            len(json.loads(get(env, "/processing/status", admin=True).get_data(as_text=True))) == 2
+        )
