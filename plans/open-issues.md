@@ -405,7 +405,22 @@ measurements: `plans/search-official-captions.md` on the tag.
   no channel, uploader, verified flag or description on any row (3 of 40 captures on
   2026-11-16: `toxic`, `what is this feeling wicked`, `周杰倫 晴天`, all fine on a second fetch
   the same day). No row is trusted then, so such a page gets no badges and no lifts, and the
-  channel line is missing, as before the rewrite. YouTube-side; recorded, not chased.
+  channel line is missing, as before the rewrite. YouTube-side; recorded, not chased. Chased
+  on branch `artist_search` 2026-11-28: see the next entry.
+- **A search can still end on a page with no verified flags or descriptions** (branch
+  `artist_search`, `dcaab285`, 2026-11-28). About 1 search in 4 comes back in a newer YouTube
+  layout that yt-dlp parses with no verified flag and no description on any row, and a channel
+  on about 1 row in 30, so the ranker lifts and badges nothing. yt-dlp 2026.11.23 is the
+  latest release and its master parser reads the layout the same way, so upgrading does not
+  help. `get_search_results` now fetches a page again when it has video rows and no video has
+  a description: at most 2 more fetches, a warning each time, and a page still bare after the
+  third is returned as it is. The trigger is the description, not the channel or the verified
+  flag, because new-layout pages keep a channel on 1 row and a real song page can have no
+  verified row. Left over: about 1 search in 80 ends bare, if each fetch is independent, which
+  is unproven (two back-to-back fetches both came back in the new layout). The retry can go
+  once yt-dlp's new-layout parser (upstream PR #16965) reads the badge and the description.
+  Ruled out: trusting a channel named like the query (those pages carry no channel names) and
+  parsing the raw page ourselves. Not ruled further.
 - **The ranking misses a few searches and leaves YouTube's order.** Found on the 44 fixtures
   and 40 held-out searches (2026-11-16): "for good wicked" and "popular wicked" (the vote
   picks the song's name, or nothing), "colors of the wind" (the vote picks the film's name
