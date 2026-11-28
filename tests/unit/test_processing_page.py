@@ -23,6 +23,7 @@ import pikaraoke
 from pikaraoke.lib.events import EventSystem
 from pikaraoke.lib.pipeline_tracker import PipelineTracker
 from pikaraoke.lib.song_manager import SongManager
+from pikaraoke.pipeline.context import Phase
 from pikaraoke.routes.admin import admin_bp
 from pikaraoke.routes.library import library_bp
 from pikaraoke.routes.processing import processing_bp
@@ -86,7 +87,7 @@ def get(env, path, *, admin):
 
 
 class TestProcessingPage:
-    def test_an_admin_gets_the_jobs_and_library_tools_tabs(self, env):
+    def test_an_admin_gets_the_jobs_and_library_tools_toggle_and_the_four_chips(self, env):
         body = get(env, "/processing", admin=True).get_data(as_text=True)
 
         assert 'data-tab="jobs"' in body and 'data-tab="tools"' in body
@@ -94,12 +95,30 @@ class TestProcessingPage:
             assert f'data-filter="{chip}"' in body
         assert 'id="pr-now"' in body and 'id="pr-clear"' in body
 
-    def test_the_jobs_tab_note_shows_only_when_there_are_rows_to_tap(self, env):
+    def test_the_toggle_and_the_chips_are_pinned_and_the_heading_is_not(self, env):
         body = get(env, "/processing", admin=True).get_data(as_text=True)
 
-        assert '<li id="pr-jobs-tab" class="is-active" data-tab="jobs">' in body
-        assert "Tap a row to open its details and actions." in body
-        assert "$('#pr-jobs-tab').toggleClass('has-tip', !!(listed.length || showNow));" in body
+        pin = body[body.index('<div class="pin-top"') : body.index('<div id="pr-jobs">')]
+        assert 'class="pr-toggle"' in pin and 'class="pr-chips"' in pin
+        assert body.index("<h1>") < body.index('<div class="pin-top"')
+        assert "<h1>" not in pin
+        assert 'rel="stylesheet" href="/static/phone-rows.css"' in body
+
+    def test_the_toggle_says_which_view_is_showing_and_is_no_longer_a_tab_strip(self, env):
+        body = get(env, "/processing", admin=True).get_data(as_text=True)
+
+        assert re.search(r'<button type="button" data-tab="jobs" aria-pressed="true">', body)
+        assert re.search(r'<button type="button" data-tab="tools" aria-pressed="false">', body)
+        assert "tabs" not in re.findall(r'class="([^"]*)"', body)
+        assert "pr-jobs-tab" not in body and "Tap a row to open its details" not in body
+        assert "$(this).attr('aria-pressed', String($(this).attr('data-tab') === name))" in body
+
+    def test_the_chips_say_which_filter_is_showing(self, env):
+        body = get(env, "/processing", admin=True).get_data(as_text=True)
+
+        assert 'data-filter="all" aria-pressed="true"' in body
+        assert body.count('aria-pressed="false">') == 4  # three chips, and the toggle's tools
+        assert "attr('aria-pressed', String(name === state.filter))" in body
 
     def test_the_library_tab_opens_the_song_lists_in_place(self, env):
         body = get(env, "/processing", admin=True).get_data(as_text=True)
@@ -139,6 +158,13 @@ class TestProcessingPage:
 
         for heading in ("YouTube captions · cue align", "Custom lyrics · joint"):
             assert heading in body
+
+    def test_the_page_language_reaches_the_script_in_the_form_intl_accepts(self, env):
+        """Babel says ``pt_BR``; ``Intl.PluralRules`` throws on it and wants ``pt-BR``."""
+        with patch("flask_babel.get_locale", return_value="pt_BR"):
+            body = get(env, "/processing", admin=True).get_data(as_text=True)
+
+        assert 'var LOCALE = "pt-BR";' in body
 
     def test_a_job_row_names_its_lyric_source_by_origin_as_song_info_does(self, env):
         """The row's method is ``<origin>+<route>``; the script looks its origin up here."""
@@ -209,21 +235,96 @@ class TestProcessingPage:
         assert "disabled" in button and "Check playlist" in button
         assert '"/library/playlist"' in body
 
-    def test_a_row_waiting_for_a_pick_has_a_tag_and_a_way_to_the_pick_page(self, env):
+    def test_a_row_waiting_for_a_pick_is_amber_and_has_a_way_to_the_pick_page(self, env):
         body = get(env, "/processing", admin=True).get_data(as_text=True)
 
-        assert '"Needs a pick"' in body and '"Pick lyrics"' in body
+        assert '"No usable caption: pick lyrics"' in body and '"Pick lyrics"' in body
         assert '"/library/picks"' in body
         assert "if (has('pick'))" in body
-        assert "needspick: 'is-warning is-light'" in body
+        assert "{ strip: 'amber', html: escapeHtml(T.noCaption) }" in body
 
-    def test_a_waiting_for_a_pick_row_shows_the_servers_words_not_its_own(self, env):
+    def test_a_database_row_waiting_for_a_pick_words_its_source_itself(self, env):
         body = get(env, "/processing", admin=True).get_data(as_text=True)
 
-        assert "if (row.state === 'needs_pick') return escapeHtml(row.subline);" in body
-        # The source and reason words live in routes/library.py only.
-        for gone in ("sources:", "reasons:", "T.sources", "T.reasons", "caption too sparse"):
-            assert gone not in body
+        assert 'playlist: "Playlist"' in body and 'download: "Download"' in body
+        assert "T.sources[row.source]" in body
+        assert "row.state === 'needs_pick') return escapeHtml(row.subline)" not in body
+        assert "caption too sparse" not in body
+
+    def test_the_lines_a_row_can_end_in_are_in_the_script(self, env):
+        body = get(env, "/processing", admin=True).get_data(as_text=True)
+
+        for words in (
+            "Downloading",
+            "Download failed: dismiss",
+            "Processing failed: retry or delete",
+            "Processing failed: retry",
+            "No usable caption: pick lyrics",
+            "Didn\\u0027t finish: reprocess or delete",
+            "Cancelling",
+            "Cancel this job? The download is dropped.",
+        ):
+            assert f'"{words}"' in body, words
+        assert "Needs a pick" not in body and '"Unfinished"' not in body
+
+    def test_a_row_is_keyed_as_the_shared_list_row_with_no_wrapper_around_it(self, env):
+        body = get(env, "/processing", admin=True).get_data(as_text=True)
+
+        assert "fresh.className = entry.cls;" in body
+        assert "cls: 'sr-row pr-row'" in body
+        assert "var holder" not in body and "holder.innerHTML" not in body
+
+    def test_no_row_offers_add_to_queue(self, env):
+        body = get(env, "/processing", admin=True).get_data(as_text=True)
+
+        assert "enqueue" not in body and "Add to queue" not in body
+
+    def test_all_lists_attention_first_then_active_then_finished(self, env):
+        body = get(env, "/processing", admin=True).get_data(as_text=True)
+
+        assert "all: attention.concat(active, finished)" in body
+
+    def test_a_tap_anywhere_on_a_row_opens_it_except_inside_its_opened_detail(self, env):
+        body = get(env, "/processing", admin=True).get_data(as_text=True)
+
+        assert "'click.processing', '.pr-row, #pr-now'" in body
+        assert "$(e.target).closest('.pr-detail').length" in body
+        assert 'class="button sr-btn pr-chev"' in body
+        assert "aria-expanded=\"' + open + '\">'" in body
+
+    def test_a_row_names_its_song_alone_and_keeps_the_full_title_as_its_tooltip(self, env):
+        body = get(env, "/processing", admin=True).get_data(as_text=True)
+
+        assert "escapeHtml(row.song || row.title)" in body
+        assert "title=\"' + escapeHtml(row.title)" in body
+
+    def test_the_script_has_a_phase_word_and_a_step_for_every_pipeline_phase(self, env):
+        """A phase added to the pipeline without a word or a step fails here."""
+        body = get(env, "/processing", admin=True).get_data(as_text=True)
+
+        words = re.search(r"  phases: \{(.*?)\n  \},", body, re.S).group(1)
+        steps = re.search(r"var STEP_OF = \{(.*?)\};", body, re.S).group(1)
+        for phase in Phase:
+            assert re.search(rf'\b{phase.value}: "', words), phase
+            assert re.search(rf"\b{phase.value}: [12]\b", steps), phase
+
+    def test_the_running_jobs_three_steps_are_download_vocals_lyrics(self, env):
+        body = get(env, "/processing", admin=True).get_data(as_text=True)
+
+        steps = re.search(r"  steps: \[(.*?)\],\n", body, re.S).group(1)
+        assert re.findall(r'"([^"]*)"', steps) == ["Download", "Vocals", "Lyrics"]
+
+    def test_second_third_and_the_rest_come_from_the_pages_language_with_english_as_fallback(
+        self, env
+    ):
+        body = get(env, "/processing", admin=True).get_data(as_text=True)
+
+        assert 'var LOCALE = "en";' in body
+        assert "new Intl.PluralRules(LOCALE, { type: 'ordinal' })" in body
+        assert "new Intl.PluralRules('en', { type: 'ordinal' })" in body
+        for form in ("{n}st in line", "{n}nd in line", "{n}rd in line", "{n}th in line"):
+            assert f'"{form}"' in body
+        assert "T.inLine[ordinals.select(n)] || T.inLine.other" in body
 
     def test_the_page_takes_fill_from_the_shared_file(self, env):
         body = get(env, "/processing", admin=True).get_data(as_text=True)

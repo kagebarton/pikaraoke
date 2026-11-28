@@ -2,40 +2,84 @@
 {% from 'info_tip.html' import info_tip %}
 
 {% block styles %}
-<link rel="stylesheet" href="{{ url_for('static', filename='library-pages.css') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='phone-rows.css') }}">
 <style>
+  /* What only Processing draws; the rows, the grey buttons and the pin are phone-rows.css and the
+     theme. */
   .pr-muted { color: var(--dark-text-muted); font-size: 13px; }
   .pr-warn { color: var(--dark-warning); }
-  .pr-tabs { margin-bottom: 12px; }
-  .pr-tabs ul { margin: 0; list-style: none; }
-  .pr-tabs li + li { margin-top: 0; }
-  .pr-tabs a { min-height: 44px; font-weight: 700; }
-  .pr-tabs li.is-active a { color: var(--dark-text-primary); border-bottom-color: var(--dark-link); }
-  .pr-chips { display: flex; gap: 6px; flex-wrap: wrap; margin: 14px 0 12px; }
-  .pr-chip { display: inline-flex; align-items: center; gap: 5px; min-height: 36px; padding: 0 10px; border-radius: 999px; border: 1px solid var(--dark-border); background: transparent; color: var(--dark-text-primary); font: inherit; font-size: 13px; font-weight: 700; cursor: pointer; }
-  .pr-chip.is-on { background: #dbdee0; color: #1f2424; border-color: #dbdee0; }
-  .pr-now { background: var(--dark-bg-secondary); border-radius: 8px; margin-bottom: 12px; overflow: hidden; }
-  .pr-now .pr-line { flex-direction: column; align-items: stretch; gap: 6px; padding: 10px 12px; }
-  .pr-now-top { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
-  .pr-now-title { font-weight: 700; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+  /* The pinned toggle and chips: second copies of Browse's .bp-toggle and .bp-letter values (a
+     third user extracts them). On Library tools only the toggle stays, with no gap under it. */
+  .pr-toggle { display: flex; gap: 4px; padding: 4px; margin: 0 20px 12px; border-radius: 10px; background: var(--dark-bg-secondary); }
+  .pr-toggle button { flex: 1; height: 40px; border: 0; border-radius: 7px; background: transparent; color: var(--dark-text-light); font: inherit; font-size: 15px; cursor: pointer; }
+  .pr-toggle button[aria-pressed="true"] { background: var(--dark-primary); color: var(--dark-text-primary); font-weight: 700; }
+  .pin-top.is-tools .pr-toggle { margin-bottom: 0; }
+  .pin-top.is-tools .pr-chips { display: none; }
+  .pr-chips { display: flex; flex-wrap: wrap; gap: 4px; padding: 0 20px; }
+  .pr-chip { flex: 1 1 auto; height: 44px; padding: 0 8px; border: 0; border-radius: 22px; background: var(--dark-bg-secondary); color: var(--dark-text-primary); font: inherit; font-size: 14px; font-weight: 700; white-space: nowrap; cursor: pointer; }
+  .pr-chip[aria-pressed="true"] { background: var(--dark-primary); }
+
+  /* A job row: a colour strip, then the body. The strip is the state in colour; line 3 says it in
+     words. */
+  .pr-strip { flex: none; width: 6px; align-self: stretch; border-radius: 3px; }
+  .pr-strip.is-red { background: var(--dark-danger); }
+  .pr-strip.is-amber { background: var(--dark-warning); }
+  .pr-strip.is-grey { background: var(--dark-border); }
+  .pr-strip.is-green { background: var(--dark-success); }
+  .pr-strip.is-blue { background: var(--dark-info); }
+  .pr-row { border: 1px solid transparent; cursor: pointer; }
+  .pr-row.is-open { background-color: var(--dark-bg-secondary); border-color: var(--dark-border); border-radius: 8px; }
+  .pr-row.is-open .pr-strip { margin: 6px 0; }
+  .pr-body { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+  .pr-line { display: flex; align-items: center; gap: 10px; }
+  .pr-state { font-size: 15px; line-height: 1.3; color: var(--dark-text-light); }
+  .pr-state.is-red { font-weight: 700; color: var(--dark-danger-text); }
+  .pr-state.is-amber { font-weight: 700; color: var(--dark-warning); }
+  .pr-chev i { transition: transform .15s; }
+  .pr-chev[aria-expanded="true"] { background-color: var(--dark-primary); border-color: var(--dark-border-light); color: var(--dark-text-primary); }
+  .pr-chev[aria-expanded="true"] i { transform: rotate(180deg); }
+
+  /* A row opened: the error in a dark box, then the buttons in two columns. */
+  .pr-detail { display: flex; flex-direction: column; gap: 12px; padding: 4px 12px 14px 0; cursor: default; }
+  .pr-error { padding: 10px 12px; border-radius: 6px; background: var(--dark-bg-primary); color: var(--dark-danger-text); font-family: monospace; font-size: 13px; line-height: 1.45; white-space: pre-wrap; overflow-wrap: anywhere; max-height: 16.8em; overflow-y: auto; }
+  .pr-buttons { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .pr-confirm { display: flex; flex-direction: column; gap: 10px; }
+  .pr-btn { height: 44px; padding: 0 12px; border-radius: 6px; font-size: 16px; font-weight: 700; color: var(--dark-text-primary); }
+  .pr-btn.is-outline { background-color: transparent; color: var(--dark-text-light); font-weight: 400; }
+  .pr-btn.is-delete { background-color: transparent; border-color: var(--dark-danger); color: var(--dark-danger-text); font-weight: 400; }
+  #pr-clear { margin-top: 16px; }
+
+  /* The running job: its row, the phase in large type, and the three steps. */
+  .pr-now { display: flex; flex-direction: column; gap: 12px; padding: 12px; margin-bottom: 16px; border: 1px solid var(--dark-primary); border-radius: 8px; background: var(--dark-bg-secondary); cursor: pointer; }
+  .pr-now-top { display: flex; gap: 10px; }
+  .pr-now-top .pr-line { flex: 1; min-width: 0; }
+  .pr-now .pr-detail { padding: 0; }
+  .pr-phase { display: flex; align-items: center; gap: 10px; font-size: 20px; font-weight: 700; line-height: 1.3; color: var(--dark-text-primary); }
+  .pr-phase-text { animation: pr-breathe 2.4s ease-in-out infinite; }
+  .pr-spin { flex: none; width: 20px; height: 20px; border: 3px solid color-mix(in srgb, var(--dark-info) 30%, transparent); border-top-color: var(--dark-info); border-radius: 50%; animation: pr-spin 1s linear infinite; }
+  @keyframes pr-spin { to { transform: rotate(360deg); } }
+  @keyframes pr-breathe { 50% { opacity: .55; } }
+  @media (prefers-reduced-motion: reduce) {
+    .pr-phase-text { animation: none; }
+    .pr-spin { animation-duration: 6s; }
+  }
+  .pr-steps { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; }
+  .pr-step { display: flex; flex-direction: column; gap: 4px; font-size: 13px; color: var(--dark-text-muted); }
+  .pr-step::before { content: ''; height: 6px; border-radius: 3px; background: var(--dark-bg-tertiary); }
+  .pr-step.is-done { color: var(--dark-text-sub); }
+  .pr-step.is-done::before { background: var(--dark-text-sub); }
+  .pr-step.is-current { font-weight: 700; color: var(--dark-text-primary); }
+  .pr-step.is-current::before { background: var(--dark-info); }
+
+  /* Library tools, until the next commit restyles it. */
   .pr-card { background: var(--dark-bg-tertiary); border-radius: 8px; overflow: hidden; }
-  .pr-row + .pr-row { border-top: 1px solid var(--dark-border); }
-  .pr-line { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 56px; padding: 0 12px; background: none; border: 0; color: inherit; font: inherit; text-align: left; cursor: pointer; }
-  .pr-pos { width: 22px; flex: none; color: var(--dark-text-muted); font-size: 13px; }
-  .pr-main { flex: 1; min-width: 0; display: flex; flex-direction: column; padding: 6px 0; }
-  .pr-title { font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .pr-tag { flex: none; display: inline-flex; align-items: center; gap: 5px; }
-  .pr-detail { background: var(--dark-bg-secondary); padding: 12px; display: flex; flex-direction: column; gap: 10px; }
-  .pr-error { color: #ffb8ad; font-size: 13px; white-space: pre-wrap; word-break: break-word; max-height: 16.8em; overflow-y: auto; }
-  .pr-buttons { display: flex; flex-wrap: wrap; gap: 8px; }
-  .pr-buttons .button { min-height: 44px; font-weight: 700; }
-  .pr-confirm { display: flex; flex-direction: column; gap: 8px; }
   .pr-sec { display: flex; align-items: center; justify-content: space-between; margin: 22px 0 8px; font-size: 13px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--dark-text-muted); }
   .pr-link { display: flex; align-items: center; justify-content: space-between; gap: 8px; width: 100%; min-height: 48px; padding: 0 12px; background: none; border: 0; color: inherit; font: inherit; text-align: left; cursor: pointer; }
   .pr-list + .pr-list { border-top: 1px solid var(--dark-border); }
   .pr-link-end { flex: none; display: inline-flex; align-items: center; gap: 6px; }
-  .pr-chev { transition: transform .15s; }
-  .pr-link[aria-expanded="true"] .pr-chev { transform: rotate(180deg); }
+  .pr-link[aria-expanded="true"] i.pr-chev { transform: rotate(180deg); }
+  i.pr-chev { transition: transform .15s; }
   .pr-songs { background: var(--dark-bg-secondary); padding: 4px 12px; }
   .pr-song { display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 6px 0; }
   .pr-song + .pr-song { border-top: 1px solid var(--dark-border); }
@@ -49,8 +93,7 @@
   .pr-run-text b { display: block; }
   .pr-run .button { flex: none; gap: 6px; min-height: 44px; font-weight: 700; }
   .pr-banner { padding: 12px; display: flex; flex-direction: column; gap: 10px; }
-  .pr-spin { display: inline-block; width: 12px; height: 12px; border: 2px solid rgba(169, 216, 247, 0.3); border-top-color: #a9d8f7; border-radius: 50%; animation: pr-spin 2s linear infinite; }
-  @keyframes pr-spin { to { transform: rotate(360deg); } }
+  .pr-banner .pr-buttons .button { min-height: 44px; font-weight: 700; }
 </style>
 {% endblock %}
 
@@ -61,28 +104,28 @@
 {% block content %}
 <div id="pr-root">
   {% if admin %}
-  <div class="tabs is-fullwidth pr-tabs" role="tablist">
-    <ul>
-      <li id="pr-jobs-tab" class="is-active" data-tab="jobs"><a href="#jobs" role="tab" aria-selected="true">{% trans %}Jobs{% endtrans %}</a>{% call info_tip() %}{% trans %}Tap a row to open its details and actions.{% endtrans %}{% endcall %}</li>
-      <li data-tab="tools"><a href="#tools" role="tab" aria-selected="false">{% trans %}Library tools{% endtrans %}</a></li>
-    </ul>
+  <div class="pin-top" id="pr-pin">
+    <div class="pr-toggle" role="group" aria-label="{# MSG: Screen-reader name of the Jobs / Library tools switch on the Processing page. #}{% trans %}View{% endtrans %}">
+      <button type="button" data-tab="jobs" aria-pressed="true">{% trans %}Jobs{% endtrans %}</button>
+      <button type="button" data-tab="tools" aria-pressed="false">{% trans %}Library tools{% endtrans %}</button>
+    </div>
+    <div class="pr-chips" role="group" aria-label="{# MSG: Screen-reader name of the row of filters (All, Active, Attention, Finished) on the Processing page. #}{% trans %}Show{% endtrans %}">
+      <button type="button" class="pr-chip" data-filter="all" aria-pressed="true">{% trans %}All{% endtrans %} <span class="pr-chip-n">0</span></button>
+      <button type="button" class="pr-chip" data-filter="active" aria-pressed="false">{% trans %}Active{% endtrans %} <span class="pr-chip-n">0</span></button>
+      <button type="button" class="pr-chip" data-filter="attention" aria-pressed="false">{% trans %}Attention{% endtrans %} <span class="pr-chip-n">0</span></button>
+      <button type="button" class="pr-chip" data-filter="finished" aria-pressed="false">{% trans %}Finished{% endtrans %} <span class="pr-chip-n">0</span></button>
+    </div>
   </div>
 
-  <div class="pr-panel" id="pr-jobs">
-    <div class="pr-chips" role="group">
-      <button type="button" class="pr-chip is-on" data-filter="all">{% trans %}All{% endtrans %} <span class="pr-chip-n">0</span></button>
-      <button type="button" class="pr-chip" data-filter="active">{% trans %}Active{% endtrans %} <span class="pr-chip-n">0</span></button>
-      <button type="button" class="pr-chip" data-filter="attention">{% trans %}Attention{% endtrans %} <span class="pr-chip-n">0</span></button>
-      <button type="button" class="pr-chip" data-filter="finished">{% trans %}Finished{% endtrans %} <span class="pr-chip-n">0</span></button>
-    </div>
+  <div id="pr-jobs">
     <div id="pr-now" class="pr-now is-hidden"></div>
-    <div id="pr-rows" class="pr-card is-hidden"></div>
+    <div id="pr-rows" class="is-hidden"></div>
     <p id="pr-empty" class="has-text-warning has-text-centered is-hidden">{% trans %}No songs in the processing pipeline.{% endtrans %}</p>
     <p id="pr-empty-list" class="pr-muted has-text-centered is-hidden">{% trans %}No songs in this list.{% endtrans %}</p>
-    <button type="button" id="pr-clear" class="button is-fullwidth mt-3 is-hidden"></button>
+    <button type="button" id="pr-clear" class="button pr-btn is-outline is-fullwidth is-hidden"></button>
   </div>
 
-  <div class="pr-panel is-hidden" id="pr-tools">
+  <div id="pr-tools" class="is-hidden">
     <div class="pr-sec"><span>{% trans %}Library{% endtrans %} {% call info_tip() %}
       <span class="info-tip-line">{% trans share=poor_share %}Looks poor: {{ share }}% or more of the song's lines were guessed.{% endtrans %}</span>
       <span class="info-tip-line">{% trans %}No lyrics: the words come from what the singer is heard singing.{% endtrans %}</span>
@@ -193,11 +236,9 @@
 // The tab the URL names (#tools): the SPA's init drops the hash before the page is ready.
 var firstTab = window.location.hash.replace('#', '');
 
+var LOCALE = {{ locale | tojson }};
+
 var T = {
-  now: {{ _('Now') | tojson }},
-  kindDownload: {{ _('Download') | tojson }},
-  kindRegen: {{ _('Regen') | tojson }},
-  kindProcess: {{ _('Process') | tojson }},
   labels: {
     Update: {{ _('Update') | tojson }},
     Reprocess: {{ _('Reprocess') | tojson }},
@@ -206,24 +247,44 @@ var T = {
     Regenerate: {{ _('Regenerate') | tojson }},
     Process: {{ _('Process') | tojson }}
   },
+  // The word under a song waiting for a pick, for where it came from.
+  sources: {
+    playlist: {{ _('Playlist') | tojson }},
+    download: {{ _('Download') | tojson }}
+  },
+  // "2nd in line": the form for each English ordinal ending, chosen by Intl.PluralRules.
+  inLine: {
+    {# MSG: Place in the queue, for 1, 21, 31 and so on in English: "1st in line", "21st in line". #}
+    one: {{ _('%(n)sst in line', n='{n}') | tojson }},
+    {# MSG: Place in the queue, for 2, 22, 32 and so on in English: "2nd in line", "22nd in line". #}
+    two: {{ _('%(n)snd in line', n='{n}') | tojson }},
+    {# MSG: Place in the queue, for 3, 23, 33 and so on in English: "3rd in line", "23rd in line". #}
+    few: {{ _('%(n)srd in line', n='{n}') | tojson }},
+    {# MSG: Place in the queue, for 4 to 20, 24 to 30 and so on in English: "4th in line", "11th in line". #}
+    other: {{ _('%(n)sth in line', n='{n}') | tojson }}
+  },
   downloading: {{ _('Downloading') | tojson }},
-  waiting: {{ _('Waiting') | tojson }},
   processing: {{ _('Processing') | tojson }},
   cancelling: {{ _('Cancelling') | tojson }},
-  failed: {{ _('Failed') | tojson }},
-  unfinished: {{ _('Unfinished') | tojson }},
-  needsPick: {{ _('Needs a pick') | tojson }},
   pickLyrics: {{ _('Pick lyrics') | tojson }},
   done: {{ _('Done') | tojson }},
   phases: {
     extract: {{ _('extracting') | tojson }},
     loudnorm: {{ _('analyzing') | tojson }},
-    stem_separation: {{ _('separating') | tojson }},
+    stem_separation: {{ _('separating vocals') | tojson }},
     transcode: {{ _('transcoding') | tojson }},
     align: {{ _('aligning lyrics') | tojson }},
-    transcribe: {{ _('transcribing lyrics') | tojson }}
+    transcribe: {{ _('transcribing lyrics') | tojson }},
+    dereverb: {{ _('removing reverb') | tojson }}
   },
-  by: {{ _('by %(user)s', user='{user}') | tojson }},
+  // The running job's three steps, in order.
+  steps: [
+    {{ _('Download') | tojson }},
+    {# MSG: Name of a step in the running job's progress bar: the vocals are split from the music. #}
+    {{ _('Vocals') | tojson }},
+    {# MSG: Name of a step in the running job's progress bar: the words are timed to the singing. #}
+    {{ _('Lyrics') | tojson }}
+  ],
   justNow: {{ _('just now') | tojson }},
   minAgo: {{ _('%(n)s min ago', n='{n}') | tojson }},
   hourAgo: {{ _('%(n)s h ago', n='{n}') | tojson }},
@@ -236,16 +297,22 @@ var T = {
   lyricSourcesEdited: {{ lyric_sources_edited | tojson }},
   lyricNone: {{ _('No lyrics') | tojson }},
   lyricFile: {{ _('Lyrics file') | tojson }},
-  dbUnfinished: {{ _("Didn't finish processing") | tojson }},
-  dbFailed: {{ _('Processing failed') | tojson }},
+  // Line 3 of a row that needs the host: what happened, then what to do.
+  downloadFailed: {{ _('Download failed: dismiss') | tojson }},
+  failedRetryDelete: {{ _('Processing failed: retry or delete') | tojson }},
+  failedRetry: {{ _('Processing failed: retry') | tojson }},
+  noCaption: {{ _('No usable caption: pick lyrics') | tojson }},
+  unfinished: {{ _("Didn't finish: reprocess or delete") | tojson }},
+  optionsFor: {{ _('Options for %(song)s', song='{song}') | tojson }},
   retry: {{ _('Retry') | tojson }},
   songInfo: {{ _('Song info') | tojson }},
   repair: {{ _('Repair') | tojson }},
   cancel: {{ _('Cancel') | tojson }},
   deleteSong: {{ _('Delete song') | tojson }},
   dismiss: {{ _('Dismiss') | tojson }},
-  keep: {{ _('Keep') | tojson }},
+  keep: {{ _('Keep it') | tojson }},
   confirmCancel: {{ _('Cancel this job?') | tojson }},
+  confirmCancelDownload: {{ _('Cancel this job? The download is dropped.') | tojson }},
   confirmCancelYes: {{ _('Cancel job') | tojson }},
   confirmDelete: {{ _('Delete this song from the library?') | tojson }},
   clearFinished: {{ _('Clear %(n)s finished', n='{n}') | tojson }},
@@ -262,6 +329,12 @@ var T = {
   listLoading: {{ _('Loading…') | tojson }},
   listEmpty: {{ _('No songs in this list.') | tojson }},
   listFailed: {{ _("Couldn't load this list.") | tojson }}
+};
+
+// Which of the three steps (Download 0, Vocals 1, Lyrics 2) each pipeline phase belongs to.
+var STEP_OF = {
+  extract: 1, loudnorm: 1, stem_separation: 1, transcode: 1,
+  align: 2, transcribe: 2, dereverb: 2
 };
 
 var URLS = {
@@ -310,6 +383,18 @@ var state = {
 
 var fill = libraryPages.fill;
 
+// "2nd in line": the ending comes from the page's language, English if the browser lacks it.
+var ordinals;
+try {
+  ordinals = new Intl.PluralRules(LOCALE, { type: 'ordinal' });
+} catch (err) {
+  ordinals = new Intl.PluralRules('en', { type: 'ordinal' });
+}
+
+function nthInLine(n) {
+  return fill(T.inLine[ordinals.select(n)] || T.inLine.other, { n: n });
+}
+
 function upperFirst(text) {
   return text ? text.charAt(0).toUpperCase() + text.slice(1) : text;
 }
@@ -342,51 +427,9 @@ function lyricLabel(method, edited) {
   return (edited ? T.lyricSourcesEdited : T.lyricSources)[method.split('+')[0]] || method;
 }
 
-function kindWord(row) {
-  if (row.kind === 'download') return T.kindDownload;
-  return T.labels[row.label] || row.label || '';
-}
-
-function phaseWord(row) {
-  if (row.processing_status === 'cancelling') return T.cancelling;
-  if (row.download_status === 'active') return T.downloading;
-  return T.phases[row.processing_phase] || T.processing;
-}
-
 function isRunning(row) {
   return !row.db && row.group === 'active' &&
     (row.processing_status === 'active' || row.processing_status === 'cancelling');
-}
-
-// [style, words] for a row's status tag
-function statusOf(row) {
-  if (row.db) {
-    if (row.state === 'needs_pick') return ['needspick', T.needsPick];
-    return row.state === 'failed' ? ['failed', T.failed] : ['unfinished', T.unfinished];
-  }
-  if (row.processing_status === 'cancelling') return ['cancelling', T.cancelling];
-  if (row.processing_status === 'error') return ['failed', T.failed];
-  if (row.processing_status === 'complete') return ['done', T.done];
-  if (row.processing_status === 'needs_pick') return ['needspick', T.needsPick];
-  if (row.download_status === 'active') return ['running', T.downloading];
-  if (row.processing_status === 'active') return ['running', T.processing];
-  return ['waiting', T.waiting];
-}
-
-var TAG_CLASS = {
-  running: 'is-info is-light',
-  waiting: 'is-light',
-  done: 'is-success is-light',
-  failed: 'is-danger is-light',
-  unfinished: 'is-warning is-light',
-  needspick: 'is-warning is-light',
-  cancelling: 'is-danger is-light'
-};
-
-function tagHtml(row) {
-  var status = statusOf(row);
-  var spinner = status[0] === 'running' || status[0] === 'cancelling' ? '<span class="pr-spin"></span>' : '';
-  return '<span class="tag is-rounded pr-tag ' + TAG_CLASS[status[0]] + '">' + spinner + escapeHtml(status[1]) + '</span>';
 }
 
 function rowKey(row) {
@@ -411,8 +454,9 @@ function attentionRow(entry) {
 
 /* ------------------------------------------------------- keyed DOM update */
 
-// Rebuild only the rows whose state key changed, so unchanged rows (and their
-// spinners) are left alone, and keep the rows in `entries` order.
+// Rebuild only the rows whose state key changed, so unchanged rows are left alone, and keep the
+// rows in `entries` order. Each entry is the row element itself ({key, state, cls, html}), so the
+// shared list's even-row shading still counts them.
 function syncList($container, entries) {
   var el = $container[0];
   var keep = {};
@@ -423,10 +467,11 @@ function syncList($container, entries) {
       if (child.getAttribute('data-key') === entry.key) { node = child; break; }
     }
     if (!node || node.getAttribute('data-state') !== entry.state) {
-      var holder = document.createElement('div');
-      holder.innerHTML = '<div class="pr-row" data-key="' + escapeHtml(entry.key) + '" data-state="' + escapeHtml(entry.state) +
-        '">' + entry.html + '</div>';
-      var fresh = holder.firstElementChild;
+      var fresh = document.createElement('div');
+      fresh.className = entry.cls;
+      fresh.setAttribute('data-key', entry.key);
+      fresh.setAttribute('data-state', entry.state);
+      fresh.innerHTML = entry.html;
       if (node) el.replaceChild(fresh, node); else el.appendChild(fresh);
       node = fresh;
     }
@@ -440,30 +485,6 @@ function syncList($container, entries) {
 
 /* ------------------------------------------------------------ admin view */
 
-function subline(row) {
-  var parts = [];
-  if (row.db) {
-    if (row.state === 'needs_pick') return escapeHtml(row.subline);
-    return escapeHtml(row.state === 'failed' ? T.dbFailed : T.dbUnfinished);
-  }
-  parts.push(escapeHtml(kindWord(row)));
-  if (row.kind === 'download' && row.user) parts.push(escapeHtml(fill(T.by, { user: row.user })));
-  if (row.group !== 'active' && row.finished_ago_s != null) parts.push(escapeHtml(fmtAgo(row.finished_ago_s)));
-  if (row.processing_status === 'complete') {
-    var lyrics = lyricLabel(row.lyric_method, row.edited);
-    if (lyrics) parts.push(escapeHtml(lyrics));
-    if (row.guessed != null) {
-      parts.push('<span class="pr-warn">' + escapeHtml(fill(T.guessed, { guessed: row.guessed, n: row.line_count })) + '</span>');
-    }
-  }
-  return parts.join(' · ');
-}
-
-function button(act, key, label, cssClass) {
-  return '<button type="button" class="button pr-act ' + (cssClass || '') + '" data-act="' + act +
-    '" data-key="' + escapeHtml(key) + '">' + escapeHtml(label) + '</button>';
-}
-
 // The server actions a row's confirm goes ahead with.
 var CONFIRM_NEEDS = { cancel: ['cancel'], delete: ['remove', 'delete'] };
 
@@ -472,31 +493,85 @@ function offers(row, act) {
   return CONFIRM_NEEDS[act].some(function (name) { return allowed.indexOf(name) !== -1; });
 }
 
+// Line 3 of a failed row says only what the opened row offers.
+function failedLine(row) {
+  return { strip: 'red', html: escapeHtml(offers(row, 'delete') ? T.failedRetryDelete : T.failedRetry) };
+}
+
+function doneLine(row) {
+  var html = escapeHtml(T.done);
+  var lyrics = lyricLabel(row.lyric_method, row.edited);
+  if (lyrics) html += ' · ' + escapeHtml(lyrics);
+  if (row.guessed != null) {
+    html += ' · <span class="pr-warn">' + escapeHtml(fill(T.guessed, { guessed: row.guessed, n: row.line_count })) + '</span>';
+  }
+  return { strip: 'green', html: html };
+}
+
+// How a list row stands: its strip colour, and line 3 as HTML.
+function lineOf(row) {
+  if (row.db) {
+    if (row.state === 'needs_pick') return { strip: 'amber', html: escapeHtml(T.noCaption) };
+    if (row.state === 'failed') return failedLine(row);
+    return { strip: 'amber', html: escapeHtml(T.unfinished) };
+  }
+  switch (row.processing_status) {
+    case 'error':
+      if (row.download_status === 'error') return { strip: 'red', html: escapeHtml(T.downloadFailed) };
+      return failedLine(row);
+    case 'needs_pick':
+      return { strip: 'amber', html: escapeHtml(T.noCaption) };
+    case 'complete':
+      return doneLine(row);
+  }
+  if (row.download_status === 'active') return { strip: 'grey', html: escapeHtml(T.downloading) };
+  return { strip: 'grey', html: escapeHtml(row.position != null ? nthInLine(row.position) : T.processing) };
+}
+
+// Line 2: the artist, who or what started it, and when.
+function whoOf(row) {
+  if (row.db) return row.state === 'needs_pick' ? (T.sources[row.source] || '') : '';
+  if (row.kind === 'download') return row.user || '';
+  return T.labels[row.label] || row.label || '';
+}
+
+function whenOf(row) {
+  return !row.db && row.group !== 'active' ? fmtAgo(row.finished_ago_s) : '';
+}
+
+function subOf(row, withWhen) {
+  return [row.artist, whoOf(row), withWhen ? whenOf(row) : ''].filter(Boolean).join(' · ');
+}
+
+function button(act, key, label, look) {
+  return '<button type="button" class="button pr-btn pr-act ' + (look || '') + '" data-act="' + act +
+    '" data-key="' + escapeHtml(key) + '">' + escapeHtml(label) + '</button>';
+}
+
 function actionsHtml(row) {
   var key = rowKey(row);
   var confirming = state.confirming[key];
   if (confirming === 'cancel') {
-    return '<div class="pr-confirm"><span>' + escapeHtml(T.confirmCancel) + '</span><div class="pr-buttons">' +
-      button('confirm-cancel', key, T.confirmCancelYes, 'is-danger') + button('keep', key, T.keep) + '</div></div>';
+    var words = row.kind === 'download' ? T.confirmCancelDownload : T.confirmCancel;
+    return '<div class="pr-confirm"><span>' + escapeHtml(words) + '</span><div class="pr-buttons">' +
+      button('confirm-cancel', key, T.confirmCancelYes, 'is-danger') + button('keep', key, T.keep, 'is-outline') + '</div></div>';
   }
   if (confirming === 'delete') {
     return '<div class="pr-confirm"><span>' + escapeHtml(T.confirmDelete) + '</span><div class="pr-buttons">' +
-      button('confirm-delete', key, T.deleteSong, 'is-danger') + button('keep', key, T.keep) + '</div></div>';
+      button('confirm-delete', key, T.deleteSong, 'is-danger') + button('keep', key, T.keep, 'is-outline') + '</div></div>';
   }
   var allowed = row.actions || [];
   var has = function (name) { return allowed.indexOf(name) !== -1; };
   var html = '';
-  if (has('retry')) html += button('retry', key, T.retry, 'is-primary');
-  if (has('pick')) html += '<a class="button is-primary no-spa" href="' + escapeHtml(URLS.picks) + '">' + escapeHtml(T.pickLyrics) + '</a>';
+  if (has('retry')) html += button('retry', key, row.db && row.state === 'unfinished' ? T.labels.Reprocess : T.retry);
+  if (has('pick')) html += '<a class="button pr-btn no-spa" href="' + escapeHtml(URLS.picks) + '">' + escapeHtml(T.pickLyrics) + '</a>';
   if (has('song_info') && row.song_path) {
-    html += '<a class="button no-spa" href="' + escapeHtml(URLS.songInfo + '?song=' + encodeURIComponent(row.song_path)) +
+    html += '<a class="button pr-btn is-outline no-spa" href="' + escapeHtml(URLS.songInfo + '?song=' + encodeURIComponent(row.song_path)) +
       '">' + escapeHtml(T.songInfo) + '</a>';
   }
-  if (has('cancel')) html += button('cancel', key, T.cancel);
-  if (offers(row, 'delete')) {
-    html += button('delete', key, T.deleteSong, 'is-danger is-outlined');
-  }
-  if (has('dismiss')) html += button('dismiss', key, T.dismiss);
+  if (has('cancel')) html += button('cancel', key, T.cancel, 'is-outline');
+  if (has('dismiss')) html += button('dismiss', key, T.dismiss, 'is-outline');
+  if (offers(row, 'delete')) html += button('delete', key, T.deleteSong, 'is-delete');
   return '<div class="pr-buttons">' + html + '</div>';
 }
 
@@ -509,33 +584,60 @@ function stateKeyOf(row, extra) {
   var key = rowKey(row);
   return [
     row.group, row.position, row.download_status, row.processing_status, row.processing_phase,
-    row.song_path, row.error_message, (row.actions || []).join(','), row.lyric_method, row.edited, row.guessed,
+    row.song_path, row.song, row.artist, row.user, row.label, row.error_message,
+    (row.actions || []).join(','), row.lyric_method, row.edited, row.guessed,
     row.state, row.reason, row.source, row.finished_ago_s == null ? '' : fmtAgo(row.finished_ago_s),
     state.expanded[key] ? 1 : 0, state.confirming[key] || '', extra || ''
   ].join('|');
 }
 
+// The row's name and line 2, inside .sr-main (the caller adds line 3 where there is one), and
+// the chevron that opens it.
+function mainHtml(row, withWhen, lineThree) {
+  var sub = subOf(row, withWhen);
+  return '<span class="sr-main"><span class="sr-title" title="' + escapeHtml(row.title) + '">' +
+    escapeHtml(row.song || row.title) + '</span>' +
+    (sub ? '<span class="sr-sub">' + escapeHtml(sub) + '</span>' : '') + (lineThree || '') + '</span>';
+}
+
+function chevronHtml(row, open) {
+  return '<button type="button" class="button sr-btn pr-chev" aria-label="' +
+    escapeHtml(fill(T.optionsFor, { song: row.song || row.title })) + '" aria-expanded="' + open + '">' +
+    '<i class="icon icon-angle-down" aria-hidden="true"></i></button>';
+}
+
 function adminRow(row) {
   var key = rowKey(row);
   var open = !!state.expanded[key];
-  var html = '<button type="button" class="pr-line" data-key="' + escapeHtml(key) + '" aria-expanded="' + open + '">' +
-    '<span class="pr-pos">' + (row.position != null ? row.position : '') + '</span>' +
-    '<span class="pr-main"><span class="pr-title" title="' + escapeHtml(row.title) + '">' + escapeHtml(row.title) + '</span>' +
-    '<span class="pr-muted">' + subline(row) + '</span></span>' + tagHtml(row) + '</button>' +
-    (open ? detailHtml(row) : '');
-  return { key: key, state: stateKeyOf(row), html: html };
+  var line = lineOf(row);
+  var tone = line.strip === 'red' || line.strip === 'amber' ? ' is-' + line.strip : '';
+  var html = '<span class="pr-strip is-' + line.strip + '"></span><div class="pr-body"><div class="pr-line">' +
+    mainHtml(row, true, '<span class="pr-state' + tone + '">' + line.html + '</span>') +
+    chevronHtml(row, open) + '</div>' + (open ? detailHtml(row) : '') + '</div>';
+  return { key: key, cls: 'sr-row pr-row' + (open ? ' is-open' : ''), state: stateKeyOf(row, line.html), html: html };
+}
+
+// Download is always done by the time a job runs; a phase lights the step it belongs to and
+// ticks the ones before it. Before the first phase only Download is ticked.
+function stepsHtml(row) {
+  var at = STEP_OF[row.processing_phase];
+  return '<div class="pr-steps">' + T.steps.map(function (name, i) {
+    var look = at === undefined ? (i === 0 ? ' is-done' : '') : (i < at ? ' is-done' : (i === at ? ' is-current' : ''));
+    return '<span class="pr-step' + look + '"' + (i === at ? ' aria-current="step"' : '') + '>' + escapeHtml(name) + '</span>';
+  }).join('') + '</div>';
 }
 
 function nowBox(row) {
   var key = rowKey(row);
   var open = !!state.expanded[key];
-  var kind = row.kind === 'download' ? T.kindDownload : (row.kind === 'regen' ? T.kindRegen : T.kindProcess);
-  var html = '<button type="button" class="pr-line" data-key="' + escapeHtml(key) + '" aria-expanded="' + open + '">' +
-    '<span class="pr-now-top"><span class="pr-now-title">' + escapeHtml(T.now + ': ' + row.title) + '</span>' +
-    '<span class="tag is-rounded is-info is-light pr-tag">' + escapeHtml(kind) + '</span></span>' +
-    '<span class="pr-muted">' + escapeHtml(upperFirst(phaseWord(row))) + ' · <span id="pr-now-elapsed"></span></span>' +
-    '</button>' + (open ? detailHtml(row) : '');
-  return { key: key, state: stateKeyOf(row, phaseWord(row)), html: html };
+  var cancelling = row.processing_status === 'cancelling';
+  var word = cancelling ? T.cancelling : (T.phases[row.processing_phase] || T.processing);
+  var html = '<div class="pr-now-top"><span class="pr-strip is-' + (cancelling ? 'red' : 'blue') + '"></span>' +
+    '<div class="pr-line">' + mainHtml(row, false) + chevronHtml(row, open) + '</div></div>' +
+    '<div class="pr-phase"><span class="pr-spin"></span><span class="pr-phase-text">' +
+    escapeHtml(upperFirst(word)) + ' · <span id="pr-now-elapsed"></span></span></div>' +
+    stepsHtml(row) + (open ? detailHtml(row) : '');
+  return { key: key, state: stateKeyOf(row, word), html: html };
 }
 
 function renderAdmin() {
@@ -546,10 +648,10 @@ function renderAdmin() {
   var finished = rows.filter(function (r) { return r.group === 'finished'; });
   var running = active.length && isRunning(active[0]) ? active[0] : null;
 
-  var groups = { all: active.concat(attention, finished), active: active, attention: attention, finished: finished };
+  var groups = { all: attention.concat(active, finished), active: active, attention: attention, finished: finished };
   $('.pr-chip').each(function () {
     var name = $(this).attr('data-filter');
-    $(this).toggleClass('is-on', name === state.filter).find('.pr-chip-n').text(groups[name].length);
+    $(this).attr('aria-pressed', String(name === state.filter)).find('.pr-chip-n').text(groups[name].length);
   });
 
   var listed = groups[state.filter].filter(function (r) { return r !== running; });
@@ -559,7 +661,7 @@ function renderAdmin() {
   if (showNow) {
     var box = nowBox(running);
     if ($now.attr('data-state') !== box.state) {
-      $now.html(box.html).attr('data-state', box.state);
+      $now.html(box.html).attr({ 'data-state': box.state, 'data-key': box.key });
     }
     $now.removeClass('is-hidden');
   } else {
@@ -570,7 +672,6 @@ function renderAdmin() {
   syncList($('#pr-rows'), listed.map(adminRow));
   var total = groups.all.length;
   $('#pr-rows').toggleClass('is-hidden', !listed.length);
-  $('#pr-jobs-tab').toggleClass('has-tip', !!(listed.length || showNow));
   $('#pr-empty').toggleClass('is-hidden', total > 0);
   $('#pr-empty-list').toggleClass('is-hidden', !(total > 0 && !listed.length && !showNow));
 
@@ -771,7 +872,9 @@ function runAction(row, act) {
 // The SPA re-runs this script on every visit: drop the old handlers first.
 $(document).off('.processing');
 
-$(document).on('click.processing', '.pr-line', function () {
+// A tap anywhere on a row or the Now card opens it, except inside its opened detail.
+$(document).on('click.processing', '.pr-row, #pr-now', function (e) {
+  if ($(e.target).closest('.pr-detail').length) return;
   var key = $(this).attr('data-key');
   state.expanded[key] = !state.expanded[key];
   if (!state.expanded[key]) delete state.confirming[key];
@@ -848,17 +951,16 @@ $(document).on('click.processing', '#pr-run-discard-yes', function () {
   });
 });
 
-$(document).on('click.processing', '.pr-tabs li', function (e) {
-  e.preventDefault();
+$(document).on('click.processing', '.pr-toggle button', function () {
   showTab($(this).attr('data-tab'));
 });
 
 function showTab(name) {
   if (name !== 'jobs' && name !== 'tools') name = 'jobs';
-  $('.pr-tabs li').each(function () {
-    var on = $(this).attr('data-tab') === name;
-    $(this).toggleClass('is-active', on).find('a').attr('aria-selected', on);
+  $('.pr-toggle button').each(function () {
+    $(this).attr('aria-pressed', String($(this).attr('data-tab') === name));
   });
+  $('#pr-pin').toggleClass('is-tools', name === 'tools');
   $('#pr-jobs').toggleClass('is-hidden', name !== 'jobs');
   $('#pr-tools').toggleClass('is-hidden', name !== 'tools');
   try { window.history.replaceState(window.history.state, '', '#' + name); } catch (err) {}
