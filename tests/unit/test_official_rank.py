@@ -1162,6 +1162,8 @@ def test_in_an_artist_search_a_song_dash_act_title_credits_the_song_and_is_not_b
         ("Taylor Swift | Blank Space", "Blank Space"),
         ("Adele - Send My Love (To Your New Lover)", "Send My Love"),
         ("BLACKPINK - 'Lovesick Girls' DANCE PRACTICE VIDEO", "'Lovesick Girls'"),
+        ("AC/DC - Rock 'n' Roll Train", "Rock 'n' Roll Train"),
+        ("Alpha - Song - 'Live' At Wembley", "Song"),
         ("BTS (방탄소년단) 'Dynamite' Official MV", "'Dynamite'"),
         ("Queen", ""),
         ("Queen (Official)", ""),
@@ -1169,3 +1171,17 @@ def test_in_an_artist_search_a_song_dash_act_title_credits_the_song_and_is_not_b
 )
 def test_the_song_a_title_names_is_the_second_side_or_the_quote_in_a_one_sided_title(title, named):
     assert _named_song(title).strip() == named
+
+
+def test_in_an_artist_search_one_songs_art_track_does_not_explain_anothers_bracket():
+    """A song search's art tracks are one record; an act search's are many, so their words would
+    explain any bracket made of them."""
+    rows = _alpha_page(
+        _art("Song One (2019 Mix)"),
+        _row("Alpha - Song Two (2019 Mix)", channel="Alpha"),
+    )
+
+    acts = read_first_page(rows, "alpha")
+
+    assert acts.act_search and acts.record_words == frozenset()
+    assert official_kind(rows[-1], "alpha", acts) is None

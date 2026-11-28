@@ -83,9 +83,9 @@ _VIDEO_PLACE: dict[_Tier, int] = {"original": _FIRST, "other": _AFTER_FIRST}
 
 @dataclass(frozen=True)
 class Acts:
-    """What the first page says: the original acts' names, the words of the record's own title,
-    whether that page lifts any video, and whether the query is an act's name. ``Acts()`` is
-    "nothing known"."""
+    """What the first page says: the original acts' names, the words of the record's own title
+    (in a song search), whether that page lifts any video, and whether the query is an act's
+    name. ``Acts()`` is "nothing known"."""
 
     originals: frozenset[str] = frozenset()
     record_words: frozenset[str] = frozenset()
@@ -288,10 +288,10 @@ def _is_own_channel(result: SearchResult, names: set[str]) -> bool:
     )
 
 
-def _is_act_search(results: Sequence[SearchResult], query_words: Sequence[str]) -> bool:
+def _is_act_search(results: Sequence[SearchResult], query: str) -> bool:
     """Whether the query is an act's name alone: its own channel answers it on the page. A song's
     name is no channel's, so a query that names a song never is."""
-    act = {"".join(query_words)}
+    act = {_compact(query)}
     return sum(_is_own_channel(result, act) for result in results) >= _MIN_CREDITS
 
 
@@ -332,25 +332,26 @@ def _is_another_cast_on_a_label(
 
 def _named_song(title: str) -> str:
     """The song a title names after its act, or "": the second side of "Act - Song", narrowed to
-    its quote ("Act - 'Song' DANCE PRACTICE"); or, in a title with one side, the quote in it."""
+    a quote that opens it ("Act - 'Song' DANCE PRACTICE", not "Act - Rock 'n' Roll Train"); or,
+    in a title with one side, the quote in it."""
     sides = _sides(title)
-    if not sides:
-        return ""
-    side = sides[1] if len(sides) > 1 else sides[0]
-    quote = _QUOTED.search(side)
-    if quote:
+    if len(sides) < 2:
+        quote = _QUOTED.search(sides[0]) if sides else None
+        return quote.group() if quote else ""
+    quote = _QUOTED.search(sides[1])
+    if quote and not _words(sides[1][: quote.start()]):
         return quote.group()
-    return side if len(sides) > 1 else ""
+    return sides[1]
 
 
 def _says_what_it_is(
     result: SearchResult, query_words: Sequence[str], names: set[str], acts: Acts
 ) -> bool:
     """A video whose title carries more than act and song must say what it is: "(O2 Arena)" and
-    "@ The Tonight Show" are live, "(2025 Version)" and "(Official HD Video)" are not. The record's
-    own title is explained ("(To Your New Lover)"), and so is a mark, which got this far only
-    because the query asked for it ("bohemian rhapsody live" wants "(Live Aid 1985)"). In an act
-    search the song the title names is explained too: the query has none."""
+    "@ The Tonight Show" are live, "(2025 Version)" and "(Official HD Video)" are not. A mark is
+    explained, having got this far only because the query asked for it ("bohemian rhapsody live"
+    wants "(Live Aid 1985)"). So, in a song search, is the record's own title ("(To Your New
+    Lover)"); in an act search, the song the title names (the query has none)."""
     title = result.title
     if _SAYS_OFFICIAL.search(title) or _SAYS_VERSION.search(title) or _marks(title):
         return True
@@ -410,12 +411,13 @@ def read_first_page(results: Sequence[SearchResult], query: str) -> Acts:
     if _has_letters_without_ascii(query):
         return Acts()
     query_words = _words(query)
-    act_search = _is_act_search(results, query_words)
+    act_search = _is_act_search(results, query)
     acts = Acts(_pick_originals(results, query_words, act_search), act_search=act_search)
+    # An act search's art tracks are many records, and one's words would explain another's.
     record_words = frozenset(
         word
         for result in results
-        if _is_art_track(result) and official_kind(result, query, acts)
+        if not act_search and _is_art_track(result) and official_kind(result, query, acts)
         for word in _words(result.title)
     )
     acts = replace(acts, record_words=record_words)
