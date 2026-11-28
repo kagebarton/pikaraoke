@@ -325,11 +325,15 @@ def run_discard():
     return jsonify({"success": True})
 
 
+def pick_source_word(source: str) -> str:
+    """Where a song waiting for a lyrics pick came from, in a word; the one place that words it."""
+    return {"playlist": _("Playlist"), "download": _("Download")}[source]
+
+
 def needs_pick_subline(source: str, reason: str) -> str:
     """Where a song waiting for a lyrics pick came from and why it waits, in words."""
-    sources = {"playlist": _("Playlist"), "download": _("Download")}
     reasons = {"no_caption": _("no caption"), "sparse_caption": _("caption too sparse")}
-    return f"{sources[source]} · {reasons[reason]}"
+    return f"{pick_source_word(source)} · {reasons[reason]}"
 
 
 def _needs_pick_json(view: dict) -> dict:

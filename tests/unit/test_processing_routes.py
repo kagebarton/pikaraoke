@@ -1711,13 +1711,14 @@ class TestAttentionRoute:
 
         assert [r["song_path"] for r in rows] == [paths[1]]
 
-    @pytest.mark.parametrize("source", ["playlist", "download"])
+    @pytest.mark.parametrize("source, word", [("playlist", "Playlist"), ("download", "Download")])
+    @patch("pikaraoke.routes.library._", new=lambda text: text)
     @patch(f"{ROUTE_PREFIX}.is_admin", return_value=True)
     @patch(f"{ROUTE_PREFIX}.get_karaoke_instance")
-    def test_a_song_waiting_for_a_pick_carries_its_source_and_no_words_for_it(
-        self, mock_get_instance, mock_is_admin, client, library_env, source
+    def test_a_song_waiting_for_a_pick_carries_its_source_and_the_word_for_it(
+        self, mock_get_instance, mock_is_admin, client, library_env, source, word
     ):
-        """The page words a pick row from its ``source``; the server sends no ``subline``."""
+        """The server words the source, once, so the page needs no copy of the words."""
         from pikaraoke.lib.library_tools import _NeedsPick
 
         karaoke, paths = library_env
@@ -1729,9 +1730,20 @@ class TestAttentionRoute:
         rows = json.loads(client.get("/processing/attention").data)
 
         [row] = [r for r in rows if r["state"] == "needs_pick"]
-        assert (row["song_path"], row["source"]) == (paths[2], source)
+        assert (row["song_path"], row["source"], row["source_word"]) == (paths[2], source, word)
         assert row["actions"] == ["pick", "song_info", "delete"]
         assert all("subline" not in r for r in rows)
+        assert all("source_word" not in r for r in rows if r["state"] != "needs_pick")
+
+    @patch("pikaraoke.routes.library._", new=lambda text: text)
+    def test_every_source_a_pick_can_come_from_has_a_word(self):
+        """A new pick source added without a word fails here, not as an empty line on the page."""
+        from pikaraoke.lib.library_tools import NEEDS_PICK_SOURCES
+        from pikaraoke.routes.library import needs_pick_subline, pick_source_word
+
+        for source in NEEDS_PICK_SOURCES:
+            assert pick_source_word(source)
+            assert needs_pick_subline(source, "no_caption").startswith(pick_source_word(source))
 
 
 class TestRetrySongRoute:

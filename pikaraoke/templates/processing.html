@@ -230,11 +230,6 @@ var T = {
     Regenerate: {{ _('Regenerate') | tojson }},
     Process: {{ _('Process') | tojson }}
   },
-  // The word under a song waiting for a pick, for where it came from.
-  sources: {
-    playlist: {{ _('Playlist') | tojson }},
-    download: {{ _('Download') | tojson }}
-  },
   // "2nd in line": the form for each English ordinal ending, chosen by Intl.PluralRules.
   inLine: {
     {# MSG: Place in the queue, for 1, 21, 31 and so on in English: "1st in line", "21st in line". #}
@@ -511,7 +506,7 @@ function lineOf(row) {
 
 // Line 2: the artist, who or what started it, and when.
 function whoOf(row) {
-  if (row.db) return row.state === 'needs_pick' ? (T.sources[row.source] || '') : '';
+  if (row.db) return row.source_word || '';
   if (row.kind === 'download') return row.user || '';
   return T.labels[row.label] || row.label || '';
 }
