@@ -349,9 +349,16 @@
 					</div>
 
 					<div class="user-preference-container is-align-items-center">
-						<input id="pref-overlay-scale" class="user-preference-input input" type="number" step="0.1" min="0.5" max="3" data-pref="overlay_scale" data-start-value="{{ overlay_scale }}" value="{{ overlay_scale }}" />
+						<input id="pref-overlay-scale" class="user-preference-input input" type="number" step="0.1" min="0.5" max="2" data-pref="overlay_scale" data-start-value="{{ overlay_scale }}" value="{{ overlay_scale }}" />
 						<label class="label" for="pref-overlay-scale">
 							{# MSG: Numberbox label for the overlay size multiplier #} {% trans %}Overlay size, including QR code (1.0 = default, 2.0 = double){% endtrans %}
+						</label>
+					</div>
+
+					<div class="user-preference-container is-align-items-center">
+						<input id="pref-overlay-margin" class="user-preference-input input" type="number" step="1" min="0" max="40" data-pref="overlay_margin" data-start-value="{{ overlay_margin }}" value="{{ overlay_margin }}" />
+						<label class="label" for="pref-overlay-margin">
+							{# MSG: Numberbox label for how far the TV overlays sit from the screen edges, in pixels #} {% trans %}Overlay margin from screen edge (px){% endtrans %}
 						</label>
 					</div>
 				</div>

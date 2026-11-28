@@ -1,349 +1,212 @@
-"""Overlay state machine and renderer for MPV OSD.
+"""The TV overlay: one render thread that fades layers and sends them to mpv as one ASS string.
 
-Pipeline: OverlayState -> compute_overlays() -> diff -> MPV IPC.
-
-Every trigger (poll tick, mode change, resize, preference toggle) funnels
-through OverlayManager.apply(). Adding a new overlay means a new ID constant,
-one _build_* function, and one branch in compute_overlays() -- nothing else.
+Pipeline: provider() -> OverlayState -> compute_layers() -> Animator -> one ASS string -> mpv
+``osd-overlay`` (resent only when it differs from the last one sent). Anything that should show
+sooner than the next frame (a new song, a setting change, a resize) calls ``wake()``.
 """
 
 from __future__ import annotations
 
+import logging
+import threading
+import time
 from dataclasses import dataclass
-from datetime import datetime
-from enum import Enum
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Callable, Sequence
+
+from pikaraoke.lib.tv.screens import Layer, compute_layers, qr_placement
+from pikaraoke.lib.tv.state import OverlayState
 
 if TYPE_CHECKING:
     from pikaraoke.lib.mpv_controller import MpvController
 
-# ── OSD ID constants ───────────────────────────────────────────────────────────
-OSD_URL = 1
-OSD_NOWPLAYING = 2
-OSD_TIMECODE = 3
-OSD_UPNEXT = 4
-OSD_CLOCK = 5
-OSD_QUEUE_PREVIEW = 6
+log = logging.getLogger(__name__)
 
-ALL_OSD_IDS = (OSD_URL, OSD_NOWPLAYING, OSD_TIMECODE, OSD_UPNEXT, OSD_CLOCK, OSD_QUEUE_PREVIEW)
+# The one OSD id every layer is drawn on; the order of events in its string is the stacking order.
+OSD_ID = 1
 
-# ── ASS style constants ────────────────────────────────────────────────────────
-# ASS colors are BGR: &HBBGGRR&
-_COLOR_URL = "&HFFFFFF&"  # rgb(255,255,255) white
-_COLOR_CLOCK = "&HFFFFFF&"  # rgb(255,255,255) white
-_COLOR_NOWPLAYING = (
-    "&H507FFF&"  # rgb(255,127,80)  orange — now-playing title, queue preview first row
-)
-_COLOR_UPNEXT = "&HB48246&"  # rgb(70,130,180)  blue   — upnext row, queue preview rest rows
-_COLOR_TIMECODE = "&HAAD5FF&"  # rgb(255,213,170) light orange — timecode row, singer on orange rows
-_COLOR_SINGER_BLUE = "&HFACD8C&"  # rgb(140,205,250) light blue  — singer name on blue rows
-_OVERLAY_STYLE = "\\bord3\\shad2\\3c&H000000&\\4c&H000000&\\4a&H80&"
+# Opacity moves in steps this long, so a 400 ms fade is 8 steps and 8 resends.
+_STEP_S = 0.05
+# Seconds between frames while something is moving, and while nothing is.
+_FAST_S = _STEP_S
+_IDLE_S = 0.25
 
 
-# ── OSD icon symbols ──────────────────────────────────────────────────────────
-_ICON_PLAY = "▶"  # U+25B6
-_ICON_CLEF = "𝄞"  # U+1D11E
-_ICON_CLOCK = "🕐"  # U+1F550
-_ICON_NEXT = "⏭"  # U+23ED
-_ICON_MIC_SINGER = "🎙"  # U+1F399  condenser — matches web UI singer name
-_ICON_MIC_VOCAL = "🗣️"  # U+1F32C  head exhale — vocal volume level
+@dataclass
+class _Entry:
+    """One layer the animator knows about, and the opacity ramp it is on."""
+
+    layer: Layer
+    place: int  # its index in the latest list that held it; a leaver keeps its last one
+    born: int  # tie-break for equal places, so a newcomer draws over the layer it replaces
+    start: float  # when the current ramp began
+    from_opacity: float
+    to_opacity: float
+    fade_s: float  # the length of a full 0-1 ramp, fixed when this ramp began
+    shown: float  # the opacity last drawn: a reversal ramps on from here
+
+    def opacity(self, now: float) -> tuple[float, bool]:
+        """(opacity at ``now``, whether the ramp is still moving)."""
+        span = abs(self.to_opacity - self.from_opacity)
+        if self.fade_s <= 0 or span == 0:
+            return self.to_opacity, False
+        steps = max(1, round(self.fade_s / _STEP_S))
+        # The epsilon keeps a clock that is exactly n steps in from reading as step n - 1.
+        moved = (int((now - self.start) / _STEP_S + 1e-9) + 1) / steps
+        if moved >= span - 1e-9:
+            return self.to_opacity, False
+        sign = 1 if self.to_opacity > self.from_opacity else -1
+        return self.from_opacity + sign * moved, True
+
+    def ramp_to(self, now: float, to_opacity: float, fade_s: float) -> None:
+        """Ramp to ``to_opacity`` from the opacity last drawn."""
+        self.from_opacity = self.shown
+        self.to_opacity = to_opacity
+        self.fade_s = fade_s
+        self.start = now
 
 
-class ScreenMode(Enum):
-    IDLE = "idle"  # placeholder loaded; splash overlays visible
-    PLAYING = "playing"  # video playing
-    PAUSED = "paused"  # video paused
+class Animator:
+    """Fades layers in and out and stacks them into one ASS string.
 
-
-@dataclass(frozen=True)
-class QueuedSong:
-    """Minimal queue entry consumed by overlays.
-
-    Decoupled from the queue dict so overlay logic stays pure. The future
-    "next N songs" overlay will receive a list of these.
+    A key that appears ramps from 0 to 1. A key that disappears keeps its last ``draw``, ramps to
+    0 and is then dropped. A key that comes back mid-fade ramps up from wherever it is.
     """
 
-    title: str
-    singer: str
+    def __init__(self, clock: Callable[[], float] = time.monotonic) -> None:
+        self._clock = clock
+        self._entries: dict[str, _Entry] = {}
+        self._born = 0
 
+    def frame(self, layers: Sequence[Layer]) -> tuple[str, bool]:
+        """The ASS string to show now, and whether any fade is still running."""
+        now = self._clock()
+        wanted = {layer.key: (place, layer) for place, layer in enumerate(layers)}
 
-@dataclass(frozen=True)
-class OverlayState:
-    """Immutable snapshot of all data compute_overlays needs.
+        for key, (place, layer) in wanted.items():
+            entry = self._entries.get(key)
+            if entry is None:
+                self._born += 1
+                first = 0.0 if layer.fade_s > 0 else 1.0
+                self._entries[key] = _Entry(
+                    layer, place, self._born, now, first, 1.0, layer.fade_s, first
+                )
+            else:
+                entry.layer, entry.place = layer, place
+                if entry.to_opacity != 1.0:
+                    entry.ramp_to(now, 1.0, layer.fade_s)
+        for key, entry in self._entries.items():
+            if key not in wanted and entry.to_opacity != 0.0:
+                entry.ramp_to(now, 0.0, entry.layer.fade_s)
 
-    Built once per render cycle by PlaybackController.build_overlay_state().
-    """
-
-    mode: ScreenMode
-    now_playing_title: str | None
-    queue_preview: tuple[QueuedSong, ...]
-    semitones: int
-    position: float
-    duration: float
-    screen_h: int
-    # preference snapshot
-    hide_url: bool
-    hide_now_playing: bool
-    hide_clock: bool
-    server_url: str
-    # dual-stem vocal volume (for timecode overlay)
-    dual_stem: bool = False
-    vocal_volume: float = 0.0
-    singer_name: str = ""
-    # user-facing multiplier scaling every overlay (1.0 = default size)
-    overlay_scale: float = 1.0
-
-
-@dataclass(frozen=True)
-class Overlay:
-    """Declarative description of one OSD text entry.
-
-    Equality is used by OverlayManager to diff against the last-sent set,
-    so unchanged overlays are never re-sent over IPC.
-    """
-
-    id: int
-    anchor: str  # ASS anchor tag, e.g. "\\an7"
-    pos: tuple[float, float]  # logical coords on 1920x1080 canvas
-    font_size: int
-    color: str
-    text: str
-
-
-# ── Pure helpers ───────────────────────────────────────────────────────────────
-
-
-def _qr_height(screen_h: int, scale: float = 1.0) -> int:
-    """Side length of the QR bitmap, the base unit all overlays size against.
-
-    The 120px floor keeps the code scannable on small windows; `scale` is the
-    user's overlay-size multiplier applied after the floor so it scales too.
-    """
-    return int(max(120, screen_h // 6) * scale)
-
-
-def _overlay_font_size(screen_h: int, scale: float = 1.0) -> int:
-    return _qr_height(screen_h, scale) // 3
-
-
-def _fmt_time(seconds: float) -> str:
-    m, s = divmod(int(seconds), 60)
-    return f"{m}:{s:02d}"
-
-
-def _ass_escape(text: str) -> str:
-    """Neutralize ASS-events metacharacters in user-supplied text.
-
-    Song titles and singer names may contain '{' or '}' (which delimit ASS
-    override blocks) or '\\' (which forms line-break/spacing codes like \\N,
-    \\n, \\h). Left raw they would inject styling tags or line breaks into the
-    OSD. Braces become parens; backslash becomes a visually similar glyph so
-    the text still renders literally.
-    """
-    return text.replace("\\", "⧵").replace("{", "(").replace("}", ")")
-
-
-def render_ass(o: Overlay) -> str:
-    """Render an Overlay to an ASS event string."""
-    x, y = o.pos
-    return f"{{{o.anchor}\\pos({x},{y})\\fs{o.font_size}{_OVERLAY_STYLE}\\c{o.color}}}{o.text}"
-
-
-# ── Overlay builders ───────────────────────────────────────────────────────────
-
-
-def _build_url_overlay(state: OverlayState, fs: int) -> Overlay:
-    # Bottom-right corner; QR bitmap stays in the top-left independently.
-    return Overlay(
-        id=OSD_URL,
-        anchor="\\an3",
-        pos=(1920, 1080),
-        font_size=fs,
-        color=_COLOR_URL,
-        text=_ass_escape(state.server_url),
-    )
-
-
-def _build_nowplaying_overlay(state: OverlayState, fs: int) -> Overlay:
-    return Overlay(
-        id=OSD_NOWPLAYING,
-        anchor="\\an9",
-        pos=(1920, 0),
-        font_size=fs,
-        color=_COLOR_NOWPLAYING,
-        text=f"{_ICON_PLAY} {_ass_escape(state.now_playing_title or '')}",
-    )
-
-
-def _build_timecode_overlay(state: OverlayState, fs: int) -> Overlay:
-    y = int(fs * 0.9)
-    elapsed = _fmt_time(state.position)
-    total = _fmt_time(state.duration)
-    st_str = f"+{state.semitones}st" if state.semitones > 0 else f"{state.semitones}st"
-    text = (
-        f"{_ICON_MIC_SINGER} {_ass_escape(state.singer_name)} | "
-        f"{elapsed} / {total} | {_ICON_CLEF} {st_str}"
-    )
-    if state.dual_stem:
-        text += f" | {_ICON_MIC_VOCAL} {int(state.vocal_volume * 100)}%"
-    return Overlay(
-        id=OSD_TIMECODE,
-        anchor="\\an9",
-        pos=(1920, y),
-        font_size=fs - 15,
-        color=_COLOR_TIMECODE,
-        text=text,
-    )
-
-
-def _build_upnext_overlay(state: OverlayState, fs: int) -> Overlay:
-    y = int(fs * 0.9) + int((fs - 10) * 1.05)
-    song = state.queue_preview[0]
-    singer_part = f"{{\\c{_COLOR_SINGER_BLUE}}}{_ICON_MIC_SINGER} {_ass_escape(song.singer)}"
-    return Overlay(
-        id=OSD_UPNEXT,
-        anchor="\\an9",
-        pos=(1920, y),
-        font_size=fs - 10,
-        color=_COLOR_UPNEXT,
-        text=f"{_ICON_NEXT} {_ass_escape(song.title)} {singer_part}",
-    )
-
-
-def _build_queue_preview_overlay(state: OverlayState, fs: int) -> Overlay:
-    songs = state.queue_preview[:5]
-    # First row: orange, singer in lighter orange
-    singer1 = f"{{\\c{_COLOR_TIMECODE}}}{_ICON_MIC_SINGER} {_ass_escape(songs[0].singer)}"
-    first = f"{_ICON_NEXT} {_ass_escape(songs[0].title)} {singer1}"
-    # Remaining rows: blue, singer in lighter blue
-    rest = [
-        f"{i}. {_ass_escape(s.title)} "
-        f"{{\\c{_COLOR_SINGER_BLUE}}}{_ICON_MIC_SINGER} {_ass_escape(s.singer)}"
-        for i, s in enumerate(songs[1:], 2)
-    ]
-    if rest:
-        inline = f"{{\\c{_COLOR_UPNEXT}\\fs{fs - 10}}}"
-        text = first + "\\N" + inline + "\\N".join(rest)
-    else:
-        text = first
-    return Overlay(
-        id=OSD_QUEUE_PREVIEW,
-        anchor="\\an9",
-        pos=(1920, 0),
-        font_size=fs,
-        color=_COLOR_NOWPLAYING,
-        text=text,
-    )
-
-
-def _build_clock_overlay(state: OverlayState, fs: int) -> Overlay:
-    clock_text = datetime.now().strftime("%I:%M %p").lstrip("0")
-    return Overlay(
-        id=OSD_CLOCK,
-        anchor="\\an1",
-        pos=(0, 1080),
-        font_size=fs,
-        color=_COLOR_CLOCK,
-        text=f"{_ICON_CLOCK}{clock_text}",
-    )
-
-
-# ── Decision layer ─────────────────────────────────────────────────────────────
-
-
-def compute_overlays(state: OverlayState) -> dict[int, Overlay]:
-    """Return the set of overlays that should be visible for the given state.
-
-    This is the only place show/hide rules live. To add a new overlay:
-    1. Add its OSD_* constant and to ALL_OSD_IDS.
-    2. Write a _build_* function.
-    3. Add one branch here.
-    """
-    result: dict[int, Overlay] = {}
-    fs = _overlay_font_size(state.screen_h, state.overlay_scale)
-
-    # ── Placeholder (IDLE) overlays ────────────────────────────────────────────
-    if state.mode == ScreenMode.IDLE:
-        if state.queue_preview and not state.hide_now_playing:
-            result[OSD_QUEUE_PREVIEW] = _build_queue_preview_overlay(state, fs)
-
-    # ── Playback overlays ──────────────────────────────────────────────────────
-    if state.mode in (ScreenMode.PLAYING, ScreenMode.PAUSED) and not state.hide_now_playing:
-        if state.now_playing_title:
-            result[OSD_NOWPLAYING] = _build_nowplaying_overlay(state, fs)
-            result[OSD_TIMECODE] = _build_timecode_overlay(state, fs)
-        if state.queue_preview:
-            result[OSD_UPNEXT] = _build_upnext_overlay(state, fs)
-
-    # ── All-screen overlays ────────────────────────────────────────────────────
-    if not state.hide_url:
-        result[OSD_URL] = _build_url_overlay(state, fs)
-
-    if not state.hide_clock:
-        result[OSD_CLOCK] = _build_clock_overlay(state, fs)
-
-    return result
-
-
-# ── Diff & apply ───────────────────────────────────────────────────────────────
+        events: list[str] = []
+        moving = False
+        gone: list[str] = []
+        stacked = sorted(
+            self._entries.items(), key=lambda kv: (kv[1].layer.z, kv[1].place, kv[1].born)
+        )
+        for key, entry in stacked:
+            opacity, fading = entry.opacity(now)
+            entry.shown = opacity
+            moving = moving or fading
+            if opacity > 0:
+                events.extend(entry.layer.draw(opacity))
+            elif entry.to_opacity == 0.0:
+                gone.append(key)
+        for key in gone:
+            del self._entries[key]
+        return "\n".join(events), moving
 
 
 class OverlayManager:
-    """Diffs desired overlays against last-sent and drives MpvController IPC.
+    """Draws the TV overlay on its own thread and keeps the QR bitmap where the state wants it.
 
-    Keeps overlay re-sends to a minimum: an overlay whose Overlay value is
-    unchanged since last apply() is silently skipped.
+    ``render_frame()`` is a plain method, so tests drive frames with a fake clock and never start
+    the thread. The state provider runs on the thread: it must not take the playback lock.
     """
 
-    def __init__(self, mpv: MpvController) -> None:
+    def __init__(self, mpv: MpvController, clock: Callable[[], float] = time.monotonic) -> None:
         self._mpv = mpv
-        self._last_sent: dict[int, Overlay] = {}
-        self._force_resend = False
-        self._last_bitmap_visible: bool | None = None
-        self._last_bitmap_screen_h: int | None = None
-        self._last_bitmap_scale: float | None = None
+        self._animator = Animator(clock)
+        self._provider: Callable[[], OverlayState] | None = None
+        self._thread: threading.Thread | None = None
+        self._stopping = threading.Event()
+        self._wake = threading.Event()
+        self._lock = threading.Lock()  # guards _invalidated, which the mpv event thread sets
+        self._invalidated = False
+        self._last_sent = ""
+        self._qr_placed: tuple[int, int, int] | None = None
+        self._last_error: str | None = None
 
-    def apply(self, state: OverlayState) -> None:
-        """Compute desired overlays and apply only the diff to MPV."""
-        desired = compute_overlays(state)
+    def set_state_provider(self, provider: Callable[[], OverlayState]) -> None:
+        """Register the callable that builds the current OverlayState for each frame."""
+        self._provider = provider
 
-        for oid in ALL_OSD_IDS:
-            old = self._last_sent.get(oid)
-            new = desired.get(oid)
-            if new is None and old is not None:
-                self._mpv.clear_osd(oid)
-            elif new is not None and (new != old or self._force_resend):
-                self._mpv.osd_overlay(oid, render_ass(new))
+    def start(self) -> None:
+        """Start the render thread (once)."""
+        if self._thread is not None and self._thread.is_alive():
+            return
+        self._stopping.clear()
+        self._thread = threading.Thread(target=self._run, name="tv-overlay", daemon=True)
+        self._thread.start()
 
-        self._force_resend = False
-        self._last_sent = desired
-        self._apply_qr(state)
+    def stop(self) -> None:
+        """Stop the render thread and wait for it, so no frame is sent to a closed player."""
+        self._stopping.set()
+        self._wake.set()
+        thread, self._thread = self._thread, None
+        if thread is not None:
+            thread.join(timeout=2)
+
+    def wake(self) -> None:
+        """Render the next frame now instead of at the next tick."""
+        self._wake.set()
 
     def invalidate(self) -> None:
-        """Force the next apply() to re-send every still-desired overlay.
+        """Resend everything still shown on the next frame (the OSD was resized)."""
+        with self._lock:
+            self._invalidated = True
+        self.wake()
 
-        Keeps _last_sent so the next apply() still clears overlays that are no
-        longer desired -- clearing it would orphan them on screen (the diff loop
-        would see both old and new as None and skip the clear).
-        """
-        self._force_resend = True
-        self._last_bitmap_visible = None
-        self._last_bitmap_screen_h = None
-        self._last_bitmap_scale = None
+    def render_frame(self) -> bool:
+        """Draw one frame. True while something is still moving, so the next one comes soon."""
+        if self._provider is None:
+            return False
+        state = self._provider()
+        frame = compute_layers(state)
+        text, fading = self._animator.frame(frame.layers)
+        with self._lock:
+            force, self._invalidated = self._invalidated, False
 
-    def _apply_qr(self, state: OverlayState) -> None:
-        """Redraw QR bitmap only when visibility, screen size, or scale changes."""
-        visible = not state.hide_url
-        if (
-            visible == self._last_bitmap_visible
-            and state.screen_h == self._last_bitmap_screen_h
-            and state.overlay_scale == self._last_bitmap_scale
-        ):
-            return
-        if visible:
-            self._mpv.send_qr_bitmap(_qr_height(state.screen_h, state.overlay_scale))
-        else:
-            self._mpv.remove_qr_bitmap()
-        self._last_bitmap_visible = visible
-        self._last_bitmap_screen_h = state.screen_h
-        self._last_bitmap_scale = state.overlay_scale
+        if text:
+            if text != self._last_sent or force:
+                self._mpv.osd_overlay(OSD_ID, text)
+        elif self._last_sent:
+            self._mpv.clear_osd(OSD_ID)
+        self._last_sent = text
+
+        self._apply_qr(state, force)
+        return frame.animating or fading
+
+    def _apply_qr(self, state: OverlayState, force: bool) -> None:
+        """Redraw the QR bitmap only when its place, size or visibility changes."""
+        placement = qr_placement(state)
+        if placement is None:
+            if self._qr_placed is not None:
+                self._mpv.remove_qr_bitmap()
+        elif force or placement != self._qr_placed:
+            self._mpv.send_qr_bitmap(*placement)
+        self._qr_placed = placement
+
+    def _run(self) -> None:
+        while not self._stopping.is_set():
+            self._wake.clear()  # before the frame, so a wake during it brings the next one at once
+            try:
+                animating = self.render_frame()
+                self._last_error = None
+            except Exception as exc:
+                animating = False
+                message = f"{type(exc).__name__}: {exc}"
+                if message != self._last_error:  # a failure that repeats is logged once
+                    log.exception("TV overlay frame failed")
+                self._last_error = message
+            self._wake.wait(timeout=_FAST_S if animating else _IDLE_S)

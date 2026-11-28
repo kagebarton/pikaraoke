@@ -33,13 +33,11 @@ def controller():
 # ── Callback registration ────────────────────────────────────────────────────
 
 
-def test_set_callbacks_stores_all_three():
+def test_set_callbacks_stores_the_song_end_hook():
     c = MpvController()
-    end, resize, tick = MagicMock(), MagicMock(), MagicMock()
-    c.set_callbacks(end, resize, tick)
+    end = MagicMock()
+    c.set_callbacks(end)
     assert c._on_song_end is end
-    assert c._on_resize is resize
-    assert c._on_tick is tick
 
 
 # ── Song-end hook (idle-active observer) ──────────────────────────────────────
@@ -47,7 +45,7 @@ def test_set_callbacks_stores_all_three():
 
 def test_idle_active_fires_song_end_once_on_transition(controller):
     end = MagicMock()
-    controller.set_callbacks(end, MagicMock(), MagicMock())
+    controller.set_callbacks(end)
     controller.is_idle = False
 
     controller._on_idle_active("idle-active", True)
@@ -61,7 +59,7 @@ def test_idle_active_fires_song_end_once_on_transition(controller):
 
 def test_idle_active_ignores_non_idle_value(controller):
     end = MagicMock()
-    controller.set_callbacks(end, MagicMock(), MagicMock())
+    controller.set_callbacks(end)
     controller.is_idle = False
     controller._on_idle_active("idle-active", False)
     assert controller.is_idle is False
@@ -143,16 +141,22 @@ def test_set_subtitle_style_clamps_position_to_mpv_range(controller):
     assert controller._player.sub_pos == 150
 
 
-def test_start_loads_bundled_lato_and_restyles_karaoke_lyrics(monkeypatch):
+@pytest.fixture
+def started(monkeypatch):
+    """A controller whose start() ran against a mocked libmpv; quit() runs afterwards."""
     player_cls = MagicMock()
     monkeypatch.setattr(mpv, "MPV", player_cls)
     c = MpvController()
     monkeypatch.setattr(c, "_generate_qr", lambda: None)
     monkeypatch.setattr(c, "load_placeholder", lambda: None)
     monkeypatch.setattr(c, "_detect_audio_backend", lambda: "wpctl")
-
     c.start()
+    yield c, player_cls
+    c.quit()
 
+
+def test_start_loads_bundled_lato_and_restyles_karaoke_lyrics(started):
+    _, player_cls = started
     options = player_cls.call_args.kwargs
     assert options["osd_fonts_dir"] == str(FONTS_DIR)
     assert options["sub_fonts_dir"] == str(FONTS_DIR)
@@ -160,6 +164,61 @@ def test_start_loads_bundled_lato_and_restyles_karaoke_lyrics(monkeypatch):
         options["sub_ass_style_overrides"]
         == "Karaoke.Fontname=Lato,Karaoke.Fontsize=66,Karaoke.Bold=-1"
     )
+
+
+# ── Overlay thread ────────────────────────────────────────────────────────────
+
+
+def test_start_runs_the_overlay_thread_and_quit_stops_it(started):
+    c, _ = started
+    thread = c._overlay_manager._thread
+    assert thread is not None and thread.is_alive()
+    c.quit()
+    assert not thread.is_alive()
+
+
+def test_quit_stops_the_overlay_thread_before_closing_the_player(controller):
+    order = []
+    controller._overlay_manager.stop = lambda: order.append("overlay stopped")
+    controller._player.quit.side_effect = lambda *_: order.append("player quit")
+    controller.quit()
+    assert order == ["overlay stopped", "player quit"]
+
+
+def test_tick_overlays_wakes_the_overlay_thread(controller):
+    controller._overlay_manager.wake = MagicMock()
+    controller.tick_overlays()
+    controller._overlay_manager.wake.assert_called_once_with()
+
+
+def test_position_updates_do_not_render(controller):
+    controller._overlay_manager.wake = MagicMock()
+    controller._on_time_pos("time-pos", 12.5)
+    assert controller.position == 12.5
+    controller._overlay_manager.wake.assert_not_called()
+
+
+def test_a_resize_resends_the_overlay_once_per_size(controller):
+    controller._overlay_manager.invalidate = MagicMock()
+    for name, value in [("osd-width", 1920), ("osd-height", 1080), ("osd-height", 1080)]:
+        controller._on_osd_dim(name, value)
+    controller._overlay_manager.invalidate.assert_called_once_with()
+    controller._on_osd_dim("osd-height", 2160)
+    assert controller._overlay_manager.invalidate.call_count == 2
+
+
+def test_the_qr_bitmap_is_placed_at_the_given_corner(controller, tmp_path, monkeypatch):
+    from PIL import Image
+
+    monkeypatch.setattr("pikaraoke.lib.get_platform.get_temp_directory", lambda: str(tmp_path))
+    qr = tmp_path / "qr.png"
+    Image.new("RGBA", (50, 50), "white").save(qr)
+    controller._qr_code_path = str(qr)
+    controller.overlay_add = MagicMock()
+    controller.send_qr_bitmap(32, 24, 360)
+    args = controller.overlay_add.call_args.args
+    assert args[0] == 0 and args[1:3] == (32, 24)
+    assert args[5:] == ("bgra", 360, 360, 1440)
 
 
 def test_apply_srt_style_draws_srt_in_lato_bold(controller):

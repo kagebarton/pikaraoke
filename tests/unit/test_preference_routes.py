@@ -64,6 +64,35 @@ class TestChangePreferencesBroadcast:
         route_mocks["broadcast"].assert_not_called()
 
 
+class TestChangePreferencesRefreshesTheTv:
+    """The TV redraws at once for a setting it draws from, and is left alone for any other."""
+
+    @pytest.mark.parametrize(
+        "pref",
+        ["hide_url", "hide_now_playing_overlay", "hide_clock", "overlay_scale", "overlay_margin"],
+    )
+    def test_overlay_settings_refresh_the_overlay(self, client, route_mocks, pref):
+        route_mocks["karaoke"].preferences.set.return_value = (True, "Success")
+
+        client.get(f"/change_preferences?pref={pref}&val=20")
+
+        route_mocks["karaoke"].playback_controller.refresh_overlays.assert_called_once_with()
+
+    def test_other_settings_do_not(self, client, route_mocks):
+        route_mocks["karaoke"].preferences.set.return_value = (True, "Success")
+
+        client.get("/change_preferences?pref=volume&val=0.5")
+
+        route_mocks["karaoke"].playback_controller.refresh_overlays.assert_not_called()
+
+    def test_a_failed_save_does_not(self, client, route_mocks):
+        route_mocks["karaoke"].preferences.set.return_value = (False, "Error")
+
+        client.get("/change_preferences?pref=overlay_margin&val=20")
+
+        route_mocks["karaoke"].playback_controller.refresh_overlays.assert_not_called()
+
+
 class TestClearPreferencesBroadcast:
     """Tests that clear_preferences broadcasts Socket.IO events."""
 

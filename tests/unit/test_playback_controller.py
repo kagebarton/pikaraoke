@@ -614,3 +614,58 @@ class TestPlaybackControllerLoudnorm:
         pc = PlaybackController(test_prefs, events, filename_fn, mock_mpv)
 
         assert pc.get_loudnorm_offset("/any/path.mp4") is None
+
+
+class TestBuildOverlayState:
+    """The snapshot the TV overlay thread draws each frame from."""
+
+    @pytest.fixture
+    def pc(self, tmp_path, mock_mpv):
+        prefs = PreferenceManager(str(tmp_path / "config.ini"))
+        return PlaybackController(
+            prefs, EventSystem(), lambda p, remove_youtube_id=True: p, mock_mpv
+        )
+
+    def test_defaults(self, pc):
+        state = pc.build_overlay_state()
+        assert state.overlay_scale == 1.0
+        assert state.overlay_margin == 16
+        assert state.server_url == "http://127.0.0.1:5555"
+
+    @pytest.mark.parametrize(
+        ("saved", "expected"), [("3", 2.0), ("2", 2.0), ("1.5", 1.5), ("0.2", 0.5), ("0.5", 0.5)]
+    )
+    def test_overlay_scale_is_held_to_half_to_double(self, pc, saved, expected):
+        pc.preferences.set("overlay_scale", saved)
+        assert pc.build_overlay_state().overlay_scale == expected
+
+    @pytest.mark.parametrize(("saved", "expected"), [("80", 40), ("40", 40), ("0", 0), ("-5", 0)])
+    def test_overlay_margin_is_held_to_zero_to_forty(self, pc, saved, expected):
+        pc.preferences.set("overlay_margin", saved)
+        assert pc.build_overlay_state().overlay_margin == expected
+
+    @pytest.mark.parametrize("saved", ["", "abc", "1e1", "yes"])
+    def test_a_saved_value_that_is_no_number_reads_as_the_default(self, pc, saved):
+        # A cleared number box on the settings page saves "".
+        pc.preferences.set("overlay_scale", saved)
+        pc.preferences.set("overlay_margin", saved)
+        state = pc.build_overlay_state()
+        assert (state.overlay_scale, state.overlay_margin) == (1.0, 16)
+
+    def test_clock_text_has_no_leading_zero(self, pc):
+        with patch("pikaraoke.lib.playback_controller.datetime") as clock:
+            clock.now.return_value.strftime.return_value = "09:42 PM"
+            assert pc.build_overlay_state().clock_text == "9:42 PM"
+            clock.now.return_value.strftime.assert_called_once_with("%I:%M %p")
+
+    def test_a_song_with_no_singer_yet_reads_as_an_empty_name(self, pc):
+        # The overlay thread can land between the steps of play_file / reset_now_playing.
+        pc.is_playing = True
+        pc.now_playing = "Halo"
+        pc.now_playing_user = None
+        assert pc.build_overlay_state().singer_name == ""
+
+    def test_building_the_state_does_not_take_the_playback_lock(self, pc):
+        # play_file holds the lock through the whole load; the overlay thread must not wait.
+        with pc._playback_lock:
+            assert pc.build_overlay_state() is not None
