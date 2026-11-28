@@ -474,6 +474,18 @@ class TestRunLoop:
             manager._run()
         assert len(caplog.records) == 2  # frames 1 and 4; frame 2 repeated frame 1
 
+    def test_a_failure_whose_message_changes_each_frame_is_still_logged_once(self, caplog):
+        count = iter(range(100))
+
+        def provider():
+            raise ValueError(f"bad value {next(count)}")
+
+        manager, _ = manager_for(provider)
+        manager._wake = _RecordingWake(manager, 4)
+        with caplog.at_level(logging.ERROR, logger=overlay_manager.log.name):
+            manager._run()
+        assert len(caplog.records) == 1
+
     def test_a_different_failure_is_logged_too(self, caplog):
         errors = iter([ValueError("a"), KeyError("b"), KeyError("b")])
 
@@ -520,7 +532,33 @@ class TestThread:
             manager.stop()
 
     def test_stop_without_start_is_harmless(self):
-        OverlayManager(mock_mpv()).stop()
+        assert OverlayManager(mock_mpv()).stop() is True
+
+    def test_a_stop_that_times_out_says_so_and_keeps_the_thread(self, monkeypatch):
+        # A frame stuck past the wait: the caller must not free the player, and start() must not
+        # run a second thread beside the stuck one.
+        monkeypatch.setattr(overlay_manager, "_STOP_WAIT_S", 0.05)
+        inside, release = threading.Event(), threading.Event()
+
+        def provider():
+            inside.set()
+            release.wait(5)
+            return state()
+
+        manager = OverlayManager(mock_mpv())
+        manager.set_state_provider(provider)
+        manager.start()
+        stuck = manager._thread
+        try:
+            assert inside.wait(2)
+            assert manager.stop() is False
+            manager.start()
+            assert manager._thread is stuck
+        finally:
+            release.set()
+            stuck.join(2)
+        assert not stuck.is_alive()
+        assert manager.stop() is True
 
     def test_the_provider_may_be_set_after_the_thread_started(self):
         mpv = mock_mpv()

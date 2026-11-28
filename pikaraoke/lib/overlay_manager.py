@@ -10,6 +10,7 @@ from __future__ import annotations
 import logging
 import threading
 import time
+import traceback
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Callable, Sequence
 
@@ -24,11 +25,14 @@ log = logging.getLogger(__name__)
 # The one OSD id every layer is drawn on; the order of events in its string is the stacking order.
 OSD_ID = 1
 
-# Opacity moves in steps this long, so a 400 ms fade is 8 steps and 8 resends.
+# Opacity moves in steps this long, so a 400 ms fade is 8 steps and 8 resends. The first step is
+# drawn on the frame the ramp starts, so a fade answers at once and the last step lands 350 ms in.
 _STEP_S = 0.05
 # Seconds between frames while something is moving, and while nothing is.
 _FAST_S = _STEP_S
 _IDLE_S = 0.25
+# How long stop() waits for a frame in progress to finish.
+_STOP_WAIT_S = 2.0
 
 
 @dataclass
@@ -149,13 +153,21 @@ class OverlayManager:
         self._thread = threading.Thread(target=self._run, name="tv-overlay", daemon=True)
         self._thread.start()
 
-    def stop(self) -> None:
-        """Stop the render thread and wait for it, so no frame is sent to a closed player."""
+    def stop(self) -> bool:
+        """Stop the render thread and wait for it, so no frame is sent to a closed player.
+
+        False if the thread is still inside a frame after the wait: the caller must then not free
+        the player under it. The thread is kept, so ``start()`` cannot run a second one beside it.
+        """
         self._stopping.set()
         self._wake.set()
-        thread, self._thread = self._thread, None
-        if thread is not None:
-            thread.join(timeout=2)
+        if self._thread is not None:
+            self._thread.join(timeout=_STOP_WAIT_S)
+            if self._thread.is_alive():
+                log.warning("TV overlay thread did not stop within %.0f s", _STOP_WAIT_S)
+                return False
+            self._thread = None
+        return True
 
     def wake(self) -> None:
         """Render the next frame now instead of at the next tick."""
@@ -203,10 +215,13 @@ class OverlayManager:
             try:
                 animating = self.render_frame()
                 self._last_error = None
-            except Exception as exc:
+            except Exception as exc:  # the thread must outlive any one bad frame
                 animating = False
-                message = f"{type(exc).__name__}: {exc}"
-                if message != self._last_error:  # a failure that repeats is logged once
+                # Repeats are told apart by type and raise site, not message, so a failure that
+                # names a changing value is still logged once rather than on every frame.
+                where = traceback.extract_tb(exc.__traceback__)[-1]
+                key = f"{type(exc).__name__} at {where.filename}:{where.lineno}"
+                if key != self._last_error:
                     log.exception("TV overlay frame failed")
-                self._last_error = message
+                self._last_error = key
             self._wake.wait(timeout=_FAST_S if animating else _IDLE_S)

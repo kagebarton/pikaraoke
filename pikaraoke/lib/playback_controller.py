@@ -366,8 +366,9 @@ class PlaybackController:
         """Snapshot all data needed by compute_layers into one immutable record.
 
         Called for every frame on the overlay thread, so it must not take ``_playback_lock``
-        (``play_file`` holds it through the whole load). A frame may therefore see a song
-        half-set; the next one, up to 250 ms later, shows it whole.
+        (``play_file`` holds it through the whole load). Frames therefore run during the load:
+        the new title and singer show as soon as ``play_file`` sets them, over the idle image and
+        with a 0:00 duration until mpv reports one, which it waits up to 5 s for.
         """
         if self.is_playing:
             mode = ScreenMode.PAUSED if self.mpv.is_paused else ScreenMode.PLAYING

@@ -6,6 +6,7 @@ import configparser
 import logging
 import os
 import shutil
+import threading
 from typing import Any
 
 from flask_babel import _
@@ -60,6 +61,10 @@ class PreferenceManager:
             target: Optional object to sync attributes on when preferences change
         """
         self._config_obj = configparser.ConfigParser()
+        # Every method re-reads config.ini into the one shared parser, and the TV overlay thread
+        # reads several times a second, so a read landing inside a set() would put the old value
+        # back before set() writes it.
+        self._lock = threading.Lock()
         self._target = target  # Object to sync attributes on
 
         # Migrate config.ini from old default to new data directory
@@ -95,19 +100,20 @@ class PreferenceManager:
         section: str = "USERPREFERENCES",
     ) -> Any:
         """Get a preference value, auto-converting to bool/int/float."""
-        # Silently ignores missing files
-        self._config_obj.read(self.config_file_path, encoding="utf-8")
+        with self._lock:
+            # Silently ignores missing files
+            self._config_obj.read(self.config_file_path, encoding="utf-8")
 
-        if not self._config_obj.has_section(section):
-            return default_value
+            if not self._config_obj.has_section(section):
+                return default_value
 
-        try:
-            pref = self._config_obj.get(section, preference)
-            if isinstance(default_value, str):
-                return pref
-            return self._convert_value(pref)
-        except (configparser.NoOptionError, ValueError):
-            return default_value
+            try:
+                pref = self._config_obj.get(section, preference)
+                if isinstance(default_value, str):
+                    return pref
+                return self._convert_value(pref)
+            except (configparser.NoOptionError, ValueError):
+                return default_value
 
     def get_or_default(self, preference: str) -> Any:
         """Get a preference value, falling back to DEFAULTS if not set."""
@@ -120,17 +126,18 @@ class PreferenceManager:
         """
         logging.debug(f"Changing preference [{section}] << {preference} >> to {val}")
         try:
-            # Read existing config to preserve other preferences
-            self._config_obj.read(self.config_file_path, encoding="utf-8")
+            with self._lock:
+                # Read existing config to preserve other preferences
+                self._config_obj.read(self.config_file_path, encoding="utf-8")
 
-            if section not in self._config_obj:
-                self._config_obj.add_section(section)
+                if section not in self._config_obj:
+                    self._config_obj.add_section(section)
 
-            prefs = self._config_obj[section]
-            prefs[preference] = str(val)
+                prefs = self._config_obj[section]
+                prefs[preference] = str(val)
 
-            with open(self.config_file_path, "w", encoding="utf-8") as conf:
-                self._config_obj.write(conf)
+                with open(self.config_file_path, "w", encoding="utf-8") as conf:
+                    self._config_obj.write(conf)
 
             # Auto-sync target object if registered
             if self._target is not None:
@@ -152,17 +159,18 @@ class PreferenceManager:
     def clear(self) -> tuple[bool, str]:
         """Remove only USERPREFERENCES section, preserving other config sections."""
         try:
-            self._config_obj.read(self.config_file_path, encoding="utf-8")
+            with self._lock:
+                self._config_obj.read(self.config_file_path, encoding="utf-8")
 
-            if self._config_obj.has_section("USERPREFERENCES"):
-                self._config_obj.remove_section("USERPREFERENCES")
+                if self._config_obj.has_section("USERPREFERENCES"):
+                    self._config_obj.remove_section("USERPREFERENCES")
 
-                with open(self.config_file_path, "w", encoding="utf-8") as conf:
-                    self._config_obj.write(conf)
+                    with open(self.config_file_path, "w", encoding="utf-8") as conf:
+                        self._config_obj.write(conf)
 
-                logging.info(f"Cleared [USERPREFERENCES] from {self.config_file_path}")
-            else:
-                logging.info("No [USERPREFERENCES] section found to clear.")
+                    logging.info(f"Cleared [USERPREFERENCES] from {self.config_file_path}")
+                else:
+                    logging.info("No [USERPREFERENCES] section found to clear.")
 
             return (True, _("Your preferences were cleared successfully"))
         except (OSError, configparser.Error) as e:
@@ -196,24 +204,25 @@ class PreferenceManager:
         by opening config.ini. Existing values are never overwritten, and a
         blank placeholder reads back as the unset default.
         """
-        self._config_obj.read(self.config_file_path, encoding="utf-8")
+        with self._lock:
+            self._config_obj.read(self.config_file_path, encoding="utf-8")
 
-        if "USERPREFERENCES" not in self._config_obj:
-            self._config_obj.add_section("USERPREFERENCES")
+            if "USERPREFERENCES" not in self._config_obj:
+                self._config_obj.add_section("USERPREFERENCES")
 
-        prefs = self._config_obj["USERPREFERENCES"]
-        missing = [key for key in self.HIDDEN_SETTINGS if key not in prefs]
-        if not missing:
-            return
+            prefs = self._config_obj["USERPREFERENCES"]
+            missing = [key for key in self.HIDDEN_SETTINGS if key not in prefs]
+            if not missing:
+                return
 
-        for key in missing:
-            prefs[key] = ""
+            for key in missing:
+                prefs[key] = ""
 
-        try:
-            with open(self.config_file_path, "w", encoding="utf-8") as conf:
-                self._config_obj.write(conf)
-        except OSError as e:
-            logging.error(f"Failed to seed hidden settings in config: {e}")
+            try:
+                with open(self.config_file_path, "w", encoding="utf-8") as conf:
+                    self._config_obj.write(conf)
+            except OSError as e:
+                logging.error(f"Failed to seed hidden settings in config: {e}")
 
     def apply_all(self, **cli_overrides: Any) -> None:
         """Hydrate target object with all preferences from config/defaults.
