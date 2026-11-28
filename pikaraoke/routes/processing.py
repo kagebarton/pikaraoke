@@ -12,6 +12,7 @@ from pikaraoke.lib.current_app import get_karaoke_instance, is_admin
 from pikaraoke.lib.library_status import POOR_GUESSED_SHARE
 from pikaraoke.lib.song_manager import split_title
 from pikaraoke.lib.source_names import origin_names, qualified_name
+from pikaraoke.routes.library import pick_source_word
 from pikaraoke.routes.song_info import posted_song
 
 _ = flask_babel.gettext
@@ -74,7 +75,11 @@ def processing_attention():
     if not is_admin():
         return jsonify([])
     k = get_karaoke_instance()
-    return jsonify(_page_rows(k.library_tools.attention_rows(k.pipeline_tracker.tracked_paths())))
+    rows = _page_rows(k.library_tools.attention_rows(k.pipeline_tracker.tracked_paths()))
+    for row in rows:
+        if row["state"] == "needs_pick":
+            row["source_word"] = pick_source_word(row["source"])
+    return jsonify(rows)
 
 
 @processing_bp.route("/processing/song/retry", methods=["POST"])

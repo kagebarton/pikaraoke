@@ -352,11 +352,11 @@ class TestProcessingPage:
         assert "if (has('pick'))" in body
         assert "{ strip: 'amber', html: escapeHtml(T.noCaption) }" in body
 
-    def test_a_database_row_waiting_for_a_pick_words_its_source_itself(self, env):
+    def test_a_database_row_waiting_for_a_pick_reads_its_source_word_from_the_server(self, env):
         body = get(env, "/processing", admin=True).get_data(as_text=True)
 
-        assert 'playlist: "Playlist"' in body and 'download: "Download"' in body
-        assert "T.sources[row.source]" in body
+        assert "row.source_word" in body
+        assert "T.sources" not in body and 'playlist: "Playlist"' not in body
         assert "row.state === 'needs_pick') return escapeHtml(row.subline)" not in body
         assert "caption too sparse" not in body
 
