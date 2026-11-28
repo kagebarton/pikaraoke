@@ -1,12 +1,14 @@
 # Refine ablation: does the whisper refine pass still earn its cost?
 
-Model: Claude Opus 5.5
+Model: Claude Sonnet 5.5 executes the decision 3 spec (2026-11-28, Opus 5.5);
+the sections before it were Opus 5.5 (study) and Sonnet 5.5 (listen build).
 
 Status: **refine stays on in both routes; nothing in the pipeline changed.**
 Cue decided 2026-11-14 after the blind listen; joint refine-off closed no-go
-2026-11-16 (Ken), untested. A coarser `precision` is **open**: closed and then
-reopened 2026-11-16 (Ken), untested (Next step). Branch `refine_ablation`, off
-`dev` at `1016e20`.
+2026-11-16 (Ken), untested. A coarser `precision` is **open**: spec ruled
+2026-11-28, not started (Decision 3 spec). Branch `refine_ablation`, rebased
+2026-11-28 onto `dev` at `b31ac877` (was off `1016e20`; origin still holds the
+pre-rebase `72abbac`).
 
 ## Question
 
@@ -238,14 +240,134 @@ Three of four songs prefer refine on, one is a tie; no song prefers refine off.
 No per-jump-point notes were taken. The Ne-Yo tie is the song whose table 3 row
 leaned hardest to refine-off.
 
-## Next step
+## Decision 3 spec: coarser refine precision (2026-11-28)
 
-Cue route decided 2026-11-14 (refine stays on); decision 1 (joint refine off)
-closed no-go 2026-11-16, untested. Decision 3 (coarser `precision`) is the one
-open item and is not scheduled. If run: rerun the four listen songs through
-`probe_refine_ablation.py` at one or two coarser values (e.g. 0.2, 0.25) and
-compare refine time and word-start shift against the 0.1 arm.
+Ruled by Ken 2026-11-28: precisions 0.2 and 0.4, the decision rule below, the
+probe on current `dev` code, and a sample trimmed to about an hour of GPU.
+Executor: Claude Sonnet 5.5. **Stop at step 6** (Ken's listen) or earlier if
+the rule closes it.
 
-Whatever follows lands on `dev` as code commits only, then the branch is retired
-as `archive/refine_ablation`. Until then the branch stays: it is the only home
-of this plan, the probe and report scripts, and the raw results.
+### Why these settings
+
+stable-ts refine bisects each word's start between its neighbours and stops
+once the half-window is below `precision` (`non_whisper/refinement.py`, the
+`sample_precision` check). Each doubling of `precision` removes about one
+inference pass per word out of five or six, plus a fixed first pass, so the
+expected refine cut is about 15% at 0.2 and about 30% at 0.4. 0.25 was dropped:
+it is one-third of a doubling from 0.2 and would mostly run the same passes.
+
+### Why the sample changed (library synced 2026-11-28)
+
+The library was regenerated on the Windows box 11-18..11-26 (249 bundles).
+Routes now: cue 224 (uploader `srt` 138, `lrclib_auto_srt` 38, `lrclib_srt`
+33, `movie_srt` 15), joint 25 (`genius` 22, 15 of them Chinese/Cantonese;
+`custom` 3). Four of the 11-11 joint songs moved to the cue route on LRCLIB
+sheets. Since 1016e20 the cue route gained the heard-line rescue, backing
+vocal lines and the loud-start snap, all of which change how many refine
+calls a song makes, hence the rebase and the probe port.
+
+Sample, 14 songs, grouped by `lyrics.origin`:
+
+| group | songs |
+| --- | --- |
+| uploader `srt` (4) | Adele - Someone Like You; Backstreet Boys - I Want It That Way; Rent (2005) - Seasons of Love; Aladdin (2019) - A Whole New World (re-sectioned on 11-11) |
+| `lrclib_srt` (3) | Ne-Yo - Miss Independent; KPop Demon Hunters (2025) - Golden; Frozen (2013) - In Summer (Sing-Along) |
+| `lrclib_auto_srt` (3) | Bruno Mars - When I Was Your Man; YOLO (feat. Adam Levine & Kendrick Lamar); Idina Menzel, AURORA - Into the Unknown |
+| `movie_srt` (1) | Beauty and the Beast (1991) - Be Our Guest |
+| joint (3) | Wicked (2003) - Popular (`custom`); Where You Are (Moana, `genius`); Jay Chou 周杰倫 - 晴天 (`genius`, Chinese: char-level words, many tight gaps) |
+
+Exact stems (pass these to the probe):
+
+```
+Adele - Someone Like You---hLQl3WQQoQ0
+Backstreet Boys - I Want It That Way---4fndeDfaWCg
+Rent (2005) - Seasons of Love
+Aladdin (2019) - A Whole New World---eitDnP0_83k
+Ne-Yo - Miss Independent---k6M5C-oKw9k
+KPop Demon Hunters (2025) - Golden---yebNIHKAC4A
+Frozen (2013) - In Summer (Sing-Along)---9tcaM06eGrY
+Bruno Mars - When I Was Your Man (Official Music Video)---ekzHIouo8Q4
+YOLO (feat. Adam Levine & Kendrick Lamar)---z5Otla5157c
+Idina Menzel, AURORA - Into the Unknown (From 'Frozen 2'_Sing-Along)---mzhv_dg_UBA
+Beauty and the Beast (1991) - Be Our Guest---MiraOCjABn8
+Wicked (2003) - Popular---22QYya-LGDY
+Where You Are (From 'Moana'_Sing-Along)---RTWhvp_OD6s
+Jay Chou 周杰倫 - 晴天 (Sunny Day)---DYptgVvkVLQ
+```
+
+None has an adopted de-reverb stem or LRCLIB fill. The two Genius bundles'
+`source_path` is a Windows tmp path that does not exist here; the joint arm
+reads `lyrics.lines` / `align_lines` from the bundle as before.
+
+### Steps
+
+1. **Port the probe to `dev`** (`scripts/probe_refine_ablation.py`, one
+   commit). Changes:
+   - Arms: `off` plus one per `--precisions` value (default `0.1,0.2,0.4`),
+     named `p0.1` etc. Run order per song: `p0.1` (control) first, then the
+     coarser arms, `off` last. Each arm runs the whole route; the cache holds
+     one raw align result per (slice md5, text), and a slice only one arm needs
+     is aligned fresh, as now.
+   - Mirror `whisper_worker._do_align_refine` exactly: deepcopy the raw align
+     result, `model.refine(..., **_splat(refine), precision=X)`, then
+     `_apply_post_process` once, then `_extract_words` with
+     `cfg.whisper.align_post_process.min_word_probability`. `off` is the raw
+     result post-processed the same way. The 11-11 probe post-processed before
+     refine and extracted at probability 0; both are fixed by this, so 11-11
+     numbers are not a baseline for this run.
+   - Wire the routes to the current signatures, copied from
+     `LyricAlignStage.run` rather than from this spec: the gate stub returns a
+     `_Gate(stem, bundle transcribe_words, None)`; cue calls
+     `_run_cue_align(ctx, gate, lines, align_lines, spans,
+     stage._sheet_parens(sheet, origin))` and takes its 6-tuple; joint as now
+     plus the veto; the snap call takes the same `heard_words` /
+     `heard_timed_sources` arguments `run()` passes.
+   - Record per arm what it records now (wall, align_s, refine_s, calls,
+     pre-snap and final timings), plus the number of refine calls and the
+     song's `lyrics.origin` as `group`. Timings only, no lyric text.
+   - Keep `--ass-dir` (one `<stem>.<arm>.ass` per arm).
+   - Smoke-import and run pre-commit on the file. No pipeline code changes.
+2. **Smoke run** on In Summer alone (shortest, 21 lines), app stopped, into
+   `scripts/refine_ablation_results/precision/`. Check: all four arms ran, the
+   coarse arms' refine_s is lower than `p0.1`'s, and `p0.1` final line starts vs
+   the bundle's `output_line_timings` (fidelity). The bundles came from the
+   Windows box, so a small mismatch is expected; **if `p0.1` is off the bundle
+   by > 0.5 s on more than a couple of lines, stop and report**: the probe is
+   not mirroring `run()`.
+3. **Full run**, the other 13 songs, same dir, with `--ass-dir ~/refine_ab/precision_ass`
+   (lyric text: outside the repo and library). About an hour; run it in the
+   background and do step 4 meanwhile.
+4. **Report** (`scripts/probe_refine_precision_report.py`, new, no GPU, reuse
+   helpers from `probe_refine_ablation_report.py`). For each coarse arm X vs
+   `p0.1`, per song, per group and pooled:
+   - refine seconds and % cut; also % cut of align + refine (align is shared);
+   - line start |Δ| median, p90, count > X;
+   - interior word start |Δ| (word 0 excluded, same-word-count lines only)
+     median, p90, share > X ("beyond step");
+   - **correction kept**: over words where |`p0.1` − `off`| > 0.25 s, the median
+     of (X − off) / (`p0.1` − off), and the share with that ratio in 0.75..1.25;
+   - `p0.1` fidelity vs bundle (max and count > 0.15 s) per song.
+   Commit the script, the results JSON and the raw tables in a new
+   "Results (precision)" section here, no verdicts.
+5. **Apply the rule** (ruled by Ken 2026-11-28):
+   - If refine time is cut by less than 15% at both 0.2 and 0.4: **no-go**,
+     record it and stop. No listen.
+   - Otherwise the candidate is the coarsest X with pooled correction kept
+     ≥ 0.9, pooled words beyond step ≤ 10%, and no group's correction kept
+     below 0.8. If neither X passes: **no-go**, record and stop.
+   - Report which X passed and why the other failed, in chat terms.
+6. **Build the blind listen** for the candidate: `p0.1` vs X on Adele, Seasons of
+   Love, Miss Independent (`lrclib_srt`; the on/off tie). Swap one for an
+   `lrclib_auto_srt` song only if that group's numbers stand out from the
+   others. Extend `scripts/refine_ab_listen.py build` with `--arms A,B`
+   (default `on,off`) and `--min-divergence` (set it to X); session in
+   `~/refine_ab/precision_session/`. **STOP: Ken listens** (VLC, track1/track2;
+   see `feedback_listening_in_vlc`).
+
+After Ken's verdict (not Sonnet's run): if X wins, one commit on `dev` setting
+`RefineKwargs.precision` (with a test that the worker passes it), one real
+regen through the app to confirm the time cut, then retire the branch as
+`archive/refine_ablation` and rewrite the "Whisper's refine pass may not earn
+its cost" entry in `dev` `plans/open-issues.md`. If not, record the no-go and
+retire the same way. Either way the branch holds the plan, scripts and
+results until it is tagged.
