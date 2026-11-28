@@ -381,6 +381,8 @@ measurements: `plans/search-official-captions.md` on the tag.
 - **A "Song - Artist" title is read the wrong way round** when the query also names the
   artist: for "queen bohemian rhapsody", "Bohemian Rhapsody - Queen" credits the song name as
   the artist. Official uploads are nearly always "Artist - Song". Left by Ken 2026-11-08.
+  An artist-only search ("queen") now reads every title as "Act - Song"
+  (`archive/artist_search`); song searches still have this.
 - **The ranking repeats work.** Each row re-normalises the query, and the lift is worked out
   for every row twice (whether the page lifts a video, then the order) and a third time for
   the art tracks (the record's own words), after the vote's own pass. Thirty rows a page, so
@@ -408,8 +410,9 @@ measurements: `plans/search-official-captions.md` on the tag.
   no channel, uploader, verified flag or description on any row (3 of 40 captures on
   2026-11-16: `toxic`, `what is this feeling wicked`, `周杰倫 晴天`, all fine on a second fetch
   the same day). No row is trusted then, so such a page gets no badges and no lifts, and the
-  channel line is missing, as before the rewrite. YouTube-side; recorded, not chased. Chased
-  on branch `artist_search` 2026-11-28: see the next entry.
+  channel line is missing, as before the rewrite. YouTube-side; recorded, not chased. A fourth
+  case on 2026-11-27: the first fetch of `the_beatles` had no channel fields, and the fixture
+  is its second fetch. Chased on branch `artist_search` 2026-11-28: see the next entry.
 - **A search can still end on a page with no verified flags or descriptions** (branch
   `artist_search`, `dcaab285`, 2026-11-28). About 1 search in 4 comes back in a newer YouTube
   layout that yt-dlp parses with no verified flag and no description on any row, and a channel
@@ -465,11 +468,21 @@ measurements: `plans/search-official-captions.md` on the tag.
   bracket's end, so "(From Wembley Stadium)", "(from The Tonight Show)" and "(With The Royal
   Philharmonic Orchestra)" pass on the act's own channel while "(Wembley Stadium)" fails.
   Dropping only a quoted film would stop `Speechless (from Aladdin)` lifting. Not seen in the
-  84 searches. Not ruled. Record: as above, finding 4.
+  84 searches. Two of the 20 artist-only captures of 2026-11-27 go wrong through it (`blackpink`
+  28, `celine_dion` 20); an act search counts the song a title names as explained, so the
+  bracket alone decides, and the two are pinned as known wrong lifts in
+  `test_official_rank.py`. Not ruled. Record: as above, finding 4.
 - **Real official videos the ranking gives up.** Only a channel's name makes it the act's or a
   label's (decision 6), so Ed Sheeran's "Perfect Symphony" on "Ed Sheeran and Andrea Bocelli",
   RHINO's Vitamin C video and Netflix Philippines' "Golden" are not lifted. None has captions,
   so the miss costs nothing on those searches. Accepted, with the plan's decision 6.
+- **An act plus a browsing word is not an artist search** ("adele songs", "queen greatest
+  hits", "taylor swift karaoke"). Ken's decision 4 of 2026-11-27: only the exact act name
+  counts, so these stay as they were before `archive/artist_search`. The vote still finds
+  the act on each, but no row is badged, because the extra word reads as a song word that
+  no official title carries. Fix, if wanted: strip a short list of browsing words (songs,
+  greatest hits, best of, karaoke, lyrics) from the query before the act-search test; that
+  touches song searches too, so the 50-search gate has to be re-run. Not ruled.
 - **An artist search lifts a plain-titled compilation from the act's own channel** (branch
   `artist_search`). In an act search the song a title names counts as explained (that plan's
   decision 2), and only brackets and the existing marks still have to say what the upload
