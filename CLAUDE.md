@@ -92,13 +92,3 @@ Store in `plans/` with descriptive kebab-case names (e.g., `subtitle-delay-clean
 ## Codebase Ownership
 
 Forked from vicwomg/pikaraoke (last sync 2026-03-22), never merging from it again: edit any file when that's the clean change, and put large new subsystems in their own modules.
-
-## graphify
-
-When `graphify-out/graph.json` exists (local, uncommitted, code-only), it is a call/import graph of the code. It is precise for named symbols and weak for prose questions, so use it alongside search, not before it:
-
-- **Callers, callees, impact:** `graphify explain "<symbol>"` and `graphify affected "<symbol>"` — exact, including which tests cover a function. Prefer these to grepping for call sites.
-- **`query`:** pass code-name words (`"transpose pitch semitones"`), never a sentence — it matches words against symbol names, so prose seeds on test helpers.
-- **`path`:** name both ends as `file::symbol` and end on a function, not a class. A hop marked `uses [INFERRED]` means the real call chain is not in the graph (calls through a returned object or `self.<attr>` are not resolved) — search instead.
-- **Use search for:** module-level constants (not in the graph), strings, and anything the graph misses.
-- After changing code, run `graphify update .` (local, no API cost).
