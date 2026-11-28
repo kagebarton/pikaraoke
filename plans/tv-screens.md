@@ -1058,3 +1058,64 @@ On the production box, from this branch. Record each finding as a ruling in this
 (Executor: one entry per phase, with the commit hashes, suite count, pre-commit, each VM check's
 outcome with screenshot paths and raw numbers, and anything that departed from this spec and
 why. No verdicts on the stop rules; report the numbers and stop.)
+
+### Phase 1: Lato and the lyrics (Claude Sonnet 5.5, 2026-11-28)
+
+Commit `3df22c4b` `feat(tv): bundle Lato and draw the lyrics in Lato Bold`, on `tv_screens`. Before
+it, the local branch (11 unpushed plan commits, tip `9ec4a3b8`) was reset to `origin/tv_screens`
+`9b63ab9d`: origin carried the same rulings in a squashed, rebased form (checked: every ruling
+phrase present on origin, no local-only line other than superseded status text).
+
+- Suite: 4552 passed (`pytest`, 62 s). Pre-commit on the changed files: all hooks passed.
+- Tests added: `test_start_loads_bundled_lato_and_restyles_karaoke_lyrics` (the constructor gets
+  `osd_fonts_dir`, `sub_fonts_dir`, `sub_ass_style_overrides`), `test_apply_srt_style_draws_srt_in_lato_bold`
+  (`sub_font` Lato, `sub_font_size` 44, `sub_bold` yes), and `tests/unit/test_tv_fonts.py` (three
+  files load in Pillow as Lato; `OFL.txt` present).
+- Fonts: `fonts-lato` 2.015-1 (`apt download`, `dpkg-deb -x`); `Lato-Regular.ttf` 657212 B,
+  `Lato-Bold.ttf` 657188 B, `Lato-Black.ttf` 614544 B. `OFL.txt` is the licence text from the
+  package's copyright file under "Copyright (c) 2010-2011, Łukasz Dziedzic".
+
+VM checks (harness: `MpvController.start()` unchanged, with `mpv.MPV` subclassed to add
+`window_minimized=True`, `geometry="1920x1080"`, `ao="null"`; libmpv 0.42.0, libass 0.17.1,
+python-mpv 1.0.8; `play()` with the library's own `.ass` and `.srt` paths; seek to 45% of a
+sung line; `cycle pause`; `screenshot-to-file <path> window`):
+
+1. Shots, in `/home/ken/projects/pikaraoke/.claude/tv-shots/phase1/` (`<name>-playing.png` at the
+   seek, `<name>-paused.png` 0.7 s later after a pause; `paused-contact-sheet.png` crops the four
+   paused ones):
+
+   | Name | Song | Mode | Seek | Line on screen |
+   | --- | --- | --- | --- | --- |
+   | `latin-karaoke` | Adele, Rolling in the Deep | karaoke | 24.35 s | See how I'll leave with every piece of you |
+   | `latin-srt` | same | srt | 24.35 s | ♪ See how I'll leave / with every piece of you ♪ |
+   | `chinese-karaoke` | Jay Chou 周杰倫, 晴天 | karaoke | 65.57 s | 吹著前奏 望著天空 |
+   | `korean-karaoke` | KPop Demon Hunters, Golden | karaoke | 22.80 s | 어두워진 앞길 속에 |
+
+   Read back: all four are drawn in Lato Bold with the gold sung part, white unsung part, black
+   outline and shadow. The Chinese and Korean lines show no missing-glyph boxes (fallback font per
+   glyph). The SRT cue breaks after "leave" because the cue itself has that line break
+   (`subtitles/...rYEDA3JcQqw.srt`, cue 7). The Chinese video also carries its own hard-coded
+   lyric line under the karaoke lines.
+2. `osd-overlay` `hidden=yes compute_bounds=yes`, "Hamburgefonstiv" at `\fs100`, width = x1 − x0:
+
+   | Style | Width (px) |
+   | --- | --- |
+   | `\fnLato\b0` | 631.0 |
+   | `\fnLato\b1` | 641.0 |
+   | `\fnLato Black\b0` | 653.0 |
+   | `\fnZzqx Nonexistent\b0` | 608.0 |
+
+   All four differ. Lato is not installed on this box (`fc-list` shows none), so the three Lato
+   widths come from the bundled files.
+
+Departures from the spec:
+
+- This session ran on the production box `kenskaraoke` (DISPLAY `:1`, one `eDP` monitor), not the
+  VM the spec was written on. The library is `/home/ken/pikaraoke-songs` (the spec's
+  `/home/ken/shared-drives/D:/Shared/pikaraoke-songs` does not exist here), and the shots went to
+  the main checkout's `.claude/tv-shots/phase1/` (gitignored). Phases 2-5 on this box need the same
+  translation: `/home/ken/pikaraoke/.claude/tv-shots/` in the spec is that folder.
+- Korean sample is KPop Demon Hunters, Golden: BTS Butter's `.ass` has no Hangul lines.
+- Not looked at: `subtitle_scale` / `subtitle_pos_offset` against the override (plan: Phase 6),
+  and SRT mode over a 4:3 video.
+- The harness (`phase1_harness.py`) lived in the session scratchpad and was not kept.
