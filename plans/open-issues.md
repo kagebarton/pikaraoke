@@ -617,15 +617,13 @@ Record: `plans/queue-hold.md` on tag `archive/queue_hold`, the manual checks row
   2026-11-16 as `58ccd638` (landed from `genius_search_accuracy`, where Ken took it
   from the review triage): `downloadSong` reads `#add-to-queue-direct`.
 
-- **Two routes still pass `admin=` that the context processor now supplies.**
+- **One route still passes `admin=` that the context processor now supplies.**
   `inject_admin` (`routes/admin.py`, on `dev` as `5079f020`) gives
-  every page `admin`. `home.py` and `processing.py` (the
-  page render only; `processing_status`'s `get_status(admin=...)` is not a render and stays)
-  still pass the same value. Nothing is wrong today: both are `is_admin()` in the same
-  request. Drop each when its phone branch next edits that route (`processing_phone`
-  restyles `processing.py`). The tests then need `admin_bp`
-  registered and `admin.is_admin` patched: `test_processing_page.py`'s `get()`; without that,
-  `{{ admin | tojson }}` in `home.html` and `processing.html` is a 500. Found
+  every page `admin`. `home.py` still passes the same value. Nothing is wrong today: both
+  are `is_admin()` in the same request. Drop it when a branch next edits that route. Its
+  tests then need `admin_bp` registered and `admin.is_admin` patched; without that,
+  `{{ admin | tojson }}` in `home.html` is a 500. `processing.py` dropped its own on
+  `processing_phone` (`3e66d9eb`, with `test_processing_page.py`'s `get()` changed to match). Found
   2026-11-23 closing `queue_phone` Phase 3 (an Opus read of the call); record:
   `plans/queue-phone.md` Results log on tag `archive/queue_phone`. Not ruled. `files.py`,
   `info.py` and `queue.py` dropped theirs, with their tests, on `dev` 2026-11-24 (`df3febaf`,
@@ -928,6 +926,18 @@ The "Small gaps inside the v2 group" above were ruled 2026-11-18 (S1-S4 in `plan
   `search.html`) because making the shared `.input` dark would restyle those pages at
   once. Moving the rule into the theme means checking each of them. Not ruled. Record:
   "Not doing" in `plans/search-phone.md` on tag `archive/search_phone`.
+
+## Processing page: review findings (on `processing_phone`)
+
+From `/code-review high 1da370a9..46469ee9` (2026-11-28); the rest were fixed in `526d37f0`.
+
+- **Opening a job row by keyboard drops focus to the top of the page.** The open flag is part
+  of a row's state key, so `syncList` replaces the whole row element, chevron included, and the
+  Now card's `$now.html(...)` does the same. A keyboard or screen-reader user who presses Enter
+  on a chevron lands on the document body, and the next Tab starts from the top. Fix shape:
+  toggle `is-open`, `aria-expanded` and the detail in place, or put focus back on the new
+  row's chevron after the rebuild. It touches how the list redraws, so not done in the review
+  fixes. Not ruled.
 
 ## Queue page: review findings (on `dev`)
 
