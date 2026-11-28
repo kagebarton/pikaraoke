@@ -5,10 +5,10 @@ the sections before it were Opus 5.5 (study) and Sonnet 5.5 (listen build).
 
 Status: **refine stays on in both routes; nothing in the pipeline changed.**
 Cue decided 2026-11-14 after the blind listen; joint refine-off closed no-go
-2026-11-16 (Ken), untested. A coarser `precision` is **open**: spec ruled
-2026-11-28, steps 1-2 done (Results (precision)). Branch `refine_ablation`, rebased
-2026-11-28 onto `dev` at `b31ac877` (was off `1016e20`; origin still holds the
-pre-rebase `72abbac`).
+2026-11-16 (Ken), untested. A coarser `precision` is **closed no-go by the
+step-5 rule** (2026-11-28; Results (precision)); no listen was built. Branch
+`refine_ablation`, rebased 2026-11-28 onto `dev` at `b31ac877` (was off
+`1016e20`; origin still holds the pre-rebase `72abbac`).
 
 ## Question
 
@@ -155,11 +155,14 @@ every reference is start-only).
 2. **Cue route: refine off?** Saves 78-157 s/song here, and moves word timing
    substantially, mostly later by ~0.4 s. **Decided 2026-11-14 (Ken): keep refine
    on**, after the blind listen below (on tighter on 3 of 4 songs, 1 tie).
-3. **Untested middle:** a coarser `RefineKwargs.precision` (stable-ts default
+3. **Coarser precision:** a coarser `RefineKwargs.precision` (stable-ts default
    0.1 s) to cut refine time without dropping it. Closed no-go 2026-11-16
    (Ken), then **reopened the same day** once the option was explained (it is
    the step of refine's search, so a coarser value tries fewer positions per
-   word). Untested: no timing or word-start figure exists for it.
+   word). **Tested 2026-11-28, no-go by the rule Ken ruled that day** (Decision 3
+   spec, step 5): 0.2 and 0.4 cut refine time 22.9% and 39.5%, but the median
+   word keeps none of refine's correction (0.00 pooled and in every group). Figures in
+   Results (precision).
 
 Small, certain waste (re-sectioned songs' first-pass refine; rescued lines'
 section refine) is recorded above but would need the worker to split align from
@@ -383,7 +386,8 @@ lyric text).
 | 1 probe port | `d8684992` | `scripts/probe_refine_ablation.py` rewritten for `dev` code: arms `p0.1`, `p0.2`, `p0.4`, `off`; worker mirrored (deepcopy raw align, refine at the arm's precision, post-process once, extract at the configured probability); routes and snap called as `run()` calls them. Smoke-imported, pre-commit clean. |
 | 2 smoke | `21c33a88` | In Summer (`lrclib_srt`, cue, 21 lines, 9 align calls per arm), app stopped. All four arms ran. Fidelity: `p0.1` final line starts vs the bundle's `output_line_timings`, max 0.00 s, 0 lines over 0.15 s (21 of 21 exact). |
 | 3 full run | `b8039c07` | The other 13 songs, app stopped, `--ass-dir ~/refine_ab/precision_ass` (52 files, lyric text, outside the repo). No song failed. 14 results JSON in all. |
-| 4 report | this commit | `scripts/probe_refine_precision_report.py` and the raw tables below. |
+| 4 report | `df2046f7` | `scripts/probe_refine_precision_report.py` and the raw tables below. |
+| 5 rule | this commit | Refine cut 22.9% (0.2) and 39.5% (0.4), both over the 15% floor, so the candidate test ran. Pooled correction kept (needs >= 0.9): 0.00 at both. Words beyond step (needs <= 10%): 8.8% at 0.2, 5.9% at 0.4. Lowest group correction kept (needs >= 0.8): 0.00 at both, every group 0.00. Neither passes: no-go, no step 6. |
 
 Smoke numbers (seconds; `p0.1` pays the align cost, a later arm pays only for
 slices no earlier arm aligned):
@@ -578,3 +582,22 @@ is far off (49 s, 14 lines) and unstable between arms too: from line 30 on, the
 bundle and every probe arm stack consecutive lines on a few shared start times
 (the tail's alignment fails in both), so its line-movement rows are that, and
 its correction rows rest on 3 words.
+
+### Step 5: rule applied (2026-11-28)
+
+Inputs, from the report's closing block (words = interior words moved > 0.25 s by
+refine at `p0.1`, n = 435):
+
+```
+         refine cut  correction kept (median)  words beyond step  lowest group
+p0.2     22.9%       0.00                      8.8%               0.00 (every group 0.00)
+p0.4     39.5%       0.00                      5.9%               0.00 (every group 0.00)
+rule     >= 15%      >= 0.9                    <= 10%             >= 0.8
+```
+
+Beyond the median: the share of those words left exactly where `off` puts them
+(|ratio| < 0.05) is 59% at 0.2 and 92% at 0.4; the share that kept the
+correction (ratio 0.75-1.25) is 19% and 3%. Over line starts (word 0, n = 83)
+the median kept is 0.57 at 0.2 and 0.00 at 0.4. The refine call count is nearly
+the same at every precision (233 / 231 / 230 pooled; a coarse arm's route
+occasionally takes a different number of slices), so the time cut is per call.
