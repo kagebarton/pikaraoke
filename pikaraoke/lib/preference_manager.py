@@ -26,7 +26,7 @@ class PreferenceManager:
         "hide_url": False,
         "hide_notifications": False,
         "high_quality": False,
-        "splash_delay": 2,
+        "song_countdown": 8,
         "volume": 0.85,
         "normalize_audio": False,
         "hide_now_playing_overlay": False,
@@ -118,6 +118,17 @@ class PreferenceManager:
     def get_or_default(self, preference: str) -> Any:
         """Get a preference value, falling back to DEFAULTS if not set."""
         return self.get(preference, self.DEFAULTS.get(preference))
+
+    def get_number(self, preference: str, low: float, high: float) -> float:
+        """A numeric preference held to ``low``-``high``; its default if the saved value is no number.
+
+        A cleared number box on the settings page saves an empty string, which would otherwise
+        raise wherever the value is used.
+        """
+        value = self.get_or_default(preference)
+        if isinstance(value, bool) or not isinstance(value, (int, float)):
+            value = self.DEFAULTS[preference]
+        return min(high, max(low, value))
 
     def set(self, preference: str, val: Any, section: str = "USERPREFERENCES") -> tuple[bool, str]:
         """Update a preference, persist to config, and sync target object.
@@ -223,6 +234,28 @@ class PreferenceManager:
                     self._config_obj.write(conf)
             except OSError as e:
                 logging.error(f"Failed to seed hidden settings in config: {e}")
+
+    def migrate_splash_delay(self) -> None:
+        """Carry a saved ``splash_delay`` over to ``song_countdown`` and remove the old key.
+
+        The countdown on the TV replaced the wait between songs, so the saved wait stays the
+        wait. A ``song_countdown`` that is already saved wins.
+        """
+        with self._lock:
+            self._config_obj.read(self.config_file_path, encoding="utf-8")
+            if not self._config_obj.has_option("USERPREFERENCES", "splash_delay"):
+                return
+
+            prefs = self._config_obj["USERPREFERENCES"]
+            if "song_countdown" not in prefs:
+                prefs["song_countdown"] = prefs["splash_delay"]
+            del prefs["splash_delay"]
+
+            try:
+                with open(self.config_file_path, "w", encoding="utf-8") as conf:
+                    self._config_obj.write(conf)
+            except OSError as e:
+                logging.error(f"Failed to migrate splash_delay to song_countdown: {e}")
 
     def apply_all(self, **cli_overrides: Any) -> None:
         """Hydrate target object with all preferences from config/defaults.

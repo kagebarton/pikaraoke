@@ -93,7 +93,7 @@ def _mock_karaoke():
     k.hide_clock = False
     k.hide_url = False
     k.hide_now_playing_overlay = False
-    k.splash_delay = 3
+    k.song_countdown = 3
     k.normalize_audio = True
     k.high_quality = False
     k.limit_user_songs_by = 0

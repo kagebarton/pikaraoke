@@ -9,6 +9,7 @@ from pikaraoke.lib.preference_manager import PreferenceManager
 from pikaraoke.lib.queue_manager import QueueManager
 from pikaraoke.lib.singers import SingerRegistry
 from pikaraoke.lib.song_manager import SongManager
+from pikaraoke.lib.tv.timeline import TvTimeline
 
 
 class MockPlaybackController:
@@ -23,6 +24,9 @@ class MockPlaybackController:
     now_playing_position: float | None = None
     is_paused: bool = False
     is_playing: bool = False
+
+    def __init__(self) -> None:
+        self.timeline = TvTimeline()
 
     def skip(self, log_action: bool = True) -> bool:
         if self.is_playing:
@@ -168,6 +172,7 @@ class MockKaraoke:
     stop = Karaoke.stop
     reset_now_playing_notification = Karaoke.reset_now_playing_notification
     run = Karaoke.run
+    _count_down = Karaoke._count_down
 
 
 class MockSongList:
