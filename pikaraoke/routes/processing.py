@@ -12,7 +12,6 @@ from pikaraoke.lib.current_app import get_karaoke_instance, is_admin
 from pikaraoke.lib.library_status import POOR_GUESSED_SHARE
 from pikaraoke.lib.song_manager import split_title
 from pikaraoke.lib.source_names import origin_names, qualified_name
-from pikaraoke.routes.library import needs_pick_subline
 from pikaraoke.routes.song_info import posted_song
 
 _ = flask_babel.gettext
@@ -39,6 +38,8 @@ def processing():
         or "PiKaraoke",
         title="Processing",
         poor_share=round(POOR_GUESSED_SHARE * 100),
+        # The script words "2nd in line" by this language's ordinal rules.
+        locale=str(flask_babel.get_locale() or "en").replace("_", "-"),
         lyric_sources={
             origin: qualified_name(name, origin=origin) for origin, name in names.items()
         },
@@ -60,19 +61,11 @@ def processing_status():
 
 @processing_bp.route("/processing/attention")
 def processing_attention():
-    """Songs that need the admin and have no job row (admin only; guests get none).
-
-    A song waiting for a lyrics pick carries its ``subline``, the words for where it
-    came from and why it waits.
-    """
+    """Songs that need the admin and have no job row (admin only; guests get none)."""
     if not is_admin():
         return jsonify([])
     k = get_karaoke_instance()
-    rows = k.library_tools.attention_rows(k.pipeline_tracker.tracked_paths())
-    for row in rows:
-        if row["state"] == "needs_pick":
-            row["subline"] = needs_pick_subline(row["source"], row["reason"])
-    return jsonify(_titled(rows))
+    return jsonify(_titled(k.library_tools.attention_rows(k.pipeline_tracker.tracked_paths())))
 
 
 @processing_bp.route("/processing/song/retry", methods=["POST"])
