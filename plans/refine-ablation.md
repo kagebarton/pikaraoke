@@ -381,7 +381,9 @@ lyric text).
 | step | commit | what happened |
 | --- | --- | --- |
 | 1 probe port | `d8684992` | `scripts/probe_refine_ablation.py` rewritten for `dev` code: arms `p0.1`, `p0.2`, `p0.4`, `off`; worker mirrored (deepcopy raw align, refine at the arm's precision, post-process once, extract at the configured probability); routes and snap called as `run()` calls them. Smoke-imported, pre-commit clean. |
-| 2 smoke | this commit | In Summer (`lrclib_srt`, cue, 21 lines, 9 align calls per arm), app stopped. All four arms ran. Fidelity: `p0.1` final line starts vs the bundle's `output_line_timings`, max 0.00 s, 0 lines over 0.15 s (21 of 21 exact). |
+| 2 smoke | `21c33a88` | In Summer (`lrclib_srt`, cue, 21 lines, 9 align calls per arm), app stopped. All four arms ran. Fidelity: `p0.1` final line starts vs the bundle's `output_line_timings`, max 0.00 s, 0 lines over 0.15 s (21 of 21 exact). |
+| 3 full run | `b8039c07` | The other 13 songs, app stopped, `--ass-dir ~/refine_ab/precision_ass` (52 files, lyric text, outside the repo). No song failed. 14 results JSON in all. |
+| 4 report | this commit | `scripts/probe_refine_precision_report.py` and the raw tables below. |
 
 Smoke numbers (seconds; `p0.1` pays the align cost, a later arm pays only for
 slices no earlier arm aligned):
@@ -401,3 +403,178 @@ s each), billed to the arm that needs them. A repeat of the smoke run (per-call
 log, scratch, not committed) reproduced the refine totals within 1.5% and shows
 a floor: the shortest slices (7-12 tokens) take about 2.5 s of refine at both
 0.2 and 0.4, against 3.7-4.9 s at 0.1, so the cut is smaller on short slices.
+
+### Raw tables (step 4)
+
+`python scripts/probe_refine_precision_report.py` over the 14 results. Groups
+are `lyrics.origin` for cue songs and `joint` for the three joint songs.
+Definitions are in the script's docstring. `in 0.75-1.25` is the share of
+corrected words whose ratio `(X - off) / (p0.1 - off)` lies in that band;
+`at off` is the share with |ratio| < 0.05 (X left the word where `off` puts it).
+
+```
+14 songs; control p0.1, coarse arms p0.2, p0.4
+
+== Fidelity: control final line starts vs bundle
+srt             Adele - Someone Like You---hLQl3 max  0.00s, lines > 0.15 s: 0
+srt             Aladdin (2019) - A Whole New Wor max  2.32s, lines > 0.15 s: 6
+srt             Backstreet Boys - I Want It That max  0.45s, lines > 0.15 s: 4
+srt             Rent (2005) - Seasons of Love    max  0.00s, lines > 0.15 s: 0
+lrclib_srt      Frozen (2013) - In Summer (Sing- max  0.00s, lines > 0.15 s: 0
+lrclib_srt      KPop Demon Hunters (2025) - Gold max  0.00s, lines > 0.15 s: 0
+lrclib_srt      Ne-Yo - Miss Independent---k6M5C max  0.52s, lines > 0.15 s: 1
+lrclib_auto_srt Bruno Mars - When I Was Your Man max  0.02s, lines > 0.15 s: 0
+lrclib_auto_srt Idina Menzel, AURORA - Into the  max  0.00s, lines > 0.15 s: 0
+lrclib_auto_srt YOLO (feat. Adam Levine & Kendri max  0.02s, lines > 0.15 s: 0
+movie_srt       Beauty and the Beast (1991) - Be max  0.42s, lines > 0.15 s: 2
+joint           Jay Chou 周杰倫 - 晴天 (Sunny Day)--- max 48.98s, lines > 0.15 s: 14
+joint           Where You Are (From 'Moana'_Sing max  0.00s, lines > 0.15 s: 0
+joint           Wicked (2003) - Popular---22QYya max  0.00s, lines > 0.15 s: 0
+
+== 1. Refine cost
+-- p0.2
+srt             Adele - Someone Like You---hLQl3 refine   133.6s ->   103.5s cut 22.5% | align+refine cut 18.8% | refine calls  24 ->  24
+srt             Aladdin (2019) - A Whole New Wor refine   136.7s ->   102.6s cut 24.9% | align+refine cut 20.8% | refine calls  26 ->  25
+srt             Backstreet Boys - I Want It That refine   105.7s ->    81.5s cut 22.8% | align+refine cut 18.8% | refine calls  19 ->  19
+srt             Rent (2005) - Seasons of Love    refine    81.1s ->    61.7s cut 23.9% | align+refine cut 20.0% | refine calls  14 ->  14
+lrclib_srt      Frozen (2013) - In Summer (Sing- refine    55.4s ->    43.0s cut 22.3% | align+refine cut 17.7% | refine calls   9 ->   9
+lrclib_srt      KPop Demon Hunters (2025) - Gold refine   112.3s ->    88.1s cut 21.6% | align+refine cut 17.6% | refine calls  23 ->  23
+lrclib_srt      Ne-Yo - Miss Independent---k6M5C refine    96.7s ->    78.5s cut 18.8% | align+refine cut 13.9% | refine calls  26 ->  26
+lrclib_auto_srt Bruno Mars - When I Was Your Man refine    70.1s ->    52.0s cut 25.9% | align+refine cut 21.5% | refine calls  12 ->  12
+lrclib_auto_srt Idina Menzel, AURORA - Into the  refine   117.4s ->    91.9s cut 21.7% | align+refine cut 17.0% | refine calls  28 ->  27
+lrclib_auto_srt YOLO (feat. Adam Levine & Kendri refine    84.0s ->    62.1s cut 26.1% | align+refine cut 21.3% | refine calls  14 ->  14
+movie_srt       Beauty and the Beast (1991) - Be refine   122.1s ->    92.9s cut 23.9% | align+refine cut 19.4% | refine calls  26 ->  26
+joint           Jay Chou 周杰倫 - 晴天 (Sunny Day)--- refine    58.2s ->    48.6s cut 16.4% | align+refine cut 12.4% | refine calls   1 ->   1
+joint           Where You Are (From 'Moana'_Sing refine    56.9s ->    42.3s cut 25.6% | align+refine cut 19.1% | refine calls   6 ->   6
+joint           Wicked (2003) - Popular---22QYya refine    55.6s ->    42.2s cut 24.1% | align+refine cut 19.8% | refine calls   5 ->   5
+GROUP srt                                        refine   457.1s ->   349.4s cut 23.5% | align+refine cut 19.6% | refine calls  83 ->  82
+GROUP lrclib_srt                                 refine   264.4s ->   209.6s cut 20.7% | align+refine cut 16.2% | refine calls  58 ->  58
+GROUP lrclib_auto_srt                            refine   271.5s ->   206.0s cut 24.1% | align+refine cut 19.5% | refine calls  54 ->  53
+GROUP movie_srt                                  refine   122.1s ->    92.9s cut 23.9% | align+refine cut 19.4% | refine calls  26 ->  26
+GROUP joint                                      refine   170.7s ->   133.1s cut 22.0% | align+refine cut 17.0% | refine calls  12 ->  12
+POOLED                                           refine  1285.7s ->   991.1s cut 22.9% | align+refine cut 18.5% | refine calls 233 -> 231
+-- p0.4
+srt             Adele - Someone Like You---hLQl3 refine   133.6s ->    75.7s cut 43.4% | align+refine cut 36.3% | refine calls  24 ->  24
+srt             Aladdin (2019) - A Whole New Wor refine   136.7s ->    72.2s cut 47.1% | align+refine cut 39.3% | refine calls  26 ->  23
+srt             Backstreet Boys - I Want It That refine   105.7s ->    65.7s cut 37.8% | align+refine cut 31.2% | refine calls  19 ->  19
+srt             Rent (2005) - Seasons of Love    refine    81.1s ->    44.8s cut 44.8% | align+refine cut 37.6% | refine calls  14 ->  14
+lrclib_srt      Frozen (2013) - In Summer (Sing- refine    55.4s ->    34.7s cut 37.3% | align+refine cut 29.5% | refine calls   9 ->   9
+lrclib_srt      KPop Demon Hunters (2025) - Gold refine   112.3s ->    69.8s cut 37.9% | align+refine cut 30.9% | refine calls  23 ->  23
+lrclib_srt      Ne-Yo - Miss Independent---k6M5C refine    96.7s ->    67.5s cut 30.1% | align+refine cut 22.3% | refine calls  26 ->  26
+lrclib_auto_srt Bruno Mars - When I Was Your Man refine    70.1s ->    39.9s cut 43.2% | align+refine cut 35.9% | refine calls  12 ->  12
+lrclib_auto_srt Idina Menzel, AURORA - Into the  refine   117.4s ->    76.0s cut 35.3% | align+refine cut 27.7% | refine calls  28 ->  27
+lrclib_auto_srt YOLO (feat. Adam Levine & Kendri refine    84.0s ->    52.4s cut 37.6% | align+refine cut 30.8% | refine calls  14 ->  14
+movie_srt       Beauty and the Beast (1991) - Be refine   122.1s ->    76.9s cut 37.0% | align+refine cut 30.0% | refine calls  26 ->  26
+joint           Jay Chou 周杰倫 - 晴天 (Sunny Day)--- refine    58.2s ->    38.8s cut 33.3% | align+refine cut 25.1% | refine calls   1 ->   1
+joint           Where You Are (From 'Moana'_Sing refine    56.9s ->    32.6s cut 42.7% | align+refine cut 31.9% | refine calls   6 ->   7
+joint           Wicked (2003) - Popular---22QYya refine    55.6s ->    31.2s cut 43.8% | align+refine cut 35.9% | refine calls   5 ->   5
+GROUP srt                                        refine   457.1s ->   258.4s cut 43.5% | align+refine cut 36.2% | refine calls  83 ->  80
+GROUP lrclib_srt                                 refine   264.4s ->   172.1s cut 34.9% | align+refine cut 27.3% | refine calls  58 ->  58
+GROUP lrclib_auto_srt                            refine   271.5s ->   168.3s cut 38.0% | align+refine cut 30.7% | refine calls  54 ->  53
+GROUP movie_srt                                  refine   122.1s ->    76.9s cut 37.0% | align+refine cut 30.0% | refine calls  26 ->  26
+GROUP joint                                      refine   170.7s ->   102.7s cut 39.8% | align+refine cut 30.8% | refine calls  12 ->  13
+POOLED                                           refine  1285.7s ->   778.4s cut 39.5% | align+refine cut 31.8% | refine calls 233 -> 230
+
+== 2. Movement vs p0.1 (final, post edge snap)
+-- p0.2
+srt             Adele - Someone Like You---hLQl3 line |d| med 0.000 p90 0.233 >0.2:   6 | word |d| med 0.001 p90 0.345 >0.2: 14.3% (n 279)
+srt             Aladdin (2019) - A Whole New Wor line |d| med 0.008 p90 0.392 >0.2:   8 | word |d| med 0.100 p90 0.420 >0.2: 23.3% (n 176)
+srt             Backstreet Boys - I Want It That line |d| med 0.000 p90 0.375 >0.2:  10 | word |d| med 0.002 p90 0.195 >0.2:  9.5% (n 210)
+srt             Rent (2005) - Seasons of Love    line |d| med 0.000 p90 0.157 >0.2:   2 | word |d| med 0.003 p90 0.375 >0.2: 18.6% (n 172)
+lrclib_srt      Frozen (2013) - In Summer (Sing- line |d| med 0.000 p90 0.105 >0.2:   0 | word |d| med 0.000 p90 0.130 >0.2:  6.2% (n 176)
+lrclib_srt      KPop Demon Hunters (2025) - Gold line |d| med 0.000 p90 0.127 >0.2:   3 | word |d| med 0.000 p90 0.155 >0.2:  7.0% (n 258)
+lrclib_srt      Ne-Yo - Miss Independent---k6M5C line |d| med 0.000 p90 0.123 >0.2:   3 | word |d| med 0.000 p90 0.110 >0.2:  2.7% (n 328)
+lrclib_auto_srt Bruno Mars - When I Was Your Man line |d| med 0.000 p90 0.141 >0.2:   1 | word |d| med 0.000 p90 0.330 >0.2: 14.0% (n 257)
+lrclib_auto_srt Idina Menzel, AURORA - Into the  line |d| med 0.000 p90 0.206 >0.2:   6 | word |d| med 0.000 p90 0.300 >0.2: 11.7% (n 206)
+lrclib_auto_srt YOLO (feat. Adam Levine & Kendri line |d| med 0.000 p90 0.110 >0.2:   4 | word |d| med 0.000 p90 0.000 >0.2:  3.1% (n 382)
+movie_srt       Beauty and the Beast (1991) - Be line |d| med 0.000 p90 0.125 >0.2:   4 | word |d| med 0.000 p90 0.115 >0.2:  6.2% (n 387)
+joint           Jay Chou 周杰倫 - 晴天 (Sunny Day)--- line |d| med 0.000 p90 0.198 >0.2:   4 | word |d| med 0.000 p90 0.123 >0.2:  5.9% (n 17)
+joint           Where You Are (From 'Moana'_Sing line |d| med 0.000 p90 0.115 >0.2:   3 | word |d| med 0.000 p90 0.117 >0.2:  6.2% (n 370)
+joint           Wicked (2003) - Popular---22QYya line |d| med 0.000 p90 0.000 >0.2:   0 | word |d| med 0.000 p90 0.130 >0.2:  5.3% (n 266)
+GROUP srt                                        line |d| med 0.000 p90 0.260 >0.2:  26 | word |d| med 0.009 p90 0.360 >0.2: 15.9% (n 837)
+GROUP lrclib_srt                                 line |d| med 0.000 p90 0.120 >0.2:   6 | word |d| med 0.000 p90 0.127 >0.2:  5.0% (n 762)
+GROUP lrclib_auto_srt                            line |d| med 0.000 p90 0.135 >0.2:  11 | word |d| med 0.000 p90 0.164 >0.2:  8.5% (n 845)
+GROUP movie_srt                                  line |d| med 0.000 p90 0.125 >0.2:   4 | word |d| med 0.000 p90 0.115 >0.2:  6.2% (n 387)
+GROUP joint                                      line |d| med 0.000 p90 0.107 >0.2:   7 | word |d| med 0.000 p90 0.123 >0.2:  5.8% (n 653)
+POOLED                                           line |d| med 0.000 p90 0.145 >0.2:  54 | word |d| med 0.000 p90 0.175 >0.2:  8.8% (n 3484)
+-- p0.4
+srt             Adele - Someone Like You---hLQl3 line |d| med 0.000 p90 0.300 >0.4:   2 | word |d| med 0.001 p90 0.450 >0.4: 11.8% (n 279)
+srt             Aladdin (2019) - A Whole New Wor line |d| med 0.015 p90 0.666 >0.4:   8 | word |d| med 0.105 p90 0.490 >0.4: 14.8% (n 176)
+srt             Backstreet Boys - I Want It That line |d| med 0.000 p90 0.538 >0.4:   8 | word |d| med 0.010 p90 0.465 >0.4: 11.0% (n 210)
+srt             Rent (2005) - Seasons of Love    line |d| med 0.000 p90 1.188 >0.4:   5 | word |d| med 0.002 p90 0.420 >0.4: 12.2% (n 172)
+lrclib_srt      Frozen (2013) - In Summer (Sing- line |d| med 0.000 p90 0.120 >0.4:   1 | word |d| med 0.000 p90 0.165 >0.4:  1.7% (n 176)
+lrclib_srt      KPop Demon Hunters (2025) - Gold line |d| med 0.000 p90 0.238 >0.4:   4 | word |d| med 0.000 p90 0.180 >0.4:  3.5% (n 258)
+lrclib_srt      Ne-Yo - Miss Independent---k6M5C line |d| med 0.000 p90 0.275 >0.4:   3 | word |d| med 0.000 p90 0.155 >0.4:  5.2% (n 328)
+lrclib_auto_srt Bruno Mars - When I Was Your Man line |d| med 0.000 p90 0.217 >0.4:   2 | word |d| med 0.000 p90 0.375 >0.4:  6.6% (n 257)
+lrclib_auto_srt Idina Menzel, AURORA - Into the  line |d| med 0.000 p90 0.303 >0.4:   2 | word |d| med 0.000 p90 0.345 >0.4:  7.3% (n 206)
+lrclib_auto_srt YOLO (feat. Adam Levine & Kendri line |d| med 0.000 p90 0.110 >0.4:   3 | word |d| med 0.000 p90 0.015 >0.4:  2.1% (n 382)
+movie_srt       Beauty and the Beast (1991) - Be line |d| med 0.000 p90 0.125 >0.4:   3 | word |d| med 0.000 p90 0.115 >0.4:  2.3% (n 387)
+joint           Jay Chou 周杰倫 - 晴天 (Sunny Day)--- line |d| med 0.000 p90 8.600 >0.4:  10 | word |d| med 0.000 p90 0.334 >0.4:  0.0% (n 17)
+joint           Where You Are (From 'Moana'_Sing line |d| med 0.000 p90 0.115 >0.4:   2 | word |d| med 0.000 p90 0.135 >0.4:  4.1% (n 370)
+joint           Wicked (2003) - Popular---22QYya line |d| med 0.000 p90 0.000 >0.4:   2 | word |d| med 0.000 p90 0.145 >0.4:  3.4% (n 266)
+GROUP srt                                        line |d| med 0.000 p90 0.460 >0.4:  23 | word |d| med 0.015 p90 0.440 >0.4: 12.3% (n 837)
+GROUP lrclib_srt                                 line |d| med 0.000 p90 0.238 >0.4:   8 | word |d| med 0.000 p90 0.170 >0.4:  3.8% (n 762)
+GROUP lrclib_auto_srt                            line |d| med 0.000 p90 0.167 >0.4:   7 | word |d| med 0.000 p90 0.300 >0.4:  4.7% (n 845)
+GROUP movie_srt                                  line |d| med 0.000 p90 0.125 >0.4:   3 | word |d| med 0.000 p90 0.115 >0.4:  2.3% (n 387)
+GROUP joint                                      line |d| med 0.000 p90 0.315 >0.4:  14 | word |d| med 0.000 p90 0.135 >0.4:  3.7% (n 653)
+POOLED                                           line |d| med 0.000 p90 0.303 >0.4:  55 | word |d| med 0.000 p90 0.330 >0.4:  5.9% (n 3484)
+
+== 3. Correction kept
+-- p0.2
+srt             Adele - Someone Like You---hLQl3 words n   73 med  0.00 in 0.75-1.25:  22% at off (|r|<0.05):  52% | starts n    8 med  0.00 in 0.75-1.25:  38% at off (|r|<0.05):  62%
+srt             Aladdin (2019) - A Whole New Wor words n   53 med  0.01 in 0.75-1.25:  15% at off (|r|<0.05):  55% | starts n   10 med  0.40 in 0.75-1.25:  40% at off (|r|<0.05):  40%
+srt             Backstreet Boys - I Want It That words n   41 med  0.67 in 0.75-1.25:  27% at off (|r|<0.05):  39% | starts n   14 med  0.42 in 0.75-1.25:  36% at off (|r|<0.05):  36%
+srt             Rent (2005) - Seasons of Love    words n   39 med  0.00 in 0.75-1.25:  10% at off (|r|<0.05):  64% | starts n    5 med  1.00 in 0.75-1.25:  60% at off (|r|<0.05):  20%
+lrclib_srt      Frozen (2013) - In Summer (Sing- words n   14 med  0.00 in 0.75-1.25:   0% at off (|r|<0.05):  79% | starts n    1 med  0.67 in 0.75-1.25:   0% at off (|r|<0.05):   0%
+lrclib_srt      KPop Demon Hunters (2025) - Gold words n   20 med  0.00 in 0.75-1.25:  30% at off (|r|<0.05):  65% | starts n    4 med  0.50 in 0.75-1.25:  50% at off (|r|<0.05):  50%
+lrclib_srt      Ne-Yo - Miss Independent---k6M5C words n   26 med  0.86 in 0.75-1.25:  58% at off (|r|<0.05):  35% | starts n   10 med  0.97 in 0.75-1.25:  50% at off (|r|<0.05):  20%
+lrclib_auto_srt Bruno Mars - When I Was Your Man words n   47 med  0.00 in 0.75-1.25:  13% at off (|r|<0.05):  74% | starts n    5 med  0.64 in 0.75-1.25:  40% at off (|r|<0.05):  20%
+lrclib_auto_srt Idina Menzel, AURORA - Into the  words n   32 med  0.07 in 0.75-1.25:  16% at off (|r|<0.05):  41% | starts n    6 med  0.13 in 0.75-1.25:  17% at off (|r|<0.05):  17%
+lrclib_auto_srt YOLO (feat. Adam Levine & Kendri words n   13 med  0.00 in 0.75-1.25:   0% at off (|r|<0.05):  92% | starts n    6 med  0.00 in 0.75-1.25:  17% at off (|r|<0.05):  67%
+movie_srt       Beauty and the Beast (1991) - Be words n   25 med  0.00 in 0.75-1.25:   4% at off (|r|<0.05):  84% | starts n    4 med  0.00 in 0.75-1.25:   0% at off (|r|<0.05): 100%
+joint           Jay Chou 周杰倫 - 晴天 (Sunny Day)--- words n    3 med  0.86 in 0.75-1.25:  67% at off (|r|<0.05):   0% | starts n    3 med  0.67 in 0.75-1.25:   0% at off (|r|<0.05):   0%
+joint           Where You Are (From 'Moana'_Sing words n   27 med  0.00 in 0.75-1.25:  11% at off (|r|<0.05):  78% | starts n    4 med  0.33 in 0.75-1.25:  25% at off (|r|<0.05):  50%
+joint           Wicked (2003) - Popular---22QYya words n   22 med  0.00 in 0.75-1.25:  27% at off (|r|<0.05):  64% | starts n    3 med  1.00 in 0.75-1.25: 100% at off (|r|<0.05):   0%
+GROUP srt                                        words n  206 med  0.00 in 0.75-1.25:  19% at off (|r|<0.05):  52% | starts n   37 med  0.48 in 0.75-1.25:  41% at off (|r|<0.05):  41%
+GROUP lrclib_srt                                 words n   60 med  0.00 in 0.75-1.25:  35% at off (|r|<0.05):  55% | starts n   15 med  0.93 in 0.75-1.25:  47% at off (|r|<0.05):  27%
+GROUP lrclib_auto_srt                            words n   92 med  0.00 in 0.75-1.25:  12% at off (|r|<0.05):  65% | starts n   17 med  0.25 in 0.75-1.25:  24% at off (|r|<0.05):  35%
+GROUP movie_srt                                  words n   25 med  0.00 in 0.75-1.25:   4% at off (|r|<0.05):  84% | starts n    4 med  0.00 in 0.75-1.25:   0% at off (|r|<0.05): 100%
+GROUP joint                                      words n   52 med  0.00 in 0.75-1.25:  21% at off (|r|<0.05):  67% | starts n   10 med  0.67 in 0.75-1.25:  40% at off (|r|<0.05):  20%
+POOLED                                           words n  435 med  0.00 in 0.75-1.25:  19% at off (|r|<0.05):  59% | starts n   83 med  0.57 in 0.75-1.25:  36% at off (|r|<0.05):  37%
+-- p0.4
+srt             Adele - Someone Like You---hLQl3 words n   73 med  0.00 in 0.75-1.25:   4% at off (|r|<0.05):  93% | starts n    8 med  0.00 in 0.75-1.25:  25% at off (|r|<0.05):  62%
+srt             Aladdin (2019) - A Whole New Wor words n   53 med  0.01 in 0.75-1.25:   6% at off (|r|<0.05):  68% | starts n   10 med  0.06 in 0.75-1.25:  30% at off (|r|<0.05):  40%
+srt             Backstreet Boys - I Want It That words n   41 med  0.00 in 0.75-1.25:   2% at off (|r|<0.05):  88% | starts n   14 med  0.00 in 0.75-1.25:   0% at off (|r|<0.05):  64%
+srt             Rent (2005) - Seasons of Love    words n   39 med  0.00 in 0.75-1.25:   0% at off (|r|<0.05): 100% | starts n    5 med  0.00 in 0.75-1.25:   0% at off (|r|<0.05): 100%
+lrclib_srt      Frozen (2013) - In Summer (Sing- words n   14 med  0.00 in 0.75-1.25:   0% at off (|r|<0.05): 100% | starts n    1 med  0.00 in 0.75-1.25:   0% at off (|r|<0.05): 100%
+lrclib_srt      KPop Demon Hunters (2025) - Gold words n   20 med  0.00 in 0.75-1.25:   0% at off (|r|<0.05): 100% | starts n    4 med  0.00 in 0.75-1.25:   0% at off (|r|<0.05): 100%
+lrclib_srt      Ne-Yo - Miss Independent---k6M5C words n   26 med  0.00 in 0.75-1.25:   0% at off (|r|<0.05): 100% | starts n   10 med  0.00 in 0.75-1.25:  10% at off (|r|<0.05):  90%
+lrclib_auto_srt Bruno Mars - When I Was Your Man words n   47 med  0.00 in 0.75-1.25:   2% at off (|r|<0.05):  96% | starts n    5 med -0.00 in 0.75-1.25:  20% at off (|r|<0.05):  60%
+lrclib_auto_srt Idina Menzel, AURORA - Into the  words n   32 med  0.00 in 0.75-1.25:   3% at off (|r|<0.05):  97% | starts n    6 med  0.00 in 0.75-1.25:   0% at off (|r|<0.05): 100%
+lrclib_auto_srt YOLO (feat. Adam Levine & Kendri words n   13 med  0.00 in 0.75-1.25:   0% at off (|r|<0.05): 100% | starts n    6 med  0.00 in 0.75-1.25:   0% at off (|r|<0.05): 100%
+movie_srt       Beauty and the Beast (1991) - Be words n   25 med  0.00 in 0.75-1.25:   0% at off (|r|<0.05):  96% | starts n    4 med  0.00 in 0.75-1.25:   0% at off (|r|<0.05): 100%
+joint           Jay Chou 周杰倫 - 晴天 (Sunny Day)--- words n    3 med  0.57 in 0.75-1.25:  33% at off (|r|<0.05):   0% | starts n    3 med  0.00 in 0.75-1.25:   0% at off (|r|<0.05): 100%
+joint           Where You Are (From 'Moana'_Sing words n   27 med  0.00 in 0.75-1.25:   0% at off (|r|<0.05): 100% | starts n    4 med  0.00 in 0.75-1.25:   0% at off (|r|<0.05): 100%
+joint           Wicked (2003) - Popular---22QYya words n   22 med  0.00 in 0.75-1.25:   5% at off (|r|<0.05):  95% | starts n    3 med  0.00 in 0.75-1.25:  33% at off (|r|<0.05):  67%
+GROUP srt                                        words n  206 med  0.00 in 0.75-1.25:   3% at off (|r|<0.05):  87% | starts n   37 med  0.00 in 0.75-1.25:  14% at off (|r|<0.05):  62%
+GROUP lrclib_srt                                 words n   60 med  0.00 in 0.75-1.25:   0% at off (|r|<0.05): 100% | starts n   15 med  0.00 in 0.75-1.25:   7% at off (|r|<0.05):  93%
+GROUP lrclib_auto_srt                            words n   92 med  0.00 in 0.75-1.25:   2% at off (|r|<0.05):  97% | starts n   17 med  0.00 in 0.75-1.25:   6% at off (|r|<0.05):  88%
+GROUP movie_srt                                  words n   25 med  0.00 in 0.75-1.25:   0% at off (|r|<0.05):  96% | starts n    4 med  0.00 in 0.75-1.25:   0% at off (|r|<0.05): 100%
+GROUP joint                                      words n   52 med  0.00 in 0.75-1.25:   4% at off (|r|<0.05):  92% | starts n   10 med  0.00 in 0.75-1.25:  10% at off (|r|<0.05):  90%
+POOLED                                           words n  435 med  0.00 in 0.75-1.25:   3% at off (|r|<0.05):  92% | starts n   83 med  0.00 in 0.75-1.25:  10% at off (|r|<0.05):  78%
+
+== Step-5 rule inputs (words = interior words)
+p0.2: refine cut 22.9% | pooled correction kept (median) 0.00 | words beyond 0.2: 8.8% | lowest group correction kept 0.00 (lrclib_srt)
+   group correction kept: srt 0.00, lrclib_srt 0.00, lrclib_auto_srt 0.00, movie_srt 0.00, joint 0.00
+p0.4: refine cut 39.5% | pooled correction kept (median) 0.00 | words beyond 0.4: 5.9% | lowest group correction kept 0.00 (srt)
+   group correction kept: srt 0.00, lrclib_srt 0.00, lrclib_auto_srt 0.00, movie_srt 0.00, joint 0.00
+```
+
+Fidelity notes (facts, not chased): nine songs reproduce their bundle to 0.02 s
+or better. A Whole New World (2.32 s) and I Want It That Way (0.45 s) show the
+same maxima as the 11-11 probe did against the older bundles. Miss Independent
+(0.52 s, 1 line) and Be Our Guest (0.42 s, 2 lines) differ on a few lines. 晴天
+is far off (49 s, 14 lines) and unstable between arms too: from line 30 on, the
+bundle and every probe arm stack consecutive lines on a few shared start times
+(the tail's alignment fails in both), so its line-movement rows are that, and
+its correction rows rest on 3 words.
