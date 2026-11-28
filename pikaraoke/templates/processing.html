@@ -262,7 +262,6 @@ var T = {
   retry: {{ _('Retry') | tojson }},
   songInfo: {{ _('Song info') | tojson }},
   repair: {{ _('Repair') | tojson }},
-  addToQueue: {{ _('Add to queue') | tojson }},
   cancel: {{ _('Cancel') | tojson }},
   deleteSong: {{ _('Delete song') | tojson }},
   dismiss: {{ _('Dismiss') | tojson }},
@@ -291,8 +290,7 @@ var T = {
 
 var URLS = {
   status: {{ url_for('processing.processing_status') | tojson }},
-  userCancel: {{ url_for('processing.user_cancel_item') | tojson }},
-  enqueue: {{ url_for('processing.enqueue_item', item_id='ITEM_ID') | tojson }}{% if admin %},
+  userCancel: {{ url_for('processing.user_cancel_item') | tojson }}{% if admin %},
   attention: {{ url_for('processing.processing_attention') | tojson }},
   overview: {{ url_for('library.overview') | tojson }},
   songs: {{ url_for('library.songs') | tojson }},
@@ -520,7 +518,6 @@ function actionsHtml(row) {
     html += '<a class="button no-spa" href="' + escapeHtml(URLS.songInfo + '?song=' + encodeURIComponent(row.song_path)) +
       '">' + escapeHtml(T.songInfo) + '</a>';
   }
-  if (has('enqueue')) html += button('enqueue', key, T.addToQueue);
   if (has('cancel')) html += button('cancel', key, T.cancel);
   if (offers(row, 'delete')) {
     html += button('delete', key, T.deleteSong, 'is-danger is-outlined');
@@ -635,10 +632,7 @@ function guestRow(row) {
   }
   var allowed = row.actions || [];
   var side = '';
-  if (allowed.indexOf('enqueue') !== -1) {
-    side = '<button type="button" class="button pr-act pr-gbtn" data-act="enqueue" data-key="' + escapeHtml(key) +
-      '" aria-label="' + escapeHtml(T.addToQueue) + '">+</button>';
-  } else if (allowed.indexOf('cancel') !== -1 && !state.confirming[key]) {
+  if (allowed.indexOf('cancel') !== -1 && !state.confirming[key]) {
     side = '<button type="button" class="button pr-act pr-gbtn" data-act="cancel" data-key="' + escapeHtml(key) +
       '" aria-label="' + escapeHtml(T.cancel) + '">&times;</button>';
   }
@@ -846,9 +840,6 @@ function runAction(row, act) {
     case 'retry':
       if (row.db) postJson(URLS.retrySong, { song: row.song_path });
       else post(urlFor(URLS.retry, row.id));
-      break;
-    case 'enqueue':
-      post(urlFor(URLS.enqueue, row.id));
       break;
     case 'dismiss':
       post(urlFor(URLS.dismiss, row.id));

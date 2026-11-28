@@ -1391,7 +1391,7 @@ class TestCancelWhilePreparing:
         """A real manager and tracker with one regen job held inside its setup."""
         sm = MagicMock()
         mgr = _runnable_manager(events, preferences, mock_orchestrator, tmp_path, sm)
-        tracker = PipelineTracker(MagicMock(), mgr, MagicMock(), sm, events)
+        tracker = PipelineTracker(MagicMock(), mgr, sm, events)
         scene = SimpleNamespace(
             mgr=mgr,
             tracker=tracker,
@@ -1536,7 +1536,7 @@ class TestAFailedRowWhileTheJobCleansUp:
     ):
         prepared.side_effect = RegenError("no captions")
         mgr = _runnable_manager(events, preferences, mock_orchestrator, tmp_path, MagicMock())
-        tracker = PipelineTracker(MagicMock(), mgr, MagicMock(), MagicMock(), events)
+        tracker = PipelineTracker(MagicMock(), mgr, MagicMock(), events)
         in_window, release, done = threading.Event(), threading.Event(), threading.Event()
 
         def hold(_data):  # runs after the tracker's own handler

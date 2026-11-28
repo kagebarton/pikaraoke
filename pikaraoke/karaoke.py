@@ -298,7 +298,6 @@ class Karaoke:
         self.pipeline_tracker = PipelineTracker(
             download_manager=self.download_manager,
             processing_manager=self.processing_manager,
-            queue_manager=self.queue_manager,
             song_manager=self.song_manager,
             events=self.events,
         )

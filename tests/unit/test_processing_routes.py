@@ -33,12 +33,10 @@ def _make_tracker():
     mock_pm.get_active_phase.return_value = None
     mock_pm.pending_jobs = []
     mock_pm.get_active_elapsed_s.return_value = None
-    mock_qm = MagicMock()
     mock_sm = MagicMock()
     return PipelineTracker(
         download_manager=mock_dm,
         processing_manager=mock_pm,
-        queue_manager=mock_qm,
         song_manager=mock_sm,
         events=events,
     )
@@ -374,30 +372,6 @@ class TestEncodedNameCookie:
         assert response.status_code == 403
 
 
-class TestEnqueueStaysOpen:
-    """Tests that /processing/<item_id>/enqueue remains open to all users."""
-
-    @patch(f"{ROUTE_PREFIX}.get_karaoke_instance")
-    def test_non_admin_can_enqueue(self, mock_get_instance, client):
-        """Non-admin can still POST /processing/<id>/enqueue (stays open)."""
-        tracker = _make_tracker()
-        item = PipelineItem(title="Done Song", url="https://example.com", user="Bob")
-        item.download_status = "complete"
-        item.processing_status = "complete"
-        item.song_path = "/songs/test.mp4"
-        tracker._items.append(item)
-
-        mock_karaoke = MagicMock()
-        mock_karaoke.pipeline_tracker = tracker
-        mock_get_instance.return_value = mock_karaoke
-
-        response = client.post(f"/processing/{item.id}/enqueue")
-
-        assert response.status_code == 200
-        data = json.loads(response.data)
-        assert data["success"] is True
-
-
 class TestProcessingSkippedEvent:
     """processing_skipped from ProcessingManager clears the item from PipelineTracker."""
 
@@ -482,21 +456,6 @@ class TestActionsField:
 
         user_status = tracker.get_status(admin=False, user="Bob")
         assert "remove" not in user_status[0]["actions"]
-
-    def test_enqueue_action_on_completed_item(self):
-        """Both admin and user see 'enqueue' when both stages are complete."""
-        tracker = _make_tracker()
-        item = PipelineItem(title="Done Song", url="https://example.com", user="Bob")
-        item.download_status = "complete"
-        item.processing_status = "complete"
-        item.song_path = "/songs/done.mp4"
-        tracker._items.append(item)
-
-        admin_status = tracker.get_status(admin=True, user="Alice")
-        assert "enqueue" in admin_status[0]["actions"]
-
-        user_status = tracker.get_status(admin=False, user="Alice")
-        assert "enqueue" in user_status[0]["actions"]
 
     def test_no_actions_while_cancelling(self):
         """No actions are available while an item is in cancelling state."""
@@ -1014,7 +973,6 @@ class TestProcessRows:
         tracker = PipelineTracker(
             download_manager=MagicMock(active_url=None),
             processing_manager=pm,
-            queue_manager=MagicMock(),
             song_manager=MagicMock(),
             events=events,
         )
@@ -1139,7 +1097,6 @@ class TestRowActions:
 
         assert "remove" not in row["actions"]
         assert "dismiss" in row["actions"]
-        assert "enqueue" not in row["actions"]
         assert tracker.remove(item.id) is False
         assert tracker._items == [item]
         tracker._song_manager.delete.assert_not_called()
@@ -1274,7 +1231,6 @@ class TestRetry:
         tracker = PipelineTracker(
             download_manager=MagicMock(active_url=None),
             processing_manager=pm,
-            queue_manager=MagicMock(),
             song_manager=MagicMock(),
             events=events,
         )
