@@ -1,6 +1,7 @@
 """Unit tests for youtube_dl module."""
 
 import json
+import logging
 import subprocess
 import sys
 from unittest.mock import MagicMock, PropertyMock, patch
@@ -511,9 +512,20 @@ class TestSearchResultIsVideo:
 
 
 class TestGetSearchResults:
+    BARE = "aaaaaaaaaaa", "bbbbbbbbbbb"  # 11-character IDs, so the rows are videos
+    DESCRIBED = "Provided to YouTube by Example Records"
+
     @staticmethod
-    def _stdout(*ids: str) -> bytes:
-        rows = [{"id": i, "url": f"https://youtu.be/{i}", "title": f"Song {i}"} for i in ids]
+    def _stdout(*ids: str, description: str = "") -> bytes:
+        rows = [
+            {
+                "id": i,
+                "url": f"https://youtu.be/{i}",
+                "title": f"Song {i}",
+                "description": description,
+            }
+            for i in ids
+        ]
         return ("\n".join(json.dumps(row) for row in rows) + "\n").encode()
 
     def test_asks_yt_dlp_for_count_results(self):
@@ -533,6 +545,64 @@ class TestGetSearchResults:
         with patch("subprocess.check_output", side_effect=error):
             with pytest.raises(subprocess.CalledProcessError):
                 get_search_results("q", 10)
+
+    def test_a_page_with_no_description_is_fetched_again(self):
+        pages = [self._stdout(*self.BARE), self._stdout(*self.BARE, description=self.DESCRIBED)]
+        with patch("subprocess.check_output", side_effect=pages) as mock_check:
+            results = get_search_results("q", 10)
+
+        assert mock_check.call_count == 2
+        assert [r.description for r in results] == [self.DESCRIBED] * 2
+
+    def test_three_bare_pages_return_the_last_and_log_each(self, caplog):
+        pages = [self._stdout(*self.BARE), self._stdout(*self.BARE), self._stdout("ccccccccccc")]
+        with patch("subprocess.check_output", side_effect=pages) as mock_check:
+            with caplog.at_level(logging.WARNING):
+                results = get_search_results("rick astley", 10)
+
+        assert mock_check.call_count == 3
+        assert [r.id for r in results] == ["ccccccccccc"]
+        warnings = [r.message for r in caplog.records if r.levelno == logging.WARNING]
+        assert len(warnings) == 3
+        assert all("'rick astley'" in w for w in warnings)
+        assert "attempt 1 of 3" in warnings[0] and "attempt 3 of 3" in warnings[2]
+
+    def test_a_page_with_a_description_is_fetched_once(self):
+        page = self._stdout(*self.BARE, description=self.DESCRIBED)
+        with patch("subprocess.check_output", return_value=page) as mock_check:
+            get_search_results("q", 10)
+
+        assert mock_check.call_count == 1
+
+    def test_a_page_with_no_rows_is_fetched_once(self):
+        with patch("subprocess.check_output", return_value=b"") as mock_check:
+            assert get_search_results("q", 10) == []
+
+        assert mock_check.call_count == 1
+
+    def test_a_page_of_non_video_rows_is_fetched_once(self):
+        with patch(
+            "subprocess.check_output", return_value=self._stdout("aaa", "bbb")
+        ) as mock_check:
+            get_search_results("q", 10)
+
+        assert mock_check.call_count == 1
+
+    def test_a_described_channel_row_does_not_stop_the_retry(self):
+        channel = self._stdout("UCuAXFkgsw1L7xaCfnd5JJOw", description=self.DESCRIBED)
+        pages = [channel + self._stdout(*self.BARE), self._stdout(*self.BARE, description="x")]
+        with patch("subprocess.check_output", side_effect=pages) as mock_check:
+            get_search_results("q", 10)
+
+        assert mock_check.call_count == 2
+
+    def test_a_failure_on_a_retry_propagates(self):
+        pages = [self._stdout(*self.BARE), subprocess.CalledProcessError(1, "yt-dlp")]
+        with patch("subprocess.check_output", side_effect=pages) as mock_check:
+            with pytest.raises(subprocess.CalledProcessError):
+                get_search_results("q", 10)
+
+        assert mock_check.call_count == 2
 
 
 class TestLookupVideo:
