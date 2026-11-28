@@ -173,6 +173,7 @@ class MockKaraoke:
     reset_now_playing_notification = Karaoke.reset_now_playing_notification
     run = Karaoke.run
     _count_down = Karaoke._count_down
+    _build_queue_view = Karaoke._build_queue_view
 
 
 class MockSongList:

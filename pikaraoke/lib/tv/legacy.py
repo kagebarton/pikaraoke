@@ -1,7 +1,7 @@
-"""The now-playing, timecode, up-next and idle-list overlays as they were before the redesign.
+"""The now-playing, timecode and up-next overlays as they were before the redesign.
 
-They stay in one ``legacy`` layer until Phases 3-4 replace them with the new screens; Phase 4
-deletes this module.
+They stay in one ``legacy`` layer until Phase 4 replaces them with the during-song cards, and
+deletes this module. The screen between songs is ``inter_song`` now.
 """
 
 from __future__ import annotations
@@ -12,12 +12,10 @@ from pikaraoke.lib.tv.draw import ass_escape
 from pikaraoke.lib.tv.state import OverlayState, ScreenMode
 
 # ASS colors are BGR: &HBBGGRR&
-_COLOR_NOWPLAYING = (
-    "&H507FFF&"  # rgb(255,127,80)  orange — now-playing title, queue preview first row
-)
-_COLOR_UPNEXT = "&HB48246&"  # rgb(70,130,180)  blue   — upnext row, queue preview rest rows
-_COLOR_TIMECODE = "&HAAD5FF&"  # rgb(255,213,170) light orange — timecode row, singer on orange rows
-_COLOR_SINGER_BLUE = "&HFACD8C&"  # rgb(140,205,250) light blue  — singer name on blue rows
+_COLOR_NOWPLAYING = "&H507FFF&"  # rgb(255,127,80)  orange — now-playing title
+_COLOR_UPNEXT = "&HB48246&"  # rgb(70,130,180)  blue   — upnext row
+_COLOR_TIMECODE = "&HAAD5FF&"  # rgb(255,213,170) light orange — timecode row
+_COLOR_SINGER_BLUE = "&HFACD8C&"  # rgb(140,205,250) light blue  — singer name on the upnext row
 _OVERLAY_STYLE = "\\bord3\\shad2\\3c&H000000&\\4c&H000000&\\4a&H80&"
 
 _ICON_PLAY = "▶"  # U+25B6
@@ -97,39 +95,10 @@ def _build_upnext_overlay(state: OverlayState, fs: int) -> Overlay:
     )
 
 
-def _build_queue_preview_overlay(state: OverlayState, fs: int) -> Overlay:
-    songs = state.queue_preview[:5]
-    # First row: orange, singer in lighter orange
-    singer1 = f"{{\\c{_COLOR_TIMECODE}}}{_ICON_MIC_SINGER} {ass_escape(songs[0].singer)}"
-    first = f"{_ICON_NEXT} {ass_escape(songs[0].title)} {singer1}"
-    # Remaining rows: blue, singer in lighter blue
-    rest = [
-        f"{i}. {ass_escape(s.title)} "
-        f"{{\\c{_COLOR_SINGER_BLUE}}}{_ICON_MIC_SINGER} {ass_escape(s.singer)}"
-        for i, s in enumerate(songs[1:], 2)
-    ]
-    if rest:
-        inline = f"{{\\c{_COLOR_UPNEXT}\\fs{fs - 10}}}"
-        text = first + "\\N" + inline + "\\N".join(rest)
-    else:
-        text = first
-    return Overlay(
-        anchor="\\an9",
-        pos=(1920, 0),
-        font_size=fs,
-        color=_COLOR_NOWPLAYING,
-        text=text,
-    )
-
-
 def legacy_events(state: OverlayState) -> list[str]:
     """The ASS events the old screens drew for ``state``, in their old stacking order."""
     fs = _overlay_font_size(state.screen_h, state.overlay_scale)
     overlays: list[Overlay] = []
-
-    if state.mode == ScreenMode.IDLE:
-        if state.queue_preview and not state.hide_now_playing:
-            overlays.append(_build_queue_preview_overlay(state, fs))
 
     if state.mode in (ScreenMode.PLAYING, ScreenMode.PAUSED) and not state.hide_now_playing:
         if state.now_playing_title:

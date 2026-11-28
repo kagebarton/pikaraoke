@@ -8,7 +8,7 @@ import pytest
 
 from pikaraoke.lib import overlay_manager
 from pikaraoke.lib.overlay_manager import OSD_ID, Animator, OverlayManager
-from pikaraoke.lib.tv.screens import Frame, Layer
+from pikaraoke.lib.tv.layer import Frame, Layer
 from pikaraoke.lib.tv.state import OverlayState, QueuedSong, ScreenMode
 
 # ── Helpers ────────────────────────────────────────────────────────────────────
@@ -36,8 +36,9 @@ def opacities(output):
 
 
 def state(**overrides) -> OverlayState:
+    """A playing state with no song, so only the corners draw (the screens are tested apart)."""
     defaults = dict(
-        mode=ScreenMode.IDLE,
+        mode=ScreenMode.PLAYING,
         now_playing_title=None,
         queue_preview=(),
         semitones=0,
@@ -48,6 +49,7 @@ def state(**overrides) -> OverlayState:
         hide_now_playing=False,
         hide_clock=False,
         server_url="http://pikaraoke.local:5555",
+        song_countdown=8,
         clock_text="9:42 PM",
     )
     defaults.update(overrides)
@@ -323,11 +325,18 @@ class TestRenderFrame:
 
     def test_the_old_screens_ride_in_one_layer_under_the_corners(self):
         clock = FakeClock()
-        manager, mpv = manager_for(lambda: state(queue_preview=(QueuedSong("Halo", "Ann"),)), clock)
+        manager, mpv = manager_for(
+            lambda: state(
+                now_playing_title="Halo",
+                queue_preview=(QueuedSong("Crazy", "Ann"),),
+                singer_name="Ann",
+            ),
+            clock,
+        )
         manager.render_frame()
         events = mpv.osd_overlay.call_args.args[1].split("\n")
-        assert "Halo" in events[0]  # the idle list, drawn first
-        assert "9:42 PM" in "".join(events[1:])
+        assert "Halo" in events[0]  # the now-playing title, drawn first
+        assert "9:42 PM" in "".join(events[3:])  # after its timecode and up-next line
 
 
 class TestCadence:

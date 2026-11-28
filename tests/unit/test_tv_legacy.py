@@ -25,6 +25,7 @@ def _state(**overrides) -> OverlayState:
         hide_now_playing=False,
         hide_clock=False,
         server_url="http://pikaraoke.local:5555",
+        song_countdown=8,
         dual_stem=False,
         vocal_volume=0.0,
         singer_name="Singer1",
@@ -38,16 +39,9 @@ def _idle(**overrides) -> OverlayState:
 
 
 class TestIdle:
-    def test_the_queue_list_shows_when_songs_are_waiting(self):
-        events = legacy_events(_idle(queue_preview=(_SONG_A, _SONG_B)))
-        assert len(events) == 1
-        assert "Take On Me" in events[0] and "2. Bohemian Rhapsody" in events[0]
-
-    def test_nothing_when_the_queue_is_empty(self):
-        assert legacy_events(_idle(queue_preview=())) == []
-
-    def test_nothing_when_now_playing_is_hidden(self):
-        assert legacy_events(_idle(queue_preview=(_SONG_A,), hide_now_playing=True)) == []
+    def test_nothing_between_songs_however_long_the_queue(self):
+        """The screen between songs is ``inter_song``'s; the old list is gone."""
+        assert legacy_events(_idle(queue_preview=(_SONG_A, _SONG_B))) == []
 
 
 class TestPlaying:
@@ -114,8 +108,3 @@ class TestUserTextIsEscaped:
         text = legacy_events(_state(queue_preview=(song,)))[2].split("}", 1)[1]
         assert "A(⧵b1)B" in text and "C)D" in text
         assert text.count("{") == 1 and text.count("}") == 1  # only the singer-colour block
-
-    def test_queue_list_keeps_its_row_separator_but_escapes_the_title(self):
-        songs = (QueuedSong(title="Row\\None", singer="S1"), QueuedSong(title="T2", singer="S2"))
-        text = legacy_events(_idle(queue_preview=songs))[0]
-        assert text.count("\\N") == 1 and "Row⧵None" in text

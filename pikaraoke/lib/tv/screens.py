@@ -7,51 +7,30 @@ one ASS string mpv draws.
 
 from __future__ import annotations
 
-from dataclasses import dataclass
-from typing import Callable
-
-from pikaraoke.lib.tv.draw import rrect_path, shape_event, text_event
+from pikaraoke.lib.tv.draw import (
+    BLACK,
+    TEAL,
+    WHITE,
+    rrect_path,
+    shape_event,
+    text_event,
+)
+from pikaraoke.lib.tv.inter_song import counting, inter_song_layers
+from pikaraoke.lib.tv.layer import CANVAS_H, CANVAS_W, Z_CORNERS, Z_SCREEN, Frame, Layer
 from pikaraoke.lib.tv.legacy import legacy_events
-from pikaraoke.lib.tv.state import OverlayState
+from pikaraoke.lib.tv.state import OverlayState, ScreenMode
 from pikaraoke.lib.tv.text_fit import text_width
-
-FADE_S = 0.4
-
-# The canvas every size on the boards is drawn on; the overlay is sent as 1920 x 1080.
-CANVAS_W = 1920
-CANVAS_H = 1080
-
-# Stacking: a higher z draws over a lower one.
-Z_BLACK, Z_SCREEN, Z_CORNERS = 0, 1, 2
 
 _QR_SIZE = 180
 
-_WHITE = "#ffffff"
-_TEAL = "#1abc9c"
 _PILL_OPACITY = 0.4
 _PILL_RADIUS = 10
 
 _BOLD, _REGULAR = 700, 400
 
 
-@dataclass(frozen=True)
-class Layer:
-    key: str  # identity: a new key fades in, a vanished one fades out
-    z: int
-    draw: Callable[[float], list[str]]  # opacity 0-1 -> ASS events
-    fade_s: float = FADE_S  # 0 = appears and goes at once
-
-
-@dataclass(frozen=True)
-class Frame:
-    layers: tuple[Layer, ...]
-    animating: bool = False  # something moves on its own, so the next frame comes soon
-
-
 def _pill(x: float, y: float, w: float, h: float, scale: float, opacity: float) -> str:
-    return shape_event(
-        x, y, rrect_path(w, h, _PILL_RADIUS * scale), "#000000", _PILL_OPACITY * opacity
-    )
+    return shape_event(x, y, rrect_path(w, h, _PILL_RADIUS * scale), BLACK, _PILL_OPACITY * opacity)
 
 
 def _clock_layer(state: OverlayState) -> Layer:
@@ -70,7 +49,7 @@ def _clock_layer(state: OverlayState) -> Layer:
                 y,
                 state.clock_text,
                 px=px,
-                color=_WHITE,
+                color=WHITE,
                 weight=_BOLD,
                 opacity=opacity,
                 line_height=line_height,
@@ -99,7 +78,7 @@ def _address_layer(state: OverlayState) -> Layer:
                 top,
                 label,
                 px=px,
-                color=_WHITE,
+                color=WHITE,
                 weight=_BOLD,
                 opacity=opacity,
                 line_height=line_height,
@@ -109,7 +88,7 @@ def _address_layer(state: OverlayState) -> Layer:
                 top,
                 state.server_url,
                 px=px,
-                color=_TEAL,
+                color=TEAL,
                 weight=_REGULAR,
                 opacity=opacity,
                 line_height=line_height,
@@ -136,6 +115,9 @@ def compute_layers(state: OverlayState) -> Frame:
     """The layers the TV shows for ``state``, in no particular order (the animator stacks them)."""
     layers: list[Layer] = []
 
+    if state.mode is ScreenMode.IDLE:
+        layers.extend(inter_song_layers(state))
+
     events = legacy_events(state)
     if events:
         layers.append(Layer("legacy", Z_SCREEN, lambda _opacity: events, fade_s=0))
@@ -145,4 +127,4 @@ def compute_layers(state: OverlayState) -> Frame:
     if not state.hide_url:
         layers.append(_address_layer(state))
 
-    return Frame(tuple(layers))
+    return Frame(tuple(layers), animating=state.mode is ScreenMode.IDLE and counting(state))

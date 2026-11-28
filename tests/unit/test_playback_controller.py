@@ -12,6 +12,7 @@ from pikaraoke.lib.playback_controller import (
     initial_sub_mode,
 )
 from pikaraoke.lib.preference_manager import PreferenceManager
+from pikaraoke.lib.tv.queue_view import NextSong, QueueView
 
 
 @pytest.fixture
@@ -651,6 +652,32 @@ class TestBuildOverlayState:
         pc.preferences.set("overlay_margin", saved)
         state = pc.build_overlay_state()
         assert (state.overlay_scale, state.overlay_margin) == (1.0, 16)
+
+    def test_the_countdown_setting_defaults_to_eight_seconds(self, pc):
+        assert pc.build_overlay_state().song_countdown == 8
+
+    @pytest.mark.parametrize(
+        ("saved", "expected"), [("3", 3), ("0", 0), ("500", 99), ("-2", 0), ("", 8), ("soon", 8)]
+    )
+    def test_the_countdown_setting_is_held_to_zero_to_99_and_no_number_reads_as_the_default(
+        self, pc, saved, expected
+    ):
+        pc.preferences.set("song_countdown", saved)
+        assert pc.build_overlay_state().song_countdown == expected
+
+    def test_the_state_carries_the_queue_the_karaoke_wired_in(self, pc):
+        view = QueueView(up_next=NextSong("k", "Mina", "Song", "Artist"))
+        pc._get_queue_view = lambda: view
+        assert pc.build_overlay_state().queue is view
+
+    def test_the_state_has_an_empty_queue_until_one_is_wired_in(self, pc):
+        assert pc.build_overlay_state().queue == QueueView()
+
+    def test_the_state_carries_a_snapshot_of_the_countdown(self, pc):
+        pc.timeline.start_countdown("k", 8)
+        snap = pc.build_overlay_state().timeline
+        assert (snap.countdown_key, snap.countdown_s) == ("k", 8)
+        assert 7 < snap.countdown_left <= 8
 
     def test_clock_text_has_no_leading_zero(self, pc):
         with patch("pikaraoke.lib.playback_controller.datetime") as clock:

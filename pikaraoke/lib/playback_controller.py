@@ -13,6 +13,7 @@ from flask_babel import _
 
 from pikaraoke.lib.events import EventSystem
 from pikaraoke.lib.preference_manager import PreferenceManager
+from pikaraoke.lib.tv.queue_view import QueueView
 from pikaraoke.lib.tv.state import OverlayState, QueuedSong, ScreenMode
 from pikaraoke.lib.tv.timeline import TvTimeline
 
@@ -98,6 +99,7 @@ class PlaybackController:
         self.timeline = TvTimeline()
         # Injected by Karaoke after queue_manager is available
         self._get_queue_preview: Callable[[], tuple[QueuedSong, ...]] = lambda: ()
+        self._get_queue_view: Callable[[], QueueView] = QueueView
         # Subtitle availability (mutable dict, not class-level default)
         self.now_playing_subs_available: dict[str, bool] = {"ass": False, "srt": False}
 
@@ -395,6 +397,9 @@ class PlaybackController:
             overlay_scale=self.preferences.get_number("overlay_scale", 0.5, 2.0),
             overlay_margin=int(self.preferences.get_number("overlay_margin", 0, 40)),
             clock_text=datetime.now().strftime("%I:%M %p").lstrip("0"),
+            queue=self._get_queue_view(),
+            timeline=self.timeline.snapshot(),
+            song_countdown=int(self.preferences.get_number("song_countdown", 0, 99)),
         )
 
     def refresh_overlays(self) -> None:

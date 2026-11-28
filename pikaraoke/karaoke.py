@@ -37,6 +37,7 @@ from pikaraoke.lib.queue_hold import QueueHold
 from pikaraoke.lib.queue_manager import QueueManager
 from pikaraoke.lib.singers import SingerRegistry
 from pikaraoke.lib.song_manager import SongManager, split_title
+from pikaraoke.lib.tv.queue_view import QueueView, queue_view
 from pikaraoke.lib.tv.state import QueuedSong
 from pikaraoke.lib.tv.timeline import song_key
 from pikaraoke.lib.youtube_dl import get_youtubedl_version, upgrade_youtubedl
@@ -329,6 +330,7 @@ class Karaoke:
                 QueuedSong(title=item["title"], singer=item["user"])
                 for item in self.queue_manager.upcoming(5)
             )
+            self.playback_controller._get_queue_view = self._build_queue_view
             self.mpv_controller.set_overlay_state_provider(
                 self.playback_controller.build_overlay_state
             )
@@ -343,6 +345,12 @@ class Karaoke:
             logging.info("No existing database found, scanning song directory")
             result = self._scanner.scan(self.download_path)
             self._apply_scan_result(result)
+
+    def _build_queue_view(self) -> QueueView:
+        """The queue as the TV's screen between songs shows it, read in one go under the lock."""
+        with self.queue_manager.lock:
+            upcoming = self.queue_manager.upcoming(1)
+            return queue_view(self.queue_manager.queue, upcoming[0] if upcoming else None)
 
     def _apply_scan_result(self, result: ScanResult) -> None:
         """Update SongList and emit notifications after a scan."""

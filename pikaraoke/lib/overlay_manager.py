@@ -14,7 +14,8 @@ import traceback
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Callable, Sequence
 
-from pikaraoke.lib.tv.screens import Layer, compute_layers, qr_placement
+from pikaraoke.lib.tv.layer import Layer
+from pikaraoke.lib.tv.screens import compute_layers, qr_placement
 from pikaraoke.lib.tv.state import OverlayState
 
 if TYPE_CHECKING:
