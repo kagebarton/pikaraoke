@@ -10,6 +10,7 @@ from flask_smorest import Blueprint
 
 from pikaraoke.lib.current_app import get_karaoke_instance, is_admin
 from pikaraoke.lib.library_status import POOR_GUESSED_SHARE
+from pikaraoke.lib.song_manager import split_title
 from pikaraoke.lib.source_names import origin_names, qualified_name
 from pikaraoke.routes.library import needs_pick_subline
 from pikaraoke.routes.song_info import posted_song
@@ -19,10 +20,18 @@ _ = flask_babel.gettext
 processing_bp = Blueprint("processing", __name__)
 
 
+def _titled(rows: list[dict]) -> list[dict]:
+    """Each row with its title split into ``artist`` and ``song``, as Queue's rows are."""
+    for row in rows:
+        row["artist"], row["song"] = split_title(row["title"])
+    return rows
+
+
 @processing_bp.route("/processing")
 def processing():
     """Processing pipeline monitoring page."""
     k = get_karaoke_instance()
+    names = origin_names()
     return render_template(
         "processing.html",
         site_title=getattr(k, "preferences", None)
@@ -31,7 +40,11 @@ def processing():
         title="Processing",
         poor_share=round(POOR_GUESSED_SHARE * 100),
         lyric_sources={
-            origin: qualified_name(name, origin=origin) for origin, name in origin_names().items()
+            origin: qualified_name(name, origin=origin) for origin, name in names.items()
+        },
+        lyric_sources_edited={
+            origin: qualified_name(name, origin=origin, edited=True)
+            for origin, name in names.items()
         },
     )
 
@@ -42,7 +55,7 @@ def processing_status():
     if not is_admin():
         return jsonify([])
     k = get_karaoke_instance()
-    return jsonify(k.pipeline_tracker.get_status())
+    return jsonify(_titled(k.pipeline_tracker.get_status()))
 
 
 @processing_bp.route("/processing/attention")
@@ -59,7 +72,7 @@ def processing_attention():
     for row in rows:
         if row["state"] == "needs_pick":
             row["subline"] = needs_pick_subline(row["source"], row["reason"])
-    return jsonify(rows)
+    return jsonify(_titled(rows))
 
 
 @processing_bp.route("/processing/song/retry", methods=["POST"])

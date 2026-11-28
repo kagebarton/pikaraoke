@@ -233,6 +233,7 @@ var T = {
   elapsedH: {{ _('%(h)s h %(m)s min', h='{h}', m='{m}') | tojson }},
   guessed: {{ _('%(guessed)s of %(n)s lines guessed', guessed='{guessed}', n='{n}') | tojson }},
   lyricSources: {{ lyric_sources | tojson }},
+  lyricSourcesEdited: {{ lyric_sources_edited | tojson }},
   lyricNone: {{ _('No lyrics') | tojson }},
   lyricFile: {{ _('Lyrics file') | tojson }},
   dbUnfinished: {{ _("Didn't finish processing") | tojson }},
@@ -333,12 +334,12 @@ function fmtAgo(seconds) {
   return fill(T.dayAgo, { n: Math.floor(seconds / 86400) });
 }
 
-function lyricLabel(method) {
+function lyricLabel(method, edited) {
   if (!method) return '';
   if (method === 'transcribe' || method.indexOf('none') === 0) return T.lyricNone;
   if (method.indexOf('override') === 0) return T.lyricFile;
   // ``<origin>+<route>``: the origin names the source, as Song Info names it.
-  return T.lyricSources[method.split('+')[0]] || method;
+  return (edited ? T.lyricSourcesEdited : T.lyricSources)[method.split('+')[0]] || method;
 }
 
 function kindWord(row) {
@@ -449,7 +450,7 @@ function subline(row) {
   if (row.kind === 'download' && row.user) parts.push(escapeHtml(fill(T.by, { user: row.user })));
   if (row.group !== 'active' && row.finished_ago_s != null) parts.push(escapeHtml(fmtAgo(row.finished_ago_s)));
   if (row.processing_status === 'complete') {
-    var lyrics = lyricLabel(row.lyric_method);
+    var lyrics = lyricLabel(row.lyric_method, row.edited);
     if (lyrics) parts.push(escapeHtml(lyrics));
     if (row.guessed != null) {
       parts.push('<span class="pr-warn">' + escapeHtml(fill(T.guessed, { guessed: row.guessed, n: row.line_count })) + '</span>');
@@ -508,7 +509,7 @@ function stateKeyOf(row, extra) {
   var key = rowKey(row);
   return [
     row.group, row.position, row.download_status, row.processing_status, row.processing_phase,
-    row.song_path, row.error_message, (row.actions || []).join(','), row.lyric_method, row.guessed,
+    row.song_path, row.error_message, (row.actions || []).join(','), row.lyric_method, row.edited, row.guessed,
     row.state, row.reason, row.source, row.finished_ago_s == null ? '' : fmtAgo(row.finished_ago_s),
     state.expanded[key] ? 1 : 0, state.confirming[key] || '', extra || ''
   ].join('|');

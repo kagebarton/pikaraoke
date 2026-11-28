@@ -1345,7 +1345,7 @@ class TestPoorSongNumbers:
         [row] = tracker.get_status()
 
         assert row["processing_status"] == "complete"
-        assert (row["guessed"], row["line_count"]) == (None, None)
+        assert (row["guessed"], row["line_count"], row["edited"]) == (None, None, False)
 
     def test_a_bundle_with_a_count_that_is_not_a_number_does_not_fail_the_finished_job(
         self, tmp_path
@@ -1358,7 +1358,7 @@ class TestPoorSongNumbers:
         [row] = tracker.get_status()
 
         assert row["processing_status"] == "complete"
-        assert (row["guessed"], row["line_count"]) == (None, None)
+        assert (row["guessed"], row["line_count"], row["edited"]) == (None, None, False)
 
     def test_a_song_with_no_bundle_carries_no_numbers(self):
         tracker = _make_tracker()
@@ -1368,6 +1368,52 @@ class TestPoorSongNumbers:
         [row] = tracker.get_status()
 
         assert (row["guessed"], row["line_count"]) == (None, None)
+
+
+class TestEditedLyrics:
+    """A finished row says whether its run timed an admin's word edit, as Song Info does."""
+
+    def test_a_finished_row_says_the_run_timed_an_edit(self):
+        tracker = _make_tracker()
+        _announce_processing(tracker)
+        status = MagicMock(edited=True, poor=False)
+
+        with patch("pikaraoke.lib.pipeline_tracker.song_status", return_value=status):
+            tracker._events.emit(
+                "processing_complete", {"song_path": LIB_PATH, "lyric_method": "genius+joint"}
+            )
+        [row] = tracker.get_status()
+
+        assert (row["processing_status"], row["edited"]) == ("complete", True)
+
+    def test_a_row_is_not_edited_by_default(self, tmp_path):
+        tracker = _make_tracker()
+        path = TestPoorSongNumbers.song_with_bundle(tmp_path, line_count=20, lines_with_words=19)
+        _announce_processing(tracker, path)
+
+        tracker._events.emit("processing_complete", {"song_path": path, "lyric_method": None})
+        [row] = tracker.get_status()
+
+        assert row["edited"] is False
+
+    def test_an_edit_does_not_hide_the_poor_song_numbers(self):
+        tracker = _make_tracker()
+        _announce_processing(tracker)
+        status = MagicMock(edited=True, poor=True, guessed=8, line_count=20)
+
+        with patch("pikaraoke.lib.pipeline_tracker.song_status", return_value=status):
+            tracker._events.emit("processing_complete", {"song_path": LIB_PATH})
+        [row] = tracker.get_status()
+
+        assert (row["edited"], row["guessed"], row["line_count"]) == (True, 8, 20)
+
+    def test_a_row_that_has_not_finished_is_not_edited(self):
+        tracker = _make_tracker()
+        _announce_processing(tracker)
+
+        [row] = tracker.get_status()
+
+        assert row["edited"] is False
 
 
 # ---------------------------------------------------------------------------
@@ -1522,6 +1568,53 @@ def library_env():
         MagicMock(),
     )
     return karaoke, paths
+
+
+class TestSongAndArtist:
+    """Rows come split into ``artist`` and ``song``, the way Queue's rows are."""
+
+    @patch(f"{ROUTE_PREFIX}.is_admin", return_value=True)
+    @patch(f"{ROUTE_PREFIX}.get_karaoke_instance")
+    def test_a_regen_row_reads_the_artist_and_song_of_its_file_name(
+        self, mock_get_instance, mock_is_admin, client, library_env
+    ):
+        karaoke, _ = library_env
+        _queue_regen(karaoke.pipeline_tracker, "/songs/Artist - Song---abcdefghijk.mp4")
+        mock_get_instance.return_value = karaoke
+
+        [row] = json.loads(client.get("/processing/status").data)
+
+        assert (row["title"], row["artist"], row["song"]) == ("Artist - Song", "Artist", "Song")
+
+    @patch(f"{ROUTE_PREFIX}.is_admin", return_value=True)
+    @patch(f"{ROUTE_PREFIX}.get_karaoke_instance")
+    def test_a_title_with_no_split_is_all_song(
+        self, mock_get_instance, mock_is_admin, client, library_env
+    ):
+        karaoke, _ = library_env
+        _download_row(karaoke.pipeline_tracker, "Just A Title", url="https://x/1")
+        mock_get_instance.return_value = karaoke
+
+        [row] = json.loads(client.get("/processing/status").data)
+
+        assert (row["artist"], row["song"]) == ("", "Just A Title")
+
+    @patch(f"{ROUTE_PREFIX}.is_admin", return_value=True)
+    @patch(f"{ROUTE_PREFIX}.get_karaoke_instance")
+    def test_an_attention_row_carries_both_too(
+        self, mock_get_instance, mock_is_admin, client, library_env
+    ):
+        karaoke, _ = library_env
+        path = "/songs/Artist - Song---abcdefghijk.mp4"
+        karaoke.song_manager.songs.update([path])
+        karaoke.song_manager.get_paths_by_pipeline_state.side_effect = lambda states: (
+            [path] if "failed" in states else []
+        )
+        mock_get_instance.return_value = karaoke
+
+        [row] = json.loads(client.get("/processing/attention").data)
+
+        assert (row["title"], row["artist"], row["song"]) == ("Artist - Song", "Artist", "Song")
 
 
 class TestAttentionRoute:
