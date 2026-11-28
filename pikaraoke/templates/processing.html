@@ -95,7 +95,7 @@
   .pr-run .pr-btn { flex: none; gap: 6px; padding: 0 16px; font-size: 15px; }
   .pr-box { display: flex; flex-direction: column; gap: 10px; padding: 12px; border-radius: 8px; background: var(--dark-bg-secondary); }
   .pr-box label { font-size: 15px; color: var(--dark-text-light); }
-  .pr-box .input { height: 44px; border-radius: 6px; background-color: var(--dark-bg-primary); color: var(--dark-text-primary); font-size: 15px; }
+  .pr-box .input { height: 44px; border-radius: 6px; background-color: var(--dark-bg-primary); color: var(--dark-text-primary); }
 </style>
 {% endblock %}
 
@@ -617,7 +617,8 @@ function nowBox(row) {
   var html = '<div class="pr-now-top"><span class="pr-strip is-' + (cancelling ? 'red' : 'blue') + '"></span>' +
     '<div class="pr-line">' + mainHtml(row, false) + chevronHtml(row, open) + '</div></div>' +
     '<div class="pr-phase"><span class="pr-spin"></span><span class="pr-phase-text">' +
-    escapeHtml(upperFirst(word)) + ' · <span id="pr-now-elapsed"></span></span></div>' +
+    escapeHtml(upperFirst(word)) + (cancelling ? '' : ' · <span id="pr-now-elapsed"></span>') +
+    '</span></div>' +
     stepsHtml(row) + (open ? detailHtml(row) : '');
   return { key: key, state: stateKeyOf(row, word), html: html };
 }
