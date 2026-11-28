@@ -297,7 +297,9 @@ class MpvController:
     def quit(self) -> None:
         """Shut down the libmpv instance cleanly."""
         self.is_running = False
-        self._overlay_manager.stop()  # before the player goes: no frame may reach a closed mpv
+        # Before the player goes: no frame may reach a closed mpv. A render thread stuck in a
+        # frame may still be using the handle, so it is left for process exit, not terminated.
+        overlay_stopped = self._overlay_manager.stop()
         p = self._player
         if p is not None:
             self._player = None
@@ -306,10 +308,11 @@ class MpvController:
                 p.wait_for_shutdown()
             except Exception:
                 log.debug("mpv quit/wait_for_shutdown raised during teardown", exc_info=True)
-            try:
-                p.terminate()
-            except Exception:
-                log.debug("mpv terminate raised during teardown", exc_info=True)
+            if overlay_stopped:
+                try:
+                    p.terminate()
+                except Exception:
+                    log.debug("mpv terminate raised during teardown", exc_info=True)
         log.info("MPV stopped")
 
     # ── Observer callbacks ─────────────────────────────────────────────────────

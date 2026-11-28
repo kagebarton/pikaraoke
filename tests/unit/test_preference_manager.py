@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import os
 import tempfile
+import threading
 
 import pytest
 
@@ -465,6 +466,39 @@ def test_set_preserves_existing_preferences_across_instances(temp_config_file):
     assert prefs3.get("volume") == 0.5
     assert prefs3.get("splash_delay") == 10
     assert prefs3.get("high_quality") is True
+
+
+def test_a_read_from_another_thread_during_set_cannot_revert_it(temp_config_file):
+    """The TV overlay thread reads preferences while a Flask thread saves one.
+
+    Both share one parser that every call re-reads config.ini into. A read that lands after
+    set() changed the parser but before it wrote the file would load the old value back, and
+    set() would then write that old value. The read is forced into exactly that gap.
+    """
+    prefs = PreferenceManager(temp_config_file)
+    prefs.set("overlay_scale", "1.0")
+
+    parser_set = prefs._config_obj.set
+    readers: list[threading.Thread] = []
+    reader_values: list = []
+
+    def set_then_read_elsewhere(*args, **kwargs):
+        parser_set(*args, **kwargs)
+        reader = threading.Thread(
+            target=lambda: reader_values.append(prefs.get_or_default("overlay_scale"))
+        )
+        readers.append(reader)
+        reader.start()
+        reader.join(timeout=0.2)  # with the lock, the reader waits for set() to finish
+
+    prefs._config_obj.set = set_then_read_elsewhere
+    ok, _ = prefs.set("overlay_scale", "1.5")
+    prefs._config_obj.set = parser_set
+
+    readers[0].join(timeout=2)
+    assert ok
+    assert PreferenceManager(temp_config_file).get("overlay_scale") == 1.5
+    assert reader_values == [1.5]
 
 
 # --- Tests for target object synchronization ---

@@ -180,10 +180,19 @@ def test_start_runs_the_overlay_thread_and_quit_stops_it(started):
 
 def test_quit_stops_the_overlay_thread_before_closing_the_player(controller):
     order = []
-    controller._overlay_manager.stop = lambda: order.append("overlay stopped")
+    controller._overlay_manager.stop = lambda: order.append("overlay stopped") or True
     controller._player.quit.side_effect = lambda *_: order.append("player quit")
     controller.quit()
     assert order == ["overlay stopped", "player quit"]
+
+
+def test_quit_leaves_the_handle_alone_while_the_overlay_thread_is_stuck(controller):
+    player = controller._player
+    controller._overlay_manager.stop = lambda: False
+    controller.quit()
+    player.quit.assert_called_once()
+    player.terminate.assert_not_called()
+    assert controller._player is None
 
 
 def test_tick_overlays_wakes_the_overlay_thread(controller):
