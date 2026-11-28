@@ -14,6 +14,7 @@ from flask_babel import _
 from pikaraoke.lib.events import EventSystem
 from pikaraoke.lib.preference_manager import PreferenceManager
 from pikaraoke.lib.tv.state import OverlayState, QueuedSong, ScreenMode
+from pikaraoke.lib.tv.timeline import TvTimeline
 
 if TYPE_CHECKING:
     from pikaraoke.lib.mpv_controller import MpvController
@@ -94,6 +95,7 @@ class PlaybackController:
         self.mpv = mpv
         self.get_loudnorm_offset = get_loudnorm_offset
         self._playback_lock = threading.Lock()
+        self.timeline = TvTimeline()
         # Injected by Karaoke after queue_manager is available
         self._get_queue_preview: Callable[[], tuple[QueuedSong, ...]] = lambda: ()
         # Subtitle availability (mutable dict, not class-level default)
@@ -390,21 +392,10 @@ class PlaybackController:
             dual_stem=self.now_playing_dual_stem,
             vocal_volume=self.now_playing_vocal_volume,
             singer_name=self.now_playing_user or "",
-            overlay_scale=self._numeric_pref("overlay_scale", 0.5, 2.0),
-            overlay_margin=int(self._numeric_pref("overlay_margin", 0, 40)),
+            overlay_scale=self.preferences.get_number("overlay_scale", 0.5, 2.0),
+            overlay_margin=int(self.preferences.get_number("overlay_margin", 0, 40)),
             clock_text=datetime.now().strftime("%I:%M %p").lstrip("0"),
         )
-
-    def _numeric_pref(self, key: str, low: float, high: float) -> float:
-        """A numeric preference held to ``low``-``high``; its default if the saved value is no number.
-
-        A cleared number box on the settings page saves an empty string, and one bad frame
-        would otherwise stop the TV overlay updating.
-        """
-        value = self.preferences.get_or_default(key)
-        if isinstance(value, bool) or not isinstance(value, (int, float)):
-            value = PreferenceManager.DEFAULTS[key]
-        return min(high, max(low, value))
 
     def refresh_overlays(self) -> None:
         """Force an immediate overlay re-render outside the poll cycle.

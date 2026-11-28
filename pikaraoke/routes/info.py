@@ -73,7 +73,7 @@ def info():
         hide_now_playing_overlay=k.hide_now_playing_overlay,
         overlay_scale=k.preferences.get_or_default("overlay_scale"),
         overlay_margin=k.preferences.get_or_default("overlay_margin"),
-        splash_delay=k.splash_delay,
+        song_countdown=k.song_countdown,
         normalize_audio=k.normalize_audio,
         high_quality=k.high_quality,
         subtitle_delay=k.preferences.get_or_default("subtitle_delay"),

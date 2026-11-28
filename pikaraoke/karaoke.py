@@ -38,8 +38,12 @@ from pikaraoke.lib.queue_manager import QueueManager
 from pikaraoke.lib.singers import SingerRegistry
 from pikaraoke.lib.song_manager import SongManager, split_title
 from pikaraoke.lib.tv.state import QueuedSong
+from pikaraoke.lib.tv.timeline import song_key
 from pikaraoke.lib.youtube_dl import get_youtubedl_version, upgrade_youtubedl
 from pikaraoke.version import __version__ as VERSION
+
+# How often the countdown before a song looks at the queue, so a change shows within this long.
+_COUNTDOWN_POLL_S = 0.1
 
 
 class Karaoke:
@@ -105,7 +109,7 @@ class Karaoke:
         limit_user_songs_by: int | None = None,
         normalize_audio: bool | None = None,
         hide_clock: bool | None = None,
-        splash_delay: int | None = None,
+        song_countdown: int | None = None,
         blocked_processing_words: str | None = None,
         subtitle_delay: float | None = None,
         audio_delay: float | None = None,
@@ -126,7 +130,7 @@ class Karaoke:
             volume: Default volume level (0.0 to 1.0).
             normalize_audio: Apply loudness normalization.
             log_level: Logging level (e.g., logging.DEBUG).
-            splash_delay: Seconds to wait between songs.
+            song_countdown: Seconds the TV counts down before the next song starts.
             youtubedl_proxy: Proxy URL for yt-dlp.
             logo_path: Custom logo image path.
             hide_now_playing_overlay: Hide now playing and up next overlays.
@@ -150,6 +154,7 @@ class Karaoke:
         # Seed blank placeholders for config-only settings (download_path,
         # admin_password) so they're discoverable in config.ini.
         self.preferences.scaffold_hidden_settings()
+        self.preferences.migrate_splash_delay()
 
         # Platform-specific initializations
         self.platform = get_platform()
@@ -672,6 +677,27 @@ class Karaoke:
         if self.socketio:
             self.socketio.emit("now_playing", self.get_now_playing(), namespace="/")
 
+    def _count_down(self) -> bool:
+        """Count down on the TV before the next song, and say whether the song may start.
+
+        The countdown starts over whenever a different song becomes next (the queue was
+        reordered, the next song was paused or removed). Returns False, with the countdown
+        cleared, when no song can play any more or the app is stopping.
+        """
+        timeline = self.playback_controller.timeline
+        while self.running:
+            upcoming = self.queue_manager.upcoming(1)
+            if not upcoming:
+                break
+            key = song_key(upcoming[0])
+            if timeline.snapshot().countdown_key != key:
+                timeline.start_countdown(key, self.preferences.get_number("song_countdown", 0, 99))
+            if timeline.snapshot().countdown_left <= 0:
+                return True
+            time.sleep(_COUNTDOWN_POLL_S)
+        timeline.clear_countdown()
+        return False
+
     def run(self) -> None:
         """Main run loop - processes queue and plays songs.
 
@@ -702,28 +728,23 @@ class Karaoke:
                     and not self.playback_controller.is_playing
                 ):
                     self.reset_now_playing()
-                    # Splash delay between songs
-                    splash_delay = self.preferences.get_or_default("splash_delay")
-                    i = 0
-                    while i < (splash_delay * 1000):
-                        self.handle_run_loop()
-                        i += self.loop_interval
+                    if self._count_down():
+                        # Pop song before playback to avoid UI flicker
+                        song = self.queue_manager.pop_next()
+                        if song:
+                            singer = self.singers.settings_for(song["user"])
+                            result = self.playback_controller.play_file(
+                                song["file"],
+                                song["user"],
+                                singer.semitones,
+                                singer.vocal_volume,
+                                singer.sub_mode,
+                            )
 
-                    # Pop song before playback to avoid UI flicker
-                    song = self.queue_manager.pop_next()
-                    if not song:
-                        continue
-                    singer = self.singers.settings_for(song["user"])
-                    result = self.playback_controller.play_file(
-                        song["file"],
-                        song["user"],
-                        singer.semitones,
-                        singer.vocal_volume,
-                        singer.sub_mode,
-                    )
-
-                    if not result.success and result.error:
-                        self.log_and_send(result.error, "danger")
+                            if not result.success and result.error:
+                                self.log_and_send(result.error, "danger")
+                        # The TV kept the countdown on screen until the song took over
+                        self.playback_controller.timeline.clear_countdown()
 
                 self.handle_run_loop()
             except KeyboardInterrupt:
