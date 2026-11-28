@@ -423,6 +423,12 @@ class TestProcessingPage:
         steps = re.search(r"  steps: \[(.*?)\],\n", body, re.S).group(1)
         assert re.findall(r'"([^"]*)"', steps) == ["Download", "Vocals", "Lyrics"]
 
+    def test_a_cancelling_job_says_cancelling_alone_with_no_elapsed_time(self, env):
+        body = get(env, "/processing", admin=True).get_data(as_text=True)
+
+        assert "(cancelling ? '' : ' · <span id=\"pr-now-elapsed\"></span>')" in body
+        assert body.count('id="pr-now-elapsed"') == 1
+
     def test_second_third_and_the_rest_come_from_the_pages_language_with_english_as_fallback(
         self, env
     ):
