@@ -1432,7 +1432,7 @@ class TestCancelWhilePreparing:
             assert scene.preparing.wait(timeout=5)
             seen["job"] = scene.mgr.get_active_job()
             seen["phase"] = scene.mgr.get_active_phase()
-            seen["row"] = scene.tracker.get_status(admin=True)[0]
+            seen["row"] = scene.tracker.get_status()[0]
             seen["requeue"] = scene.mgr.enqueue_regen(scene.regen)
             scene.release.set()
 
@@ -1455,9 +1455,9 @@ class TestCancelWhilePreparing:
 
         def cancel_while_preparing():
             assert scene.preparing.wait(timeout=5)
-            row = scene.tracker.get_status(admin=True)[0]
+            row = scene.tracker.get_status()[0]
             seen["cancel_accepted"] = scene.tracker.cancel(row["id"])
-            seen["status"] = scene.tracker.get_status(admin=True)[0]["processing_status"]
+            seen["status"] = scene.tracker.get_status()[0]["processing_status"]
             scene.release.set()
 
         _drive_loop(scene.mgr, cancelled, during=cancel_while_preparing)
@@ -1465,7 +1465,7 @@ class TestCancelWhilePreparing:
         assert seen == {"cancel_accepted": True, "status": "cancelling"}
         mock_orchestrator.run_one_async.assert_not_called()
         mock_orchestrator.cancel_active.assert_not_called()
-        assert scene.tracker.get_status(admin=True) == []
+        assert scene.tracker.get_status() == []
         scene.sm.delete.assert_not_called()
         scene.sm.set_pipeline_state.assert_not_called()
         assert not scene.mgr._cancelled_paths
@@ -1479,7 +1479,7 @@ class TestCancelWhilePreparing:
 
         def cancel_then_process_again():
             assert scene.preparing.wait(timeout=5)
-            row = scene.tracker.get_status(admin=True)[0]
+            row = scene.tracker.get_status()[0]
             assert scene.tracker.cancel(row["id"])
             scene.release.set()
             assert cancelled.wait(timeout=5)
@@ -1497,7 +1497,7 @@ class TestCancelWhilePreparing:
 
         def cancel_while_preparing():
             assert scene.preparing.wait(timeout=5)
-            row = scene.tracker.get_status(admin=True)[0]
+            row = scene.tracker.get_status()[0]
             assert scene.tracker.cancel(row["id"])
             assert not lrc.exists()
             scene.release.set()
@@ -1513,13 +1513,13 @@ class TestCancelWhilePreparing:
 
         def cancel_while_preparing():
             assert scene.preparing.wait(timeout=5)
-            row = scene.tracker.get_status(admin=True)[0]
+            row = scene.tracker.get_status()[0]
             assert scene.tracker.cancel(row["id"])
             scene.release.set()
 
         _drive_loop(scene.mgr, errored, during=cancel_while_preparing)
 
-        (row,) = scene.tracker.get_status(admin=True)
+        (row,) = scene.tracker.get_status()
         assert row["processing_status"] == "error"
         assert row["error_message"] == "The YouTube caption has gone."
         assert "retry" in row["actions"] and "dismiss" in row["actions"]
@@ -1551,7 +1551,7 @@ class TestAFailedRowWhileTheJobCleansUp:
         def read_and_cancel_in_the_window():
             assert in_window.wait(timeout=5)
             seen["active"] = mgr.get_active_job()
-            row = tracker.get_status(admin=True)[0]
+            row = tracker.get_status()[0]
             seen["status"] = row["processing_status"]
             seen["cancel_accepted"] = tracker.cancel(row["id"])
             release.set()
@@ -1560,7 +1560,7 @@ class TestAFailedRowWhileTheJobCleansUp:
 
         assert seen["active"] is not None  # the window is real
         assert (seen["status"], seen["cancel_accepted"]) == ("error", False)
-        (row,) = tracker.get_status(admin=True)
+        (row,) = tracker.get_status()
         assert row["processing_status"] == "error"
         assert "retry" in row["actions"]
 

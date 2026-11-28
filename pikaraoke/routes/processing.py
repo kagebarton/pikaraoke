@@ -2,12 +2,10 @@
 
 from __future__ import annotations
 
-import json
 import logging
-from urllib.parse import unquote
 
 import flask_babel
-from flask import jsonify, render_template, request
+from flask import jsonify, render_template
 from flask_smorest import Blueprint
 
 from pikaraoke.lib.current_app import get_karaoke_instance, is_admin
@@ -21,11 +19,6 @@ _ = flask_babel.gettext
 processing_bp = Blueprint("processing", __name__)
 
 
-def _cookie_user() -> str:
-    """The guest's name from the `user` cookie, which the page stores percent-encoded."""
-    return unquote(request.cookies.get("user", ""))
-
-
 @processing_bp.route("/processing")
 def processing():
     """Processing pipeline monitoring page."""
@@ -36,7 +29,6 @@ def processing():
         and k.preferences.get("site_name")
         or "PiKaraoke",
         title="Processing",
-        admin=is_admin(),
         poor_share=round(POOR_GUESSED_SHARE * 100),
         lyric_sources={
             origin: qualified_name(name, origin=origin) for origin, name in origin_names().items()
@@ -46,13 +38,11 @@ def processing():
 
 @processing_bp.route("/processing/status")
 def processing_status():
-    """Get the status of all pipeline items."""
+    """Get the status of all pipeline items (admin only; guests get none)."""
+    if not is_admin():
+        return jsonify([])
     k = get_karaoke_instance()
-    items = k.pipeline_tracker.get_status(
-        admin=is_admin(),
-        user=_cookie_user(),
-    )
-    return json.dumps(items)
+    return jsonify(k.pipeline_tracker.get_status())
 
 
 @processing_bp.route("/processing/attention")
@@ -88,29 +78,6 @@ def retry_song():
         )
     k.processing_manager.enqueue(song)
     return jsonify({"success": True})
-
-
-@processing_bp.route("/processing/user/cancel", methods=["POST"])
-def user_cancel_item():
-    """Let a user cancel their own pipeline item."""
-    k = get_karaoke_instance()
-    item_id = request.form.get("id", "")
-    user = _cookie_user()
-    if not user:
-        logging.warning("User cancel rejected: no user cookie (item_id=%s)", item_id)
-        return jsonify({"success": False, "error": _("Not owner")}), 403
-    owner = k.pipeline_tracker.get_item_user(item_id)
-    if owner is None or owner != user:
-        logging.warning(
-            "User cancel rejected: cookie user %r != owner %r (item_id=%s)",
-            user,
-            owner,
-            item_id,
-        )
-        return jsonify({"success": False, "error": _("Not owner")}), 403
-    logging.info("User cancel request: item_id=%s user=%s", item_id, user)
-    success = k.pipeline_tracker.cancel(item_id)
-    return jsonify({"success": success})
 
 
 @processing_bp.route("/processing/<item_id>/cancel", methods=["POST"])

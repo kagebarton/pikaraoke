@@ -1,4 +1,4 @@
-"""Tests for processing routes — ownership gating, admin-only endpoints, user cancel."""
+"""Tests for the processing routes and the pipeline tracker behind them."""
 
 import json
 from pathlib import Path
@@ -56,20 +56,6 @@ def app():
 def client(app):
     """Create a test client."""
     return app.test_client()
-
-
-class TestGetItemUser:
-    """Tests for PipelineTracker.get_item_user()."""
-
-    def test_returns_user_for_known_item(self):
-        tracker = _make_tracker()
-        item = PipelineItem(title="Test Song", url="https://example.com", user="Alice")
-        tracker._items.append(item)
-        assert tracker.get_item_user(item.id) == "Alice"
-
-    def test_returns_none_for_unknown_item(self):
-        tracker = _make_tracker()
-        assert tracker.get_item_user("nonexistent-id") is None
 
 
 class TestAdminCancelEndpoint:
@@ -164,214 +150,6 @@ class TestAdminRemoveEndpoint:
         assert data["success"] is True
 
 
-class TestUserCancelEndpoint:
-    """Tests for POST /processing/user/cancel (user self-cancel)."""
-
-    @patch(f"{ROUTE_PREFIX}._", side_effect=lambda x: x)
-    @patch(f"{ROUTE_PREFIX}.get_karaoke_instance")
-    def test_user_cancel_own_item_succeeds(self, mock_get_instance, mock_gettext, client):
-        """User with matching cookie can cancel their own item."""
-        tracker = _make_tracker()
-        item = PipelineItem(title="My Song", url="https://example.com", user="Alice")
-        item.download_status = "active"
-        tracker._items.append(item)
-
-        mock_karaoke = MagicMock()
-        mock_karaoke.pipeline_tracker = tracker
-        mock_get_instance.return_value = mock_karaoke
-
-        # Flask test client sets cookies via the setter interface
-        with client.session_transaction():
-            pass
-        client.set_cookie("user", "Alice")
-
-        response = client.post(
-            "/processing/user/cancel",
-            data={"id": item.id},
-        )
-
-        assert response.status_code == 200
-        data = json.loads(response.data)
-        assert data["success"] is True
-
-    @patch(f"{ROUTE_PREFIX}._", side_effect=lambda x: x)
-    @patch(f"{ROUTE_PREFIX}.get_karaoke_instance")
-    def test_user_cancel_other_users_item_fails(self, mock_get_instance, mock_gettext, client):
-        """User cannot cancel another user's item — cookie doesn't match."""
-        tracker = _make_tracker()
-        item = PipelineItem(title="Their Song", url="https://example.com", user="Bob")
-        item.download_status = "active"
-        tracker._items.append(item)
-
-        mock_karaoke = MagicMock()
-        mock_karaoke.pipeline_tracker = tracker
-        mock_get_instance.return_value = mock_karaoke
-
-        client.set_cookie("user", "Alice")
-
-        response = client.post(
-            "/processing/user/cancel",
-            data={"id": item.id},
-        )
-
-        assert response.status_code == 403
-        data = json.loads(response.data)
-        assert data["success"] is False
-
-    @patch(f"{ROUTE_PREFIX}._", side_effect=lambda x: x)
-    @patch(f"{ROUTE_PREFIX}.get_karaoke_instance")
-    def test_spoof_form_field_ignored(self, mock_get_instance, mock_gettext, client):
-        """Server reads identity from cookie, not form data.
-
-        Attacker posts user=Bob in the form body but has user=Alice cookie.
-        The server must use the cookie, so this should fail with 403.
-        """
-        tracker = _make_tracker()
-        item = PipelineItem(title="Victim Song", url="https://example.com", user="Bob")
-        item.download_status = "active"
-        tracker._items.append(item)
-
-        mock_karaoke = MagicMock()
-        mock_karaoke.pipeline_tracker = tracker
-        mock_get_instance.return_value = mock_karaoke
-
-        client.set_cookie("user", "Alice")
-
-        # Form field "user" is deliberately included but must be ignored
-        response = client.post(
-            "/processing/user/cancel",
-            data={"id": item.id, "user": "Bob"},
-        )
-
-        assert response.status_code == 403
-        data = json.loads(response.data)
-        assert data["success"] is False
-        # The item must still be in the tracker — the spoof attempt must not
-        # have modified server-side state at all.
-        assert len(tracker._items) == 1
-        assert tracker._items[0].id == item.id
-
-    @patch(f"{ROUTE_PREFIX}._", side_effect=lambda x: x)
-    @patch(f"{ROUTE_PREFIX}.get_karaoke_instance")
-    def test_no_user_cookie_gets_403(self, mock_get_instance, mock_gettext, client):
-        """User with no user cookie at all gets 403 on user cancel."""
-        tracker = _make_tracker()
-        item = PipelineItem(title="Song", url="https://example.com", user="Alice")
-        item.download_status = "active"
-        tracker._items.append(item)
-
-        mock_karaoke = MagicMock()
-        mock_karaoke.pipeline_tracker = tracker
-        mock_get_instance.return_value = mock_karaoke
-
-        response = client.post(
-            "/processing/user/cancel",
-            data={"id": item.id},
-        )
-
-        assert response.status_code == 403
-        data = json.loads(response.data)
-        assert data["success"] is False
-
-    @patch(f"{ROUTE_PREFIX}._", side_effect=lambda x: x)
-    @patch(f"{ROUTE_PREFIX}.get_karaoke_instance")
-    def test_nonexistent_item_gets_403(self, mock_get_instance, mock_gettext, client):
-        """Cancel of a nonexistent item returns 403 (owner is None)."""
-        tracker = _make_tracker()
-
-        mock_karaoke = MagicMock()
-        mock_karaoke.pipeline_tracker = tracker
-        mock_get_instance.return_value = mock_karaoke
-
-        client.set_cookie("user", "Alice")
-
-        response = client.post(
-            "/processing/user/cancel",
-            data={"id": "nonexistent-id"},
-        )
-
-        assert response.status_code == 403
-
-    @patch(f"{ROUTE_PREFIX}._", side_effect=lambda x: x)
-    @patch(f"{ROUTE_PREFIX}.get_karaoke_instance")
-    def test_error_response_is_json(self, mock_get_instance, mock_gettext, client):
-        """User cancel error responses have application/json content type."""
-        tracker = _make_tracker()
-        mock_karaoke = MagicMock()
-        mock_karaoke.pipeline_tracker = tracker
-        mock_get_instance.return_value = mock_karaoke
-
-        response = client.post(
-            "/processing/user/cancel",
-            data={"id": "some-id"},
-        )
-
-        assert response.content_type.startswith("application/json")
-
-
-class TestEncodedNameCookie:
-    """The page stores a name with a space or an accent percent-encoded (Mary%20Ann)."""
-
-    ENCODED = "Jos%C3%A9%20Mary"
-    NAME = "José Mary"
-
-    def _karaoke_with_a_download_of(self, user):
-        tracker = _make_tracker()
-        item = PipelineItem(title="My Song", url="https://example.com", user=user)
-        item.download_status = "active"
-        tracker._items.append(item)
-        karaoke = MagicMock()
-        karaoke.pipeline_tracker = tracker
-        return karaoke, item
-
-    @patch(f"{ROUTE_PREFIX}.is_admin", return_value=False)
-    @patch(f"{ROUTE_PREFIX}.get_karaoke_instance")
-    def test_the_guests_row_is_theirs_on_the_status_page(self, mock_get_instance, _admin, client):
-        karaoke, _ = self._karaoke_with_a_download_of(self.NAME)
-        mock_get_instance.return_value = karaoke
-        client.set_cookie("user", self.ENCODED)
-
-        rows = json.loads(client.get("/processing/status").data)
-
-        assert [row["mine"] for row in rows] == [True]
-
-    @patch(f"{ROUTE_PREFIX}.is_admin", return_value=False)
-    @patch(f"{ROUTE_PREFIX}.get_karaoke_instance")
-    def test_another_guests_row_is_not_theirs(self, mock_get_instance, _admin, client):
-        karaoke, _ = self._karaoke_with_a_download_of("Someone Else")
-        mock_get_instance.return_value = karaoke
-        client.set_cookie("user", self.ENCODED)
-
-        rows = json.loads(client.get("/processing/status").data)
-
-        assert [row["mine"] for row in rows] == [False]
-
-    @patch(f"{ROUTE_PREFIX}._", side_effect=lambda x: x)
-    @patch(f"{ROUTE_PREFIX}.get_karaoke_instance")
-    def test_the_guest_can_cancel_their_own_row(self, mock_get_instance, _gettext, client):
-        karaoke, item = self._karaoke_with_a_download_of(self.NAME)
-        mock_get_instance.return_value = karaoke
-        client.set_cookie("user", self.ENCODED)
-
-        response = client.post("/processing/user/cancel", data={"id": item.id})
-
-        assert response.status_code == 200
-        assert json.loads(response.data)["success"] is True
-
-    @patch(f"{ROUTE_PREFIX}._", side_effect=lambda x: x)
-    @patch(f"{ROUTE_PREFIX}.get_karaoke_instance")
-    def test_the_encoded_cookie_cannot_cancel_another_guests_row(
-        self, mock_get_instance, _gettext, client
-    ):
-        karaoke, item = self._karaoke_with_a_download_of("Someone Else")
-        mock_get_instance.return_value = karaoke
-        client.set_cookie("user", self.ENCODED)
-
-        response = client.post("/processing/user/cancel", data={"id": item.id})
-
-        assert response.status_code == 403
-
-
 class TestProcessingSkippedEvent:
     """processing_skipped from ProcessingManager clears the item from PipelineTracker."""
 
@@ -410,40 +188,20 @@ class TestProcessingSkippedEvent:
 
 
 class TestActionsField:
-    """Server-computed actions list eliminates client-side auth re-derivation."""
+    """The server computes each row's actions, so the client never re-derives them."""
 
-    def test_cancel_action_for_active_download_owner(self):
-        """Owner sees 'cancel' when their item has an active download."""
-        tracker = _make_tracker()
-        item = PipelineItem(title="My Song", url="https://example.com", user="Alice")
-        item.download_status = "active"
-        tracker._items.append(item)
-
-        status = tracker.get_status(admin=False, user="Alice")
-        assert status[0]["actions"] == ["cancel"]
-
-    def test_cancel_action_hidden_for_non_owner(self):
-        """Non-owner non-admin sees no cancel for someone else's active download."""
+    def test_cancel_action_for_an_active_download(self):
+        """An active download offers 'cancel'."""
         tracker = _make_tracker()
         item = PipelineItem(title="Their Song", url="https://example.com", user="Bob")
         item.download_status = "active"
         tracker._items.append(item)
 
-        status = tracker.get_status(admin=False, user="Alice")
-        assert status[0]["actions"] == []
-
-    def test_admin_sees_cancel_for_any_item(self):
-        """Admin sees 'cancel' for any user's active download."""
-        tracker = _make_tracker()
-        item = PipelineItem(title="Their Song", url="https://example.com", user="Bob")
-        item.download_status = "active"
-        tracker._items.append(item)
-
-        status = tracker.get_status(admin=True, user="Alice")
+        status = tracker.get_status()
         assert status[0]["actions"] == ["cancel"]
 
-    def test_remove_action_admin_only_on_terminal_item(self):
-        """Admin sees 'remove' on a completed item; regular user does not."""
+    def test_remove_action_on_terminal_item(self):
+        """A completed download offers 'remove'."""
         tracker = _make_tracker()
         item = PipelineItem(title="Done Song", url="https://example.com", user="Bob")
         item.download_status = "complete"
@@ -451,11 +209,8 @@ class TestActionsField:
         item.song_path = "/songs/done.mp4"
         tracker._items.append(item)
 
-        admin_status = tracker.get_status(admin=True, user="Bob")
-        assert "remove" in admin_status[0]["actions"]
-
-        user_status = tracker.get_status(admin=False, user="Bob")
-        assert "remove" not in user_status[0]["actions"]
+        status = tracker.get_status()
+        assert "remove" in status[0]["actions"]
 
     def test_no_actions_while_cancelling(self):
         """No actions are available while an item is in cancelling state."""
@@ -465,11 +220,11 @@ class TestActionsField:
         item.processing_status = "cancelling"
         tracker._items.append(item)
 
-        status = tracker.get_status(admin=True, user="Alice")
+        status = tracker.get_status()
         assert status[0]["actions"] == []
 
     def test_cancel_on_processing_pending(self):
-        """Owner sees 'cancel' when their item is pending processing."""
+        """A song pending processing offers 'cancel'."""
         tracker = _make_tracker()
         item = PipelineItem(title="My Song", url="https://example.com", user="Alice")
         item.download_status = "complete"
@@ -479,11 +234,11 @@ class TestActionsField:
         # Make the processing manager report this song as pending
         tracker._processing_manager.pending_jobs = ["/songs/mine.mp4"]
 
-        status = tracker.get_status(admin=False, user="Alice")
-        assert status[0]["actions"] == ["cancel"]
+        status = tracker.get_status()
+        assert "cancel" in status[0]["actions"]
 
-    def test_admin_sees_cancel_and_remove_on_error_item(self):
-        """Admin sees both 'cancel' (matching error status) and 'remove' on an error item.
+    def test_an_error_item_offers_remove_not_cancel(self):
+        """An error item offers 'remove' and not 'cancel'.
 
         An error item has download_status=error which matches the remove condition
         (terminal). It does not match the cancel condition (active/pending).
@@ -496,9 +251,9 @@ class TestActionsField:
         item.error_message = "Download failed"
         tracker._items.append(item)
 
-        admin_status = tracker.get_status(admin=True, user="Bob")
-        assert "remove" in admin_status[0]["actions"]
-        assert "cancel" not in admin_status[0]["actions"]
+        status = tracker.get_status()
+        assert "remove" in status[0]["actions"]
+        assert "cancel" not in status[0]["actions"]
 
 
 class TestRemoveImpliesCancel:
@@ -631,7 +386,7 @@ class TestProcessingPhase:
         item.processing_status = "complete"
         tracker._items.append(item)
 
-        status = tracker.get_status(admin=False, user="Alice")
+        status = tracker.get_status()
         assert status[0]["processing_phase"] is None
 
     def test_phase_populated_when_active(self):
@@ -644,7 +399,7 @@ class TestProcessingPhase:
         tracker._processing_manager.get_active_job.return_value = "/songs/test.mp4"
         tracker._processing_manager.get_active_phase.return_value = "stem_separation"
 
-        status = tracker.get_status(admin=False, user="Alice")
+        status = tracker.get_status()
         assert status[0]["processing_status"] == "active"
         assert status[0]["processing_phase"] == "stem_separation"
 
@@ -659,12 +414,12 @@ class TestProcessingPhase:
 
         # First call: extract phase
         tracker._processing_manager.get_active_phase.return_value = "extract"
-        status = tracker.get_status(admin=False, user="Alice")
+        status = tracker.get_status()
         assert status[0]["processing_phase"] == "extract"
 
         # Second call: transcode phase
         tracker._processing_manager.get_active_phase.return_value = "transcode"
-        status = tracker.get_status(admin=False, user="Alice")
+        status = tracker.get_status()
         assert status[0]["processing_phase"] == "transcode"
 
     def test_phase_cleared_on_completion(self):
@@ -679,7 +434,7 @@ class TestProcessingPhase:
         # Simulate processing_complete event
         tracker._on_processing_complete({"song_path": "/songs/test.mp4", "lyric_method": None})
 
-        status = tracker.get_status(admin=False, user="Alice")
+        status = tracker.get_status()
         assert status[0]["processing_status"] == "complete"
         assert status[0]["processing_phase"] is None
 
@@ -694,7 +449,7 @@ class TestProcessingPhase:
 
         tracker._on_processing_error({"song_path": "/songs/test.mp4", "error": "boom"})
 
-        status = tracker.get_status(admin=False, user="Alice")
+        status = tracker.get_status()
         assert status[0]["processing_status"] == "error"
         assert status[0]["processing_phase"] is None
 
@@ -705,7 +460,7 @@ class TestProcessingPhase:
         # No song_path yet — download not complete
         tracker._items.append(item)
 
-        status = tracker.get_status(admin=False, user="Alice")
+        status = tracker.get_status()
         assert status[0]["processing_status"] == "waiting"
         assert status[0]["processing_phase"] is None
 
@@ -718,7 +473,7 @@ class TestProcessingPhase:
         tracker._items.append(item)
         tracker._processing_manager.pending_jobs = ["/songs/test.mp4"]
 
-        status = tracker.get_status(admin=False, user="Alice")
+        status = tracker.get_status()
         assert status[0]["processing_status"] == "pending"
         assert status[0]["processing_phase"] is None
 
@@ -732,7 +487,7 @@ class TestProcessingPhase:
         item.cancelling = True
         tracker._items.append(item)
 
-        status = tracker.get_status(admin=False, user="Alice")
+        status = tracker.get_status()
         assert status[0]["processing_status"] == "cancelling"
         assert status[0]["processing_phase"] is None
 
@@ -776,18 +531,12 @@ def _finished(tracker, kind="regen", status="complete", path=LIB_PATH):
 
 
 class TestRegenRows:
-    def test_a_regen_row_is_hidden_from_guests(self):
-        tracker = _make_tracker()
-        _queue_regen(tracker)
-
-        assert tracker.get_status(admin=False, user="Alice") == []
-
     def test_an_admin_sees_the_regen_row_with_its_kind_and_label(self):
         tracker = _make_tracker()
         item, _ = _queue_regen(tracker, label="Reprocess")
         tracker._processing_manager.pending_jobs = [LIB_PATH]
 
-        [row] = tracker.get_status(admin=True, user="Alice")
+        [row] = tracker.get_status()
 
         assert (row["kind"], row["label"], row["title"]) == ("regen", "Reprocess", "Library Song")
         assert row["song_path"] == LIB_PATH
@@ -807,7 +556,7 @@ class TestRegenRows:
         tracker = _make_tracker()
         item, _ = _queue_regen(tracker)
         tracker._processing_manager.pending_jobs = [LIB_PATH]
-        tracker.get_status(admin=True)  # derives "pending"
+        tracker.get_status()  # derives "pending"
 
         assert tracker.cancel(item.id) is True
 
@@ -819,7 +568,7 @@ class TestRegenRows:
         tracker = _make_tracker()
         item, _ = _queue_regen(tracker)
         tracker._processing_manager.get_active_job.return_value = LIB_PATH
-        tracker.get_status(admin=True)  # derives "active"
+        tracker.get_status()  # derives "active"
 
         assert tracker.cancel(item.id) is True
         tracker._events.emit("processing_cancelled", LIB_PATH)  # the run wound down
@@ -835,7 +584,7 @@ class TestRegenRows:
         item.song_path = "/songs/New---aaa111.mp4"
         tracker._items.append(item)
         tracker._processing_manager.pending_jobs = [item.song_path]
-        tracker.get_status(admin=True)
+        tracker.get_status()
 
         assert tracker.cancel(item.id) is True
 
@@ -848,7 +597,7 @@ class TestRegenRows:
         item.song_path = "/songs/New---aaa111.mp4"
         tracker._items.append(item)
         tracker._processing_manager.get_active_job.return_value = item.song_path
-        tracker.get_status(admin=True)
+        tracker.get_status()
         tracker.cancel(item.id)
 
         tracker._events.emit("processing_cancelled", item.song_path)
@@ -890,7 +639,7 @@ class TestCancelAnnouncesDownload:
         item.song_path = "/songs/New---aaa11111111.mp4"
         tracker._items.append(item)
         tracker._processing_manager.pending_jobs = [item.song_path]
-        tracker.get_status(admin=True)
+        tracker.get_status()
         cancelled = []
         tracker._events.on("download_cancelled", cancelled.append)
 
@@ -906,7 +655,7 @@ class TestCancelAnnouncesWaitingJob:
         tracker = _make_tracker()
         item = _announce_processing(tracker)
         tracker._processing_manager.pending_jobs = [LIB_PATH]
-        tracker.get_status(admin=True)  # derives "pending"
+        tracker.get_status()  # derives "pending"
         cancelled = []
         tracker._events.on("processing_cancelled", cancelled.append)
 
@@ -923,7 +672,7 @@ class TestCancelAnnouncesWaitingJob:
         QueueHold(queue_manager, tracker._events, MagicMock(), MagicMock())
         item = _announce_processing(tracker)
         tracker._processing_manager.pending_jobs = [LIB_PATH]
-        tracker.get_status(admin=True)  # derives "pending"
+        tracker.get_status()  # derives "pending"
         queue_manager.enqueue(LIB_PATH, "Alice", waiting="processing", log_action=False)
 
         assert tracker.cancel(item.id) is True
@@ -1017,7 +766,7 @@ class TestRowsThatFinish:
         tracker._events.emit("processing_error", {"song_path": failed.song_path, "error": "x"})
 
         assert done.finished_at is not None and failed.finished_at is not None
-        rows = {r["id"]: r for r in tracker.get_status(admin=True)}
+        rows = {r["id"]: r for r in tracker.get_status()}
         assert 0 <= rows[done.id]["finished_ago_s"] < 5
         assert rows[failed.id]["finished_ago_s"] is not None
 
@@ -1027,7 +776,7 @@ class TestRowsThatFinish:
         tracker._processing_manager.get_active_job.return_value = LIB_PATH
         tracker._processing_manager.get_active_elapsed_s.return_value = 12.5
 
-        [row] = tracker.get_status(admin=True)
+        [row] = tracker.get_status()
 
         assert row["finished_ago_s"] is None
         assert row["elapsed_s"] == 12.5
@@ -1043,7 +792,7 @@ class TestRowsThatFinish:
         ]
         tracker._processing_manager.get_active_elapsed_s.return_value = 3.0
 
-        rows = {r["song_path"]: r for r in tracker.get_status(admin=True)}
+        rows = {r["song_path"]: r for r in tracker.get_status()}
 
         assert rows["/songs/A---aaa111.mp4"]["elapsed_s"] == 3.0
         assert rows["/songs/B---bbb222.mp4"]["elapsed_s"] is None
@@ -1064,10 +813,10 @@ class TestRowsThatFinish:
         tracker._processing_manager.get_active_job.return_value = LIB_PATH
         tracker._processing_manager.pending_jobs = [LIB_PATH]
 
-        [during] = tracker.get_status(admin=True)
+        [during] = tracker.get_status()
         tracker._processing_manager.get_active_job.return_value = None
         tracker._processing_manager.pending_jobs = []
-        [after] = tracker.get_status(admin=True)
+        [after] = tracker.get_status()
 
         assert during["processing_status"] == status
         assert after["processing_status"] == status
@@ -1077,12 +826,12 @@ class TestRowsThatFinish:
         item, _ = _queue_regen(tracker)
         tracker._events.emit("processing_error", {"song_path": LIB_PATH, "error": "boom"})
         tracker._processing_manager.get_active_job.return_value = LIB_PATH
-        tracker.get_status(admin=True)
+        tracker.get_status()
 
         assert tracker.cancel(item.id) is False
         tracker._processing_manager.cancel_active.assert_not_called()
         tracker._processing_manager.get_active_job.return_value = None
-        [row] = tracker.get_status(admin=True)
+        [row] = tracker.get_status()
         assert row["processing_status"] == "error"
         assert "retry" in row["actions"]
 
@@ -1093,7 +842,7 @@ class TestRowActions:
         tracker = _make_tracker()
         item = _finished(tracker, kind, "complete")
 
-        [row] = tracker.get_status(admin=True)
+        [row] = tracker.get_status()
 
         assert "remove" not in row["actions"]
         assert "dismiss" in row["actions"]
@@ -1108,7 +857,7 @@ class TestRowActions:
         item.song_path = "/songs/Done---ddd444.mp4"
         tracker._items.append(item)
 
-        [row] = tracker.get_status(admin=True, user="Alice")
+        [row] = tracker.get_status()
 
         assert "remove" in row["actions"] and "dismiss" in row["actions"]
 
@@ -1117,49 +866,27 @@ class TestRowActions:
         _download_row(tracker, "Bad link", url="https://x/bad")
         tracker._events.emit("download_error", {"url": "https://x/bad", "error": "nope"})
 
-        [row] = tracker.get_status(admin=True)
+        [row] = tracker.get_status()
 
         assert "remove" not in row["actions"] and "dismiss" in row["actions"]
 
-    def test_guests_are_offered_none_of_the_new_actions(self):
-        tracker = _make_tracker()
-        item = PipelineItem(title="Done", url="", user="Alice")
-        item.download_status = "complete"
-        item.processing_status = "error"
-        item.song_path = "/songs/Done---ddd444.mp4"
-        tracker._items.append(item)
-
-        [row] = tracker.get_status(admin=False, user="Alice")
-
-        assert "dismiss" not in row["actions"] and "retry" not in row["actions"]
-
-    def test_a_process_row_is_hidden_from_guests(self):
-        tracker = _make_tracker()
-        _announce_processing(tracker)
-        tracker._processing_manager.pending_jobs = [LIB_PATH]
-
-        assert tracker.get_status(admin=False, user="") == []
-        assert tracker.get_status(admin=False, user="Alice") == []
-
-    def test_an_admin_is_offered_song_info_on_a_row_with_a_song_path_only(self):
+    def test_song_info_is_offered_on_a_row_with_a_song_path_only(self):
         tracker = _make_tracker()
         in_library = _announce_processing(tracker)
         waiting = PipelineItem(title="Waiting", url="https://example.com/v", user="Alice")
         tracker._items.append(waiting)
 
-        rows = {r["id"]: r for r in tracker.get_status(admin=True)}
-        guest_rows = {r["id"]: r for r in tracker.get_status(admin=False, user="Alice")}
+        rows = {r["id"]: r for r in tracker.get_status()}
 
         assert "song_info" in rows[in_library.id]["actions"]
         assert "song_info" not in rows[waiting.id]["actions"]
-        assert "song_info" not in guest_rows[waiting.id]["actions"]
 
     def test_retry_is_offered_only_for_a_failed_row_with_a_song_path(self):
         tracker = _make_tracker()
         failed = _finished(tracker, "process", "error", path="/songs/A---aaa111.mp4")
         ok = _finished(tracker, "process", "complete", path="/songs/B---bbb222.mp4")
 
-        rows = {r["id"]: r for r in tracker.get_status(admin=True)}
+        rows = {r["id"]: r for r in tracker.get_status()}
 
         assert "retry" in rows[failed.id]["actions"]
         assert "retry" not in rows[ok.id]["actions"]
@@ -1319,22 +1046,21 @@ class TestAStatusReadBeforeTheQueue:
         events = tracker._events
         events.emit("download_queued", {"title": "Song", "video_url": self.URL, "user": "Alice"})
         events.emit("song_downloaded", self.PATH)
-        tracker.get_status(user="Alice")
+        tracker.get_status()
         tracker._processing_manager.pending_jobs.append(self.PATH)
         events.emit("processing_queued", self.PATH)
         [item] = tracker._items
 
         # In flight again before any read: a dismiss can't drop it.
         assert tracker.dismiss(item.id) is False
-        [row] = tracker.get_status(user="Alice")
+        [row] = tracker.get_status()
 
-        assert (row["kind"], row["group"], row["processing_status"], row["mine"]) == (
+        assert (row["kind"], row["group"], row["processing_status"]) == (
             "download",
             "active",
             "pending",
-            True,
         )
-        assert [r["kind"] for r in tracker.get_status(admin=True)] == ["download"]
+        assert [r["kind"] for r in tracker.get_status()] == ["download"]
 
     def test_a_retried_download_keeps_its_row(self):
         tracker = _make_tracker()
@@ -1343,14 +1069,14 @@ class TestAStatusReadBeforeTheQueue:
         manager = tracker._processing_manager
 
         def enqueue(path):
-            tracker.get_status(admin=True)
+            tracker.get_status()
             manager.pending_jobs.append(path)
             tracker._events.emit("processing_queued", path)
 
         manager.enqueue.side_effect = enqueue
 
         assert tracker.retry(item.id) is True
-        [row] = tracker.get_status(admin=True)
+        [row] = tracker.get_status()
 
         assert (row["id"], row["user"], row["group"], row["processing_status"]) == (
             item.id,
@@ -1494,7 +1220,7 @@ class TestDisplayOrder:
             queued_dl.song_path,
         ]
 
-        rows = tracker.get_status(admin=True, user="Alice")
+        rows = tracker.get_status()
 
         assert [r["id"] for r in rows] == [
             running.id,
@@ -1517,7 +1243,7 @@ class TestDisplayOrder:
         for item, age in ((old_done, 50), (new_done, 5), (old_failed, 40), (new_failed, 4)):
             item.finished_at = 1000.0 - age
 
-        rows = tracker.get_status(admin=True)
+        rows = tracker.get_status()
 
         assert [(r["id"], r["group"]) for r in rows] == [
             (waiting.id, "active"),
@@ -1536,7 +1262,7 @@ class TestDisplayOrder:
         tracker._processing_manager.get_active_job.return_value = cancelling.song_path
         tracker._processing_manager.pending_jobs = [queued.song_path, cancelling.song_path]
 
-        rows = tracker.get_status(admin=True)
+        rows = tracker.get_status()
 
         assert [r["id"] for r in rows] == [cancelling.id, queued.id]
         assert rows[0]["processing_status"] == "cancelling" and rows[0]["position"] is None
@@ -1547,7 +1273,7 @@ class TestDisplayOrder:
         item = _download_row(tracker, "Bad link", url="https://x/bad")
 
         tracker._events.emit("download_error", {"url": "https://x/bad", "error": "nope"})
-        [row] = tracker.get_status(admin=True)
+        [row] = tracker.get_status()
 
         assert (row["group"], row["processing_status"], row["error_message"]) == (
             "attention",
@@ -1565,25 +1291,6 @@ class TestDisplayOrder:
 
         assert tracker.remove(item.id) is True
         assert tracker._items == []
-
-    def test_every_row_says_whether_it_is_the_callers_own(self):
-        tracker = _make_tracker()
-        mine = _download_row(tracker, "Mine", url="https://x/1", user="Alice")
-        theirs = _download_row(tracker, "Theirs", url="https://x/2", user="Bob")
-
-        rows = {r["id"]: r for r in tracker.get_status(admin=False, user="Alice")}
-
-        assert rows[mine.id]["mine"] is True
-        assert rows[theirs.id]["mine"] is False
-
-    def test_a_guest_with_no_name_owns_no_row(self):
-        tracker = _make_tracker()
-        _download_row(tracker, "One", url="https://x/1", user="")
-        _download_row(tracker, "Two", url="https://x/2", user="")
-
-        rows = tracker.get_status(admin=False, user="")
-
-        assert [r["mine"] for r in rows] == [False, False]
 
 
 class TestPoorSongNumbers:
@@ -1607,26 +1314,15 @@ class TestPoorSongNumbers:
         )
         return str(video)
 
-    def test_an_admin_sees_how_many_lines_a_poor_song_guessed(self, tmp_path):
+    def test_a_poor_song_says_how_many_lines_it_guessed(self, tmp_path):
         tracker = _make_tracker()
         path = self.song_with_bundle(tmp_path, line_count=20, lines_with_words=12)
         _announce_processing(tracker, path)
 
         tracker._events.emit("processing_complete", {"song_path": path, "lyric_method": None})
-        [admin_row] = tracker.get_status(admin=True)
+        [row] = tracker.get_status()
 
-        assert (admin_row["guessed"], admin_row["line_count"]) == (8, 20)
-
-    def test_a_guest_is_not_told(self, tmp_path):
-        tracker = _make_tracker()
-        path = self.song_with_bundle(tmp_path, line_count=20, lines_with_words=12)
-        item = _download_row(tracker, "Song", url="https://x/1", song_path=path)
-
-        tracker._events.emit("processing_complete", {"song_path": path, "lyric_method": None})
-        [guest_row] = tracker.get_status(admin=False, user="Alice")
-
-        assert item.guessed == 8
-        assert (guest_row["guessed"], guest_row["line_count"]) == (None, None)
+        assert (row["guessed"], row["line_count"]) == (8, 20)
 
     def test_a_song_that_is_not_poor_carries_no_numbers(self, tmp_path):
         tracker = _make_tracker()
@@ -1634,7 +1330,7 @@ class TestPoorSongNumbers:
         _announce_processing(tracker, path)
 
         tracker._events.emit("processing_complete", {"song_path": path, "lyric_method": None})
-        [row] = tracker.get_status(admin=True)
+        [row] = tracker.get_status()
 
         assert (row["guessed"], row["line_count"]) == (None, None)
 
@@ -1646,7 +1342,7 @@ class TestPoorSongNumbers:
         _announce_processing(tracker, path)
 
         tracker._events.emit("processing_complete", {"song_path": path, "lyric_method": None})
-        [row] = tracker.get_status(admin=True)
+        [row] = tracker.get_status()
 
         assert row["processing_status"] == "complete"
         assert (row["guessed"], row["line_count"]) == (None, None)
@@ -1659,7 +1355,7 @@ class TestPoorSongNumbers:
         _announce_processing(tracker, path)
 
         tracker._events.emit("processing_complete", {"song_path": path, "lyric_method": None})
-        [row] = tracker.get_status(admin=True)
+        [row] = tracker.get_status()
 
         assert row["processing_status"] == "complete"
         assert (row["guessed"], row["line_count"]) == (None, None)
@@ -1669,7 +1365,7 @@ class TestPoorSongNumbers:
         _announce_processing(tracker)
 
         tracker._events.emit("processing_complete", {"song_path": LIB_PATH, "lyric_method": None})
-        [row] = tracker.get_status(admin=True)
+        [row] = tracker.get_status()
 
         assert (row["guessed"], row["line_count"]) == (None, None)
 
@@ -1703,15 +1399,15 @@ class TestNeedsPick:
         tracker = _make_tracker()
         _waiting_for_pick(tracker)
 
-        [row] = tracker.get_status(admin=True)
+        [row] = tracker.get_status()
         assert row["processing_status"] == "needs_pick"
 
         tracker._processing_manager.pending_jobs = [DOWNLOAD_PATH]
-        [row] = tracker.get_status(admin=True)
+        [row] = tracker.get_status()
         assert row["processing_status"] == "pending"
         tracker._processing_manager.pending_jobs = []
         tracker._processing_manager.get_active_job.return_value = DOWNLOAD_PATH
-        [row] = tracker.get_status(admin=True)
+        [row] = tracker.get_status()
         assert row["processing_status"] == "active"
 
     def test_the_pick_queues_the_same_row(self):
@@ -1727,24 +1423,10 @@ class TestNeedsPick:
         tracker = _make_tracker()
         _waiting_for_pick(tracker)
 
-        [row] = tracker.get_status(admin=True)
+        [row] = tracker.get_status()
 
         assert row["group"] == "attention"
         assert row["actions"] == ["remove", "pick", "song_info"]
-
-    def test_a_guest_sees_only_a_waiting_song_not_a_problem(self):
-        tracker = _make_tracker()
-        queued = _download_row(tracker, "Queued", song_path="/songs/Q---qqq.mp4")
-        tracker._processing_manager.pending_jobs = [queued.song_path]
-        _waiting_for_pick(tracker)
-
-        rows = tracker.get_status(admin=False, user="Alice")
-
-        assert [(r["title"], r["group"]) for r in rows] == [
-            ("Queued", "active"),
-            ("Fresh Song", "active"),
-        ]
-        assert "pick" not in rows[1]["actions"]
 
     def test_remove_deletes_the_song_without_a_cancel(self):
         tracker = _make_tracker()
@@ -1778,17 +1460,14 @@ class TestNeedsPick:
         path = "/songs/Fresh---dQw4w9WgXcQ.mp4"
         events.emit("song_downloaded", path)
         # The caption check runs now; a push refresh, the poll or another viewer reads the status.
-        [read] = tracker.get_status(admin=True)
+        [read] = tracker.get_status()
         assert read["processing_status"] == "complete"
         events.emit("needs_pick", path)
 
-        [admin_row] = tracker.get_status(admin=True)
-        [guest_row] = tracker.get_status(admin=False, user="Alice")
+        [row] = tracker.get_status()
 
-        assert (admin_row["processing_status"], admin_row["group"]) == ("needs_pick", "attention")
-        assert "pick" in admin_row["actions"]
-        assert (guest_row["processing_status"], guest_row["group"]) == ("needs_pick", "active")
-        assert "pick" not in guest_row["actions"]
+        assert (row["processing_status"], row["group"]) == ("needs_pick", "attention")
+        assert "pick" in row["actions"]
         [item] = tracker._items
         assert item.finished_at is None
 
@@ -1997,7 +1676,7 @@ class TestRetrySongRoute:
 
 
 class TestRenameUser:
-    """A renamed guest still owns their rows on the Processing page."""
+    """A renamed guest's rows show the new name on the Processing page."""
 
     def test_every_row_of_the_old_name_moves_finished_ones_included(self):
         tracker = _make_tracker()
@@ -2018,15 +1697,14 @@ class TestRenameUser:
 
         assert (mine.user, theirs.user) == ("Michael", "Sue")
 
-    def test_the_page_marks_the_row_as_theirs_under_the_new_name_only(self):
+    def test_the_page_shows_the_row_under_the_new_name(self):
         tracker = _make_tracker()
         _download_row(tracker, "Mine", user="Mike")
         tracker.rename_user("Mike", "Michael")
 
-        [as_michael] = tracker.get_status(user="Michael")
-        [as_mike] = tracker.get_status(user="Mike")
+        [row] = tracker.get_status()
 
-        assert (as_michael["mine"], as_mike["mine"]) == (True, False)
+        assert row["user"] == "Michael"
 
     def test_the_page_is_pushed_once_when_something_moved(self):
         calls = []
