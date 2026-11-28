@@ -7,7 +7,6 @@ the result with the files already in the library.
 from __future__ import annotations
 
 import json
-import re
 import subprocess
 from dataclasses import dataclass
 from pathlib import Path
@@ -16,9 +15,7 @@ from urllib.parse import parse_qs, urlparse
 from pikaraoke.lib.library_regen import VIDEO_EXTS, bundle_path
 from pikaraoke.lib.metadata_parser import extract_youtube_id
 from pikaraoke.lib.song_list import SongList
-from pikaraoke.lib.youtube_dl import _impersonate_args, yt_dlp_cmd
-
-_YOUTUBE_ID_RE = re.compile(r"[A-Za-z0-9_-]{11}")
+from pikaraoke.lib.youtube_dl import VIDEO_ID_RE, _impersonate_args, yt_dlp_cmd
 
 # What :func:`file_status` says of a video downloaded but never processed.
 NOT_PROCESSED = "in library, not processed"
@@ -26,7 +23,7 @@ NOT_PROCESSED = "in library, not processed"
 
 def is_video_id(value: object) -> bool:
     """Whether ``value`` has the shape of a YouTube video id (11 URL-safe characters)."""
-    return isinstance(value, str) and _YOUTUBE_ID_RE.fullmatch(value) is not None
+    return isinstance(value, str) and VIDEO_ID_RE.fullmatch(value) is not None
 
 
 def classify_url(url: str) -> tuple[str, str] | None:
