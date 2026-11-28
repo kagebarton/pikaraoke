@@ -1458,6 +1458,8 @@ class TestSongListsRoute:
         assert poor == [
             {
                 "name": "A",  # the display name drops the id
+                "artist": "",
+                "song": "A",
                 "subline": "38 of 89 lines guessed",
                 "info_url": "/song_info?song=" + quote(song),
                 "repair_url": "/song_info/repair?song=" + quote(song, safe="/") + "&source=caption",
@@ -1467,6 +1469,16 @@ class TestSongListsRoute:
         everything = song_list(env, "all")
         assert [row["name"] for row in everything] == ["A", "B"]
         assert everything[1]["subline"] == "Up to date"
+
+    def test_each_row_splits_its_name_into_artist_and_song_as_queue_does(self, env):
+        env.add_song("Queen - Bohemian Rhapsody---aaaaaaaaaaa.mp4", caption_bundle())
+        env.add_song("Just A Title---bbbbbbbbbbb.mp4", caption_bundle())
+
+        rows = {row["name"]: row for row in song_list(env, "all")}
+
+        queen, plain = rows["Queen - Bohemian Rhapsody"], rows["Just A Title"]
+        assert (queen["artist"], queen["song"]) == ("Queen", "Bohemian Rhapsody")
+        assert (plain["artist"], plain["song"]) == ("", "Just A Title")
 
     def test_sublines_for_the_other_lists(self, env):
         env.add_song("A---aaaaaaaaaaa.mp4", {**caption_bundle(), "schema_version": 9})
