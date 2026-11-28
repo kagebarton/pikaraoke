@@ -28,8 +28,8 @@
   .pr-strip.is-grey { background: var(--dark-border); }
   .pr-strip.is-green { background: var(--dark-success); }
   .pr-strip.is-blue { background: var(--dark-info); }
-  .pr-row { border: 1px solid transparent; cursor: pointer; }
-  .pr-row.is-open { background-color: var(--dark-bg-secondary); border-color: var(--dark-border); border-radius: 8px; }
+  .pr-row, .pr-tool { border: 1px solid transparent; cursor: pointer; }
+  .pr-row.is-open, .pr-tool.is-open { background-color: var(--dark-bg-secondary); border-color: var(--dark-border); border-radius: 8px; }
   .pr-row.is-open .pr-strip { margin: 6px 0; }
   .pr-body { flex: 1; min-width: 0; display: flex; flex-direction: column; }
   .pr-line { display: flex; align-items: center; gap: 10px; }
@@ -72,28 +72,30 @@
   .pr-step.is-current { font-weight: 700; color: var(--dark-text-primary); }
   .pr-step.is-current::before { background: var(--dark-info); }
 
-  /* Library tools, until the next commit restyles it. */
-  .pr-card { background: var(--dark-bg-tertiary); border-radius: 8px; overflow: hidden; }
-  .pr-sec { display: flex; align-items: center; justify-content: space-between; margin: 22px 0 8px; font-size: 13px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--dark-text-muted); }
-  .pr-link { display: flex; align-items: center; justify-content: space-between; gap: 8px; width: 100%; min-height: 48px; padding: 0 12px; background: none; border: 0; color: inherit; font: inherit; text-align: left; cursor: pointer; }
-  .pr-list + .pr-list { border-top: 1px solid var(--dark-border); }
-  .pr-link-end { flex: none; display: inline-flex; align-items: center; gap: 6px; }
-  .pr-link[aria-expanded="true"] i.pr-chev { transform: rotate(180deg); }
-  i.pr-chev { transition: transform .15s; }
-  .pr-songs { background: var(--dark-bg-secondary); padding: 4px 12px; }
-  .pr-song { display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 6px 0; }
-  .pr-song + .pr-song { border-top: 1px solid var(--dark-border); }
-  .pr-song-main { flex: 1; min-width: 0; display: flex; flex-direction: column; justify-content: center; color: inherit; }
-  .pr-song-name { word-break: break-word; }
-  .pr-song-repair { flex: none; display: inline-flex; align-items: center; min-height: 44px; padding: 0 8px; font-size: 14px; font-weight: 700; color: var(--dark-link); }
-  .pr-songs-note { min-height: 44px; display: flex; align-items: center; }
-  .pr-run { display: flex; align-items: center; gap: 10px; padding: 12px; }
-  .pr-run + .pr-run { border-top: 1px solid var(--dark-border); }
-  .pr-run-text { flex: 1; min-width: 0; }
-  .pr-run-text b { display: block; }
-  .pr-run .button { flex: none; gap: 6px; min-height: 44px; font-weight: 700; }
-  .pr-banner { padding: 12px; display: flex; flex-direction: column; gap: 10px; }
-  .pr-banner .pr-buttons .button { min-height: 44px; font-weight: 700; }
+  /* Library tools: a header, then rows. A list is a row with its count in the slot; opened, it
+     takes the frame an opened job takes and holds its songs. A count is dashed only when there is
+     something to look at (the script sets .is-bad / .is-warn above 0). */
+  .pr-sec { display: flex; align-items: center; gap: 2px; margin: 24px 0 8px; font-size: 13px; color: var(--dark-text-sub); }
+  .pr-sec.is-first { margin-top: 0; }
+  .pr-tool { display: block; padding: 0; }
+  .pr-tool-line { display: flex; align-items: center; gap: 10px; min-height: 58px; padding: 6px 8px; }
+  .pr-count.is-bad { background: none; border: 1px dashed var(--dark-danger); color: var(--dark-danger-text); }
+  .pr-count.is-warn { background: none; border: 1px dashed var(--dark-warning); color: var(--dark-warning); }
+  .pr-songs { padding: 0 12px 8px; cursor: default; }
+  .pr-song { display: flex; align-items: center; gap: 10px; min-height: 52px; border-top: 1px solid var(--dark-bg-tertiary); }
+  .pr-song-main { flex: 1; min-width: 0; display: flex; flex-direction: column; overflow-wrap: anywhere; color: var(--dark-text-primary); }
+  .pr-song-name { font-size: 15px; font-weight: 700; line-height: 1.25; }
+  .pr-song-sub { font-size: 12px; line-height: 1.3; color: var(--dark-text-sub); }
+  .pr-repair { flex: none; display: inline-flex; align-items: center; height: 40px; padding: 0 12px; border: 1px solid var(--dark-border); border-radius: 6px; font-size: 14px; font-weight: 700; color: var(--dark-text-light); }
+  .pr-songs-note { display: flex; align-items: center; min-height: 44px; }
+
+  /* Regenerate: a card per run; the open-run banner and Add playlist share the box. */
+  .pr-runs { display: flex; flex-direction: column; gap: 8px; }
+  .pr-run { display: flex; align-items: center; gap: 12px; padding: 10px 12px; border-radius: 8px; background: var(--dark-bg-secondary); }
+  .pr-run .pr-btn { flex: none; gap: 6px; padding: 0 16px; font-size: 15px; }
+  .pr-box { display: flex; flex-direction: column; gap: 10px; padding: 12px; border-radius: 8px; background: var(--dark-bg-secondary); }
+  .pr-box label { font-size: 15px; color: var(--dark-text-light); }
+  .pr-box .input { height: 44px; border-radius: 6px; background-color: var(--dark-bg-primary); color: var(--dark-text-primary); font-size: 15px; }
 </style>
 {% endblock %}
 
@@ -126,98 +128,78 @@
   </div>
 
   <div id="pr-tools" class="is-hidden">
-    <div class="pr-sec"><span>{% trans %}Library{% endtrans %} {% call info_tip() %}
+    {# One list: its count in the slot, its name and what it holds, a chevron; opened, its songs. #}
+    {% macro tool_row(name, title, sub, tone='') -%}
+    <div class="sr-row pr-tool" data-list="{{ name }}">
+      <div class="pr-tool-line">
+        <span class="sr-slot pr-count"{% if tone %} data-tone="{{ tone }}"{% endif %}><span class="sr-num" data-count="{{ name }}">…</span></span>
+        <span class="sr-main"><span class="sr-title" id="pr-t-{{ name }}">{{ title }}</span><span class="sr-sub">{{ sub }}</span></span>
+        <button type="button" class="button sr-btn pr-chev" aria-labelledby="pr-t-{{ name }}" aria-expanded="false"><i class="icon icon-angle-down" aria-hidden="true"></i></button>
+      </div>
+      <div class="pr-songs is-hidden"></div>
+    </div>
+    {%- endmacro %}
+
+    <div class="pr-sec is-first"><span>{% trans %}Library{% endtrans %}</span> {% call info_tip() %}
       <span class="info-tip-line">{% trans share=poor_share %}Looks poor: {{ share }}% or more of the song's lines were guessed.{% endtrans %}</span>
       <span class="info-tip-line">{% trans %}No lyrics: the words come from what the singer is heard singing.{% endtrans %}</span>
       <span class="info-tip-line">{% trans %}Tap a list to show its songs, then a song for its Song Info.{% endtrans %}</span>
+    {% endcall %}</div>
+    <div>
+      {{ tool_row('behind', _('Behind current version'), _('Made on older code'), 'warn') }}
+      {{ tool_row('poor', _('Looks poor'), _('Many lines guessed'), 'bad') }}
+      {{ tool_row('no_lyrics', _('No lyrics'), _('Words from what is heard')) }}
+      {{ tool_row('all', _('All songs'), _('The whole library')) }}
+    </div>
+
+    <div class="pr-sec"><span>{% trans %}By lyric source{% endtrans %}</span> {% call info_tip() %}
       <span class="info-tip-line">{% trans %}Cue align times each line from a timed source. Joint combines the lyric aligner with what is heard; it is the fallback.{% endtrans %}</span>
-    {% endcall %}</span></div>
-    <div class="pr-card">
-      <div class="pr-list">
-        <button type="button" class="pr-link" data-list="behind" aria-expanded="false"><span>{% trans %}Behind current version{% endtrans %}</span><span class="pr-link-end"><span class="tag is-warning is-light" data-count="behind">…</span><i class="icon icon-angle-down pr-chev" aria-hidden="true"></i></span></button>
-        <div class="pr-songs is-hidden"></div>
-      </div>
-      <div class="pr-list">
-        <button type="button" class="pr-link" data-list="poor" aria-expanded="false"><span>{% trans %}Looks poor{% endtrans %}</span><span class="pr-link-end"><span class="tag is-danger is-light" data-count="poor">…</span><i class="icon icon-angle-down pr-chev" aria-hidden="true"></i></span></button>
-        <div class="pr-songs is-hidden"></div>
-      </div>
-      <div class="pr-list">
-        <button type="button" class="pr-link" data-list="no_lyrics" aria-expanded="false"><span>{% trans %}No lyrics{% endtrans %}</span><span class="pr-link-end"><span class="tag is-light" data-count="no_lyrics">…</span><i class="icon icon-angle-down pr-chev" aria-hidden="true"></i></span></button>
-        <div class="pr-songs is-hidden"></div>
-      </div>
-      <div class="pr-list">
-        <button type="button" class="pr-link" data-list="all" aria-expanded="false"><span>{% trans %}All songs{% endtrans %}</span><span class="pr-link-end"><span class="tag is-light" data-count="all">…</span><i class="icon icon-angle-down pr-chev" aria-hidden="true"></i></span></button>
-        <div class="pr-songs is-hidden"></div>
-      </div>
+    {% endcall %}</div>
+    <div>
+      {{ tool_row('caption', lyric_sources['srt'], _('Cue align')) }}
+      {{ tool_row('movie', lyric_sources['movie_srt'], _('Cue align')) }}
+      {{ tool_row('lrc', lyric_sources['lrclib_srt'], _('Cue align')) }}
+      {{ tool_row('lrc_auto', lyric_sources['lrclib_auto_srt'], _('Cue align')) }}
+      {{ tool_row('genius', lyric_sources['genius'], _('Joint')) }}
+      {{ tool_row('custom', lyric_sources['custom'], _('Joint')) }}
+      {{ tool_row('no_timed_source', _('No timed source'), _('Nothing to align to'), 'warn') }}
     </div>
 
-    <div class="pr-sec"><span>{% trans %}By lyric source{% endtrans %}</span></div>
-    <div class="pr-card">
-      <div class="pr-list">
-        <button type="button" class="pr-link" data-list="caption" aria-expanded="false"><span>{{ _('%(source)s · cue align', source=lyric_sources['srt']) }}</span><span class="pr-link-end"><span class="tag is-light" data-count="caption">…</span><i class="icon icon-angle-down pr-chev" aria-hidden="true"></i></span></button>
-        <div class="pr-songs is-hidden"></div>
-      </div>
-      <div class="pr-list">
-        <button type="button" class="pr-link" data-list="movie" aria-expanded="false"><span>{{ _('%(source)s · cue align', source=lyric_sources['movie_srt']) }}</span><span class="pr-link-end"><span class="tag is-light" data-count="movie">…</span><i class="icon icon-angle-down pr-chev" aria-hidden="true"></i></span></button>
-        <div class="pr-songs is-hidden"></div>
-      </div>
-      <div class="pr-list">
-        <button type="button" class="pr-link" data-list="lrc" aria-expanded="false"><span>{{ _('%(source)s · cue align', source=lyric_sources['lrclib_srt']) }}</span><span class="pr-link-end"><span class="tag is-light" data-count="lrc">…</span><i class="icon icon-angle-down pr-chev" aria-hidden="true"></i></span></button>
-        <div class="pr-songs is-hidden"></div>
-      </div>
-      <div class="pr-list">
-        <button type="button" class="pr-link" data-list="lrc_auto" aria-expanded="false"><span>{{ _('%(source)s · cue align', source=lyric_sources['lrclib_auto_srt']) }}</span><span class="pr-link-end"><span class="tag is-light" data-count="lrc_auto">…</span><i class="icon icon-angle-down pr-chev" aria-hidden="true"></i></span></button>
-        <div class="pr-songs is-hidden"></div>
-      </div>
-      <div class="pr-list">
-        <button type="button" class="pr-link" data-list="genius" aria-expanded="false"><span>{{ _('%(source)s · joint', source=lyric_sources['genius']) }}</span><span class="pr-link-end"><span class="tag is-light" data-count="genius">…</span><i class="icon icon-angle-down pr-chev" aria-hidden="true"></i></span></button>
-        <div class="pr-songs is-hidden"></div>
-      </div>
-      <div class="pr-list">
-        <button type="button" class="pr-link" data-list="custom" aria-expanded="false"><span>{{ _('%(source)s · joint', source=lyric_sources['custom']) }}</span><span class="pr-link-end"><span class="tag is-light" data-count="custom">…</span><i class="icon icon-angle-down pr-chev" aria-hidden="true"></i></span></button>
-        <div class="pr-songs is-hidden"></div>
-      </div>
-      <div class="pr-list">
-        <button type="button" class="pr-link" data-list="no_timed_source" aria-expanded="false"><span>{% trans %}No timed source{% endtrans %}</span><span class="pr-link-end"><span class="tag is-warning is-light" data-count="no_timed_source">…</span><i class="icon icon-angle-down pr-chev" aria-hidden="true"></i></span></button>
-        <div class="pr-songs is-hidden"></div>
-      </div>
-    </div>
-
-    <div class="pr-sec"><span>{% trans %}Regenerate{% endtrans %} {% call info_tip() %}{% trans %}Regen jobs wait behind new downloads. Each song's lyric files are backed up first.{% endtrans %}{% endcall %}</span></div>
-    <div id="pr-run-banner" class="pr-card pr-banner is-hidden">
+    <div class="pr-sec"><span>{% trans %}Regenerate{% endtrans %}</span> {% call info_tip() %}{% trans %}Regen jobs wait behind new downloads. Each song's lyric files are backed up first.{% endtrans %}{% endcall %}</div>
+    <div id="pr-run-banner" class="pr-box is-hidden">
       <b id="pr-run-text"></b>
       <div id="pr-run-buttons" class="pr-buttons">
-        <a id="pr-run-continue" class="button is-primary no-spa" href="{{ url_for('library.run_preview') }}">{% trans %}Continue{% endtrans %}</a>
-        <button type="button" id="pr-run-discard" class="button">{% trans %}Discard{% endtrans %}</button>
+        <a id="pr-run-continue" class="button pr-btn no-spa" href="{{ url_for('library.run_preview') }}">{% trans %}Continue{% endtrans %}</a>
+        <button type="button" id="pr-run-discard" class="button pr-btn is-outline">{% trans %}Discard{% endtrans %}</button>
       </div>
       <div id="pr-run-confirm" class="pr-confirm is-hidden">
         <span>{% trans %}Discard this run and its picks?{% endtrans %}</span>
         <div class="pr-buttons">
-          <button type="button" id="pr-run-discard-yes" class="button is-danger">{% trans %}Discard run{% endtrans %}</button>
-          <button type="button" id="pr-run-discard-no" class="button">{% trans %}Keep it{% endtrans %}</button>
+          <button type="button" id="pr-run-discard-yes" class="button pr-btn is-danger">{% trans %}Discard run{% endtrans %}</button>
+          <button type="button" id="pr-run-discard-no" class="button pr-btn is-outline">{% trans %}Keep it{% endtrans %}</button>
         </div>
       </div>
     </div>
-    <div id="pr-run-card" class="pr-card">
+    <div id="pr-run-card" class="pr-runs">
       <div class="pr-run">
-        <div class="pr-run-text"><b>{% trans %}Update stale songs{% endtrans %} {% call info_tip() %}{% trans %}Songs on an older version. Keeps their picks.{% endtrans %}{% endcall %}</b></div>
-        <button type="button" class="button is-primary pr-run-open" data-mode="stale" disabled>{% trans %}Preview{% endtrans %} <span data-count="behind">…</span></button>
+        <span class="sr-main"><span class="sr-title">{% trans %}Update stale songs{% endtrans %}</span><span class="sr-sub">{% trans %}Songs on an older version. Keeps their picks.{% endtrans %}</span></span>
+        <button type="button" class="button pr-btn pr-run-open" data-mode="stale" disabled>{% trans %}Preview{% endtrans %} <span data-count="behind">…</span></button>
       </div>
       <div class="pr-run">
-        <div class="pr-run-text"><b>{% trans %}Reprocess all{% endtrans %} {% call info_tip() %}{% trans %}Every song on current code. Keeps picks.{% endtrans %}{% endcall %}</b></div>
-        <button type="button" class="button pr-run-open" data-mode="all" disabled>{% trans %}Preview{% endtrans %} <span data-count="all">…</span></button>
+        <span class="sr-main"><span class="sr-title">{% trans %}Reprocess all{% endtrans %}</span><span class="sr-sub">{% trans %}Every song on current code. Keeps picks.{% endtrans %}</span></span>
+        <button type="button" class="button pr-btn is-outline pr-run-open" data-mode="all" disabled>{% trans %}Preview{% endtrans %} <span data-count="all">…</span></button>
       </div>
       <div class="pr-run">
-        <div class="pr-run-text"><b>{% trans %}Reset all{% endtrans %} {% call info_tip() %}{% trans %}Start over: re-check captions, pick Genius where needed.{% endtrans %}{% endcall %}</b></div>
-        <button type="button" class="button pr-run-open" data-mode="reset" disabled>{% trans %}Preview{% endtrans %} <span data-count="all">…</span></button>
+        <span class="sr-main"><span class="sr-title">{% trans %}Reset all{% endtrans %}</span><span class="sr-sub">{% trans %}Start over: re-check captions, pick Genius where needed.{% endtrans %}</span></span>
+        <button type="button" class="button pr-btn is-outline pr-run-open" data-mode="reset" disabled>{% trans %}Preview{% endtrans %} <span data-count="all">…</span></button>
       </div>
     </div>
 
     <div class="pr-sec"><span>{% trans %}Add playlist{% endtrans %}</span></div>
-    <div class="pr-card pr-banner">
-      <label for="pr-playlist-url" class="pr-muted">{% trans %}YouTube playlist link{% endtrans %}</label>
+    <div class="pr-box">
+      <label for="pr-playlist-url">{% trans %}YouTube playlist link{% endtrans %}</label>
       <input id="pr-playlist-url" class="input" type="url" autocomplete="off" placeholder="https://www.youtube.com/playlist?list=…">
-      <button type="button" id="pr-playlist-check" class="button is-primary" disabled>{% trans %}Check playlist{% endtrans %}</button>
+      <button type="button" id="pr-playlist-check" class="button pr-btn is-fullwidth" disabled>{% trans %}Check playlist{% endtrans %}</button>
     </div>
   </div>
   {% else %}
@@ -375,7 +357,7 @@ var state = {
   nowBase: null,   // {s, at}: elapsed seconds of the running job when last fetched
   run: null,       // the open bulk run, from the server, or null
   discarding: false, // the run's in-place discard confirm is showing
-  openList: null,  // the Library card's open song list, or null
+  openList: null,  // the open Library tools list, or null
   listSeq: 0       // bumped on every list open and close; a stale answer is dropped
 };
 
@@ -741,6 +723,9 @@ function loadOverview() {
     $('[data-count]').each(function () {
       var n = counts[$(this).attr('data-count')];
       $(this).text(n == null ? '…' : n);
+      // A count slot is dashed (red or amber) only while there is something to look at.
+      var $slot = $(this).closest('.pr-count[data-tone]');
+      $slot.toggleClass('is-' + $slot.attr('data-tone'), n > 0);
     });
     // A run needs songs: its Preview button waits for the count.
     $('.pr-run-open').each(function () {
@@ -752,16 +737,33 @@ function loadOverview() {
 function closeLists() {
   state.listSeq++;
   state.openList = null;
-  $('.pr-link[data-list]').attr('aria-expanded', 'false');
+  $('.pr-tool').removeClass('is-open').find('.pr-chev').attr('aria-expanded', 'false');
   $('.pr-songs').addClass('is-hidden').empty();
 }
 
-// One list open at a time, so a long one never pushes the Regenerate card far down.
+// A song in an opened list: its Song Info link (the artist and the server's note under the name)
+// and Repair. On the poor list the note is the guessed-lines warning, so it is amber.
+function songRow(row, list) {
+  var sub = libraryPages.el('span', 'pr-song-sub');
+  if (row.artist) sub.text(row.artist + ' · ');
+  sub.append(libraryPages.el('span', list === 'poor' ? 'pr-warn' : '', row.subline));
+  return libraryPages.el('div', 'pr-song').append(
+    libraryPages.el('a', 'pr-song-main no-spa').attr('href', row.info_url).append(
+      libraryPages.el('span', 'pr-song-name', row.song || row.name),
+      sub
+    ),
+    libraryPages.el('a', 'pr-repair no-spa', T.repair).attr('href', row.repair_url)
+  );
+}
+
+// One list open at a time, so a long one never pushes the Regenerate cards far down.
 function openList(name) {
   closeLists();
   var seq = ++state.listSeq;
   state.openList = name;
-  var box = $('.pr-link[data-list="' + name + '"]').attr('aria-expanded', 'true').next('.pr-songs');
+  var $tool = $('.pr-tool[data-list="' + name + '"]').addClass('is-open');
+  $tool.find('.pr-chev').attr('aria-expanded', 'true');
+  var box = $tool.find('.pr-songs');
   box.removeClass('is-hidden').append(libraryPages.el('p', 'pr-muted pr-songs-note', T.listLoading));
   fetchJson(URLS.songs + '?list=' + encodeURIComponent(name)).done(function (answer) {
     if (seq !== state.listSeq) return;
@@ -770,18 +772,10 @@ function openList(name) {
       box.append(libraryPages.el('p', 'pr-muted pr-songs-note', T.listEmpty));
       return;
     }
-    answer.rows.forEach(function (row) {
-      box.append(libraryPages.el('div', 'pr-song').append(
-        libraryPages.el('a', 'pr-song-main no-spa').attr('href', row.info_url).append(
-          libraryPages.el('span', 'pr-song-name', row.name),
-          libraryPages.el('span', 'pr-muted', row.subline)
-        ),
-        libraryPages.el('a', 'pr-song-repair no-spa', T.repair).attr('href', row.repair_url)
-      ));
-    });
+    answer.rows.forEach(function (row) { box.append(songRow(row, name)); });
   }).fail(function (xhr) {
     if (seq !== state.listSeq) return;
-    box.empty().append(libraryPages.el('p', 'pr-error pr-songs-note', libraryPages.errorOf(xhr, T.listFailed)));
+    box.empty().append(libraryPages.el('p', 'sr-reason pr-songs-note', libraryPages.errorOf(xhr, T.listFailed)));
   });
 }
 
@@ -929,7 +923,9 @@ $(document).on('keydown.processing', '#pr-playlist-url', function (e) {
 
 $(document).on('click.processing', '#pr-playlist-check', checkPlaylist);
 
-$(document).on('click.processing', '.pr-link[data-list]', function () {
+// A tap anywhere on a list's row opens it, except on its songs, which are links.
+$(document).on('click.processing', '.pr-tool', function (e) {
+  if ($(e.target).closest('.pr-songs').length) return;
   var name = $(this).attr('data-list');
   if (state.openList === name) closeLists(); else openList(name);
 });

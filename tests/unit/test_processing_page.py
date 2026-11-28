@@ -86,6 +86,30 @@ def get(env, path, *, admin):
         return app.test_client().get(path)
 
 
+LISTS = ("behind", "poor", "no_lyrics", "all") + (
+    "caption",
+    "movie",
+    "lrc",
+    "lrc_auto",
+    "genius",
+    "custom",
+    "no_timed_source",
+)
+
+
+def list_row(body: str, name: str) -> str:
+    """The markup of one Library tools list row, up to its (empty) song box."""
+    start = body.index(f'<div class="sr-row pr-tool" data-list="{name}">')
+    return body[start : body.index('<div class="pr-songs is-hidden"></div>', start)]
+
+
+def section(body: str, heading: str) -> str:
+    """The Library tools markup from one section header to the next."""
+    start = body.index(f"<span>{heading}</span>")
+    nxt = body.find('<div class="pr-sec">', start)
+    return body[start : nxt if nxt != -1 else len(body)]
+
+
 class TestProcessingPage:
     def test_an_admin_gets_the_jobs_and_library_tools_toggle_and_the_four_chips(self, env):
         body = get(env, "/processing", admin=True).get_data(as_text=True)
@@ -123,41 +147,78 @@ class TestProcessingPage:
     def test_the_library_tab_opens_the_song_lists_in_place(self, env):
         body = get(env, "/processing", admin=True).get_data(as_text=True)
 
-        lists = ("behind", "poor", "no_lyrics", "all") + (
-            "caption",
-            "movie",
-            "lrc",
-            "lrc_auto",
-            "genius",
-            "custom",
-            "no_timed_source",
-        )
-        for name in lists:
-            assert f'<button type="button" class="pr-link" data-list="{name}"' in body
-            assert f'data-count="{name}"' in body
-        assert body.count('class="pr-link" data-list=') == len(lists)
+        for name in LISTS:
+            row = list_row(body, name)
+            assert f'<span class="sr-num" data-count="{name}">' in row
+            assert f'aria-labelledby="pr-t-{name}" aria-expanded="false"' in row
+        assert body.count('class="sr-row pr-tool" data-list=') == len(LISTS)
         assert 'href="/library/songs' not in body
+        assert "pr-link" not in body
+
+    def test_a_list_row_has_its_count_in_a_slot_then_its_name_and_what_it_holds(self, env):
+        body = get(env, "/processing", admin=True).get_data(as_text=True)
+
+        expected = {
+            "behind": ("Behind current version", "Made on older code"),
+            "poor": ("Looks poor", "Many lines guessed"),
+            "no_lyrics": ("No lyrics", "Words from what is heard"),
+            "all": ("All songs", "The whole library"),
+            "caption": ("YouTube captions", "Cue align"),
+            "movie": ("Movie subtitles", "Cue align"),
+            "lrc": ("LRCLIB", "Cue align"),
+            "lrc_auto": ("LRCLIB (auto)", "Cue align"),
+            "genius": ("Genius", "Joint"),
+            "custom": ("Custom lyrics", "Joint"),
+            "no_timed_source": ("No timed source", "Nothing to align to"),
+        }
+        assert set(expected) == set(LISTS)
+        for name, (title, sub) in expected.items():
+            row = list_row(body, name)
+            assert f'id="pr-t-{name}">{title}</span>' in row
+            assert f'<span class="sr-sub">{sub}</span>' in row
+            assert row.index("sr-slot pr-count") < row.index("sr-main") < row.index("pr-chev")
+
+    def test_a_count_slot_is_dashed_only_where_a_count_means_trouble_and_only_above_zero(self, env):
+        body = get(env, "/processing", admin=True).get_data(as_text=True)
+
+        tones = {"behind": "warn", "poor": "bad", "no_timed_source": "warn"}
+        for name in LISTS:
+            row = list_row(body, name)
+            if name in tones:
+                assert f'data-tone="{tones[name]}"' in row
+            else:
+                assert "data-tone" not in row
+        assert "toggleClass('is-' + $slot.attr('data-tone'), n > 0)" in body
+        assert "is-bad" not in body[body.index('id="pr-tools"') :].split("<script")[0]
 
     def test_the_library_tab_groups_the_lists_by_lyric_source_under_their_own_header(self, env):
         body = get(env, "/processing", admin=True).get_data(as_text=True)
 
-        by_source = body[body.index("By lyric source") :]
+        by_source = section(body, "By lyric source")
         for name in ("caption", "movie", "lrc", "lrc_auto", "genius", "custom", "no_timed_source"):
             assert f'data-list="{name}"' in by_source
         assert 'data-list="all"' not in by_source
-        assert "Cue align times each line from a timed source." in body
+
+    def test_the_cue_align_note_is_in_the_by_source_tip_and_not_in_librarys(self, env):
+        body = get(env, "/processing", admin=True).get_data(as_text=True)
+
+        note = "Cue align times each line from a timed source."
+        assert note in section(body, "By lyric source").split("info-tip-text")[1]
+        assert note not in section(body, "Library")
+        assert "Tap a list to show its songs" in section(body, "Library")
 
     def test_the_automatic_lrclib_list_follows_the_hand_picked_one(self, env):
         body = get(env, "/processing", admin=True).get_data(as_text=True)
 
         assert body.index('data-list="lrc"') < body.index('data-list="lrc_auto"')
-        assert "LRCLIB (auto) · cue align" in body
+        assert 'id="pr-t-lrc_auto">LRCLIB (auto)</span>' in body
 
     def test_the_source_lists_name_their_source_as_the_job_rows_do(self, env):
         body = get(env, "/processing", admin=True).get_data(as_text=True)
 
-        for heading in ("YouTube captions · cue align", "Custom lyrics · joint"):
-            assert heading in body
+        assert 'id="pr-t-caption">YouTube captions</span>' in body
+        assert 'id="pr-t-custom">Custom lyrics</span>' in body
+        assert "· cue align" not in body and "· joint" not in body
 
     def test_the_page_language_reaches_the_script_in_the_form_intl_accepts(self, env):
         """Babel says ``pt_BR``; ``Intl.PluralRules`` throws on it and wants ``pt-BR``."""
@@ -200,7 +261,20 @@ class TestProcessingPage:
         body = get(env, "/processing", admin=True).get_data(as_text=True)
 
         assert "'pr-song-main no-spa'" in body and "row.info_url" in body
-        assert "'pr-song-repair no-spa', T.repair" in body and "row.repair_url" in body
+        assert "'pr-repair no-spa', T.repair" in body and "row.repair_url" in body
+
+    def test_a_song_row_names_the_song_and_puts_the_artist_and_the_note_under_it(self, env):
+        body = get(env, "/processing", admin=True).get_data(as_text=True)
+
+        assert "libraryPages.el('span', 'pr-song-name', row.song || row.name)" in body
+        assert "sub.text(row.artist + ' · ')" in body
+        assert "list === 'poor' ? 'pr-warn' : ''" in body
+
+    def test_a_tap_on_a_list_row_opens_it_except_on_its_songs(self, env):
+        body = get(env, "/processing", admin=True).get_data(as_text=True)
+
+        assert "'.pr-tool', function (e) {" in body
+        assert "if ($(e.target).closest('.pr-songs').length) return;" in body
 
     def test_the_library_tab_offers_the_three_bulk_runs_with_their_counts(self, env):
         body = get(env, "/processing", admin=True).get_data(as_text=True)
@@ -210,6 +284,31 @@ class TestProcessingPage:
             assert f'data-count="{count}"' in button and "disabled" in button
         assert "Regen jobs wait behind new downloads." in body
         assert "Each song's lyric files are backed up first." in body
+
+    def test_each_run_is_a_card_with_its_explanation_under_its_name(self, env):
+        body = get(env, "/processing", admin=True).get_data(as_text=True)
+
+        runs = section(body, "Regenerate")
+        assert runs.count('<div class="pr-run">') == 3
+        for name, sub in (
+            ("Update stale songs", "Songs on an older version. Keeps their picks."),
+            ("Reprocess all", "Every song on current code. Keeps picks."),
+            ("Reset all", "Start over: re-check captions, pick Genius where needed."),
+        ):
+            assert f'<span class="sr-title">{name}</span><span class="sr-sub">{sub}</span>' in runs
+
+    def test_update_stale_is_the_main_preview_and_reset_all_is_not_red(self, env):
+        """Red is for delete (L10), so Reset all's Preview is a grey outline."""
+        body = get(env, "/processing", admin=True).get_data(as_text=True)
+
+        def classes(mode: str) -> set[str]:
+            tag = body[: body.index(f'data-mode="{mode}"')].rsplit("<button", 1)[1]
+            return set(re.search(r'class="([^"]*)"', tag).group(1).split())
+
+        assert "is-outline" not in classes("stale")
+        assert {"is-outline", "pr-btn"} <= classes("all") and {"is-outline"} <= classes("reset")
+        for mode in ("stale", "all", "reset"):
+            assert not classes(mode) & {"is-danger", "is-primary"}
 
     def test_the_tab_is_read_from_the_url_before_the_spa_drops_the_hash(self, env):
         """spa-navigation.js rewrites the URL without its hash when it starts, before the
@@ -227,12 +326,22 @@ class TestProcessingPage:
         assert 'href="/library/run"' in body
         assert 'id="pr-run-confirm"' in body and "Discard this run and its picks?" in body
 
+    def test_the_banners_main_action_is_grey_and_its_discard_an_outline_asking_in_place(self, env):
+        body = get(env, "/processing", admin=True).get_data(as_text=True)
+
+        banner = body[body.index('id="pr-run-banner"') : body.index('id="pr-run-card"')]
+        assert 'class="button pr-btn no-spa"' in banner and "is-primary" not in banner
+        assert 'id="pr-run-discard" class="button pr-btn is-outline"' in banner
+        assert 'id="pr-run-discard-yes" class="button pr-btn is-danger"' in banner
+        assert 'id="pr-run-discard-no" class="button pr-btn is-outline"' in banner
+
     def test_the_library_tab_has_the_add_playlist_card_that_waits_for_a_link(self, env):
         body = get(env, "/processing", admin=True).get_data(as_text=True)
 
         assert 'id="pr-playlist-url"' in body and 'type="url"' in body
         button = body[body.index('id="pr-playlist-check"') :].split("</button>")[0]
         assert "disabled" in button and "Check playlist" in button
+        assert "is-primary" not in button and "is-fullwidth" in button
         assert '"/library/playlist"' in body
 
     def test_a_row_waiting_for_a_pick_is_amber_and_has_a_way_to_the_pick_page(self, env):
