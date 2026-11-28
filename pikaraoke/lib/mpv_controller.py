@@ -16,18 +16,26 @@ import qrcode
 from PIL import Image
 
 from pikaraoke.lib.overlay_manager import OverlayManager, OverlayState, ScreenMode
+from pikaraoke.lib.tv.fonts import FONT_NAME, FONTS_DIR
 
-# ── SRT subtitle style ─────────────────────────────────────────────────────────
+# ── Lyric style ────────────────────────────────────────────────────────────────
+# Karaoke .ass files keep the style they were generated with (Arial 60). Playback redraws it in
+# Lato Bold 66 (Lato's lowercase runs ~10% shorter per size, so 66 matches Arial 60), so no file
+# needs regenerating.
+KARAOKE_STYLE_OVERRIDES = f"Karaoke.Fontname={FONT_NAME},Karaoke.Fontsize=66,Karaoke.Bold=-1"
+
+# SRT lines get the same look. mpv sizes them in pixels of a 720-line window, so 44 draws like
+# the .ass files' 66 on their 1080 canvas.
 SRT_STYLE = {
     "sub-ass-override": "no",
-    "sub-font": "Arial",
-    "sub-font-size": 40,
+    "sub-font": FONT_NAME,
+    "sub-font-size": 44,
     "sub-color": "#FFD700",
     "sub-border-color": "#000000",
     "sub-border-size": 3,
     "sub-shadow-offset": 2,
     "sub-shadow-color": "#80000000",
-    "sub-bold": "no",
+    "sub-bold": "yes",
     "sub-margin-y": 100,
 }
 
@@ -262,6 +270,10 @@ class MpvController:
             # video picture, so a letterboxed video doesn't shrink and raise them.
             sub_ass_scale_with_window=True,
             sub_ass_force_margins=True,
+            sub_ass_style_overrides=KARAOKE_STYLE_OVERRIDES,
+            # Load the bundled Lato, so no font has to be installed on the host.
+            osd_fonts_dir=str(FONTS_DIR),
+            sub_fonts_dir=str(FONTS_DIR),
             terminal=False,
             input_vo_keyboard=True,
             **tv_opts,
