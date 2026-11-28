@@ -29,7 +29,6 @@ from pikaraoke.lib.library_scanner import LibraryScanner, ScanResult
 from pikaraoke.lib.library_tools import LibraryTools
 from pikaraoke.lib.mpv_controller import MpvController
 from pikaraoke.lib.network import get_ip
-from pikaraoke.lib.overlay_manager import QueuedSong
 from pikaraoke.lib.pipeline_tracker import PipelineTracker
 from pikaraoke.lib.playback_controller import PlaybackController
 from pikaraoke.lib.preference_manager import PreferenceManager
@@ -38,6 +37,7 @@ from pikaraoke.lib.queue_hold import QueueHold
 from pikaraoke.lib.queue_manager import QueueManager
 from pikaraoke.lib.singers import SingerRegistry
 from pikaraoke.lib.song_manager import SongManager, split_title
+from pikaraoke.lib.tv.state import QueuedSong
 from pikaraoke.lib.youtube_dl import get_youtubedl_version, upgrade_youtubedl
 from pikaraoke.version import __version__ as VERSION
 
@@ -224,11 +224,7 @@ class Karaoke:
             with self.playback_controller._playback_lock:
                 self.playback_controller.end_song(reason="complete")
 
-        self.mpv_controller.set_callbacks(
-            on_song_end=_on_song_end,
-            on_resize=self.mpv_controller.tick_overlays,
-            on_tick=self.mpv_controller.tick_overlays,
-        )
+        self.mpv_controller.set_callbacks(on_song_end=_on_song_end)
 
         audio_device = self.preferences.get_or_default("audio_device")
         self.mpv_controller.start(audio_device=audio_device, audio_delay=self.audio_delay)
@@ -322,7 +318,7 @@ class Karaoke:
         # processing_queued, needs_pick or processing_skipped.
         self.events.on("song_downloaded", self.library_tools.on_song_downloaded)
 
-        # Wire overlay state provider so the MPV poll thread can render OSD overlays
+        # Wire the overlay state provider so the overlay thread can render the TV screens
         if self.mpv_controller.is_running:
             self.playback_controller._get_queue_preview = lambda: tuple(
                 QueuedSong(title=item["title"], singer=item["user"])

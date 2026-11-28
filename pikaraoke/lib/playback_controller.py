@@ -6,13 +6,14 @@ import logging
 import os
 import threading
 from dataclasses import dataclass
+from datetime import datetime
 from typing import TYPE_CHECKING, Callable
 
 from flask_babel import _
 
 from pikaraoke.lib.events import EventSystem
-from pikaraoke.lib.overlay_manager import OverlayState, QueuedSong, ScreenMode
 from pikaraoke.lib.preference_manager import PreferenceManager
+from pikaraoke.lib.tv.state import OverlayState, QueuedSong, ScreenMode
 
 if TYPE_CHECKING:
     from pikaraoke.lib.mpv_controller import MpvController
@@ -362,9 +363,11 @@ class PlaybackController:
         self.is_playing = False
 
     def build_overlay_state(self) -> OverlayState:
-        """Snapshot all data needed by compute_overlays into one immutable record.
+        """Snapshot all data needed by compute_layers into one immutable record.
 
-        Called each poll tick (and on immediate renders) by MpvController.tick_overlays.
+        Called for every frame on the overlay thread, so it must not take ``_playback_lock``
+        (``play_file`` holds it through the whole load). A frame may therefore see a song
+        half-set; the next one, up to 250 ms later, shows it whole.
         """
         if self.is_playing:
             mode = ScreenMode.PAUSED if self.mpv.is_paused else ScreenMode.PLAYING
@@ -385,15 +388,28 @@ class PlaybackController:
             server_url=self.mpv._server_url,
             dual_stem=self.now_playing_dual_stem,
             vocal_volume=self.now_playing_vocal_volume,
-            singer_name=self.now_playing_user,
-            overlay_scale=self.preferences.get_or_default("overlay_scale"),
+            singer_name=self.now_playing_user or "",
+            overlay_scale=self._numeric_pref("overlay_scale", 0.5, 2.0),
+            overlay_margin=int(self._numeric_pref("overlay_margin", 0, 40)),
+            clock_text=datetime.now().strftime("%I:%M %p").lstrip("0"),
         )
+
+    def _numeric_pref(self, key: str, low: float, high: float) -> float:
+        """A numeric preference held to ``low``-``high``; its default if the saved value is no number.
+
+        A cleared number box on the settings page saves an empty string, and one bad frame
+        would otherwise stop the TV overlay updating.
+        """
+        value = self.preferences.get_or_default(key)
+        if isinstance(value, bool) or not isinstance(value, (int, float)):
+            value = PreferenceManager.DEFAULTS[key]
+        return min(high, max(low, value))
 
     def refresh_overlays(self) -> None:
         """Force an immediate overlay re-render outside the poll cycle.
 
         Call this after toggling any overlay-related preference so the change
-        is visible within the current frame rather than waiting up to 500ms.
+        is visible at once rather than at the overlay thread's next tick.
         """
         self.mpv.tick_overlays()
 

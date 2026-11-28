@@ -1,34 +1,41 @@
-"""Unit tests for overlay_manager module."""
+"""The TV overlay's animator and render thread: fades, stacking, resends, cadence, the QR."""
 
-from unittest.mock import MagicMock, call
+import logging
+import threading
+from unittest.mock import MagicMock
 
 import pytest
 
-from pikaraoke.lib.overlay_manager import (
-    OSD_CLOCK,
-    OSD_NOWPLAYING,
-    OSD_QUEUE_PREVIEW,
-    OSD_TIMECODE,
-    OSD_UPNEXT,
-    OSD_URL,
-    Overlay,
-    OverlayManager,
-    OverlayState,
-    QueuedSong,
-    ScreenMode,
-    _ass_escape,
-    _overlay_font_size,
-    compute_overlays,
-    render_ass,
-)
+from pikaraoke.lib import overlay_manager
+from pikaraoke.lib.overlay_manager import OSD_ID, Animator, OverlayManager
+from pikaraoke.lib.tv.screens import Frame, Layer
+from pikaraoke.lib.tv.state import OverlayState, QueuedSong, ScreenMode
 
 # ── Helpers ────────────────────────────────────────────────────────────────────
 
-_SONG_A = QueuedSong(title="Take On Me", singer="UserA")
-_SONG_B = QueuedSong(title="Bohemian Rhapsody", singer="UserB")
+
+class FakeClock:
+    def __init__(self):
+        self.now = 1000.0
+
+    def __call__(self):
+        return self.now
+
+    def advance(self, seconds):
+        self.now += seconds
 
 
-def _idle_state(**overrides) -> OverlayState:
+def layer(key, *, z=1, fade_s=0.4, text=None):
+    """A layer whose one event shows its text and the opacity it was drawn at."""
+    text = text or key
+    return Layer(key, z, lambda opacity: [f"{text}@{opacity:.3f}"], fade_s)
+
+
+def opacities(output):
+    return [float(event.split("@")[1]) for event in output.split("\n") if event]
+
+
+def state(**overrides) -> OverlayState:
     defaults = dict(
         mode=ScreenMode.IDLE,
         now_playing_title=None,
@@ -41,410 +48,489 @@ def _idle_state(**overrides) -> OverlayState:
         hide_now_playing=False,
         hide_clock=False,
         server_url="http://pikaraoke.local:5555",
-        dual_stem=False,
-        vocal_volume=0.0,
-        singer_name="",
+        clock_text="9:42 PM",
     )
     defaults.update(overrides)
     return OverlayState(**defaults)
 
 
-def _playing_state(**overrides) -> OverlayState:
-    defaults = dict(
-        mode=ScreenMode.PLAYING,
-        now_playing_title="Never Gonna Give You Up",
-        queue_preview=(_SONG_A,),
-        semitones=0,
-        position=42.0,
-        duration=212.0,
-        screen_h=1080,
-        hide_url=False,
-        hide_now_playing=False,
-        hide_clock=False,
-        server_url="http://pikaraoke.local:5555",
-        dual_stem=False,
-        vocal_volume=0.0,
-        singer_name="Singer1",
-    )
-    defaults.update(overrides)
-    return OverlayState(**defaults)
+def mock_mpv():
+    return MagicMock()
 
 
-def _mock_mpv():
-    mpv = MagicMock()
-    mpv.osd_overlay = MagicMock()
-    mpv.clear_osd = MagicMock()
-    mpv.send_qr_bitmap = MagicMock()
-    mpv.remove_qr_bitmap = MagicMock()
-    return mpv
+def manager_for(provider, clock=None, mpv=None):
+    mpv = mpv or mock_mpv()
+    manager = OverlayManager(mpv, clock or FakeClock())
+    manager.set_state_provider(provider)
+    return manager, mpv
 
 
-# ── compute_overlays: IDLE ─────────────────────────────────────────────────────
+# ── Animator ───────────────────────────────────────────────────────────────────
 
 
-class TestComputeOverlaysIdle:
-    def test_url_always_visible_on_idle(self):
-        state = _idle_state()
-        result = compute_overlays(state)
-        assert OSD_URL in result
+class TestFadeIn:
+    def test_a_400ms_fade_is_eight_steps(self):
+        clock = FakeClock()
+        animator = Animator(clock)
+        seen = []
+        for _ in range(8):
+            seen.append(animator.frame([layer("a")]))
+            clock.advance(0.05)
+        assert [opacities(text)[0] for text, _ in seen] == [i / 8 for i in range(1, 9)]
+        assert [moving for _, moving in seen] == [True] * 7 + [False]
 
-    def test_url_hidden_on_idle_when_hide_url_true(self):
-        """hide_url preference is respected even on the splash screen."""
-        state = _idle_state(hide_url=True)
-        result = compute_overlays(state)
-        assert OSD_URL not in result
+    def test_nothing_changes_after_the_fade(self):
+        clock = FakeClock()
+        animator = Animator(clock)
+        for _ in range(8):
+            animator.frame([layer("a")])
+            clock.advance(0.05)
+        done = animator.frame([layer("a")])
+        clock.advance(5)
+        assert animator.frame([layer("a")]) == done == ("a@1.000", False)
 
-    def test_no_playing_overlays_on_idle(self):
-        state = _idle_state()
-        result = compute_overlays(state)
-        assert OSD_NOWPLAYING not in result
-        assert OSD_TIMECODE not in result
-        assert OSD_UPNEXT not in result
+    def test_a_layer_with_no_fade_appears_at_once(self):
+        animator = Animator(FakeClock())
+        assert animator.frame([layer("a", fade_s=0)]) == ("a@1.000", False)
 
-    def test_queue_preview_absent_when_no_queue(self):
-        state = _idle_state(queue_preview=())
-        result = compute_overlays(state)
-        assert OSD_QUEUE_PREVIEW not in result
+    def test_a_late_frame_skips_steps_instead_of_slowing_the_fade(self):
+        clock = FakeClock()
+        animator = Animator(clock)
+        animator.frame([layer("a")])
+        clock.advance(0.2)  # the thread was busy for four steps
+        text, _ = animator.frame([layer("a")])
+        assert opacities(text) == [5 / 8]
 
-    def test_queue_preview_present_when_queue_has_songs(self):
-        state = _idle_state(queue_preview=(_SONG_A, _SONG_B))
-        result = compute_overlays(state)
-        assert OSD_QUEUE_PREVIEW in result
-
-    def test_queue_preview_hidden_when_hide_now_playing(self):
-        state = _idle_state(queue_preview=(_SONG_A,), hide_now_playing=True)
-        result = compute_overlays(state)
-        assert OSD_QUEUE_PREVIEW not in result
-
-    def test_clock_present_by_default(self):
-        state = _idle_state(hide_clock=False)
-        result = compute_overlays(state)
-        assert OSD_CLOCK in result
-
-    def test_clock_absent_when_hidden(self):
-        state = _idle_state(hide_clock=True)
-        result = compute_overlays(state)
-        assert OSD_CLOCK not in result
+    def test_a_clock_sitting_exactly_on_a_step_counts_as_that_step(self):
+        clock = FakeClock()
+        animator = Animator(clock)
+        animator.frame([layer("a")])
+        clock.advance(0.15)  # 0.15 / 0.05 is 2.9999999999999996 in floats
+        assert opacities(animator.frame([layer("a")])[0]) == [4 / 8]
 
 
-# ── compute_overlays: PLAYING ──────────────────────────────────────────────────
+class TestFadeOut:
+    def test_a_vanished_layer_fades_out_then_is_dropped(self):
+        clock = FakeClock()
+        animator = Animator(clock)
+        for _ in range(9):  # fully in
+            animator.frame([layer("a")])
+            clock.advance(0.05)
+
+        seen = []
+        for _ in range(8):
+            seen.append(animator.frame([]))
+            clock.advance(0.05)
+        assert [opacities(text) for text, _ in seen[:7]] == [[i / 8] for i in range(7, 0, -1)]
+        assert seen[7] == ("", False)
+        assert animator.frame([]) == ("", False)
+
+    def test_a_vanished_layer_keeps_drawing_what_it_last_showed(self):
+        clock = FakeClock()
+        animator = Animator(clock)
+        for _ in range(9):
+            animator.frame([layer("a", text="old")])
+            clock.advance(0.05)
+        text, _ = animator.frame([])
+        assert text.startswith("old@")
+
+    def test_a_layer_with_no_fade_goes_at_once(self):
+        animator = Animator(FakeClock())
+        animator.frame([layer("a", fade_s=0)])
+        assert animator.frame([]) == ("", False)
 
 
-class TestComputeOverlaysPlaying:
-    def test_url_present_by_default(self):
-        state = _playing_state()
-        result = compute_overlays(state)
-        assert OSD_URL in result
+class TestReversal:
+    def test_a_key_that_returns_mid_fade_ramps_up_from_where_it_was(self):
+        clock = FakeClock()
+        animator = Animator(clock)
+        for _ in range(9):
+            animator.frame([layer("a")])
+            clock.advance(0.05)
+        for _ in range(4):  # down to 4/8
+            text, _ = animator.frame([])
+            clock.advance(0.05)
+        assert opacities(text) == [4 / 8]
 
-    def test_url_hidden_by_pref(self):
-        state = _playing_state(hide_url=True)
-        result = compute_overlays(state)
-        assert OSD_URL not in result
+        text, moving = animator.frame([layer("a")])
+        assert opacities(text) == [5 / 8] and moving
+        clock.advance(0.05)
+        assert opacities(animator.frame([layer("a")])[0]) == [6 / 8]
 
-    def test_nowplaying_and_timecode_present(self):
-        state = _playing_state()
-        result = compute_overlays(state)
-        assert OSD_NOWPLAYING in result
-        assert OSD_TIMECODE in result
-
-    def test_upnext_present_when_queue_has_songs(self):
-        state = _playing_state(queue_preview=(_SONG_A,))
-        result = compute_overlays(state)
-        assert OSD_UPNEXT in result
-
-    def test_upnext_absent_when_queue_empty(self):
-        state = _playing_state(queue_preview=())
-        result = compute_overlays(state)
-        assert OSD_UPNEXT not in result
-
-    def test_nowplaying_absent_when_hide_now_playing(self):
-        state = _playing_state(hide_now_playing=True)
-        result = compute_overlays(state)
-        assert OSD_NOWPLAYING not in result
-        assert OSD_TIMECODE not in result
-        assert OSD_UPNEXT not in result
-
-    def test_nowplaying_absent_when_no_title(self):
-        state = _playing_state(now_playing_title=None)
-        result = compute_overlays(state)
-        assert OSD_NOWPLAYING not in result
-        assert OSD_TIMECODE not in result
-
-    def test_clock_honours_pref_independent_of_mode(self):
-        on = _playing_state(hide_clock=False)
-        off = _playing_state(hide_clock=True)
-        assert OSD_CLOCK in compute_overlays(on)
-        assert OSD_CLOCK not in compute_overlays(off)
-
-    def test_paused_mode_produces_same_overlays_as_playing(self):
-        playing = _playing_state(mode=ScreenMode.PLAYING)
-        paused = _playing_state(mode=ScreenMode.PAUSED)
-        assert set(compute_overlays(playing).keys()) == set(compute_overlays(paused).keys())
-
-    def test_nowplaying_text_contains_title(self):
-        state = _playing_state(now_playing_title="Bohemian Rhapsody")
-        result = compute_overlays(state)
-        assert "Bohemian Rhapsody" in result[OSD_NOWPLAYING].text
-
-    def test_timecode_reflects_position_and_duration(self):
-        state = _playing_state(position=90.0, duration=210.0)
-        result = compute_overlays(state)
-        assert "1:30" in result[OSD_TIMECODE].text
-        assert "3:30" in result[OSD_TIMECODE].text
-
-    def test_timecode_shows_pitch(self):
-        state = _playing_state(semitones=3)
-        result = compute_overlays(state)
-        assert "+3st" in result[OSD_TIMECODE].text
-
-    def test_timecode_shows_negative_pitch(self):
-        state = _playing_state(semitones=-2)
-        result = compute_overlays(state)
-        assert "-2st" in result[OSD_TIMECODE].text
-
-    def test_timecode_excludes_vocals_when_not_dual_stem(self):
-        state = _playing_state(dual_stem=False)
-        result = compute_overlays(state)
-        assert "🗣️" not in result[OSD_TIMECODE].text
-
-    def test_timecode_includes_vocals_pct_when_dual_stem(self):
-        state = _playing_state(dual_stem=True, vocal_volume=0.4)
-        result = compute_overlays(state)
-        assert "🗣️" in result[OSD_TIMECODE].text
-        assert "40%" in result[OSD_TIMECODE].text
-
-    def test_timecode_vocals_zero_pct(self):
-        state = _playing_state(dual_stem=True, vocal_volume=0.0)
-        result = compute_overlays(state)
-        assert "🗣️" in result[OSD_TIMECODE].text
-        assert "0%" in result[OSD_TIMECODE].text
+    def test_a_fade_out_that_starts_mid_fade_in_goes_down_from_there(self):
+        clock = FakeClock()
+        animator = Animator(clock)
+        for _ in range(3):
+            text, _ = animator.frame([layer("a")])
+            clock.advance(0.05)
+        assert opacities(text) == [3 / 8]
+        assert opacities(animator.frame([])[0]) == [2 / 8]
 
 
-# ── render_ass ─────────────────────────────────────────────────────────────────
+class TestCrossfade:
+    def test_old_fades_out_while_new_fades_in(self):
+        clock = FakeClock()
+        animator = Animator(clock)
+        for _ in range(9):
+            animator.frame([layer("full")])
+            clock.advance(0.05)
+
+        text, moving = animator.frame([layer("compact")])
+        assert moving
+        assert text.split("\n") == ["full@0.875", "compact@0.125"]  # new draws over old
+        clock.advance(0.2)
+        text, _ = animator.frame([layer("compact")])
+        assert text.split("\n") == ["full@0.375", "compact@0.625"]
 
 
-class TestRenderAss:
-    def test_contains_anchor_and_position(self):
-        o = Overlay(
-            id=OSD_URL,
-            anchor="\\an7",
-            pos=(100.0, 0.0),
-            font_size=30,
-            color="&HFFFFFF&",
-            text="http://test",
-        )
-        result = render_ass(o)
-        assert "\\an7" in result
-        assert "\\pos(100.0,0.0)" in result
-        assert "\\fs30" in result
-        assert "http://test" in result
+class TestStacking:
+    def _settled(self, layers):
+        clock = FakeClock()
+        animator = Animator(clock)
+        for _ in range(9):
+            text = animator.frame(layers)[0]
+            clock.advance(0.05)
+        return text.split("\n")
 
-    def test_text_is_at_end(self):
-        o = Overlay(
-            id=OSD_NOWPLAYING,
-            anchor="\\an9",
-            pos=(1920.0, 0.0),
-            font_size=40,
-            color="&H507FFF&",
-            text="Now Playing: Foo",
-        )
-        result = render_ass(o)
-        assert result.endswith("Now Playing: Foo")
+    def test_higher_z_draws_later_whatever_the_list_order(self):
+        order = self._settled([layer("corner", z=2), layer("card", z=1), layer("black", z=0)])
+        assert [e.split("@")[0] for e in order] == ["black", "card", "corner"]
+
+    def test_equal_z_follows_the_list(self):
+        order = self._settled([layer("a"), layer("b"), layer("c")])
+        assert [e.split("@")[0] for e in order] == ["a", "b", "c"]
+
+    def test_a_leaver_keeps_its_place_among_the_rest(self):
+        clock = FakeClock()
+        animator = Animator(clock)
+        for _ in range(9):
+            animator.frame([layer("a"), layer("b"), layer("c")])
+            clock.advance(0.05)
+        text, _ = animator.frame([layer("a"), layer("c")])  # b leaves, c moves up the list
+        assert [e.split("@")[0] for e in text.split("\n")] == ["a", "b", "c"]
+
+    def test_each_layer_fades_over_its_own_length(self):
+        clock = FakeClock()
+        animator = Animator(clock)
+        for _ in range(4):
+            text, _ = animator.frame([layer("long", fade_s=0.4), layer("short", fade_s=0.2)])
+            clock.advance(0.05)
+        assert opacities(text) == [4 / 8, 1.0]
 
 
-# ── OverlayManager diff behaviour ─────────────────────────────────────────────
+# ── OverlayManager.render_frame ────────────────────────────────────────────────
 
 
-class TestOverlayManagerDiff:
-    def test_first_apply_sends_visible_overlays(self):
-        mpv = _mock_mpv()
-        manager = OverlayManager(mpv)
-        state = _idle_state()
-        manager.apply(state)
-        # URL and clock are both visible by default on splash
-        sent_ids = {c.args[0] for c in mpv.osd_overlay.call_args_list}
-        assert sent_ids == {OSD_URL, OSD_CLOCK}
+class TestRenderFrame:
+    def test_no_provider_draws_nothing(self):
+        manager = OverlayManager(mock_mpv(), FakeClock())
+        assert manager.render_frame() is False
+        manager._mpv.osd_overlay.assert_not_called()
 
-    def test_unchanged_state_does_not_resend(self):
-        mpv = _mock_mpv()
-        manager = OverlayManager(mpv)
-        state = _idle_state()
-        manager.apply(state)
+    def test_the_overlay_goes_out_as_one_string_on_one_id(self):
+        manager, mpv = manager_for(state)
+        manager.render_frame()
+        mpv.osd_overlay.assert_called_once()
+        osd_id, text = mpv.osd_overlay.call_args.args
+        assert osd_id == OSD_ID
+        assert "9:42 PM" in text and "Add a song" in text
+
+    def test_a_400ms_fade_resends_exactly_eight_times_then_stops(self):
+        clock = FakeClock()
+        manager, mpv = manager_for(state, clock)
+        sent = []
+        for _ in range(8):
+            manager.render_frame()
+            clock.advance(0.05)
+        sent = [c.args[1] for c in mpv.osd_overlay.call_args_list]
+        assert len(sent) == 8 and len(set(sent)) == 8
+
         mpv.osd_overlay.reset_mock()
-        manager.apply(state)
+        for _ in range(20):
+            manager.render_frame()
+            clock.advance(0.25)
         mpv.osd_overlay.assert_not_called()
 
-    def test_mode_change_adds_playing_overlays(self):
-        mpv = _mock_mpv()
-        manager = OverlayManager(mpv)
-        # IDLE state with queue items (produces QUEUE_PREVIEW)
-        manager.apply(_idle_state(queue_preview=(_SONG_A,)))
+    def test_a_change_in_the_state_resends_in_place_under_the_same_key(self):
+        clock = FakeClock()
+        current = {"state": state()}
+        manager, mpv = manager_for(lambda: current["state"], clock)
+        for _ in range(9):
+            manager.render_frame()
+            clock.advance(0.05)
         mpv.osd_overlay.reset_mock()
-        mpv.clear_osd.reset_mock()
 
-        # Transition to PLAYING — now-playing + timecode + upnext appear
-        manager.apply(_playing_state(queue_preview=(_SONG_A,)))
-        sent_ids = {c.args[0] for c in mpv.osd_overlay.call_args_list}
-        assert OSD_NOWPLAYING in sent_ids
-        assert OSD_TIMECODE in sent_ids
+        current["state"] = state(clock_text="9:43 PM")
+        manager.render_frame()
+        mpv.osd_overlay.assert_called_once()
+        assert "9:43 PM" in mpv.osd_overlay.call_args.args[1]
 
-    def test_mode_change_clears_removed_overlays(self):
-        mpv = _mock_mpv()
-        manager = OverlayManager(mpv)
-        manager.apply(_playing_state(queue_preview=(_SONG_A,)))
-        mpv.clear_osd.reset_mock()
+    def test_an_empty_screen_clears_the_overlay_once(self):
+        manager, mpv = manager_for(lambda: state(hide_url=True, hide_clock=True))
+        manager.render_frame()
+        manager.render_frame()
+        mpv.osd_overlay.assert_not_called()
+        mpv.clear_osd.assert_not_called()  # nothing was ever sent, so nothing to clear
 
-        # Transition to IDLE — playing overlays cleared
-        manager.apply(_idle_state(queue_preview=(_SONG_A,)))
-        cleared_ids = {c.args[0] for c in mpv.clear_osd.call_args_list}
-        assert OSD_NOWPLAYING in cleared_ids
-        assert OSD_TIMECODE in cleared_ids
+    def test_hiding_everything_fades_it_out_then_clears(self):
+        clock = FakeClock()
+        current = {"state": state()}
+        manager, mpv = manager_for(lambda: current["state"], clock)
+        for _ in range(9):
+            manager.render_frame()
+            clock.advance(0.05)
 
-    def test_invalidate_forces_full_resend(self):
-        mpv = _mock_mpv()
-        manager = OverlayManager(mpv)
-        state = _idle_state()
-        manager.apply(state)
+        current["state"] = state(hide_url=True, hide_clock=True)
+        for _ in range(9):
+            manager.render_frame()
+            clock.advance(0.05)
+        mpv.clear_osd.assert_called_once_with(OSD_ID)
+        manager.render_frame()
+        mpv.clear_osd.assert_called_once()
+
+    def test_invalidate_resends_what_is_shown_and_the_qr(self):
+        clock = FakeClock()
+        manager, mpv = manager_for(state, clock)
+        for _ in range(9):
+            manager.render_frame()
+            clock.advance(0.05)
         mpv.osd_overlay.reset_mock()
+        mpv.send_qr_bitmap.reset_mock()
 
         manager.invalidate()
-        manager.apply(state)
-        mpv.osd_overlay.assert_called()
-
-    def test_invalidate_still_clears_now_undesired_overlays(self):
-        # Regression: invalidate() must not orphan overlays that became
-        # undesired. It keeps _last_sent so the next apply() can still clear
-        # them (clearing _last_sent would leave them rendered on screen).
-        mpv = _mock_mpv()
-        manager = OverlayManager(mpv)
-        manager.apply(_idle_state(queue_preview=(_SONG_A,)))  # QUEUE_PREVIEW visible
-        mpv.clear_osd.reset_mock()
-
-        manager.invalidate()  # e.g. an osd-dimensions resize
-        manager.apply(_idle_state(queue_preview=()))  # queue now empty
-        cleared_ids = {c.args[0] for c in mpv.clear_osd.call_args_list}
-        assert OSD_QUEUE_PREVIEW in cleared_ids
-
-    def test_only_changed_overlay_is_resent(self):
-        mpv = _mock_mpv()
-        manager = OverlayManager(mpv)
-        state1 = _playing_state(position=10.0, hide_clock=False)
-        manager.apply(state1)
-        mpv.osd_overlay.reset_mock()
-
-        # Advance time only -- only TIMECODE should differ
-        state2 = _playing_state(position=11.0, hide_clock=False)
-        manager.apply(state2)
-        sent_ids = {c.args[0] for c in mpv.osd_overlay.call_args_list}
-        assert OSD_TIMECODE in sent_ids
-        assert OSD_NOWPLAYING not in sent_ids
-
-    def test_qr_sent_on_first_apply(self):
-        mpv = _mock_mpv()
-        manager = OverlayManager(mpv)
-        manager.apply(_idle_state())
+        manager.render_frame()
+        mpv.osd_overlay.assert_called_once()
         mpv.send_qr_bitmap.assert_called_once()
+        manager.render_frame()
+        mpv.osd_overlay.assert_called_once()  # only the one frame after a resize
 
-    def test_qr_not_resent_when_unchanged(self):
-        mpv = _mock_mpv()
-        manager = OverlayManager(mpv)
-        manager.apply(_idle_state())
-        mpv.send_qr_bitmap.reset_mock()
-        manager.apply(_idle_state())
-        mpv.send_qr_bitmap.assert_not_called()
+    def test_invalidate_still_clears_what_became_unwanted(self):
+        # It must not forget what was sent: the next frame still has to clear it.
+        clock = FakeClock()
+        current = {"state": state()}
+        manager, mpv = manager_for(lambda: current["state"], clock)
+        for _ in range(9):
+            manager.render_frame()
+            clock.advance(0.05)
 
-    def test_qr_resent_after_invalidate(self):
-        mpv = _mock_mpv()
-        manager = OverlayManager(mpv)
-        manager.apply(_idle_state())
         manager.invalidate()
-        mpv.send_qr_bitmap.reset_mock()
-        manager.apply(_idle_state())
-        mpv.send_qr_bitmap.assert_called_once()
-
-    def test_qr_not_sent_when_hide_url(self):
-        mpv = _mock_mpv()
-        manager = OverlayManager(mpv)
-        manager.apply(_idle_state(hide_url=True))
-        mpv.send_qr_bitmap.assert_not_called()
-
-    def test_qr_removed_when_hide_url_toggled_on(self):
-        mpv = _mock_mpv()
-        manager = OverlayManager(mpv)
-        manager.apply(_idle_state(hide_url=False))
-        mpv.remove_qr_bitmap.reset_mock()
-        manager.apply(_idle_state(hide_url=True))
+        current["state"] = state(hide_url=True, hide_clock=True)
+        for _ in range(10):
+            manager.render_frame()
+            clock.advance(0.05)
+        mpv.clear_osd.assert_called_once_with(OSD_ID)
         mpv.remove_qr_bitmap.assert_called_once()
 
-    def test_qr_resized_when_overlay_scale_changes(self):
-        mpv = _mock_mpv()
-        manager = OverlayManager(mpv)
-        manager.apply(_idle_state(overlay_scale=1.0))
-        base_qr = mpv.send_qr_bitmap.call_args.args[0]
-        mpv.send_qr_bitmap.reset_mock()
-        manager.apply(_idle_state(overlay_scale=2.0))
-        mpv.send_qr_bitmap.assert_called_once()
-        assert mpv.send_qr_bitmap.call_args.args[0] == base_qr * 2
+    def test_the_old_screens_ride_in_one_layer_under_the_corners(self):
+        clock = FakeClock()
+        manager, mpv = manager_for(lambda: state(queue_preview=(QueuedSong("Halo", "Ann"),)), clock)
+        manager.render_frame()
+        events = mpv.osd_overlay.call_args.args[1].split("\n")
+        assert "Halo" in events[0]  # the idle list, drawn first
+        assert "9:42 PM" in "".join(events[1:])
 
 
-# ── overlay_scale (user-facing size multiplier) ──────────────────────────────
+class TestCadence:
+    def test_the_frame_reports_motion_while_a_fade_runs_and_not_after(self):
+        clock = FakeClock()
+        manager, _ = manager_for(state, clock)
+        results = []
+        for _ in range(10):
+            results.append(manager.render_frame())
+            clock.advance(0.05)
+        assert results == [True] * 7 + [False] * 3
 
-
-class TestOverlayScale:
-    def test_overlay_scale_threads_into_font_size(self):
-        scaled = compute_overlays(_playing_state(overlay_scale=2.0))[OSD_NOWPLAYING].font_size
-        assert scaled == _overlay_font_size(1080, 2.0)
-        assert scaled > _overlay_font_size(1080, 1.0)
-
-    def test_scale_of_one_matches_unscaled_default(self):
-        assert _overlay_font_size(1080, 1.0) == _overlay_font_size(1080)
-
-
-# ── ASS escaping (Review-fix: user-text tag/line-break injection) ─────────────
-
-
-class TestAssEscape:
-    def test_braces_become_parens(self):
-        assert _ass_escape("Mix {Remix} (Live)") == "Mix (Remix) (Live)"
-
-    def test_backslash_neutralized(self):
-        # '\N' would be an ASS line break; the backslash is replaced so it isn't.
-        assert "\\" not in _ass_escape("AC\\DC \\N")
-
-    def test_plain_text_unchanged(self):
-        assert _ass_escape("Take On Me - UserA") == "Take On Me - UserA"
-
-    def test_empty_string(self):
-        assert _ass_escape("") == ""
-
-
-class TestBuildersEscapeUserText:
-    def test_nowplaying_title_braces_and_backslash_neutralized(self):
-        state = _playing_state(now_playing_title="Evil {\\b1}Title}")
-        text = compute_overlays(state)[OSD_NOWPLAYING].text
-        assert "{" not in text and "}" not in text  # no override block survives
-        assert "\\" not in text  # no line-break code survives
-
-    def test_timecode_escapes_singer_name(self):
-        state = _playing_state(singer_name="DJ {evil}")
-        text = compute_overlays(state)[OSD_TIMECODE].text
-        assert "{evil}" not in text
-        assert "(evil)" in text
-
-    def test_upnext_escapes_title_and_singer_but_keeps_intentional_tag(self):
-        song = QueuedSong(title="A{\\b1}B", singer="C}D")
-        state = _playing_state(queue_preview=(song,))
-        text = compute_overlays(state)[OSD_UPNEXT].text
-        assert "A(⧵b1)B" in text  # title braces + backslash neutralized
-        assert "C)D" in text  # singer brace neutralized
-        assert text.count("{") == 1 and text.count("}") == 1  # only singer-color block
-
-    def test_queue_preview_keeps_structural_newline_but_escapes_title(self):
-        songs = (
-            QueuedSong(title="Row\\None", singer="S1"),
-            QueuedSong(title="T2", singer="S2"),
+    def test_a_frame_that_animates_on_its_own_keeps_the_fast_cadence(self, monkeypatch):
+        clock = FakeClock()
+        manager, _ = manager_for(state, clock)
+        monkeypatch.setattr(
+            overlay_manager,
+            "compute_layers",
+            lambda s: Frame((layer("a", fade_s=0),), animating=True),
         )
-        state = _idle_state(queue_preview=songs)
-        text = compute_overlays(state)[OSD_QUEUE_PREVIEW].text
-        assert text.count("\\N") == 1  # one structural row separator, not the title's
-        assert "Row⧵None" in text  # the title's backslash was neutralized
+        assert manager.render_frame() is True
+        assert manager.render_frame() is True
+
+
+class TestQr:
+    def test_sent_at_the_margin_on_the_first_frame(self):
+        manager, mpv = manager_for(lambda: state(overlay_margin=16))
+        manager.render_frame()
+        mpv.send_qr_bitmap.assert_called_once_with(16, 16, 180)
+
+    def test_not_resent_when_nothing_changed(self):
+        manager, mpv = manager_for(state)
+        manager.render_frame()
+        mpv.send_qr_bitmap.reset_mock()
+        manager.render_frame()
+        mpv.send_qr_bitmap.assert_not_called()
+
+    def test_moves_with_the_margin_and_resizes_with_the_scale(self):
+        current = {"state": state()}
+        manager, mpv = manager_for(lambda: current["state"])
+        manager.render_frame()
+        current["state"] = state(overlay_margin=40, overlay_scale=2.0)
+        manager.render_frame()
+        assert mpv.send_qr_bitmap.call_args_list[-1].args == (40, 40, 360)
+
+    def test_scales_with_the_screen_height(self):
+        manager, mpv = manager_for(lambda: state(screen_h=2160, overlay_margin=16))
+        manager.render_frame()
+        mpv.send_qr_bitmap.assert_called_once_with(32, 32, 360)
+
+    def test_never_sent_when_the_url_is_hidden(self):
+        manager, mpv = manager_for(lambda: state(hide_url=True))
+        manager.render_frame()
+        mpv.send_qr_bitmap.assert_not_called()
+        mpv.remove_qr_bitmap.assert_not_called()
+
+    def test_removed_once_when_the_url_gets_hidden(self):
+        current = {"state": state()}
+        manager, mpv = manager_for(lambda: current["state"])
+        manager.render_frame()
+        current["state"] = state(hide_url=True)
+        manager.render_frame()
+        manager.render_frame()
+        mpv.remove_qr_bitmap.assert_called_once_with()
+
+
+# ── The thread ─────────────────────────────────────────────────────────────────
+
+
+class _RecordingWake:
+    """Stands in for the thread's wake event: records the waits and stops after ``rounds``."""
+
+    def __init__(self, manager, rounds, between=lambda: None):
+        self.manager, self.rounds, self.between = manager, rounds, between
+        self.timeouts = []
+
+    def clear(self):
+        pass
+
+    def set(self):
+        pass
+
+    def wait(self, timeout):
+        self.timeouts.append(timeout)
+        self.between()
+        if len(self.timeouts) >= self.rounds:
+            self.manager._stopping.set()
+
+
+class TestRunLoop:
+    def test_waits_fast_while_something_moves_and_slow_otherwise(self):
+        clock = FakeClock()
+        manager, _ = manager_for(state, clock)
+        manager._wake = _RecordingWake(manager, 4, between=lambda: clock.advance(0.2))
+        manager._run()
+        # 0.2 s per wait: frames 1-2 are mid-fade (50 ms), then the fade is over (250 ms).
+        assert manager._wake.timeouts == [0.05, 0.05, 0.25, 0.25]
+
+    def test_each_round_clears_the_wake_before_its_frame_and_then_waits(self):
+        # Cleared first, a wake() during the frame still brings the next one at once; left set,
+        # the wait would return immediately and the thread would spin.
+        log = []
+
+        class Wake(_RecordingWake):
+            def clear(self):
+                log.append("clear")
+
+            def wait(self, timeout):
+                log.append("wait")
+                super().wait(timeout)
+
+        def provider():
+            log.append("frame")
+            return state()
+
+        manager, _ = manager_for(provider)
+        manager._wake = Wake(manager, 3)
+        manager._run()
+        assert log == ["clear", "frame", "wait"] * 3
+
+    def test_a_failing_frame_is_logged_once_and_the_loop_goes_on(self, caplog):
+        def provider():
+            raise ValueError("no state today")
+
+        manager, _ = manager_for(provider)
+        manager._wake = _RecordingWake(manager, 4)
+        with caplog.at_level(logging.ERROR, logger=overlay_manager.log.name):
+            manager._run()
+        assert len(manager._wake.timeouts) == 4  # kept looping
+        assert [r.getMessage() for r in caplog.records] == ["TV overlay frame failed"]
+
+    def test_the_same_failure_is_logged_again_after_a_good_frame(self, caplog):
+        calls = []
+
+        def provider():
+            calls.append(1)
+            if len(calls) in (1, 2, 4):
+                raise ValueError("flaky")
+            return state()
+
+        manager, _ = manager_for(provider)
+        manager._wake = _RecordingWake(manager, 4)
+        with caplog.at_level(logging.ERROR, logger=overlay_manager.log.name):
+            manager._run()
+        assert len(caplog.records) == 2  # frames 1 and 4; frame 2 repeated frame 1
+
+    def test_a_different_failure_is_logged_too(self, caplog):
+        errors = iter([ValueError("a"), KeyError("b"), KeyError("b")])
+
+        def provider():
+            raise next(errors)
+
+        manager, _ = manager_for(provider)
+        manager._wake = _RecordingWake(manager, 3)
+        with caplog.at_level(logging.ERROR, logger=overlay_manager.log.name):
+            manager._run()
+        assert len(caplog.records) == 2
+
+
+class TestThread:
+    def test_start_draws_and_wake_redraws_and_stop_joins(self):
+        mpv = mock_mpv()
+        sent = threading.Event()
+        mpv.osd_overlay.side_effect = lambda *_: sent.set()
+        current = {"state": state()}
+        manager = OverlayManager(mpv)
+        manager.set_state_provider(lambda: current["state"])
+
+        manager.start()
+        thread = manager._thread
+        try:
+            assert sent.wait(2), "the thread never drew a frame"
+
+            sent.clear()
+            current["state"] = state(clock_text="9:43 PM")
+            manager.wake()
+            assert sent.wait(2), "wake() did not draw the changed state"
+        finally:
+            manager.stop()
+        assert not thread.is_alive()
+
+    def test_start_twice_runs_one_thread(self):
+        manager = OverlayManager(mock_mpv())
+        manager.start()
+        first = manager._thread
+        manager.start()
+        try:
+            assert manager._thread is first
+        finally:
+            manager.stop()
+
+    def test_stop_without_start_is_harmless(self):
+        OverlayManager(mock_mpv()).stop()
+
+    def test_the_provider_may_be_set_after_the_thread_started(self):
+        mpv = mock_mpv()
+        sent = threading.Event()
+        mpv.osd_overlay.side_effect = lambda *_: sent.set()
+        manager = OverlayManager(mpv)
+        manager.start()
+        try:
+            manager.set_state_provider(state)
+            manager.wake()
+            assert sent.wait(2)
+        finally:
+            manager.stop()

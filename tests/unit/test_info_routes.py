@@ -9,6 +9,7 @@ actually passes.
 """
 
 import os
+import re
 from unittest.mock import MagicMock, patch
 from urllib.parse import quote
 
@@ -48,6 +49,7 @@ _PREF_DEFAULTS = {
     "audio_device": "auto",
     "blocked_processing_words": "",
     "overlay_scale": 1.0,
+    "overlay_margin": 16,
 }
 
 
@@ -127,3 +129,21 @@ def test_info_renders(mock_get, _site, _pw, _admin, _plat, client):
     assert "vocal_volume" in body
     assert "genius" in body.lower()
     assert "hide_clock" in body  # clock toggle (no longer a separate page)
+
+
+@patch("pikaraoke.routes.info.get_platform", return_value="linux")
+@patch("pikaraoke.routes.admin.is_admin", return_value=True)
+@patch("pikaraoke.routes.info.get_admin_password", return_value="secret")
+@patch("pikaraoke.routes.info.get_site_name", return_value="PiKaraoke")
+@patch("pikaraoke.routes.info.get_karaoke_instance")
+def test_info_overlay_inputs_carry_the_ranges_the_tv_clamps_to(
+    mock_get, _site, _pw, _admin, _plat, client
+):
+    mock_get.return_value = _mock_karaoke()
+
+    body = client.get("/info").get_data(as_text=True)
+
+    assert re.search(r'min="0\.5" max="2" data-pref="overlay_scale"', body)
+    assert re.search(
+        r'min="0" max="40" data-pref="overlay_margin" data-start-value="16" value="16"', body
+    )

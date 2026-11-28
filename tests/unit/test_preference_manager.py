@@ -267,6 +267,7 @@ def test_preference_manager_defaults_exist():
         "normalize_audio",
         "hide_now_playing_overlay",
         "overlay_scale",
+        "overlay_margin",
         "limit_user_songs_by",
         "enable_fair_queue",
         "hide_clock",
@@ -299,6 +300,7 @@ def test_preference_manager_defaults_types():
 
     # Integer preferences
     assert isinstance(defaults["splash_delay"], int)
+    assert isinstance(defaults["overlay_margin"], int)
     assert isinstance(defaults["limit_user_songs_by"], int)
     assert isinstance(defaults["subtitle_delay"], (int, float))
     assert isinstance(defaults["audio_delay"], (int, float))
