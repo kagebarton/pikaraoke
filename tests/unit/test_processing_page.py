@@ -154,6 +154,22 @@ class TestProcessingPage:
             "srt": "YouTube captions",
         }
 
+    def test_a_job_row_that_timed_an_edit_names_its_source_as_song_info_does(self, env):
+        """The row says ``edited``; the script then reads the origin from the edited map."""
+        body = get(env, "/processing", admin=True).get_data(as_text=True)
+
+        sources = json.loads(re.search(r"lyricSourcesEdited: (\{.*?\}),\n", body).group(1))
+        assert sources == {
+            "genius": "Genius (edited)",
+            "custom": "Custom lyrics (edited)",
+            "movie_srt": "Movie subtitles (edited)",
+            "lrclib_srt": "LRCLIB (edited)",
+            "lrclib_auto_srt": "LRCLIB (auto, edited)",
+            "srt": "YouTube captions (edited)",
+        }
+        assert "lyricLabel(row.lyric_method, row.edited)" in body
+        assert "row.lyric_method, row.edited," in body
+
     def test_a_song_row_in_a_list_links_to_song_info_and_to_repair(self, env):
         body = get(env, "/processing", admin=True).get_data(as_text=True)
 

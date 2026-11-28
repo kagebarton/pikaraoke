@@ -70,6 +70,8 @@ class PipelineItem:
         # many of its lines have no word timing.
         self.guessed: int | None = None
         self.line_count: int | None = None
+        # Set at completion: the run timed an admin's word edit of its cue sheet.
+        self.lyric_edited: bool = False
 
     @property
     def is_terminal(self) -> bool:
@@ -549,7 +551,7 @@ class PipelineTracker:
     def _on_processing_complete(self, data: dict[str, Any]) -> None:
         song_path = data["song_path"]
         lyric_method = data.get("lyric_method")
-        poor = self._poor_lines(song_path)  # reads the new bundle; keep it outside the lock
+        poor, edited = self._finished_status(song_path)  # reads the new bundle; outside the lock
         with self._lock:
             item = self._find_unfinished(song_path)
             if item is not None:
@@ -559,6 +561,7 @@ class PipelineTracker:
                 item.finished_at = time.time()
                 if lyric_method is not None:
                     item.lyric_method = lyric_method
+                item.lyric_edited = edited
                 if poor is not None:
                     item.guessed, item.line_count = poor
         self._notify_change()
@@ -624,8 +627,11 @@ class PipelineTracker:
                 logging.debug("pipeline_tracker on_change callback failed", exc_info=True)
 
     @staticmethod
-    def _poor_lines(song_path: str) -> tuple[int, int] | None:
-        """(guessed, line_count) when the finished song looks poor, else None.
+    def _finished_status(song_path: str) -> tuple[tuple[int, int] | None, bool]:
+        """``(poor, edited)`` for a song whose run just finished, from its new bundle.
+
+        ``poor`` is ``(guessed, line_count)`` when the song looks poor, else None.
+        ``edited`` is whether the run timed an admin's word edit of its cue sheet.
 
         Never raises: an exception from an event handler would reach the
         manager and fail a job that had just succeeded.
@@ -633,10 +639,11 @@ class PipelineTracker:
         try:
             # poor and guessed do arithmetic on the bundle's counts, so they stay inside too
             status = song_status(Path(song_path))
-            return (status.guessed, status.line_count) if status.poor else None
+            poor = (status.guessed, status.line_count) if status.poor else None
+            return poor, status.edited
         except (OSError, ValueError, TypeError, AttributeError) as e:
             logging.warning("Could not read the bundle of %s: %s", song_path, e)
-            return None
+            return None, False
 
     def _delete_song(self, song_path: str) -> None:
         """Delete song file from library. Must be called outside _lock."""
@@ -729,6 +736,7 @@ class PipelineTracker:
             "error_message": item.error_message,
             "actions": actions,
             "lyric_method": item.lyric_method,
+            "edited": item.lyric_edited,
             "guessed": item.guessed,
             "line_count": item.line_count,
             "finished_ago_s": (
