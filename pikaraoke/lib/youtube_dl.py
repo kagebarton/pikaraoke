@@ -238,8 +238,34 @@ def _parse_search_line(line: str) -> SearchResult | None:
     )
 
 
+# YouTube serves about one search in four in a newer layout that yt-dlp reads with no verified
+# flag and no description on any row. A second fetch usually comes back in the old layout.
+SEARCH_ATTEMPTS = 3
+
+
+def _is_bare_page(results: list[SearchResult]) -> bool:
+    """True when the page has video rows and none carries a description."""
+    videos = [result for result in results if result.is_video]
+    return bool(videos) and not any(result.description for result in videos)
+
+
+def _fetch_search(cmd: list[str]) -> list[SearchResult]:
+    try:
+        output = subprocess.check_output(cmd).decode("utf-8", "ignore")
+        logging.debug(f"Search results: {output}")
+        parsed = (_parse_search_line(line) for line in output.split("\n"))
+        return [result for result in parsed if result is not None]
+    except subprocess.CalledProcessError as e:
+        logging.debug(f"Error while executing search: {e}")
+        raise
+
+
 def get_search_results(query: str, count: int) -> list[SearchResult]:
     """Search YouTube for the first ``count`` videos matching the query.
+
+    A page where no video has a description is YouTube's newer layout, which the ranking cannot
+    use (no badge, no lift), so it is fetched again, up to ``SEARCH_ATTEMPTS`` times in all.
+    If every fetch is bare the last one is returned as it is.
 
     Raises:
         subprocess.CalledProcessError: yt-dlp failed.
@@ -249,14 +275,15 @@ def get_search_results(query: str, count: int) -> list[SearchResult]:
     cmd = yt_dlp_cmd + ["-j", "--no-playlist", "--flat-playlist"] + _impersonate_args()
     cmd += [yt_search]
     logging.debug(f"yt-dlp search command: {' '.join(cmd)}")
-    try:
-        output = subprocess.check_output(cmd).decode("utf-8", "ignore")
-        logging.debug(f"Search results: {output}")
-        parsed = (_parse_search_line(line) for line in output.split("\n"))
-        return [result for result in parsed if result is not None]
-    except subprocess.CalledProcessError as e:
-        logging.debug(f"Error while executing search: {e}")
-        raise
+    for attempt in range(1, SEARCH_ATTEMPTS + 1):
+        results = _fetch_search(cmd)
+        if not _is_bare_page(results):
+            break
+        logging.warning(
+            f"Search for {query!r} came back with no video description "
+            f"(attempt {attempt} of {SEARCH_ATTEMPTS})"
+        )
+    return results
 
 
 def _select_en_srt(dest_dir: str, stem: str) -> str | None:
