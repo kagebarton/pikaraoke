@@ -267,18 +267,21 @@ From the `library_tools` real-world run, 2026-10-20. Record: `library-tools.md`.
   the last line"). Nothing after the last line bounds the extension. Likely
   the end-side blind spot (extension onto another voice) recorded on
   `archive/edge_snap_refine`. Record: `lyric-source-lists.md` Results row 21.
-- **Whisper's refine pass may not earn its cost.** Refine is about 80% of every
-  align+refine call: 78-157 s per cue song and 36-59 s per joint song in a
-  14-song probe (2026-11-11). On the joint route it barely moves the output
+- **Whisper's refine pass may not earn its cost.** Settled; nothing to change.
+  Refine is about 80% of every align+refine call: 78-157 s per cue song and
+  36-59 s per joint song in a 14-song probe (2026-11-11). On the joint route it
+  barely moves the output
   (most lines take transcribe timings, and edge snap owns line starts). On the
   cue route it moves many words about 0.4 s later, the direction of whisper's
   early-onset bias, but no reference on hand can say whether that is right.
-  Ruled since (Ken): cue refine stays on after the blind listen (2026-11-14, on
+  Ruled (Ken): cue refine stays on after the blind listen (2026-11-14, on
   tighter on 3 of 4 songs); joint refine-off closed no-go, untested
-  (2026-11-16). Open: a coarser `precision` (fewer positions tried per word),
-  reopened 2026-11-16, untested, not scheduled. Record:
-  `plans/refine-ablation.md` on branch `refine_ablation` (probe, report script
-  and raw results under `scripts/`).
+  (2026-11-16). A coarser `precision` was tested on 14 songs (2026-11-28) and
+  closed no-go by the rule Ken set: 0.2 and 0.4 cut refine time 23% and 40%, but
+  the median word keeps none of refine's correction, because the search stops
+  before it reaches a move of about 0.4 s. Record: `plans/refine-ablation.md` on
+  `archive/refine_ablation` (probe, report script and raw results under
+  `scripts/`).
 
 ## Song rename (pre-existing on `dev`)
 
@@ -741,9 +744,6 @@ Independent of the phone order:
   onset-loud-start's, already on `dev` (`archive/onset_loud_start`). Nothing to land; retire
   when done.
 
-- `refine_ablation` (origin only, `c713bec`): research; one open item, decision 3 (a coarser
-  `precision`), unscheduled. Stays until that is run or dropped (its "Next step").
-
 Retired 2026-11-18 (every code commit patch-equal to one on `dev`; the rest only plan
 records): `archive/movie_split`, `archive/queue_hold`, `archive/search_caption_check`.
 Retired 2026-11-21: `archive/singer_defaults` (31 code commits copied onto `dev`, plan
@@ -753,6 +753,9 @@ plan, Results log and ui-check records only on the tag).
 Retired 2026-11-24: `archive/search_official_captions` (every code commit patch-equal to one
 on `dev`, `64d7d657`..`4c260de3`; the rest are plan records, the Results log and the
 held-out search fixtures, only on the tag).
+
+Retired 2026-11-28: `archive/refine_ablation` (research only, no code to land; the plan,
+probe and report scripts and results are only on the tag).
 
 Not ruled (Ken's calls):
 
