@@ -627,3 +627,4 @@ For GATE V, stop with the screenshot paths and the computed-style tables. Give n
 
 | Date | Phase | Commit | Note |
 |---|---|---|---|
+| 2026-11-28 | 1 | `671b7a04` commit 1 | Suite 4606 passed (was 4608: `TestEnqueueStaysOpen` and `test_enqueue_action_on_completed_item` deleted; the `"enqueue" not in row["actions"]` line in `TestRowActions` went with them, no count change). Pre-commit clean, no changes. Four positional `PipelineTracker(...)` calls lost their third argument (`test_karaoke_rename_singer.py:32`, `test_processing_manager.py:1394` and `:1539`); checked each: the fourth (song manager) and fifth (events) slid up one place. `test_karaoke_rename_singer.py` keeps its `queue`: the namespace still uses it. Nothing beyond the spec. |
