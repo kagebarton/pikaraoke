@@ -452,6 +452,30 @@ measurements: `plans/search-official-captions.md` on the tag.
   label's (decision 6), so Ed Sheeran's "Perfect Symphony" on "Ed Sheeran and Andrea Bocelli",
   RHINO's Vitamin C video and Netflix Philippines' "Golden" are not lifted. None has captions,
   so the miss costs nothing on those searches. Accepted, with the plan's decision 6.
+- **An artist search lifts a plain-titled compilation from the act's own channel** (branch
+  `artist_search`). In an act search the song a title names counts as explained (that plan's
+  decision 2), and only brackets and the existing marks still have to say what the upload
+  is. So "Queen - Greatest Hits Full Album" or "Alpha - Song Dance Practice" on the act's own
+  channel is badged and lifted as a video. None of the 20 artist captures has one; the
+  bracketed compilations there ("Queen - Greatest Hits (1) [1 hour long]") fail as they should.
+  Fix: marks such as "full album", "greatest hits", "dance practice" and "interview". They
+  would apply to song searches too, so the 50-search gate has to be re-run. Not ruled.
+  Record: `/code-review` of `61dbaa99..3324be12` on `artist_search`, finding 1.
+- **A song named like an act reads as an artist search** (branch `artist_search`). Two
+  trusted rows from a channel named exactly as the query make an act search, so for "kiss"
+  (wanting Prince) KISS's verified channel takes the page: KISS's videos lift, and Prince's
+  "Kiss" can lift only if Prince ties KISS in the vote. On a made-up page with three KISS rows and
+  two Prince rows, only KISS lifts. "chicago" can go the same way. A guard needs a signal the
+  page does not carry yet. None of the 50 song captures is read as an act search. Not ruled.
+  Record: as above, finding 3.
+- **An act whose name holds a channel noise word is never on its own channel.** The
+  own-channel test strips "music", "tv", "official", "records" and the like from the channel
+  but not from the name a title credits, so Roxy Music's channel reads "roxy" and never
+  equals "roxymusic". Its own videos do not lift for "roxy music avalon" (checked on made-up
+  rows). On branch `artist_search`, "roxy music" alone is never read as an artist search and
+  keeps YouTube's order. The same applies to TV on the Radio, Music Soulchild and Official HIGE
+  DANdism. Cleaning the query the same way fixes only the act-search test, not the lift.
+  Not ruled. Record: as above, finding 4.
 - ~~**Unify the channel cleaners once `search_official_captions` lands.**
   `official_rank.py` and `genius_query.py` each work out what act a channel's name
   stands for, with their own noise words, kept apart while that branch rewrites
