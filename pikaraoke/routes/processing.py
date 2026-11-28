@@ -5,7 +5,7 @@ from __future__ import annotations
 import logging
 
 import flask_babel
-from flask import jsonify, render_template
+from flask import jsonify, render_template, url_for
 from flask_smorest import Blueprint
 
 from pikaraoke.lib.current_app import get_karaoke_instance, is_admin
@@ -19,10 +19,19 @@ _ = flask_babel.gettext
 processing_bp = Blueprint("processing", __name__)
 
 
-def _titled(rows: list[dict]) -> list[dict]:
-    """Each row with its title split into ``artist`` and ``song``, as Queue's rows are."""
+def _page_rows(rows: list[dict]) -> list[dict]:
+    """Each row with its title split into ``artist`` and ``song``, as Queue's rows are, and
+    its song's Song Info and Delete links.
+
+    The server builds the links from the path's bytes, so a file name that isn't UTF-8
+    still makes one; the page's encodeURIComponent throws on it.
+    """
     for row in rows:
         row["artist"], row["song"] = split_title(row["title"])
+        if row.get("song_path"):
+            raw = row["song_path"].encode("utf-8", "surrogateescape")
+            row["info_url"] = url_for("song_info.song_info", song=raw)
+            row["delete_url"] = url_for("files.delete_file", song=raw, referrer="/processing")
     return rows
 
 
@@ -56,7 +65,7 @@ def processing_status():
     if not is_admin():
         return jsonify([])
     k = get_karaoke_instance()
-    return jsonify(_titled(k.pipeline_tracker.get_status()))
+    return jsonify(_page_rows(k.pipeline_tracker.get_status()))
 
 
 @processing_bp.route("/processing/attention")
@@ -65,7 +74,7 @@ def processing_attention():
     if not is_admin():
         return jsonify([])
     k = get_karaoke_instance()
-    return jsonify(_titled(k.library_tools.attention_rows(k.pipeline_tracker.tracked_paths())))
+    return jsonify(_page_rows(k.library_tools.attention_rows(k.pipeline_tracker.tracked_paths())))
 
 
 @processing_bp.route("/processing/song/retry", methods=["POST"])

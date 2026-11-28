@@ -48,6 +48,12 @@ def app():
     test_app = Flask(__name__)
     test_app.secret_key = "test"
     test_app.register_blueprint(processing_bp)
+    # The rows' Song Info and Delete links.
+    for endpoint, rule in (
+        ("song_info.song_info", "/info"),
+        ("files.delete_file", "/files/delete"),
+    ):
+        test_app.add_url_rule(rule, endpoint=endpoint, view_func=lambda: "")
     test_app.extensions["babel"] = MagicMock()
     return test_app
 
@@ -477,8 +483,8 @@ class TestProcessingPhase:
         assert status[0]["processing_status"] == "pending"
         assert status[0]["processing_phase"] is None
 
-    def test_phase_none_when_cancelling(self):
-        """processing_phase is None when item is in cancelling state."""
+    def test_phase_none_when_cancelling_before_running(self):
+        """A cancelling job that never ran has no phase."""
         tracker = _make_tracker()
         item = PipelineItem(title="Test", url="https://example.com", user="Alice")
         item.song_path = "/songs/test.mp4"
@@ -490,6 +496,21 @@ class TestProcessingPhase:
         status = tracker.get_status()
         assert status[0]["processing_status"] == "cancelling"
         assert status[0]["processing_phase"] is None
+
+    def test_running_job_keeps_phase_while_cancelling(self):
+        """The running job's step bar stays where it was while the job stops."""
+        tracker = _make_tracker()
+        item = PipelineItem(title="Test", url="https://example.com", user="Alice")
+        item.song_path = "/songs/test.mp4"
+        item.download_status = "complete"
+        item.cancelling = True
+        tracker._items.append(item)
+        tracker._processing_manager.get_active_job.return_value = "/songs/test.mp4"
+        tracker._processing_manager.get_active_phase.return_value = "align"
+
+        status = tracker.get_status()
+        assert status[0]["processing_status"] == "cancelling"
+        assert status[0]["processing_phase"] == "align"
 
     def test_pipeline_stage_changed_fires_notify(self):
         """pipeline_stage_changed event fires _notify_change."""
@@ -1615,6 +1636,39 @@ class TestSongAndArtist:
         [row] = json.loads(client.get("/processing/attention").data)
 
         assert (row["title"], row["artist"], row["song"]) == ("Artist - Song", "Artist", "Song")
+
+
+class TestSongLinks:
+    """The server builds a row's song links, since the page's encodeURIComponent throws on a
+    file name that isn't UTF-8."""
+
+    @patch(f"{ROUTE_PREFIX}.is_admin", return_value=True)
+    @patch(f"{ROUTE_PREFIX}.get_karaoke_instance")
+    def test_a_file_name_that_is_not_utf8_still_makes_both_links(
+        self, mock_get_instance, mock_is_admin, client, library_env
+    ):
+        karaoke, _ = library_env
+        _queue_regen(karaoke.pipeline_tracker, "/songs/Caf\udce9---abcdefghijk.mp4")
+        mock_get_instance.return_value = karaoke
+
+        [row] = json.loads(client.get("/processing/status").data)
+
+        assert row["info_url"].startswith("/info?song=") and "Caf%E9" in row["info_url"]
+        assert row["delete_url"].startswith("/files/delete?") and "Caf%E9" in row["delete_url"]
+        assert row["delete_url"].endswith("&referrer=/processing")
+
+    @patch(f"{ROUTE_PREFIX}.is_admin", return_value=True)
+    @patch(f"{ROUTE_PREFIX}.get_karaoke_instance")
+    def test_a_download_with_no_file_yet_has_no_links(
+        self, mock_get_instance, mock_is_admin, client, library_env
+    ):
+        karaoke, _ = library_env
+        _download_row(karaoke.pipeline_tracker, "Just A Title", url="https://x/1")
+        mock_get_instance.return_value = karaoke
+
+        [row] = json.loads(client.get("/processing/status").data)
+
+        assert "info_url" not in row and "delete_url" not in row
 
 
 class TestAttentionRoute:
