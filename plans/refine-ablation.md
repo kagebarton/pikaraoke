@@ -6,7 +6,7 @@ the sections before it were Opus 5.5 (study) and Sonnet 5.5 (listen build).
 Status: **refine stays on in both routes; nothing in the pipeline changed.**
 Cue decided 2026-11-14 after the blind listen; joint refine-off closed no-go
 2026-11-16 (Ken), untested. A coarser `precision` is **open**: spec ruled
-2026-11-28, not started (Decision 3 spec). Branch `refine_ablation`, rebased
+2026-11-28, steps 1-2 done (Results (precision)). Branch `refine_ablation`, rebased
 2026-11-28 onto `dev` at `b31ac877` (was off `1016e20`; origin still holds the
 pre-rebase `72abbac`).
 
@@ -371,3 +371,33 @@ regen through the app to confirm the time cut, then retire the branch as
 its cost" entry in `dev` `plans/open-issues.md`. If not, record the no-go and
 retire the same way. Either way the branch holds the plan, scripts and
 results until it is tagged.
+
+## Results (precision)
+
+Claude Sonnet 5.5, 2026-11-28. Step log; the raw tables arrive at step 4.
+Results JSON: `scripts/refine_ablation_results/precision/` (timings only, no
+lyric text).
+
+| step | commit | what happened |
+| --- | --- | --- |
+| 1 probe port | `d8684992` | `scripts/probe_refine_ablation.py` rewritten for `dev` code: arms `p0.1`, `p0.2`, `p0.4`, `off`; worker mirrored (deepcopy raw align, refine at the arm's precision, post-process once, extract at the configured probability); routes and snap called as `run()` calls them. Smoke-imported, pre-commit clean. |
+| 2 smoke | this commit | In Summer (`lrclib_srt`, cue, 21 lines, 9 align calls per arm), app stopped. All four arms ran. Fidelity: `p0.1` final line starts vs the bundle's `output_line_timings`, max 0.00 s, 0 lines over 0.15 s (21 of 21 exact). |
+
+Smoke numbers (seconds; `p0.1` pays the align cost, a later arm pays only for
+slices no earlier arm aligned):
+
+```
+arm    align (fresh slices)  refine  refine cut vs p0.1  line start |d| vs p0.1 (max, n>0.15)
+p0.1   14.7 (9)              55.4    --                  --
+p0.2    4.4 (5)              43.0    22%                 0.14 s, 0
+p0.4    0.0 (0)              34.7    37%                 0.41 s, 1
+off     4.4 (5)               0.0    --                  0.41 s, 1
+```
+
+Why a coarse arm aligns some slices fresh: rescued-line slices take their
+window ends from the arm's own earlier timings, so their audio differs between
+arms and misses the cache; the five are the short one-line re-aligns (about 0.9
+s each), billed to the arm that needs them. A repeat of the smoke run (per-call
+log, scratch, not committed) reproduced the refine totals within 1.5% and shows
+a floor: the shortest slices (7-12 tokens) take about 2.5 s of refine at both
+0.2 and 0.4, against 3.7-4.9 s at 0.1, so the cut is smaller on short slices.
