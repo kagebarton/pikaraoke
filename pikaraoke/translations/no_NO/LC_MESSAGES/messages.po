@@ -7,7 +7,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: PROJECT VERSION\n"
 "Report-Msgid-Bugs-To: EMAIL@ADDRESS\n"
-"POT-Creation-Date: 2026-11-27 10:31-0500\n"
+"POT-Creation-Date: 2026-11-28 18:42-0500\n"
 "PO-Revision-Date: 2025-01-14 10:27-0800\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language: nb_NO\n"
@@ -18,45 +18,45 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Generated-By: Babel 2.17.0\n"
 
-#: karaoke.py:515
+#: karaoke.py:514
 #, python-format
 msgid "Transposing by %s semitones: %s"
 msgstr ""
 
-#: karaoke.py:548
+#: karaoke.py:547
 #, python-format
 msgid "Volume: %s"
 msgstr ""
 
-#: karaoke.py:560
+#: karaoke.py:559
 #, python-format
 msgid "Subtitle delay: %s seconds"
 msgstr ""
 
 #. Message shown on the TV when the original vocals level changes
-#: karaoke.py:571
+#: karaoke.py:570
 #, python-format
 msgid "Original vocals: %s%%"
 msgstr ""
 
 #. Lyric style where each word lights up as it is sung
-#: karaoke.py:583 templates/singer_tips.html:34
+#: karaoke.py:582 templates/singer_tips.html:34
 msgid "Karaoke"
 msgstr ""
 
 #. Lyric style that shows the song's words a whole line at a time
-#: karaoke.py:585 templates/singer_tips.html:36
+#: karaoke.py:584 templates/singer_tips.html:36
 msgid "Subtitles"
 msgstr ""
 
 #. Lyric style that shows no words
-#: karaoke.py:587 templates/singer_tips.html:38
+#: karaoke.py:586 templates/singer_tips.html:38
 msgid "Off"
 msgstr ""
 
 #. Message shown on the TV when the lyric style changes. %s is Karaoke,
 #. Subtitles or Off
-#: karaoke.py:590
+#: karaoke.py:589
 #, python-format
 msgid "Lyrics: %s"
 msgstr ""
@@ -378,79 +378,81 @@ msgstr ""
 msgid "CPU usage query unsupported"
 msgstr ""
 
-#: routes/library.py:26
+#: routes/library.py:27
 msgid "with captions"
 msgstr ""
 
-#: routes/library.py:30
+#: routes/library.py:31
 #, python-format
 msgid "LRCLIB filled %(num)d line"
 msgid_plural "LRCLIB filled %(num)d lines"
 msgstr[0] ""
 msgstr[1] ""
 
-#: routes/library.py:32
+#: routes/library.py:33
 msgid "LRCLIB not used"
 msgstr ""
 
-#: routes/library.py:34
+#: routes/library.py:35
 msgid "LRCLIB skipped"
 msgstr ""
 
-#: routes/library.py:36
+#: routes/library.py:37
 msgid "LRC can't be read"
 msgstr ""
 
-#: routes/library.py:38
+#: routes/library.py:39
 msgid "LRC on disk"
 msgstr ""
 
-#: routes/library.py:38
+#: routes/library.py:39
 msgid "no LRCLIB match"
 msgstr ""
 
-#: routes/library.py:44
+#: routes/library.py:45
 #, python-format
 msgid "Version %(v)d"
 msgstr ""
 
-#: routes/library.py:46
+#: routes/library.py:47
 #, python-format
 msgid "%(guessed)d of %(n)d lines guessed"
 msgstr ""
 
-#: routes/library.py:51
+#: routes/library.py:52
 msgid "Transcribed"
 msgstr ""
 
-#: routes/library.py:53
+#: routes/library.py:54 templates/processing.html:160
+#: templates/processing.html:161 templates/processing.html:162
+#: templates/processing.html:163
 msgid "Cue align"
 msgstr ""
 
-#: routes/library.py:57
+#: routes/library.py:58
 #, python-format
 msgid "Behind (v%(v)d)"
 msgstr ""
 
-#: routes/library.py:59
+#: routes/library.py:60
 msgid "Up to date"
 msgstr ""
 
-#: routes/library.py:61 routes/song_info.py:219 templates/processing.html:108
-#: templates/processing.html:258
+#: routes/library.py:62 routes/song_info.py:219 templates/processing.html:152
+#: templates/processing.html:276
 msgid "No lyrics"
 msgstr ""
 
-#: routes/library.py:62 routes/song_info.py:221
+#: routes/library.py:63 routes/song_info.py:221
 msgid "Not processed"
 msgstr ""
 
-#: routes/library.py:69 routes/library.py:77 routes/library.py:214
-#: routes/library.py:242 routes/library.py:251 routes/library.py:268
-#: routes/library.py:281 routes/library.py:294 routes/library.py:318
-#: routes/library.py:356 routes/library.py:386 routes/library.py:400
-#: routes/processing.py:79 routes/processing.py:121 routes/processing.py:140
-#: routes/processing.py:150 routes/processing.py:160 routes/processing.py:170
+#: routes/library.py:70 routes/library.py:78 routes/library.py:219
+#: routes/library.py:247 routes/library.py:256 routes/library.py:273
+#: routes/library.py:286 routes/library.py:299 routes/library.py:323
+#: routes/library.py:365 routes/library.py:395 routes/library.py:409
+#: routes/processing.py:89 routes/processing.py:108 routes/processing.py:119
+#: routes/processing.py:129 routes/processing.py:139 routes/processing.py:149
 #: routes/song_info.py:536 routes/song_info.py:660 routes/song_info.py:676
 #: routes/song_info.py:708 routes/song_info.py:729 routes/song_info.py:1095
 #: routes/song_info.py:1124 routes/song_info.py:1147 routes/song_info.py:1170
@@ -458,163 +460,163 @@ msgstr ""
 msgid "Admin only"
 msgstr ""
 
-#: routes/library.py:80
+#: routes/library.py:81
 msgid "Not a song list"
 msgstr ""
 
-#: routes/library.py:122
+#: routes/library.py:127
 msgid "You don't have permission to view the library tools"
 msgstr ""
 
-#: routes/library.py:128 templates/processing.html:166
-#: templates/processing.html:279
+#: routes/library.py:133 templates/processing.html:186
+#: templates/processing.html:298
 msgid "Update stale songs"
 msgstr ""
 
-#: routes/library.py:129
+#: routes/library.py:134
 msgid "Reprocess all songs"
 msgstr ""
 
-#: routes/library.py:130
+#: routes/library.py:135
 msgid "Reset all songs"
 msgstr ""
 
-#: routes/library.py:137
+#: routes/library.py:142
 msgid ""
 "Songs on an older version are redone with the lyric picks they already "
 "have. Vocals are reused; only lyrics and timing are redone."
 msgstr ""
 
-#: routes/library.py:141
+#: routes/library.py:146
 msgid ""
 "Every song is redone on the current code, keeping its lyric pick. Vocals "
 "are reused; only lyrics and timing are redone."
 msgstr ""
 
-#: routes/library.py:145
+#: routes/library.py:150
 msgid ""
 "Every song's lyric source is chosen again from scratch, except songs with"
 " custom lyrics or movie subtitles, which keep them. Vocals are reused; "
 "only lyrics and timing are redone."
 msgstr ""
 
-#: routes/library.py:161
+#: routes/library.py:166
 #, python-format
 msgid "Now: Genius, %(title)s · %(artist)s"
 msgstr ""
 
-#: routes/library.py:166
+#: routes/library.py:171
 msgid "Now: custom lyrics"
 msgstr ""
 
-#: routes/library.py:168
+#: routes/library.py:173
 msgid "Now: movie subtitles"
 msgstr ""
 
-#: routes/library.py:170
+#: routes/library.py:175
 msgid "Now: LRCLIB timing"
 msgstr ""
 
-#: routes/library.py:172
+#: routes/library.py:177
 msgid "Now: YouTube captions"
 msgstr ""
 
-#: routes/library.py:174
+#: routes/library.py:179
 msgid "Now: transcribed, no lyrics"
 msgstr ""
 
-#: routes/library.py:176
+#: routes/library.py:181
 msgid "Not processed yet"
 msgstr ""
 
-#: routes/library.py:177
+#: routes/library.py:182
 msgid "Now: no recorded lyric source"
 msgstr ""
 
-#: routes/library.py:218
+#: routes/library.py:223
 msgid "Not a run"
 msgstr ""
 
-#: routes/library.py:255
+#: routes/library.py:260
 msgid "Not a song in this run"
 msgstr ""
 
-#: routes/library.py:300
+#: routes/library.py:305
 #, python-format
 msgid "Queued %(n)d song."
 msgid_plural "Queued %(n)d songs."
 msgstr[0] ""
 msgstr[1] ""
 
-#: routes/library.py:303
+#: routes/library.py:308
 #, python-format
 msgid "%(n)d song was left out: it is already waiting or running."
 msgid_plural "%(n)d songs were left out: they are already waiting or running."
 msgstr[0] ""
 msgstr[1] ""
 
-#: routes/library.py:309
+#: routes/library.py:314
 #, python-format
 msgid "Backup: %(folder)s."
 msgstr ""
 
-#: routes/library.py:325
+#: routes/library.py:330
 msgid "Playlist"
 msgstr ""
 
 #. Button label for the direct download form's submit button.
-#: routes/library.py:325 templates/processing.html:218
+#: routes/library.py:330 templates/processing.html:260
 #: templates/search.html:1667
 msgid "Download"
 msgstr ""
 
-#: routes/library.py:326
+#: routes/library.py:335
 msgid "no caption"
 msgstr ""
 
-#: routes/library.py:326
+#: routes/library.py:335
 msgid "caption too sparse"
 msgstr ""
 
-#: routes/library.py:346 templates/processing.html:236
+#: routes/library.py:355 templates/processing.html:247
 msgid "Pick lyrics"
 msgstr ""
 
-#: routes/library.py:360
+#: routes/library.py:369
 msgid "Not a song waiting for a pick"
 msgstr ""
 
-#: routes/library.py:377 templates/playlist.html:289
-#: templates/processing.html:179
+#: routes/library.py:386 templates/playlist.html:289
+#: templates/processing.html:199
 msgid "Add playlist"
 msgstr ""
 
-#: routes/library.py:403
+#: routes/library.py:412
 msgid "Not a playlist selection"
 msgstr ""
 
-#: routes/library.py:415
+#: routes/library.py:424
 #, python-format
 msgid "Added %(n)d video to the download queue."
 msgid_plural "Added %(n)d videos to the download queue."
 msgstr[0] ""
 msgstr[1] ""
 
-#: routes/library.py:424
+#: routes/library.py:433
 #, python-format
 msgid "%(n)d song sent to processing."
 msgid_plural "%(n)d songs sent to processing."
 msgstr[0] ""
 msgstr[1] ""
 
-#: routes/library.py:433
+#: routes/library.py:442
 #, python-format
 msgid "%(n)d song needs a lyrics pick."
 msgid_plural "%(n)d songs need a lyrics pick."
 msgstr[0] ""
 msgstr[1] ""
 
-#: routes/library.py:442
+#: routes/library.py:451
 msgid "Nothing to add: those songs are already in the library or waiting."
 msgstr ""
 
@@ -628,19 +630,15 @@ msgstr ""
 msgid "You don't have permission to clear preferences"
 msgstr ""
 
-#: routes/processing.py:83 routes/song_info.py:540 routes/song_info.py:664
+#: routes/processing.py:93 routes/song_info.py:540 routes/song_info.py:664
 #: routes/song_info.py:712 routes/song_info.py:733 routes/song_info.py:1099
 #: routes/song_info.py:1128 routes/song_info.py:1151 routes/song_info.py:1174
 #: routes/song_info.py:1212
 msgid "Not a song in the library"
 msgstr ""
 
-#: routes/processing.py:86
+#: routes/processing.py:96
 msgid "This song is already waiting or running."
-msgstr ""
-
-#: routes/processing.py:101 routes/processing.py:110
-msgid "Not owner"
 msgstr ""
 
 #: routes/queue.py:85
@@ -786,8 +784,10 @@ msgstr ""
 #. Karaoke, Subtitles or Off
 #. Heading of Now Playing's choice between Karaoke, Subtitles and Off for the
 #. words on screen
+#. Name of a step in the running job's progress bar: the words are timed to the
+#. singing.
 #: routes/song_info.py:232 templates/base.html:388 templates/home.html:412
-#: templates/search.html:1734
+#: templates/processing.html:264 templates/search.html:1734
 msgid "Lyrics"
 msgstr ""
 
@@ -1363,7 +1363,7 @@ msgstr ""
 #. Navigation link for the processing pipeline monitoring page.
 #: templates/base.html:281 templates/library_run.html:257
 #: templates/pick_pass.html:356 templates/playlist.html:288
-#: templates/processing.html:64 templates/processing.html:231
+#: templates/processing.html:103 templates/processing.html:245
 #: templates/song_edit_words.html:268 templates/song_info.html:229
 msgid "Processing"
 msgstr ""
@@ -1420,7 +1420,7 @@ msgstr ""
 
 #: templates/base.html:401 templates/edit.html:94 templates/library_run.html:74
 #: templates/library_run.html:284 templates/playlist.html:315
-#: templates/processing.html:266 templates/song_edit_words.html:295
+#: templates/processing.html:287 templates/song_edit_words.html:295
 #: templates/song_repair.html:959
 msgid "Cancel"
 msgstr ""
@@ -1492,7 +1492,7 @@ msgstr ""
 #. line.
 #. Title of the page where an admin replaces a song's lyric source.
 #: templates/edit.html:104 templates/files.html:170
-#: templates/processing.html:263 templates/song_edit_words.html:260
+#: templates/processing.html:286 templates/song_edit_words.html:260
 #: templates/song_repair.html:869
 msgid "Song info"
 msgstr ""
@@ -1539,8 +1539,8 @@ msgid "%(letter)s songs"
 msgstr ""
 
 #: templates/files.html:123 templates/pick_pass.html:64
-#: templates/pick_pass.html:376 templates/processing.html:87
-#: templates/processing.html:288
+#: templates/pick_pass.html:376 templates/processing.html:126
+#: templates/processing.html:308
 msgid "No songs in this list."
 msgstr ""
 
@@ -1720,7 +1720,7 @@ msgid "Song Library"
 msgstr ""
 
 #. Header of the song library management section.
-#: templates/info.html:219 templates/processing.html:92
+#: templates/info.html:219 templates/processing.html:144
 msgid "Library"
 msgstr ""
 
@@ -2033,7 +2033,7 @@ msgstr ""
 msgid "Checking captions"
 msgstr ""
 
-#: templates/library_run.html:46 templates/processing.html:235
+#: templates/library_run.html:46
 msgid "Needs a pick"
 msgstr ""
 
@@ -2147,17 +2147,18 @@ msgid "Queue %(n)s songs"
 msgstr ""
 
 #: templates/library_run.html:75 templates/library_run.html:286
-#: templates/processing.html:157
+#: templates/processing.html:177
 msgid "Discard this run and its picks?"
 msgstr ""
 
 #: templates/library_run.html:76 templates/library_run.html:288
-#: templates/processing.html:159
+#: templates/processing.html:179
 msgid "Discard run"
 msgstr ""
 
 #: templates/library_run.html:77 templates/library_run.html:289
-#: templates/processing.html:160 templates/queue.html:582
+#: templates/processing.html:180 templates/processing.html:290
+#: templates/queue.html:582
 msgid "Keep it"
 msgstr ""
 
@@ -2214,11 +2215,11 @@ msgid "Picked"
 msgstr ""
 
 #: templates/pick_pass.html:63 templates/pick_pass.html:371
-#: templates/processing.html:104
+#: templates/processing.html:151
 msgid "Looks poor"
 msgstr ""
 
-#: templates/pick_pass.html:65 templates/processing.html:269
+#: templates/pick_pass.html:65
 msgid "Keep"
 msgstr ""
 
@@ -2242,7 +2243,7 @@ msgstr ""
 msgid "Skipped: left out of this run"
 msgstr ""
 
-#: templates/pick_pass.html:72 templates/processing.html:256
+#: templates/pick_pass.html:72 templates/processing.html:273
 #, python-format
 msgid "%(guessed)s of %(n)s lines guessed"
 msgstr ""
@@ -2400,7 +2401,7 @@ msgstr ""
 msgid "Process %(m)s"
 msgstr ""
 
-#: templates/playlist.html:294 templates/processing.html:181
+#: templates/playlist.html:294 templates/processing.html:201
 msgid "YouTube playlist link"
 msgstr ""
 
@@ -2436,358 +2437,386 @@ msgid ""
 "pick their lyrics."
 msgstr ""
 
-#: templates/processing.html:72
+#. Screen-reader name of the Jobs / Library tools switch on the Processing
+#. page.
+#: templates/processing.html:110
+msgid "View"
+msgstr ""
+
+#: templates/processing.html:111
 msgid "Jobs"
 msgstr ""
 
-#: templates/processing.html:72
-msgid "Tap a row to open its details and actions."
-msgstr ""
-
-#: templates/processing.html:73
+#: templates/processing.html:112
 msgid "Library tools"
 msgstr ""
 
-#: templates/processing.html:79
+#. Screen-reader name of the row of filters (All, Active, Attention, Finished)
+#. on the Processing page.
+#: templates/processing.html:114
+msgid "Show"
+msgstr ""
+
+#: templates/processing.html:115
 msgid "All"
 msgstr ""
 
-#: templates/processing.html:80
+#: templates/processing.html:116
 msgid "Active"
 msgstr ""
 
-#: templates/processing.html:81
+#: templates/processing.html:117
 msgid "Attention"
 msgstr ""
 
-#: templates/processing.html:82
+#: templates/processing.html:118
 msgid "Finished"
 msgstr ""
 
-#: templates/processing.html:86 templates/processing.html:188
+#: templates/processing.html:125
 msgid "No songs in the processing pipeline."
 msgstr ""
 
-#: templates/processing.html:93
+#: templates/processing.html:127 templates/processing.html:309
+msgid "Couldn't load this list."
+msgstr ""
+
+#: templates/processing.html:145
 #, python-format
 msgid "Looks poor: %(share)s%% or more of the song's lines were guessed."
 msgstr ""
 
-#: templates/processing.html:94
+#: templates/processing.html:146
 msgid "No lyrics: the words come from what the singer is heard singing."
 msgstr ""
 
-#: templates/processing.html:95
+#: templates/processing.html:147
 msgid "Tap a list to show its songs, then a song for its Song Info."
 msgstr ""
 
-#: templates/processing.html:96
+#: templates/processing.html:150
+msgid "Behind current version"
+msgstr ""
+
+#: templates/processing.html:150
+msgid "Made on older code"
+msgstr ""
+
+#: templates/processing.html:151
+msgid "Many lines guessed"
+msgstr ""
+
+#: templates/processing.html:152
+msgid "Words from what is heard"
+msgstr ""
+
+#: templates/processing.html:153
+msgid "All songs"
+msgstr ""
+
+#: templates/processing.html:153
+msgid "The whole library"
+msgstr ""
+
+#: templates/processing.html:156
+msgid "By lyric source"
+msgstr ""
+
+#: templates/processing.html:157
 msgid ""
 "Cue align times each line from a timed source. Joint combines the lyric "
 "aligner with what is heard; it is the fallback."
 msgstr ""
 
-#: templates/processing.html:100
-msgid "Behind current version"
+#: templates/processing.html:164 templates/processing.html:165
+msgid "Joint"
 msgstr ""
 
-#: templates/processing.html:112
-msgid "All songs"
-msgstr ""
-
-#: templates/processing.html:117
-msgid "By lyric source"
-msgstr ""
-
-#: templates/processing.html:120 templates/processing.html:124
-#: templates/processing.html:128 templates/processing.html:132
-#, fuzzy, python-format
-msgid "%(source)s · cue align"
-msgstr ""
-
-#: templates/processing.html:136 templates/processing.html:140
-#, fuzzy, python-format
-msgid "%(source)s · joint"
-msgstr ""
-
-#: templates/processing.html:144
+#: templates/processing.html:166
 msgid "No timed source"
 msgstr ""
 
-#: templates/processing.html:149
+#: templates/processing.html:166
+msgid "Nothing to align to"
+msgstr ""
+
+#: templates/processing.html:169
 msgid ""
 "Regen jobs wait behind new downloads. Each song's lyric files are backed "
 "up first."
 msgstr ""
 
-#: templates/processing.html:149 templates/processing.html:226
+#: templates/processing.html:169 templates/processing.html:230
 #: templates/song_info.html:225
 msgid "Regenerate"
 msgstr ""
 
-#: templates/processing.html:153
+#: templates/processing.html:173
 msgid "Continue"
 msgstr ""
 
-#: templates/processing.html:154
+#: templates/processing.html:174
 msgid "Discard"
 msgstr ""
 
-#: templates/processing.html:166
+#: templates/processing.html:186
 msgid "Songs on an older version. Keeps their picks."
 msgstr ""
 
-#: templates/processing.html:167 templates/processing.html:171
-#: templates/processing.html:175
+#: templates/processing.html:187 templates/processing.html:191
+#: templates/processing.html:195
 msgid "Preview"
 msgstr ""
 
-#: templates/processing.html:170
+#: templates/processing.html:190
 msgid "Every song on current code. Keeps picks."
 msgstr ""
 
-#: templates/processing.html:170 templates/processing.html:280
+#: templates/processing.html:190 templates/processing.html:299
 msgid "Reprocess all"
 msgstr ""
 
-#: templates/processing.html:174
+#: templates/processing.html:194
 msgid "Start over: re-check captions, pick Genius where needed."
 msgstr ""
 
-#: templates/processing.html:174 templates/processing.html:281
+#: templates/processing.html:194 templates/processing.html:300
 msgid "Reset all"
 msgstr ""
 
-#: templates/processing.html:183
+#: templates/processing.html:203
 msgid "Check playlist"
 msgstr ""
 
-#: templates/processing.html:187
-msgid "Songs being downloaded and prepared for karaoke."
+#: templates/processing.html:207
+msgid ""
+"This page is for the host. Your songs show on Queue while they are "
+"prepared."
 msgstr ""
 
-#: templates/processing.html:190
-msgid "Getting ready"
-msgstr ""
-
-#: templates/processing.html:194
-msgid "Ready"
-msgstr ""
-
-#: templates/processing.html:198
-msgid "Problems"
-msgstr ""
-
-#: templates/processing.html:217 templates/queue.html:42
-msgid "Now"
-msgstr ""
-
-#: templates/processing.html:219
-msgid "Regen"
-msgstr ""
-
-#: templates/processing.html:220 templates/processing.html:227
-msgid "Process"
-msgstr ""
-
-#: templates/processing.html:222
+#: templates/processing.html:226
 msgid "Update"
 msgstr ""
 
-#: templates/processing.html:223
+#: templates/processing.html:227
 msgid "Reprocess"
 msgstr ""
 
-#: templates/processing.html:224
+#: templates/processing.html:228
 msgid "Reset"
 msgstr ""
 
-#: templates/processing.html:225 templates/processing.html:264
+#: templates/processing.html:229
 msgid "Repair"
 msgstr ""
 
-#: templates/processing.html:229
-msgid "Downloading"
+#: templates/processing.html:231
+msgid "Process"
 msgstr ""
 
-#: templates/processing.html:230
-msgid "Waiting"
+#. Place in the queue, for 1, 21, 31 and so on in English: "1st in line", "21st
+#. in line".
+#: templates/processing.html:236
+#, fuzzy, python-format
+msgid "%(n)sst in line"
 msgstr ""
 
-#: templates/processing.html:232
-msgid "Cancelling"
+#. Place in the queue, for 2, 22, 32 and so on in English: "2nd in line", "22nd
+#. in line".
+#: templates/processing.html:238
+#, fuzzy, python-format
+msgid "%(n)snd in line"
 msgstr ""
 
-#: templates/processing.html:233
-msgid "Failed"
-msgstr ""
-
-#: templates/processing.html:234
-msgid "Unfinished"
-msgstr ""
-
-#: templates/processing.html:237
-msgid "Done"
-msgstr ""
-
-#: templates/processing.html:239
-msgid "extracting"
-msgstr ""
-
+#. Place in the queue, for 3, 23, 33 and so on in English: "3rd in line", "23rd
+#. in line".
 #: templates/processing.html:240
-msgid "analyzing"
+#, fuzzy, python-format
+msgid "%(n)srd in line"
 msgstr ""
 
-#: templates/processing.html:241
-msgid "separating"
-msgstr ""
-
+#. Place in the queue, for 4 to 20, 24 to 30 and so on in English: "4th in
+#. line", "11th in line".
 #: templates/processing.html:242
-msgid "transcoding"
-msgstr ""
-
-#: templates/processing.html:243
-msgid "aligning lyrics"
+#, fuzzy, python-format
+msgid "%(n)sth in line"
 msgstr ""
 
 #: templates/processing.html:244
-msgid "transcribing lyrics"
+msgid "Downloading"
 msgstr ""
 
 #: templates/processing.html:246
-#, python-format
-msgid "by %(user)s"
-msgstr ""
-
-#: templates/processing.html:247
-#, python-format
-msgid "added by %(user)s"
+msgid "Cancelling"
 msgstr ""
 
 #: templates/processing.html:248
-msgid "YOU"
-msgstr ""
-
-#: templates/processing.html:249
-msgid "just now"
+msgid "Done"
 msgstr ""
 
 #: templates/processing.html:250
+msgid "extracting"
+msgstr ""
+
+#: templates/processing.html:251
+msgid "analyzing"
+msgstr ""
+
+#: templates/processing.html:252
+msgid "separating vocals"
+msgstr ""
+
+#: templates/processing.html:253
+msgid "transcoding"
+msgstr ""
+
+#: templates/processing.html:254
+msgid "aligning lyrics"
+msgstr ""
+
+#: templates/processing.html:255
+msgid "transcribing lyrics"
+msgstr ""
+
+#: templates/processing.html:256
+msgid "removing reverb"
+msgstr ""
+
+#. Name of a step in the running job's progress bar: the vocals are split from
+#. the music.
+#: templates/processing.html:262
+msgid "Vocals"
+msgstr ""
+
+#: templates/processing.html:266
+msgid "just now"
+msgstr ""
+
+#: templates/processing.html:267
 #, python-format
 msgid "%(n)s min ago"
 msgstr ""
 
-#: templates/processing.html:251
+#: templates/processing.html:268
 #, python-format
 msgid "%(n)s h ago"
 msgstr ""
 
-#: templates/processing.html:252
+#: templates/processing.html:269
 #, python-format
 msgid "%(n)s d ago"
 msgstr ""
 
-#: templates/processing.html:253
+#: templates/processing.html:270
 #, python-format
 msgid "%(s)s s"
 msgstr ""
 
-#: templates/processing.html:254
+#: templates/processing.html:271
 #, python-format
 msgid "%(m)s min %(s)s s"
 msgstr ""
 
-#: templates/processing.html:255
+#: templates/processing.html:272
 #, python-format
 msgid "%(h)s h %(m)s min"
 msgstr ""
 
-#: templates/processing.html:259
+#: templates/processing.html:277
 msgid "Lyrics file"
 msgstr ""
 
-#: templates/processing.html:260
-msgid "Didn't finish processing"
+#: templates/processing.html:279
+msgid "Download failed: dismiss"
 msgstr ""
 
-#: templates/processing.html:261
-msgid "Processing failed"
+#: templates/processing.html:280
+msgid "Processing failed: retry or delete"
 msgstr ""
 
-#: templates/processing.html:262
-msgid "Retry"
+#: templates/processing.html:281
+msgid "Processing failed: retry"
 msgstr ""
 
-#: templates/processing.html:265
-msgid "Add to queue"
-msgstr ""
-
-#: templates/processing.html:267
-msgid "Delete song"
-msgstr ""
-
-#: templates/processing.html:268 templates/queue.html:57
-msgid "Dismiss"
-msgstr ""
-
-#: templates/processing.html:270
-msgid "Cancel this job?"
-msgstr ""
-
-#: templates/processing.html:271
-msgid "Cancel job"
-msgstr ""
-
-#: templates/processing.html:272
-msgid "Delete this song from the library?"
-msgstr ""
-
-#: templates/processing.html:273
-#, python-format
-msgid "Clear %(n)s finished"
-msgstr ""
-
-#: templates/processing.html:274
-msgid "Ready to sing"
-msgstr ""
-
-#: templates/processing.html:275
-msgid "The download failed. Try another video of this song."
-msgstr ""
-
-#: templates/processing.html:276
-msgid "This song couldn't be prepared. The host can retry it."
-msgstr ""
-
-#: templates/processing.html:277
-msgid "That did not work."
+#: templates/processing.html:282
+msgid "No usable caption: pick lyrics"
 msgstr ""
 
 #: templates/processing.html:283
-#, python-format
-msgid "%(mode)s is open: %(k)s of %(n)s picked."
+msgid "Didn't finish: reprocess or delete"
 msgstr ""
 
 #: templates/processing.html:284
 #, python-format
-msgid "%(mode)s is open: checking captions (%(k)s of %(n)s)."
+msgid "Options for %(song)s"
 msgstr ""
 
 #: templates/processing.html:285
+msgid "Retry"
+msgstr ""
+
+#: templates/processing.html:288
+msgid "Delete song"
+msgstr ""
+
+#: templates/processing.html:289 templates/queue.html:57
+msgid "Dismiss"
+msgstr ""
+
+#: templates/processing.html:291
+msgid "Cancel this job?"
+msgstr ""
+
+#: templates/processing.html:292
+msgid "Cancel this job? The download is dropped."
+msgstr ""
+
+#: templates/processing.html:293
+msgid "Cancel job"
+msgstr ""
+
+#: templates/processing.html:294
+msgid "Delete this song from the library?"
+msgstr ""
+
+#: templates/processing.html:295
+#, python-format
+msgid "Clear %(n)s finished"
+msgstr ""
+
+#: templates/processing.html:296
+msgid "That did not work."
+msgstr ""
+
+#: templates/processing.html:302
+#, python-format
+msgid "%(mode)s is open: %(k)s of %(n)s picked."
+msgstr ""
+
+#: templates/processing.html:303
+#, python-format
+msgid "%(mode)s is open: checking captions (%(k)s of %(n)s)."
+msgstr ""
+
+#: templates/processing.html:304
 #, python-format
 msgid "%(mode)s is open: ready to queue."
 msgstr ""
 
-#: templates/processing.html:286
+#: templates/processing.html:305
 msgid "Could not open the run."
 msgstr ""
 
-#: templates/processing.html:287 templates/song_repair.html:152
+#: templates/processing.html:306
+msgid "Couldn't load Library tools."
+msgstr ""
+
+#: templates/processing.html:307 templates/song_repair.html:152
 msgid "Loading…"
 msgstr ""
 
-#: templates/processing.html:289
-msgid "Couldn't load this list."
+#: templates/queue.html:42
+msgid "Now"
 msgstr ""
 
 #: templates/queue.html:44
@@ -4230,5 +4259,68 @@ msgstr ""
 #~ msgstr ""
 
 #~ msgid "Search / Add New"
+#~ msgstr ""
+
+#~ msgid "Not owner"
+#~ msgstr ""
+
+#~ msgid "Tap a row to open its details and actions."
+#~ msgstr ""
+
+#~ msgid "%(source)s · cue align"
+#~ msgstr ""
+
+#~ msgid "%(source)s · joint"
+#~ msgstr ""
+
+#~ msgid "Songs being downloaded and prepared for karaoke."
+#~ msgstr ""
+
+#~ msgid "Getting ready"
+#~ msgstr ""
+
+#~ msgid "Ready"
+#~ msgstr ""
+
+#~ msgid "Problems"
+#~ msgstr ""
+
+#~ msgid "Regen"
+#~ msgstr ""
+
+#~ msgid "Waiting"
+#~ msgstr ""
+
+#~ msgid "Unfinished"
+#~ msgstr ""
+
+#~ msgid "separating"
+#~ msgstr ""
+
+#~ msgid "by %(user)s"
+#~ msgstr ""
+
+#~ msgid "added by %(user)s"
+#~ msgstr ""
+
+#~ msgid "YOU"
+#~ msgstr ""
+
+#~ msgid "Didn't finish processing"
+#~ msgstr ""
+
+#~ msgid "Processing failed"
+#~ msgstr ""
+
+#~ msgid "Add to queue"
+#~ msgstr ""
+
+#~ msgid "Ready to sing"
+#~ msgstr ""
+
+#~ msgid "The download failed. Try another video of this song."
+#~ msgstr ""
+
+#~ msgid "This song couldn't be prepared. The host can retry it."
 #~ msgstr ""
 
