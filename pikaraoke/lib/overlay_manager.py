@@ -14,7 +14,7 @@ import traceback
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Callable, Sequence
 
-from pikaraoke.lib.tv.layer import Layer
+from pikaraoke.lib.tv.layer import STEP_S, Layer
 from pikaraoke.lib.tv.screens import compute_layers, qr_placement
 from pikaraoke.lib.tv.state import OverlayState
 
@@ -26,11 +26,10 @@ log = logging.getLogger(__name__)
 # The one OSD id every layer is drawn on; the order of events in its string is the stacking order.
 OSD_ID = 1
 
-# Opacity moves in steps this long, so a 400 ms fade is 8 steps and 8 resends. The first step is
+# Opacity moves in STEP_S steps, so a 400 ms fade is 8 steps and 8 resends. The first step is
 # drawn on the frame the ramp starts, so a fade answers at once and the last step lands 350 ms in.
-_STEP_S = 0.05
 # Seconds between frames while something is moving, and while nothing is.
-_FAST_S = _STEP_S
+_FAST_S = STEP_S
 _IDLE_S = 0.25
 # How long stop() waits for a frame in progress to finish.
 _STOP_WAIT_S = 2.0
@@ -54,9 +53,9 @@ class _Entry:
         span = abs(self.to_opacity - self.from_opacity)
         if self.fade_s <= 0 or span == 0:
             return self.to_opacity, False
-        steps = max(1, round(self.fade_s / _STEP_S))
+        steps = max(1, round(self.fade_s / STEP_S))
         # The epsilon keeps a clock that is exactly n steps in from reading as step n - 1.
-        moved = (int((now - self.start) / _STEP_S + 1e-9) + 1) / steps
+        moved = (int((now - self.start) / STEP_S + 1e-9) + 1) / steps
         if moved >= span - 1e-9:
             return self.to_opacity, False
         sign = 1 if self.to_opacity > self.from_opacity else -1

@@ -23,6 +23,7 @@ from pikaraoke.lib.tv.fonts import W_BOLD, W_REGULAR
 from pikaraoke.lib.tv.inter_song import counting, footer_box, inter_song_layers
 from pikaraoke.lib.tv.layer import (
     BLACK_S,
+    BLACK_STEPS,
     CANVAS_H,
     CANVAS_W,
     Z_BLACK,
@@ -44,10 +45,8 @@ _ADDRESS_LABEL = "Add a song"
 _ADDRESS_PX, _ADDRESS_PAD_X, _ADDRESS_GAP = 34, 12, 14
 _CORNER_GAP = 16  # the least room between the two bottom pills
 
-# The black layer moves in 20 steps over BLACK_S, one per frame at the animator's 50 ms. Before a
-# natural end the frames speed up this long ahead (a little over the idle cadence of 250 ms), so
-# the first step is not late.
-_BLACK_STEPS = 20
+# The black layer moves in BLACK_STEPS steps, one per frame. Before a natural end the frames speed
+# up this long ahead (a little over the idle cadence of 250 ms), so the first step is not late.
 _BLACK_LEAD_S = 0.3
 _FULL_SCREEN = rrect_path(CANVAS_W, CANVAS_H, 0)
 
@@ -186,7 +185,7 @@ def _black_level(state: OverlayState) -> tuple[float, bool]:
         lifting = BLACK_S - timeline.since_start if timeline.started else 0.0
         level = max(lifting, BLACK_S - song.time_left) / BLACK_S
         moving = lifting > 0 or song.time_left <= BLACK_S + _BLACK_LEAD_S
-    return round(min(max(level, 0.0), 1.0) * _BLACK_STEPS) / _BLACK_STEPS, moving
+    return round(min(max(level, 0.0), 1.0) * BLACK_STEPS) / BLACK_STEPS, moving
 
 
 def _black_layer(level: float) -> Layer:

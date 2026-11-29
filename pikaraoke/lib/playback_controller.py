@@ -15,7 +15,7 @@ from flask_babel import _
 from pikaraoke.lib.events import EventSystem
 from pikaraoke.lib.preference_manager import PreferenceManager
 from pikaraoke.lib.song_manager import split_title
-from pikaraoke.lib.tv.layer import BLACK_S
+from pikaraoke.lib.tv.layer import BLACK_STEPS, STEP_S
 from pikaraoke.lib.tv.queue_view import QueueView
 from pikaraoke.lib.tv.state import NowSong, OverlayState, ScreenMode
 from pikaraoke.lib.tv.timeline import TvTimeline
@@ -25,10 +25,6 @@ if TYPE_CHECKING:
 
 # The lyric styles a song can play in: karaoke (the .ass file), srt (the captions) or off.
 SUB_MODES = ("karaoke", "srt", "off")
-
-# A skip takes the music from full to silent in this many steps over BLACK_S, as long as the
-# picture takes to fade to black.
-_SKIP_FADE_STEPS = 20
 
 
 def initial_sub_mode(chosen: str, has_ass: bool, has_srt: bool) -> str:
@@ -260,7 +256,7 @@ class PlaybackController:
 
     def end_song(self, reason: str | None = None) -> None:
         """End current song. Must be called with _playback_lock held
-        (the mpv end-of-file callback and the skip fade acquire it).
+        (the mpv end-of-file callback, the skip fade and the remote's force-end acquire it).
 
         Args:
             reason: Optional reason for ending (e.g., 'complete', 'skip').
@@ -307,8 +303,8 @@ class PlaybackController:
     def skip(self, log_action: bool = True) -> bool:
         """Skip the currently playing song: music and picture fade out together, then it ends.
 
-        Returns at once; the fade runs on a thread of its own. A second skip during the fade does
-        nothing.
+        Returns at once; the fade runs on a thread of its own. A second skip during the fade, or
+        one that lands as the song ends on its own, does nothing.
 
         Args:
             log_action: Whether to log and notify about the skip.
@@ -319,7 +315,8 @@ class PlaybackController:
         if not self.is_playing:
             logging.warning("Tried to skip, but no file is playing!")
             return False
-        if self.timeline.song_ending():
+        token = self.timeline.song_ending()
+        if token is not None:
             if log_action:
                 self.events.emit(
                     "notification",
@@ -327,26 +324,29 @@ class PlaybackController:
                     "info",
                 )
             self.mpv.tick_overlays()
-            threading.Thread(target=self._fade_out_and_end, name="skip-fade", daemon=True).start()
+            threading.Thread(
+                target=self._fade_out_and_end, args=(token,), name="skip-fade", daemon=True
+            ).start()
         return True
 
-    def _fade_out_and_end(self) -> None:
+    def _fade_out_and_end(self, token: int) -> None:
         """Take the music down over BLACK_S, then end the song as skipped.
 
-        A song that ends on its own first clears the timeline's ending. The song after it may be
-        playing by then, so neither the volume steps nor the end are for it.
+        Each step first checks the skip ``token`` still runs. A song that ends on its own clears
+        it, and the song after it may be playing by then, so neither the volume steps nor the end
+        are for that one, even once it is skipped in turn.
         """
-        for step in range(1, _SKIP_FADE_STEPS + 1):
-            if not self._ending():
-                return
-            self.mpv.set_player_volume(100 - 100 * step // _SKIP_FADE_STEPS)
-            time.sleep(BLACK_S / _SKIP_FADE_STEPS)
-        with self._playback_lock:
-            if self._ending():
-                self.end_song(reason="skip")
-
-    def _ending(self) -> bool:
-        return self.timeline.snapshot().since_ending is not None
+        try:
+            for step in range(1, BLACK_STEPS + 1):
+                if not self.timeline.is_ending(token):
+                    return
+                self.mpv.set_player_volume(100 - 100 * step // BLACK_STEPS)
+                time.sleep(STEP_S)
+            with self._playback_lock:
+                if self.timeline.is_ending(token):
+                    self.end_song(reason="skip")
+        except Exception:  # the thread's top: nothing above it would log the failure
+            logging.exception("Skip fade failed")
 
     def pause(self) -> bool:
         """Toggle pause state of the current song.

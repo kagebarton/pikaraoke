@@ -65,6 +65,7 @@ class TvTimeline:
         self._starting = False
         self._started_at: float | None = None  # when the song started; None until it has
         self._ending_since: float | None = None  # when a skip began; None when none has
+        self._skips = 0  # skips begun so far; the latest one's number is its token
         self._played = 0.0  # playing seconds banked when the play clock last stopped
         self._running_since: float | None = None  # when the play clock last started; None if not
         # The row: grown from _row_since (back-dated when it grew from partway), held until
@@ -97,16 +98,26 @@ class TvTimeline:
             self._running_since = now
             self._row_changed = None
 
-    def song_ending(self) -> bool:
-        """A skip begins and the song fades out; False when one already has begun.
+    def song_ending(self) -> int | None:
+        """A skip begins and the song fades out. Returns the token ``is_ending`` checks it by.
 
-        The caller skips only on True, so a second skip while the first fades does nothing.
+        None when no song is loading or playing, or a skip has already begun. The caller skips
+        only on a token, so a skip that lands just after the song ended on its own, or a second
+        skip while the first fades, does nothing. Checked under the lock ``song_cleared`` takes,
+        so the song cannot end between the check and the mark.
         """
         with self._lock:
-            if self._ending_since is not None:
-                return False
+            song = self._starting or self._started_at is not None
+            if self._ending_since is not None or not song:
+                return None
             self._ending_since = self._clock()
-            return True
+            self._skips += 1
+            return self._skips
+
+    def is_ending(self, token: int) -> bool:
+        """Whether the skip ``token`` names still runs: its song has not ended, nor another begun."""
+        with self._lock:
+            return self._ending_since is not None and self._skips == token
 
     def paused(self) -> None:
         """Stop the play clock, keeping what it has counted."""

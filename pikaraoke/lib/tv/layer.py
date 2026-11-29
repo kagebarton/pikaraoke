@@ -14,6 +14,10 @@ from typing import Callable
 FADE_S = 0.4
 # How long a song takes to fade to black at its end (and out of black at its start).
 BLACK_S = 1.0
+# Every fade moves in steps this long, and the animator draws a frame per step while anything
+# moves. The black and a skip's music fade take the same BLACK_STEPS, so sound and picture match.
+STEP_S = 0.05
+BLACK_STEPS = round(BLACK_S / STEP_S)
 
 # The canvas every size on the boards is drawn on; the overlay is sent as 1920 x 1080.
 CANVAS_W = 1920

@@ -282,11 +282,14 @@ class TestPlaybackControllerSkip:
         started = []
 
         class HeldThread:
-            def __init__(self, target, name=None, daemon=None):
-                self.target = target
+            def __init__(self, target, args=(), name=None, daemon=None):
+                self.target, self.args = target, args
 
             def start(self):
                 started.append(self)
+
+            def run(self):
+                self.target(*self.args)
 
         monkeypatch.setattr(pc_module, "threading", SimpleNamespace(Thread=HeldThread))
         return started
@@ -310,6 +313,7 @@ class TestPlaybackControllerSkip:
         )
         controller.now_playing = "Test Song"
         controller.is_playing = True
+        controller.timeline.song_started()
         return controller
 
     def test_skip_when_not_playing(self, test_prefs, mock_mpv):
@@ -333,7 +337,7 @@ class TestPlaybackControllerSkip:
         self, pc, mock_mpv, threads, sleeps
     ):
         pc.skip()
-        threads[0].target()
+        threads[0].run()
 
         assert [c.args[0] for c in mock_mpv.set_player_volume.call_args_list] == list(
             range(95, -1, -5)
@@ -344,7 +348,7 @@ class TestPlaybackControllerSkip:
     def test_the_song_ends_as_skipped_after_the_last_step(self, pc, mock_mpv, threads, sleeps):
         pc.skip()
 
-        threads[0].target()
+        threads[0].run()
 
         assert pc.is_playing is False
         calls = [c[0] for c in mock_mpv.mock_calls]
@@ -359,7 +363,7 @@ class TestPlaybackControllerSkip:
 
         assert pc.skip() is True
         assert pc.skip() is True
-        threads[0].target()
+        threads[0].run()
 
         assert len(threads) == 1
         assert len(notices) == 1
@@ -384,7 +388,7 @@ class TestPlaybackControllerSkip:
         )
         pc.skip()
 
-        threads[0].target()
+        threads[0].run()
 
         mock_mpv.stop.assert_called_once()
         assert mock_mpv.set_player_volume.call_count == 10  # no more steps once it is gone
@@ -392,19 +396,44 @@ class TestPlaybackControllerSkip:
     def test_the_next_song_is_left_alone_when_the_skipped_one_ended_on_its_own(
         self, pc, mock_mpv, threads, sleeps
     ):
-        def ends_and_the_next_one_starts():
+        def ends_and_the_next_one_starts_and_is_skipped_too():
             if mock_mpv.set_player_volume.call_count == 10:
                 pc.end_song(reason="complete")
                 pc.is_playing = True  # the run loop has started the next song
+                pc.timeline.song_started()
+                pc.skip()
 
-        sleeps.on_sleep = ends_and_the_next_one_starts
+        sleeps.on_sleep = ends_and_the_next_one_starts_and_is_skipped_too
         pc.skip()
 
-        threads[0].target()
+        threads[0].run()  # the first song's fade, its song gone and the next one fading
 
         assert pc.is_playing is True
         mock_mpv.stop.assert_called_once()
         assert mock_mpv.set_player_volume.call_count == 10
+        assert len(threads) == 2 and pc.timeline.snapshot().since_ending is not None
+
+    def test_a_skip_that_lands_as_the_song_ends_on_its_own_leaves_nothing_behind(
+        self, pc, mock_mpv, threads
+    ):
+        # skip() saw the song playing; the song ended and cleared the timeline before it marked.
+        pc.timeline.song_cleared()
+
+        assert pc.skip() is True
+
+        assert threads == []
+        assert pc.timeline.snapshot().since_ending is None
+        pc.timeline.song_started()
+        pc.skip()
+        assert len(threads) == 1  # so the next song can still be skipped
+
+    def test_a_fade_that_fails_is_logged(self, pc, mock_mpv, threads, sleeps, caplog):
+        mock_mpv.set_player_volume.side_effect = RuntimeError("mpv gone")
+        pc.skip()
+
+        threads[0].run()
+
+        assert "Skip fade failed" in caplog.text
 
 
 class TestPlaybackControllerPause:
