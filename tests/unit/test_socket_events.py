@@ -26,3 +26,16 @@ def test_connect_sends_the_client_current_playback_state():
             "namespace": "/",
         }
     ]
+
+
+def test_a_force_end_from_the_remote_ends_the_song():
+    app = Flask(__name__)
+    k = MagicMock()
+    k.get_now_playing.return_value = {}  # what connect sends
+    app.config["KARAOKE_INSTANCE"] = k
+    socketio = SocketIO(app)
+    setup_socket_events(socketio)
+
+    socketio.test_client(app).emit("end_song", "error")
+
+    k.playback_controller.end_song.assert_called_once_with("error")

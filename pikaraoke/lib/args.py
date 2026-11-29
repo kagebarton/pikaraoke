@@ -2,7 +2,6 @@
 
 import argparse
 import logging
-import os
 
 from pikaraoke.lib.get_platform import get_default_dl_dir, get_platform
 from pikaraoke.lib.preference_manager import PreferenceManager
@@ -154,8 +153,9 @@ def parse_pikaraoke_args() -> argparse.Namespace:
     )
     parser.add_argument(
         "-s",
-        "--splash-delay",
-        help=f"Delay during splash screen between songs (in secs). (default: {_DEFAULTS['splash_delay']})",
+        "--song-countdown",
+        "--splash-delay",  # the old name of this flag
+        help=f"Seconds the TV counts down before the next song starts. (default: {_DEFAULTS['song_countdown']})",
         default=None,
         type=int,
         required=False,

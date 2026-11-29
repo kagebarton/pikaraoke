@@ -20,7 +20,13 @@ class ChangePreferenceQuery(Schema):
     val = fields.String(required=True, metadata={"description": "New value for the preference"})
 
 
-_OVERLAY_PREFS = {"hide_url", "hide_now_playing_overlay", "hide_clock", "overlay_scale"}
+_OVERLAY_PREFS = {
+    "hide_url",
+    "hide_now_playing_overlay",
+    "hide_clock",
+    "overlay_scale",
+    "overlay_margin",
+}
 
 
 @preferences_bp.route("/change_preferences", methods=["GET"])

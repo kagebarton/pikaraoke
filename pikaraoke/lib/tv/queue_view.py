@@ -1,0 +1,87 @@
+"""The queue as the inter-song screen shows it: who is up next, and the rows behind them.
+
+The numbers match the phone's Queue page, so "3" on the TV is the third song on the phone.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from typing import Any, Sequence
+
+from pikaraoke.lib.song_manager import split_title
+from pikaraoke.lib.tv.timeline import song_key
+
+ROWS_SHOWN = 5
+
+# The queue's ``waiting`` codes as the phone words them. "lyrics" is short for waiting for a
+# lyrics pick, which does not fit the slot.
+_WAITING_WORDS = {"download": "downloading", "processing": "processing", "pick": "lyrics"}
+
+GETTING_READY = "Getting the first song ready."
+ALL_PAUSED = "Every song in the queue is paused."
+
+
+@dataclass(frozen=True)
+class NextSong:
+    key: str  # ``song_key`` of the queue item, which the countdown is keyed by
+    singer: str
+    song: str
+    artist: str  # "" when the title has no artist in it
+
+
+@dataclass(frozen=True)
+class QueueRow:
+    number: int
+    singer: str
+    song: str
+    artist: str
+    word: str  # why the song can't play yet (downloading, processing, lyrics, paused); "" if ready
+
+
+@dataclass(frozen=True)
+class QueueView:
+    up_next: NextSong | None = None
+    rows: tuple[QueueRow, ...] = ()  # the first ROWS_SHOWN songs after the next one
+    more: int = 0  # how many songs are left out of ``rows``
+    waiting: str = ""  # what to say when songs are queued but none can play yet
+
+
+def queue_view(items: Sequence[dict[str, Any]], up_next: dict[str, Any] | None) -> QueueView:
+    """The view of the queue ``items`` (in queue order) when ``up_next`` plays next.
+
+    A failed song is not shown and not counted, as on the phone. The row of the next song is left
+    out, so its number can be missing from the list: a held song that is still being made ready
+    lets a later song of its singer take its turn.
+    """
+    counted = [item for item in items if item.get("waiting") != "failed"]
+    next_key = song_key(up_next) if up_next else None
+    behind = [
+        (number, item) for number, item in enumerate(counted, start=1) if song_key(item) != next_key
+    ]
+
+    waiting = ""
+    if up_next is None and behind:
+        preparing = any(item.get("waiting") and not item.get("paused") for item in counted)
+        waiting = GETTING_READY if preparing else ALL_PAUSED
+
+    return QueueView(
+        up_next=_next_song(up_next) if up_next else None,
+        rows=tuple(_row(number, item) for number, item in behind[:ROWS_SHOWN]),
+        more=max(0, len(behind) - ROWS_SHOWN),
+        waiting=waiting,
+    )
+
+
+def _next_song(item: dict[str, Any]) -> NextSong:
+    artist, song = split_title(item["title"])
+    return NextSong(song_key(item), item["user"], song, artist)
+
+
+def _row(number: int, item: dict[str, Any]) -> QueueRow:
+    artist, song = split_title(item["title"])
+    waiting = item.get("waiting")
+    if waiting:
+        word = _WAITING_WORDS.get(waiting, "waiting")
+    else:
+        word = "paused" if item.get("paused") else ""
+    return QueueRow(number, item["user"], song, artist, word)

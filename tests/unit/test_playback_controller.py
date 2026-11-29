@@ -1,10 +1,12 @@
 """Unit tests for playback_controller module."""
 
 import sqlite3
+from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
 
 import pytest
 
+from pikaraoke.lib import playback_controller as pc_module
 from pikaraoke.lib.events import EventSystem
 from pikaraoke.lib.playback_controller import (
     PlaybackController,
@@ -12,6 +14,9 @@ from pikaraoke.lib.playback_controller import (
     initial_sub_mode,
 )
 from pikaraoke.lib.preference_manager import PreferenceManager
+from pikaraoke.lib.tv.queue_view import NextSong, QueueView
+from pikaraoke.lib.tv.state import NowSong
+from pikaraoke.lib.tv.timeline import TvTimeline
 
 
 @pytest.fixture
@@ -255,6 +260,17 @@ class TestPlaybackControllerEndSong:
         mock_mpv.tick_overlays.assert_called_once()
         assert "song_ended" in emitted_events
 
+    def test_end_song_holds_the_playback_lock(self, test_prefs, mock_mpv):
+        """A skip's fade, end of file and the remote's force-end can land together: one ends it."""
+        pc = PlaybackController(test_prefs, EventSystem(), lambda x, **kw: x, mock_mpv)
+        pc.is_playing = True
+        held = []
+        mock_mpv.stop.side_effect = lambda: held.append(pc._playback_lock.locked())
+
+        pc.end_song(reason="error")
+
+        assert held == [True]
+
     def test_end_song_prevents_double_end(self, test_prefs, mock_mpv):
         """Test that end_song doesn't double-end."""
         events = EventSystem()
@@ -269,32 +285,180 @@ class TestPlaybackControllerEndSong:
 
 
 class TestPlaybackControllerSkip:
-    """Tests for PlaybackController.skip method."""
+    """A skip fades the picture and the music out together, then ends the song."""
 
-    def test_skip_when_playing(self, test_prefs, mock_mpv):
-        """Test skip when a song is playing."""
-        events = EventSystem()
-        filename_fn = lambda x, remove_youtube_id=True: x
+    @pytest.fixture
+    def threads(self, monkeypatch):
+        """Threads skip() starts, held back so the test decides when the fade runs."""
+        started = []
 
-        pc = PlaybackController(test_prefs, events, filename_fn, mock_mpv)
-        pc.now_playing = "Test Song"
-        pc.is_playing = True
+        class HeldThread:
+            def __init__(self, target, args=(), name=None, daemon=None):
+                self.target, self.args = target, args
 
-        result = pc.skip(log_action=True)
+            def start(self):
+                started.append(self)
 
-        assert result is True
-        assert pc.is_playing is False
+            def run(self):
+                self.target(*self.args)
+
+        monkeypatch.setattr(pc_module, "threading", SimpleNamespace(Thread=HeldThread))
+        return started
+
+    @pytest.fixture
+    def sleeps(self, monkeypatch):
+        """Every sleep the fade makes, with no waiting; ``on_sleep`` runs inside each."""
+        taken = SimpleNamespace(seconds=[], on_sleep=lambda: None)
+
+        def sleep(seconds):
+            taken.seconds.append(seconds)
+            taken.on_sleep()
+
+        monkeypatch.setattr(pc_module, "time", SimpleNamespace(sleep=sleep))
+        return taken
+
+    @pytest.fixture
+    def pc(self, test_prefs, mock_mpv):
+        controller = PlaybackController(
+            test_prefs, EventSystem(), lambda p, remove_youtube_id=True: p, mock_mpv
+        )
+        controller.now_playing = "Test Song"
+        controller.is_playing = True
+        controller.timeline.song_started()
+        return controller
 
     def test_skip_when_not_playing(self, test_prefs, mock_mpv):
-        """Test skip when nothing is playing."""
-        events = EventSystem()
-        filename_fn = lambda x, remove_youtube_id=True: x
+        pc = PlaybackController(test_prefs, EventSystem(), lambda p, **kw: p, mock_mpv)
 
-        pc = PlaybackController(test_prefs, events, filename_fn, mock_mpv)
+        assert pc.skip() is False
+        assert pc.timeline.snapshot().since_ending is None
 
-        result = pc.skip()
+    def test_it_returns_at_once_with_the_song_still_playing_and_the_picture_fading(
+        self, pc, mock_mpv, threads
+    ):
+        assert pc.skip() is True
 
-        assert result is False
+        assert pc.is_playing is True
+        mock_mpv.stop.assert_not_called()
+        assert pc.timeline.snapshot().since_ending is not None
+        mock_mpv.tick_overlays.assert_called()  # the fade shows now, not at the next idle frame
+        assert len(threads) == 1
+
+    def test_the_music_steps_down_to_silence_in_twenty_steps_over_a_second(
+        self, pc, mock_mpv, threads, sleeps
+    ):
+        pc.skip()
+        threads[0].run()
+
+        assert [c.args[0] for c in mock_mpv.set_player_volume.call_args_list] == list(
+            range(95, -1, -5)
+        )
+        assert sleeps.seconds == [pytest.approx(0.05)] * 20
+        assert sum(sleeps.seconds) == pytest.approx(1.0)
+
+    def test_the_song_ends_as_skipped_after_the_last_step(self, pc, mock_mpv, threads, sleeps):
+        pc.skip()
+
+        threads[0].run()
+
+        assert pc.is_playing is False
+        calls = [c[0] for c in mock_mpv.mock_calls]
+        assert calls.index("set_player_volume") < calls.index("stop")
+        assert mock_mpv.set_player_volume.call_args_list[-1].args == (0,)
+        mock_mpv.stop.assert_called_once()
+        assert pc.timeline.snapshot().since_ending is None  # end_song cleared it
+
+    def test_a_second_skip_during_the_fade_does_nothing(self, pc, mock_mpv, threads, sleeps):
+        notices = []
+        pc.events.on("notification", lambda *args: notices.append(args))
+
+        assert pc.skip() is True
+        assert pc.skip() is False
+        threads[0].run()
+
+        assert len(threads) == 1
+        assert len(notices) == 1
+        mock_mpv.stop.assert_called_once()
+
+    def test_skipping_by_the_queue_says_nothing(self, pc, threads):
+        notices = []
+        pc.events.on("notification", lambda *args: notices.append(args))
+
+        pc.skip(log_action=False)
+
+        assert notices == []
+        assert len(threads) == 1
+
+    def test_a_song_that_ends_on_its_own_during_the_fade_ends_once(
+        self, pc, mock_mpv, threads, sleeps
+    ):
+        steps = []
+        sleeps.on_sleep = lambda: (
+            steps.append(None),
+            pc.end_song(reason="complete") if len(steps) == 10 else None,
+        )
+        pc.skip()
+
+        threads[0].run()
+
+        mock_mpv.stop.assert_called_once()
+        assert mock_mpv.set_player_volume.call_count == 10  # no more steps once it is gone
+
+    def test_the_next_song_is_left_alone_when_the_skipped_one_ended_on_its_own(
+        self, pc, mock_mpv, threads, sleeps
+    ):
+        def ends_and_the_next_one_starts_and_is_skipped_too():
+            if mock_mpv.set_player_volume.call_count == 10:
+                pc.end_song(reason="complete")
+                pc.is_playing = True  # the run loop has started the next song
+                pc.timeline.song_started()
+                pc.skip()
+
+        sleeps.on_sleep = ends_and_the_next_one_starts_and_is_skipped_too
+        pc.skip()
+
+        threads[0].run()  # the first song's fade, its song gone and the next one fading
+
+        assert pc.is_playing is True
+        mock_mpv.stop.assert_called_once()
+        assert mock_mpv.set_player_volume.call_count == 10
+        assert len(threads) == 2 and pc.timeline.snapshot().since_ending is not None
+
+    def test_a_skip_that_lands_as_the_song_ends_on_its_own_leaves_nothing_behind(
+        self, pc, mock_mpv, threads, monkeypatch
+    ):
+        # skip() read the song's number; the song then ended on its own and, with no countdown,
+        # the run loop began loading the next one before the skip marked.
+        read = pc.timeline.song_number
+
+        def the_song_ends_and_the_next_one_loads():
+            song = read()
+            pc.end_song(reason="complete")
+            pc.timeline.song_starting()
+            pc.is_playing = True
+            return song
+
+        monkeypatch.setattr(pc.timeline, "song_number", the_song_ends_and_the_next_one_loads)
+
+        assert pc.skip() is False
+
+        assert threads == []
+        assert pc.timeline.snapshot().since_ending is None
+        monkeypatch.setattr(pc.timeline, "song_number", read)
+        assert pc.skip() is True
+        assert len(threads) == 1  # so the next song can still be skipped
+
+    def test_a_fade_that_fails_is_logged_and_still_ends_the_song(
+        self, pc, mock_mpv, threads, sleeps, caplog
+    ):
+        mock_mpv.set_player_volume.side_effect = RuntimeError("mpv gone")
+        pc.skip()
+
+        threads[0].run()
+
+        assert "Skip fade failed" in caplog.text
+        assert pc.is_playing is False  # not left playing under black with skip refused
+        assert pc.timeline.snapshot().since_ending is None
 
 
 class TestPlaybackControllerPause:
@@ -314,6 +478,16 @@ class TestPlaybackControllerPause:
 
         assert result is True
         mock_mpv.toggle_pause.assert_called_once()
+
+    def test_a_pause_or_resume_draws_a_frame_at_once(self, test_prefs, mock_mpv):
+        """Paused, the overlay idles; an end fade must not wait out that idle on resume."""
+        pc = PlaybackController(test_prefs, EventSystem(), lambda x, **kw: x, mock_mpv)
+        pc.is_playing = True
+
+        pc.pause()
+        pc.pause()
+
+        assert mock_mpv.tick_overlays.call_count == 2
 
     @patch("flask_babel._", side_effect=lambda x: x)
     def test_pause_reports_mpv_state_after_restart_while_paused(
@@ -614,3 +788,292 @@ class TestPlaybackControllerLoudnorm:
         pc = PlaybackController(test_prefs, events, filename_fn, mock_mpv)
 
         assert pc.get_loudnorm_offset("/any/path.mp4") is None
+
+
+class TestBuildOverlayState:
+    """The snapshot the TV overlay thread draws each frame from."""
+
+    @pytest.fixture
+    def pc(self, tmp_path, mock_mpv):
+        prefs = PreferenceManager(str(tmp_path / "config.ini"))
+        return PlaybackController(
+            prefs, EventSystem(), lambda p, remove_youtube_id=True: p, mock_mpv
+        )
+
+    def test_defaults(self, pc):
+        state = pc.build_overlay_state()
+        assert state.overlay_scale == 1.0
+        assert state.overlay_margin == 16
+        assert state.server_url == "http://127.0.0.1:5555"
+
+    @pytest.mark.parametrize(
+        ("saved", "expected"), [("3", 2.0), ("2", 2.0), ("1.5", 1.5), ("0.2", 0.5), ("0.5", 0.5)]
+    )
+    def test_overlay_scale_is_held_to_half_to_double(self, pc, saved, expected):
+        pc.preferences.set("overlay_scale", saved)
+        assert pc.build_overlay_state().overlay_scale == expected
+
+    @pytest.mark.parametrize(("saved", "expected"), [("80", 40), ("40", 40), ("0", 0), ("-5", 0)])
+    def test_overlay_margin_is_held_to_zero_to_forty(self, pc, saved, expected):
+        pc.preferences.set("overlay_margin", saved)
+        assert pc.build_overlay_state().overlay_margin == expected
+
+    @pytest.mark.parametrize("saved", ["", "abc", "1e1", "yes"])
+    def test_a_saved_value_that_is_no_number_reads_as_the_default(self, pc, saved):
+        # A cleared number box on the settings page saves "".
+        pc.preferences.set("overlay_scale", saved)
+        pc.preferences.set("overlay_margin", saved)
+        state = pc.build_overlay_state()
+        assert (state.overlay_scale, state.overlay_margin) == (1.0, 16)
+
+    def test_the_countdown_setting_defaults_to_eight_seconds(self, pc):
+        assert pc.build_overlay_state().song_countdown == 8
+
+    @pytest.mark.parametrize(
+        ("saved", "expected"), [("3", 3), ("0", 0), ("500", 99), ("-2", 0), ("", 8), ("soon", 8)]
+    )
+    def test_the_countdown_setting_is_held_to_zero_to_99_and_no_number_reads_as_the_default(
+        self, pc, saved, expected
+    ):
+        pc.preferences.set("song_countdown", saved)
+        assert pc.build_overlay_state().song_countdown == expected
+
+    def test_the_state_carries_the_queue_the_karaoke_wired_in(self, pc):
+        view = QueueView(up_next=NextSong("k", "Mina", "Song", "Artist"))
+        pc._get_queue_view = lambda: view
+        assert pc.build_overlay_state().queue is view
+
+    def test_the_state_has_an_empty_queue_until_one_is_wired_in(self, pc):
+        assert pc.build_overlay_state().queue == QueueView()
+
+    def test_the_state_carries_a_snapshot_of_the_countdown(self, pc):
+        pc.timeline.start_countdown("k", 8)
+        snap = pc.build_overlay_state().timeline
+        assert (snap.countdown_key, snap.countdown_s) == ("k", 8)
+        assert 7 < snap.countdown_left <= 8
+
+    def test_clock_text_has_no_leading_zero(self, pc):
+        with patch("pikaraoke.lib.playback_controller.datetime") as clock:
+            clock.now.return_value.strftime.return_value = "09:42 PM"
+            assert pc.build_overlay_state().clock_text == "9:42 PM"
+            clock.now.return_value.strftime.assert_called_once_with("%I:%M %p")
+
+    def test_building_the_state_does_not_take_the_playback_lock(self, pc):
+        # play_file holds the lock through the whole load; the overlay thread must not wait.
+        with pc._playback_lock:
+            assert pc.build_overlay_state() is not None
+
+
+class FakeClock:
+    def __init__(self) -> None:
+        self.now = 100.0
+
+    def __call__(self) -> float:
+        return self.now
+
+
+class TestPlayClockWiring:
+    """The timeline hears about every start, pause, restart and end, so the cards can time stages."""
+
+    @pytest.fixture
+    def clock(self):
+        return FakeClock()
+
+    @pytest.fixture
+    def pc(self, tmp_path, mock_mpv, clock):
+        prefs = PreferenceManager(str(tmp_path / "config.ini"))
+        controller = PlaybackController(
+            prefs, EventSystem(), lambda p, remove_youtube_id=True: "Artist - Title", mock_mpv
+        )
+        controller.timeline = TvTimeline(clock)
+        return controller
+
+    @patch("pikaraoke.lib.playback_controller.os.path.isfile", return_value=True)
+    def play(self, pc, mock_isfile):
+        assert pc.play_file("/songs/a.mp4", "Ann", 0, 0.4, "off").success
+
+    def test_a_song_starts_the_clock_once_mpv_has_loaded_it(self, pc, mock_mpv, clock):
+        seen = []
+        mock_mpv.play.side_effect = lambda *a, **k: seen.append(pc.timeline.snapshot().started)
+
+        self.play(pc)
+        clock.now += 7
+
+        assert seen == [False]  # not started while mpv was still loading
+        snap = pc.timeline.snapshot()
+        assert (snap.started, snap.play_s) == (True, 7)
+
+    def test_the_screen_stops_being_black_for_the_start_once_the_song_has_started(self, pc):
+        pc.timeline.song_starting()
+
+        self.play(pc)
+
+        assert pc.timeline.snapshot().starting is False
+
+    @patch("pikaraoke.lib.playback_controller.os.path.isfile", return_value=True)
+    def test_a_start_that_fails_after_the_song_started_is_rolled_back(
+        self, mock_isfile, pc, mock_mpv
+    ):
+        mock_mpv.tick_overlays.side_effect = RuntimeError("player gone")
+
+        result = pc.play_file("/songs/a.mp4", "Ann", 0, 0.4, "off")
+
+        assert not result.success and pc.timeline.snapshot().started is False
+
+    @patch("flask_babel._", side_effect=lambda x: x)
+    def test_pausing_stops_the_clock_and_resuming_starts_it(self, _, pc, mock_mpv, clock):
+        self.play(pc)
+        clock.now += 10
+
+        mock_mpv.toggle_pause.side_effect = lambda: setattr(mock_mpv, "is_paused", True)
+        pc.pause()
+        clock.now += 60
+
+        assert pc.timeline.snapshot().play_s == 10
+
+        mock_mpv.toggle_pause.side_effect = lambda: setattr(mock_mpv, "is_paused", False)
+        pc.pause()
+        clock.now += 5
+
+        assert pc.timeline.snapshot().play_s == 15
+
+    @patch("flask_babel._", side_effect=lambda x: x)
+    def test_a_pause_while_the_song_loads_holds_the_clock_at_zero(self, _, pc, mock_mpv, clock):
+        def pause_mid_load(*args, **kwargs):
+            mock_mpv.toggle_pause.side_effect = lambda: setattr(mock_mpv, "is_paused", True)
+            pc.pause()  # is_playing is already set, so the phone's pause lands
+
+        mock_mpv.is_paused = False
+        mock_mpv.play.side_effect = pause_mid_load
+        self.play(pc)
+        clock.now += 20
+
+        assert pc.timeline.snapshot().play_s == 0
+
+        mock_mpv.toggle_pause.side_effect = lambda: setattr(mock_mpv, "is_paused", False)
+        pc.pause()
+        clock.now += 3
+
+        assert pc.timeline.snapshot().play_s == 3
+
+    def test_a_restart_starts_the_clock_over(self, pc, clock):
+        self.play(pc)
+        clock.now += 90
+
+        pc.restart()
+        clock.now += 2
+
+        assert pc.timeline.snapshot().play_s == 2
+
+    def test_seeking_does_not_move_the_clock(self, pc, clock):
+        self.play(pc)
+        clock.now += 4
+
+        pc.seek(200.0)
+
+        assert pc.timeline.snapshot().play_s == 4
+
+    def test_ending_a_song_clears_the_timeline(self, pc):
+        self.play(pc)
+
+        pc.end_song(reason="complete")
+
+        snap = pc.timeline.snapshot()
+        assert (snap.started, snap.play_s) == (False, 0.0)
+
+
+class TestNowSongInTheOverlayState:
+    @pytest.fixture
+    def pc(self, tmp_path, mock_mpv):
+        prefs = PreferenceManager(str(tmp_path / "config.ini"))
+        return PlaybackController(
+            prefs, EventSystem(), lambda p, remove_youtube_id=True: p, mock_mpv
+        )
+
+    def test_there_is_no_song_between_songs(self, pc):
+        assert pc.build_overlay_state().song is None
+
+    def test_the_song_carries_the_split_title_the_singer_and_the_settings(self, pc, mock_mpv):
+        pc.is_playing = True
+        pc.now_playing = "Queen - Bohemian Rhapsody"
+        pc.now_playing_user = "Mina"
+        pc.now_playing_transpose = -2
+        pc.now_playing_dual_stem = True
+        pc.now_playing_vocal_volume = 0.4
+        mock_mpv.position, mock_mpv.duration = 42.5, 355.0
+
+        assert pc.build_overlay_state().song == NowSong(
+            song="Bohemian Rhapsody",
+            artist="Queen",
+            singer="Mina",
+            semitones=-2,
+            dual_stem=True,
+            vocal_volume=0.4,
+            position=42.5,
+            duration=355.0,
+        )
+
+    def test_a_title_with_no_artist_is_all_song(self, pc):
+        pc.is_playing = True
+        pc.now_playing = "Halo"
+        song = pc.build_overlay_state().song
+        assert (song.artist, song.song) == ("", "Halo")
+
+    def test_a_song_with_no_singer_yet_reads_as_an_empty_name(self, pc):
+        # The overlay thread can land between the steps of play_file / reset_now_playing.
+        pc.is_playing = True
+        pc.now_playing = "Halo"
+        pc.now_playing_user = None
+        assert pc.build_overlay_state().song.singer == ""
+
+    def test_no_song_while_reset_now_playing_has_cleared_the_title_but_not_yet_the_flag(self, pc):
+        pc.is_playing = True
+        pc.now_playing = None
+        assert pc.build_overlay_state().song is None
+
+
+class TestSettingChangesReachTheTimeline:
+    """A key or vocal change grows the settings row; a repeat of the same value does not."""
+
+    @pytest.fixture
+    def pc(self, tmp_path, mock_mpv):
+        prefs = PreferenceManager(str(tmp_path / "config.ini"))
+        controller = PlaybackController(
+            prefs, EventSystem(), lambda p, remove_youtube_id=True: p, mock_mpv
+        )
+        controller.is_playing = True
+        controller.now_playing = "Artist - Title"
+        controller.now_playing_transpose = 2
+        controller.now_playing_vocal_volume = 0.4
+        controller.now_playing_dual_stem = True
+        return controller
+
+    def changed(self, pc):
+        return pc.timeline.snapshot().row_changed
+
+    def test_a_new_key_is_a_key_change(self, pc):
+        pc.set_pitch(3)
+        assert self.changed(pc) == "key"
+
+    def test_the_same_key_again_is_not(self, pc):
+        pc.set_pitch(2)
+        assert self.changed(pc) is None
+
+    def test_a_new_vocal_level_is_a_vocals_change(self, pc):
+        pc.set_vocal_volume(0.7)
+        assert self.changed(pc) == "vocals"
+
+    def test_the_same_vocal_level_again_is_not(self, pc):
+        pc.set_vocal_volume(0.4)
+        assert self.changed(pc) is None
+
+    def test_a_song_with_one_track_has_no_vocal_level_to_change(self, pc):
+        pc.now_playing_dual_stem = False
+        pc.set_vocal_volume(0.7)
+        assert self.changed(pc) is None
+
+    def test_nothing_changes_when_no_song_is_playing(self, pc):
+        pc.is_playing = False
+        pc.set_pitch(5)
+        pc.set_vocal_volume(0.9)
+        assert self.changed(pc) is None

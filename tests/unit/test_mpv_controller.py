@@ -21,6 +21,7 @@ from pikaraoke.lib.mpv_controller import (
     MpvController,
     _tv_screen_index,
 )
+from pikaraoke.lib.tv.fonts import FONTS_DIR
 
 
 @pytest.fixture
@@ -33,13 +34,11 @@ def controller():
 # ── Callback registration ────────────────────────────────────────────────────
 
 
-def test_set_callbacks_stores_all_three():
+def test_set_callbacks_stores_the_song_end_hook():
     c = MpvController()
-    end, resize, tick = MagicMock(), MagicMock(), MagicMock()
-    c.set_callbacks(end, resize, tick)
+    end = MagicMock()
+    c.set_callbacks(end)
     assert c._on_song_end is end
-    assert c._on_resize is resize
-    assert c._on_tick is tick
 
 
 # ── Song-end hook (idle-active observer) ──────────────────────────────────────
@@ -47,7 +46,7 @@ def test_set_callbacks_stores_all_three():
 
 def test_idle_active_fires_song_end_once_on_transition(controller):
     end = MagicMock()
-    controller.set_callbacks(end, MagicMock(), MagicMock())
+    controller.set_callbacks(end)
     controller.is_idle = False
 
     controller._on_idle_active("idle-active", True)
@@ -61,7 +60,7 @@ def test_idle_active_fires_song_end_once_on_transition(controller):
 
 def test_idle_active_ignores_non_idle_value(controller):
     end = MagicMock()
-    controller.set_callbacks(end, MagicMock(), MagicMock())
+    controller.set_callbacks(end)
     controller.is_idle = False
     controller._on_idle_active("idle-active", False)
     assert controller.is_idle is False
@@ -143,6 +142,122 @@ def test_set_subtitle_style_clamps_position_to_mpv_range(controller):
     assert controller._player.sub_pos == 150
 
 
+@pytest.fixture
+def started(monkeypatch):
+    """A controller whose start() ran against a mocked libmpv; quit() runs afterwards."""
+    player_cls = MagicMock()
+    monkeypatch.setattr(mpv, "MPV", player_cls)
+    c = MpvController()
+    monkeypatch.setattr(c, "_generate_qr", lambda: None)
+    monkeypatch.setattr(c, "load_placeholder", lambda: None)
+    monkeypatch.setattr(c, "_detect_audio_backend", lambda: "wpctl")
+    c.start()
+    yield c, player_cls
+    c.quit()
+
+
+def test_start_loads_bundled_lato_and_restyles_karaoke_lyrics(started):
+    _, player_cls = started
+    options = player_cls.call_args.kwargs
+    assert options["osd_fonts_dir"] == str(FONTS_DIR)
+    assert options["sub_fonts_dir"] == str(FONTS_DIR)
+    assert (
+        options["sub_ass_style_overrides"]
+        == "Karaoke.Fontname=Lato,Karaoke.Fontsize=66,Karaoke.Bold=-1"
+    )
+
+
+# ── Overlay thread ────────────────────────────────────────────────────────────
+
+
+def test_start_runs_the_overlay_thread_and_quit_stops_it(started):
+    c, _ = started
+    thread = c._overlay_manager._thread
+    assert thread is not None and thread.is_alive()
+    c.quit()
+    assert not thread.is_alive()
+
+
+def test_quit_stops_the_overlay_thread_before_closing_the_player(controller):
+    order = []
+    controller._overlay_manager.stop = lambda: order.append("overlay stopped") or True
+    controller._player.quit.side_effect = lambda *_: order.append("player quit")
+    controller.quit()
+    assert order == ["overlay stopped", "player quit"]
+
+
+def test_quit_leaves_the_handle_alone_while_the_overlay_thread_is_stuck(controller):
+    player = controller._player
+    controller._overlay_manager.stop = lambda: False
+    controller.quit()
+    player.quit.assert_called_once()
+    player.terminate.assert_not_called()
+    assert controller._player is None
+
+
+def test_tick_overlays_wakes_the_overlay_thread(controller):
+    controller._overlay_manager.wake = MagicMock()
+    controller.tick_overlays()
+    controller._overlay_manager.wake.assert_called_once_with()
+
+
+def test_position_updates_do_not_render(controller):
+    controller._overlay_manager.wake = MagicMock()
+    controller._on_time_pos("time-pos", 12.5)
+    assert controller.position == 12.5
+    controller._overlay_manager.wake.assert_not_called()
+
+
+def test_a_resize_resends_the_overlay_once_per_size(controller):
+    controller._overlay_manager.invalidate = MagicMock()
+    for name, value in [("osd-width", 1920), ("osd-height", 1080), ("osd-height", 1080)]:
+        controller._on_osd_dim(name, value)
+    controller._overlay_manager.invalidate.assert_called_once_with()
+    controller._on_osd_dim("osd-height", 2160)
+    assert controller._overlay_manager.invalidate.call_count == 2
+
+
+def test_the_qr_bitmap_is_placed_at_the_given_corner(controller, tmp_path, monkeypatch):
+    from PIL import Image
+
+    monkeypatch.setattr("pikaraoke.lib.get_platform.get_temp_directory", lambda: str(tmp_path))
+    qr = tmp_path / "qr.png"
+    Image.new("RGBA", (50, 50), "white").save(qr)
+    controller._qr_code_path = str(qr)
+    controller.overlay_add = MagicMock()
+    controller.send_qr_bitmap(32, 24, 360)
+    args = controller.overlay_add.call_args.args
+    assert args[0] == 0 and args[1:3] == (32, 24)
+    assert args[5:] == ("bgra", 360, 360, 1440)
+
+
+def test_the_qr_bitmap_reports_whether_it_was_shown(controller, tmp_path, monkeypatch):
+    from PIL import Image
+
+    monkeypatch.setattr("pikaraoke.lib.get_platform.get_temp_directory", lambda: str(tmp_path))
+    controller._qr_code_path = str(tmp_path / "missing.png")
+    assert controller.send_qr_bitmap(32, 24, 360) is False
+
+    qr = tmp_path / "qr.png"
+    Image.new("RGBA", (50, 50), "white").save(qr)
+    controller._qr_code_path = str(qr)
+    assert controller.send_qr_bitmap(32, 24, 360) is True
+
+    controller._player.command.side_effect = RuntimeError("mpv said no")
+    assert controller.send_qr_bitmap(32, 24, 360) is None
+    assert controller.osd_overlay(1, "text") is None
+    assert controller.clear_osd(1) is None
+    assert controller.remove_qr_bitmap() is None
+
+
+def test_apply_srt_style_draws_srt_in_lato_bold(controller):
+    controller.apply_srt_style()
+    player = controller._player
+    assert player.sub_font == "Lato"
+    assert player.sub_font_size == 44
+    assert player.sub_bold == "yes"
+
+
 def test_set_pitch_rebuilds_filter_at_new_pitch(controller):
     controller.set_pitch(2)
     assert controller._current_pitch == pytest.approx(2 ** (2 / 12))
@@ -222,6 +337,24 @@ def test_play_clears_stale_duration_when_new_file_reports_none(ready_controller)
     ready_controller.duration = 212.0
     ready_controller.play("/tmp/song.mp4")
     assert ready_controller.duration == 0.0
+
+
+def test_play_puts_the_volume_back_to_full_before_loading(ready_controller):
+    # A skip's fade leaves mpv's own volume at 0; the next song must not start silent.
+    player = ready_controller._player
+    player.volume = 0
+    at_load = []
+    player.loadfile.side_effect = lambda path: at_load.append(player.volume)
+
+    ready_controller.play("/tmp/song.mp4")
+
+    assert at_load == [100]
+
+
+@pytest.mark.parametrize(("asked", "set_to"), [(40, 40), (0, 0), (100, 100), (150, 100), (-5, 0)])
+def test_set_player_volume_sets_mpvs_own_volume_within_0_to_100(controller, asked, set_to):
+    controller.set_player_volume(asked)
+    assert controller._player.volume == set_to
 
 
 def test_play_keeps_synchronous_duration_when_observer_misses(ready_controller):

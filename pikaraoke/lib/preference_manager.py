@@ -6,6 +6,7 @@ import configparser
 import logging
 import os
 import shutil
+import threading
 from typing import Any
 
 from flask_babel import _
@@ -25,11 +26,12 @@ class PreferenceManager:
         "hide_url": False,
         "hide_notifications": False,
         "high_quality": False,
-        "splash_delay": 2,
+        "song_countdown": 8,
         "volume": 0.85,
         "normalize_audio": False,
         "hide_now_playing_overlay": False,
         "overlay_scale": 1.0,
+        "overlay_margin": 16,
         "limit_user_songs_by": 0,
         "enable_fair_queue": False,
         "subtitle_delay": 0,
@@ -59,6 +61,10 @@ class PreferenceManager:
             target: Optional object to sync attributes on when preferences change
         """
         self._config_obj = configparser.ConfigParser()
+        # Every method re-reads config.ini into the one shared parser, and the TV overlay thread
+        # reads several times a second, so a read landing inside a set() would put the old value
+        # back before set() writes it.
+        self._lock = threading.Lock()
         self._target = target  # Object to sync attributes on
 
         # Migrate config.ini from old default to new data directory
@@ -94,23 +100,35 @@ class PreferenceManager:
         section: str = "USERPREFERENCES",
     ) -> Any:
         """Get a preference value, auto-converting to bool/int/float."""
-        # Silently ignores missing files
-        self._config_obj.read(self.config_file_path, encoding="utf-8")
+        with self._lock:
+            # Silently ignores missing files
+            self._config_obj.read(self.config_file_path, encoding="utf-8")
 
-        if not self._config_obj.has_section(section):
-            return default_value
+            if not self._config_obj.has_section(section):
+                return default_value
 
-        try:
-            pref = self._config_obj.get(section, preference)
-            if isinstance(default_value, str):
-                return pref
-            return self._convert_value(pref)
-        except (configparser.NoOptionError, ValueError):
-            return default_value
+            try:
+                pref = self._config_obj.get(section, preference)
+                if isinstance(default_value, str):
+                    return pref
+                return self._convert_value(pref)
+            except (configparser.NoOptionError, ValueError):
+                return default_value
 
     def get_or_default(self, preference: str) -> Any:
         """Get a preference value, falling back to DEFAULTS if not set."""
         return self.get(preference, self.DEFAULTS.get(preference))
+
+    def get_number(self, preference: str, low: float, high: float) -> float:
+        """A numeric preference held to ``low``-``high``; its default if the saved value is no number.
+
+        A cleared number box on the settings page saves an empty string, which would otherwise
+        raise wherever the value is used.
+        """
+        value = self.get_or_default(preference)
+        if isinstance(value, bool) or not isinstance(value, (int, float)):
+            value = self.DEFAULTS[preference]
+        return min(high, max(low, value))
 
     def set(self, preference: str, val: Any, section: str = "USERPREFERENCES") -> tuple[bool, str]:
         """Update a preference, persist to config, and sync target object.
@@ -119,17 +137,18 @@ class PreferenceManager:
         """
         logging.debug(f"Changing preference [{section}] << {preference} >> to {val}")
         try:
-            # Read existing config to preserve other preferences
-            self._config_obj.read(self.config_file_path, encoding="utf-8")
+            with self._lock:
+                # Read existing config to preserve other preferences
+                self._config_obj.read(self.config_file_path, encoding="utf-8")
 
-            if section not in self._config_obj:
-                self._config_obj.add_section(section)
+                if section not in self._config_obj:
+                    self._config_obj.add_section(section)
 
-            prefs = self._config_obj[section]
-            prefs[preference] = str(val)
+                prefs = self._config_obj[section]
+                prefs[preference] = str(val)
 
-            with open(self.config_file_path, "w", encoding="utf-8") as conf:
-                self._config_obj.write(conf)
+                with open(self.config_file_path, "w", encoding="utf-8") as conf:
+                    self._config_obj.write(conf)
 
             # Auto-sync target object if registered
             if self._target is not None:
@@ -151,17 +170,18 @@ class PreferenceManager:
     def clear(self) -> tuple[bool, str]:
         """Remove only USERPREFERENCES section, preserving other config sections."""
         try:
-            self._config_obj.read(self.config_file_path, encoding="utf-8")
+            with self._lock:
+                self._config_obj.read(self.config_file_path, encoding="utf-8")
 
-            if self._config_obj.has_section("USERPREFERENCES"):
-                self._config_obj.remove_section("USERPREFERENCES")
+                if self._config_obj.has_section("USERPREFERENCES"):
+                    self._config_obj.remove_section("USERPREFERENCES")
 
-                with open(self.config_file_path, "w", encoding="utf-8") as conf:
-                    self._config_obj.write(conf)
+                    with open(self.config_file_path, "w", encoding="utf-8") as conf:
+                        self._config_obj.write(conf)
 
-                logging.info(f"Cleared [USERPREFERENCES] from {self.config_file_path}")
-            else:
-                logging.info("No [USERPREFERENCES] section found to clear.")
+                    logging.info(f"Cleared [USERPREFERENCES] from {self.config_file_path}")
+                else:
+                    logging.info("No [USERPREFERENCES] section found to clear.")
 
             return (True, _("Your preferences were cleared successfully"))
         except (OSError, configparser.Error) as e:
@@ -195,24 +215,47 @@ class PreferenceManager:
         by opening config.ini. Existing values are never overwritten, and a
         blank placeholder reads back as the unset default.
         """
-        self._config_obj.read(self.config_file_path, encoding="utf-8")
+        with self._lock:
+            self._config_obj.read(self.config_file_path, encoding="utf-8")
 
-        if "USERPREFERENCES" not in self._config_obj:
-            self._config_obj.add_section("USERPREFERENCES")
+            if "USERPREFERENCES" not in self._config_obj:
+                self._config_obj.add_section("USERPREFERENCES")
 
-        prefs = self._config_obj["USERPREFERENCES"]
-        missing = [key for key in self.HIDDEN_SETTINGS if key not in prefs]
-        if not missing:
-            return
+            prefs = self._config_obj["USERPREFERENCES"]
+            missing = [key for key in self.HIDDEN_SETTINGS if key not in prefs]
+            if not missing:
+                return
 
-        for key in missing:
-            prefs[key] = ""
+            for key in missing:
+                prefs[key] = ""
 
-        try:
-            with open(self.config_file_path, "w", encoding="utf-8") as conf:
-                self._config_obj.write(conf)
-        except OSError as e:
-            logging.error(f"Failed to seed hidden settings in config: {e}")
+            try:
+                with open(self.config_file_path, "w", encoding="utf-8") as conf:
+                    self._config_obj.write(conf)
+            except OSError as e:
+                logging.error(f"Failed to seed hidden settings in config: {e}")
+
+    def migrate_splash_delay(self) -> None:
+        """Carry a saved ``splash_delay`` over to ``song_countdown`` and remove the old key.
+
+        The countdown on the TV replaced the wait between songs, so the saved wait stays the
+        wait. A ``song_countdown`` that is already saved wins.
+        """
+        with self._lock:
+            self._config_obj.read(self.config_file_path, encoding="utf-8")
+            if not self._config_obj.has_option("USERPREFERENCES", "splash_delay"):
+                return
+
+            prefs = self._config_obj["USERPREFERENCES"]
+            if "song_countdown" not in prefs:
+                prefs["song_countdown"] = prefs["splash_delay"]
+            del prefs["splash_delay"]
+
+            try:
+                with open(self.config_file_path, "w", encoding="utf-8") as conf:
+                    self._config_obj.write(conf)
+            except OSError as e:
+                logging.error(f"Failed to migrate splash_delay to song_countdown: {e}")
 
     def apply_all(self, **cli_overrides: Any) -> None:
         """Hydrate target object with all preferences from config/defaults.

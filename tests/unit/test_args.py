@@ -2,7 +2,7 @@
 
 import pytest
 
-from pikaraoke.lib.args import arg_path_parse, parse_volume
+from pikaraoke.lib.args import arg_path_parse, parse_pikaraoke_args, parse_volume
 
 
 class TestArgPathParse:
@@ -75,3 +75,18 @@ class TestParseVolume:
         """Test that decimal precision is preserved."""
         result = parse_volume("0.333", "test volume")
         assert result == 0.333
+
+
+class TestSongCountdownFlag:
+    """The countdown flag keeps its old name as an alias."""
+
+    @pytest.mark.parametrize("flag", ["-s", "--song-countdown", "--splash-delay"])
+    def test_every_spelling_sets_song_countdown(self, monkeypatch, flag):
+        monkeypatch.setattr("sys.argv", ["pikaraoke", flag, "5"])
+
+        assert parse_pikaraoke_args().song_countdown == 5
+
+    def test_the_flag_is_unset_when_not_passed(self, monkeypatch):
+        monkeypatch.setattr("sys.argv", ["pikaraoke"])
+
+        assert parse_pikaraoke_args().song_countdown is None

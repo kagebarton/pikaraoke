@@ -223,8 +223,8 @@ class QueueManager:
         self._events.emit("notification", _("Clear queue"), "danger")
         with self.lock:
             self.queue = []
-        # skip_requested takes the playback lock, which play_file holds while it reads
-        # the queue, so the queue lock must be free before the events below
+        # The events go out with the queue lock free: play_file holds the playback lock while
+        # it reads the queue, so a handler taking the playback lock under it could deadlock
         self._events.emit("queue_update")
         self._events.emit("now_playing_update")
         self._events.emit("skip_requested")

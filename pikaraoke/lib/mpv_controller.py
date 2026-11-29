@@ -15,31 +15,30 @@ import mpv
 import qrcode
 from PIL import Image
 
-from pikaraoke.lib.overlay_manager import OverlayManager, OverlayState, ScreenMode
+from pikaraoke.lib.overlay_manager import OverlayManager
+from pikaraoke.lib.tv.fonts import FONT_NAME, FONTS_DIR
+from pikaraoke.lib.tv.state import OverlayState
 
-# ── SRT subtitle style ─────────────────────────────────────────────────────────
+# ── Lyric style ────────────────────────────────────────────────────────────────
+# Karaoke .ass files keep the style they were generated with (Arial 60). Playback redraws it in
+# Lato Bold 66 (Lato's lowercase runs ~10% shorter per size, so 66 matches Arial 60), so no file
+# needs regenerating.
+KARAOKE_STYLE_OVERRIDES = f"Karaoke.Fontname={FONT_NAME},Karaoke.Fontsize=66,Karaoke.Bold=-1"
+
+# SRT lines get the same look. mpv sizes them in pixels of a 720-line window, so 44 draws like
+# the .ass files' 66 on their 1080 canvas.
 SRT_STYLE = {
     "sub-ass-override": "no",
-    "sub-font": "Arial",
-    "sub-font-size": 40,
+    "sub-font": FONT_NAME,
+    "sub-font-size": 44,
     "sub-color": "#FFD700",
     "sub-border-color": "#000000",
     "sub-border-size": 3,
     "sub-shadow-offset": 2,
     "sub-shadow-color": "#80000000",
-    "sub-bold": "no",
+    "sub-bold": "yes",
     "sub-margin-y": 100,
 }
-
-# OSD ID constants (re-exported for callers that only import mpv_controller)
-from pikaraoke.lib.overlay_manager import (  # noqa: E402
-    ALL_OSD_IDS,
-    OSD_CLOCK,
-    OSD_NOWPLAYING,
-    OSD_TIMECODE,
-    OSD_UPNEXT,
-    OSD_URL,
-)
 
 log = logging.getLogger(__name__)
 
@@ -120,8 +119,8 @@ def _safe(method):
 class MpvController:
     """Thin wrapper around a libmpv instance and its property observers.
 
-    Manages the MPV lifecycle, sends commands via python-mpv, and drives
-    overlay rendering via observer callbacks. Does not contain business
+    Manages the MPV lifecycle, sends commands via python-mpv, and owns the
+    TV overlay's render thread. Does not contain business
     logic -- PlaybackController orchestrates.
     """
 
@@ -142,7 +141,6 @@ class MpvController:
         # OSD dimensions (coalesced from two observers)
         self._current_osd_dim: list[int | None] = [None, None]
         self._fired_osd_dim: tuple[int | None, int | None] = (None, None)
-        self._last_tick_emit: float = 0.0
 
         # Playback filter state (needed for live rebuild)
         self._current_pitch: float = 1.0
@@ -160,14 +158,11 @@ class MpvController:
         # Audio backend
         self._audio_backend: str | None = None
 
-        # Overlay manager and state provider
+        # The TV overlay's render thread; started by start(), stopped by quit()
         self._overlay_manager = OverlayManager(self)
-        self._overlay_state_provider: Callable[[], OverlayState] | None = None
 
-        # Callbacks -- set via set_callbacks() before start()
+        # Callback -- set via set_callbacks() before start()
         self._on_song_end: Callable[[], None] | None = None
-        self._on_resize: Callable[[], None] | None = None
-        self._on_tick: Callable[[], None] | None = None
 
         # Preferences -- set by Karaoke before calling start()
         self._preferences = None
@@ -183,24 +178,17 @@ class MpvController:
 
     # ── Lifecycle ──────────────────────────────────────────────────────────────
 
-    def set_callbacks(
-        self,
-        on_song_end: Callable[[], None],
-        on_resize: Callable[[], None],
-        on_tick: Callable[[], None],
-    ) -> None:
-        """Register application callbacks. Call before start()."""
+    def set_callbacks(self, on_song_end: Callable[[], None]) -> None:
+        """Register the application callback. Call before start()."""
         self._on_song_end = on_song_end
-        self._on_resize = on_resize
-        self._on_tick = on_tick
 
     def set_overlay_state_provider(self, provider: Callable[[], OverlayState]) -> None:
-        """Register a callable that builds the current OverlayState each tick.
+        """Register a callable that builds the current OverlayState for each overlay frame.
 
-        Called once by Karaoke during wiring. The provider is invoked each poll
-        cycle and on mode changes to get a fresh snapshot of playback + prefs.
+        Called once by Karaoke during wiring. The provider runs on the overlay thread, so it
+        must not take the playback lock.
         """
-        self._overlay_state_provider = provider
+        self._overlay_manager.set_state_provider(provider)
 
     @property
     def osd_size(self) -> tuple[int, int]:
@@ -262,6 +250,10 @@ class MpvController:
             # video picture, so a letterboxed video doesn't shrink and raise them.
             sub_ass_scale_with_window=True,
             sub_ass_force_margins=True,
+            sub_ass_style_overrides=KARAOKE_STYLE_OVERRIDES,
+            # Load the bundled Lato, so no font has to be installed on the host.
+            osd_fonts_dir=str(FONTS_DIR),
+            sub_fonts_dir=str(FONTS_DIR),
             terminal=False,
             input_vo_keyboard=True,
             **tv_opts,
@@ -299,11 +291,15 @@ class MpvController:
             self._audio_backend = None
 
         self.is_running = True
+        self._overlay_manager.start()
         log.info("MPV started successfully (python-mpv / libmpv)")
 
     def quit(self) -> None:
         """Shut down the libmpv instance cleanly."""
         self.is_running = False
+        # Before the player goes: no frame may reach a closed mpv. A render thread stuck in a
+        # frame may still be using the handle, so it is left for process exit, not terminated.
+        overlay_stopped = self._overlay_manager.stop()
         p = self._player
         if p is not None:
             self._player = None
@@ -312,10 +308,11 @@ class MpvController:
                 p.wait_for_shutdown()
             except Exception:
                 log.debug("mpv quit/wait_for_shutdown raised during teardown", exc_info=True)
-            try:
-                p.terminate()
-            except Exception:
-                log.debug("mpv terminate raised during teardown", exc_info=True)
+            if overlay_stopped:
+                try:
+                    p.terminate()
+                except Exception:
+                    log.debug("mpv terminate raised during teardown", exc_info=True)
         log.info("MPV stopped")
 
     # ── Observer callbacks ─────────────────────────────────────────────────────
@@ -327,11 +324,6 @@ class MpvController:
             if value is None:
                 return
             self.position = float(value)
-            now = time.monotonic()
-            if now - self._last_tick_emit >= 0.5:
-                self._last_tick_emit = now
-                if self._on_tick:
-                    self._on_tick()
         except Exception:
             log.exception("_on_time_pos error")
 
@@ -372,8 +364,6 @@ class MpvController:
                 return
             self._fired_osd_dim = pair
             self._overlay_manager.invalidate()
-            if self._on_resize:
-                self._on_resize()
         except Exception:
             log.exception("_on_osd_dim error")
 
@@ -421,6 +411,7 @@ class MpvController:
             with self._lock:
                 p.pause = False  # also clear MPV's pause property (pause-on-start fix)
                 self.is_paused = False
+            p.volume = 100  # a skip's fade left it at 0
             self.position = 0.0
 
             # Reset duration alongside the readiness event: if _on_duration never
@@ -674,17 +665,16 @@ class MpvController:
     # ── Overlay rendering ─────────────────────────────────────────────────────
 
     def tick_overlays(self) -> None:
-        """Build an OverlayState snapshot and hand it to OverlayManager."""
-        if self._overlay_state_provider is None:
-            return
-        state = self._overlay_state_provider()
-        self._overlay_manager.apply(state)
+        """Draw the overlay now instead of at the render thread's next tick."""
+        self._overlay_manager.wake()
 
     # ── OSD / Overlay ──────────────────────────────────────────────────────────
 
     @_safe
-    def osd_overlay(self, overlay_id: int, data: str, res_x: int = 1920, res_y: int = 1080) -> None:
-        """Send an ASS-events OSD overlay."""
+    def osd_overlay(
+        self, overlay_id: int, data: str, res_x: int = 1920, res_y: int = 1080
+    ) -> bool | None:
+        """Send an ASS-events OSD overlay. True once sent, None if the call failed."""
         self._player.command(
             "osd-overlay",
             id=overlay_id,
@@ -693,10 +683,11 @@ class MpvController:
             res_x=res_x,
             res_y=res_y,
         )
+        return True
 
     @_safe
-    def clear_osd(self, overlay_id: int, res_x: int = 1920, res_y: int = 1080) -> None:
-        """Clear an OSD overlay slot."""
+    def clear_osd(self, overlay_id: int, res_x: int = 1920, res_y: int = 1080) -> bool | None:
+        """Clear an OSD overlay slot. True once cleared, None if the call failed."""
         self._player.command(
             "osd-overlay",
             id=overlay_id,
@@ -705,6 +696,7 @@ class MpvController:
             res_x=res_x,
             res_y=res_y,
         )
+        return True
 
     @_safe
     def overlay_add(
@@ -718,8 +710,8 @@ class MpvController:
         w: int,
         h: int,
         stride: int,
-    ) -> None:
-        """Add a raw BGRA bitmap overlay."""
+    ) -> bool | None:
+        """Add a raw BGRA bitmap overlay. True once added, None if the call failed."""
         self._player.command(
             "overlay-add",
             overlay_id,
@@ -732,11 +724,13 @@ class MpvController:
             h,
             stride,
         )
+        return True
 
     @_safe
-    def overlay_remove(self, overlay_id: int) -> None:
-        """Remove a bitmap overlay slot."""
+    def overlay_remove(self, overlay_id: int) -> bool | None:
+        """Remove a bitmap overlay slot. True once removed, None if the call failed."""
         self._player.command("overlay-remove", overlay_id)
+        return True
 
     def load_placeholder(self) -> None:
         """Load the placeholder image into the running mpv instance."""
@@ -750,11 +744,14 @@ class MpvController:
             setattr(self._player, prop.replace("-", "_"), val)
 
     @_safe
-    def send_qr_bitmap(self, qr_h: int) -> None:
-        """Send the QR code BGRA bitmap (qr_h px square) to mpv overlay slot 0."""
+    def send_qr_bitmap(self, x: int, y: int, qr_h: int) -> bool | None:
+        """Send the QR code BGRA bitmap (qr_h px square) to mpv overlay slot 0 at (x, y).
+
+        True once shown; False when there is no QR image yet, None if the call failed.
+        """
         qr_path = self._qr_code_path
         if not qr_path or not os.path.exists(qr_path):
-            return
+            return False
         with Image.open(qr_path) as qr_src:
             qr_img = qr_src.convert("RGBA").resize((qr_h, qr_h))
         r, g, b, a = qr_img.split()
@@ -767,12 +764,11 @@ class MpvController:
         with open(overlay_path, "wb") as f:
             f.write(bgra_bytes)
 
-        self.overlay_add(0, 0, 0, overlay_path, 0, "bgra", qr_h, qr_h, qr_h * 4)
+        return self.overlay_add(0, x, y, overlay_path, 0, "bgra", qr_h, qr_h, qr_h * 4)
 
-    @_safe
-    def remove_qr_bitmap(self) -> None:
-        """Remove the QR bitmap overlay from mpv (overlay slot 0)."""
-        self.overlay_remove(0)
+    def remove_qr_bitmap(self) -> bool | None:
+        """Remove the QR bitmap overlay from mpv (overlay slot 0). True once removed."""
+        return self.overlay_remove(0)
 
     # ── Filter Builder ─────────────────────────────────────────────────────────
 
@@ -875,6 +871,15 @@ class MpvController:
         except Exception as e:
             log.warning("Failed to read system volume (%s); assuming 100", e)
         return 100
+
+    @_safe
+    def set_player_volume(self, percent: int) -> None:
+        """Set mpv's own volume (0-100), which only a skip's music fade moves.
+
+        The master volume is the system mixer (``set_system_volume``), so ``play`` puts this back
+        to 100 for every song.
+        """
+        self._player.volume = max(0, min(100, percent))
 
     def set_system_volume(self, percent: int) -> None:
         """Set system volume (0-100)."""

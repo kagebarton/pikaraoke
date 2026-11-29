@@ -28,7 +28,7 @@ def play_file(mock_karaoke):
             mock_karaoke.running = False
 
     mock_karaoke.handle_run_loop = count_a_pass
-    mock_karaoke.preferences.set("splash_delay", 0)
+    mock_karaoke.preferences.set("song_countdown", 0)
 
     def play_and_stop(*args) -> PlaybackResult:
         mock_karaoke.running = False

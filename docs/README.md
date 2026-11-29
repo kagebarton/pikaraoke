@@ -1,6 +1,6 @@
 # PiKaraoke
 
-<img width="480" alt="PiKaraoke" src="../pikaraoke/static/images/placeholder.png" />
+<img width="480" alt="PiKaraoke" src="banner.png" />
 
 PiKaraoke is a cross-platform karaoke server that brings the "KTV" experience to your home. It turns your computer into a dedicated karaoke station with a full-screen player and an instant web interface. Guests join by scanning a QR code—no app downloads required—to browse your local library, manage the queue, and pull songs from YouTube.
 

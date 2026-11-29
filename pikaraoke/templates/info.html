@@ -349,9 +349,16 @@
 					</div>
 
 					<div class="user-preference-container is-align-items-center">
-						<input id="pref-overlay-scale" class="user-preference-input input" type="number" step="0.1" min="0.5" max="3" data-pref="overlay_scale" data-start-value="{{ overlay_scale }}" value="{{ overlay_scale }}" />
+						<input id="pref-overlay-scale" class="user-preference-input input" type="number" step="0.1" min="0.5" max="2" data-pref="overlay_scale" data-start-value="{{ overlay_scale }}" value="{{ overlay_scale }}" />
 						<label class="label" for="pref-overlay-scale">
 							{# MSG: Numberbox label for the overlay size multiplier #} {% trans %}Overlay size, including QR code (1.0 = default, 2.0 = double){% endtrans %}
+						</label>
+					</div>
+
+					<div class="user-preference-container is-align-items-center">
+						<input id="pref-overlay-margin" class="user-preference-input input" type="number" step="1" min="0" max="40" data-pref="overlay_margin" data-start-value="{{ overlay_margin }}" value="{{ overlay_margin }}" />
+						<label class="label" for="pref-overlay-margin">
+							{# MSG: Numberbox label for how far the TV overlays sit from the screen edges, in pixels #} {% trans %}Overlay margin from screen edge (px){% endtrans %}
 						</label>
 					</div>
 				</div>
@@ -366,9 +373,9 @@
 			<div class="card-content collapsible-content">
 				<div class="content">
 					<div class="user-preference-container is-align-items-center">
-						<input id="pref-splash-delay" class="user-preference-input input" type="number" min="0" max="99" data-pref="splash_delay" data-start-value="{{ splash_delay }}" value="{{ splash_delay }}" />
-						<label class="label" for="pref-splash-delay">
-							{# MSG: Numberbox label for setting the delay before playing the next song #} {% trans %}The delay in seconds before starting the next song{% endtrans %}
+						<input id="pref-song-countdown" class="user-preference-input input" type="number" min="0" max="99" data-pref="song_countdown" data-start-value="{{ song_countdown }}" value="{{ song_countdown }}" />
+						<label class="label" for="pref-song-countdown">
+							{# MSG: Numberbox label for the countdown the TV shows before the next song starts #} {% trans %}Countdown before the next song (seconds){% endtrans %}
 						</label>
 					</div>
 

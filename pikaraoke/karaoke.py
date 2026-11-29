@@ -29,7 +29,6 @@ from pikaraoke.lib.library_scanner import LibraryScanner, ScanResult
 from pikaraoke.lib.library_tools import LibraryTools
 from pikaraoke.lib.mpv_controller import MpvController
 from pikaraoke.lib.network import get_ip
-from pikaraoke.lib.overlay_manager import QueuedSong
 from pikaraoke.lib.pipeline_tracker import PipelineTracker
 from pikaraoke.lib.playback_controller import PlaybackController
 from pikaraoke.lib.preference_manager import PreferenceManager
@@ -38,8 +37,14 @@ from pikaraoke.lib.queue_hold import QueueHold
 from pikaraoke.lib.queue_manager import QueueManager
 from pikaraoke.lib.singers import SingerRegistry
 from pikaraoke.lib.song_manager import SongManager, split_title
+from pikaraoke.lib.tv.layer import FADE_S
+from pikaraoke.lib.tv.queue_view import QueueView, queue_view
+from pikaraoke.lib.tv.timeline import song_key
 from pikaraoke.lib.youtube_dl import get_youtubedl_version, upgrade_youtubedl
 from pikaraoke.version import __version__ as VERSION
+
+# How often the countdown before a song looks at the queue, so a change shows within this long.
+_COUNTDOWN_POLL_S = 0.1
 
 
 class Karaoke:
@@ -105,7 +110,7 @@ class Karaoke:
         limit_user_songs_by: int | None = None,
         normalize_audio: bool | None = None,
         hide_clock: bool | None = None,
-        splash_delay: int | None = None,
+        song_countdown: int | None = None,
         blocked_processing_words: str | None = None,
         subtitle_delay: float | None = None,
         audio_delay: float | None = None,
@@ -126,7 +131,7 @@ class Karaoke:
             volume: Default volume level (0.0 to 1.0).
             normalize_audio: Apply loudness normalization.
             log_level: Logging level (e.g., logging.DEBUG).
-            splash_delay: Seconds to wait between songs.
+            song_countdown: Seconds the TV counts down before the next song starts.
             youtubedl_proxy: Proxy URL for yt-dlp.
             logo_path: Custom logo image path.
             hide_now_playing_overlay: Hide now playing and up next overlays.
@@ -150,6 +155,7 @@ class Karaoke:
         # Seed blank placeholders for config-only settings (download_path,
         # admin_password) so they're discoverable in config.ini.
         self.preferences.scaffold_hidden_settings()
+        self.preferences.migrate_splash_delay()
 
         # Platform-specific initializations
         self.platform = get_platform()
@@ -219,15 +225,8 @@ class Karaoke:
             get_loudnorm_offset=self.song_manager.get_loudnorm_offset,
         )
 
-        # Wire song-end callback through PlaybackController
-        def _on_song_end():
-            with self.playback_controller._playback_lock:
-                self.playback_controller.end_song(reason="complete")
-
         self.mpv_controller.set_callbacks(
-            on_song_end=_on_song_end,
-            on_resize=self.mpv_controller.tick_overlays,
-            on_tick=self.mpv_controller.tick_overlays,
+            on_song_end=lambda: self.playback_controller.end_song(reason="complete")
         )
 
         audio_device = self.preferences.get_or_default("audio_device")
@@ -322,12 +321,9 @@ class Karaoke:
         # processing_queued, needs_pick or processing_skipped.
         self.events.on("song_downloaded", self.library_tools.on_song_downloaded)
 
-        # Wire overlay state provider so the MPV poll thread can render OSD overlays
+        # Wire the overlay state provider so the overlay thread can render the TV screens
         if self.mpv_controller.is_running:
-            self.playback_controller._get_queue_preview = lambda: tuple(
-                QueuedSong(title=item["title"], singer=item["user"])
-                for item in self.queue_manager.upcoming(5)
-            )
+            self.playback_controller._get_queue_view = self._build_queue_view
             self.mpv_controller.set_overlay_state_provider(
                 self.playback_controller.build_overlay_state
             )
@@ -342,6 +338,12 @@ class Karaoke:
             logging.info("No existing database found, scanning song directory")
             result = self._scanner.scan(self.download_path)
             self._apply_scan_result(result)
+
+    def _build_queue_view(self) -> QueueView:
+        """The queue as the TV's screen between songs shows it, read in one go under the lock."""
+        with self.queue_manager.lock:
+            upcoming = self.queue_manager.upcoming(1)
+            return queue_view(self.queue_manager.queue, upcoming[0] if upcoming else None)
 
     def _apply_scan_result(self, result: ScanResult) -> None:
         """Update SongList and emit notifications after a scan."""
@@ -676,6 +678,57 @@ class Karaoke:
         if self.socketio:
             self.socketio.emit("now_playing", self.get_now_playing(), namespace="/")
 
+    def _count_down(self) -> bool:
+        """Count down on the TV before the next song, and say whether the song may start.
+
+        The countdown starts over whenever a different song becomes next (the queue was
+        reordered, the next song was paused or removed). Returns False, with the countdown
+        cleared, when no song can play any more or the app is stopping.
+        """
+        timeline = self.playback_controller.timeline
+        while self.running:
+            upcoming = self.queue_manager.upcoming(1)
+            if not upcoming:
+                break
+            key = song_key(upcoming[0])
+            if timeline.snapshot().countdown_key != key:
+                timeline.start_countdown(key, self.preferences.get_number("song_countdown", 0, 99))
+            if timeline.snapshot().countdown_left <= 0:
+                return True
+            time.sleep(_COUNTDOWN_POLL_S)
+        timeline.clear_countdown()
+        return False
+
+    def _start_next_song(self) -> None:
+        """Fade the inter-song screen to black, then pop the next song and play it.
+
+        The black holds the screen from the first fade step until ``play_file`` has started the
+        song (it lifts then), or until ``song_cleared`` when no song plays after all. The song is
+        popped before it plays, so the frame drawn in between shows black, not the queue without it.
+        """
+        timeline = self.playback_controller.timeline
+        timeline.song_starting()
+        self.playback_controller.refresh_overlays()
+        time.sleep(FADE_S)
+
+        song = self.queue_manager.pop_next()
+        result = None
+        if song:
+            singer = self.singers.settings_for(song["user"])
+            result = self.playback_controller.play_file(
+                song["file"],
+                song["user"],
+                singer.semitones,
+                singer.vocal_volume,
+                singer.sub_mode,
+            )
+            if not result.success and result.error:
+                self.log_and_send(result.error, "danger")
+        if result is None or not result.success:
+            timeline.song_cleared()
+        # This countdown is spent: the song after this one gets its own
+        timeline.clear_countdown()
+
     def run(self) -> None:
         """Main run loop - processes queue and plays songs.
 
@@ -706,29 +759,8 @@ class Karaoke:
                     and not self.playback_controller.is_playing
                 ):
                     self.reset_now_playing()
-                    # Splash delay between songs
-                    splash_delay = self.preferences.get_or_default("splash_delay")
-                    i = 0
-                    while i < (splash_delay * 1000):
-                        self.handle_run_loop()
-                        i += self.loop_interval
-
-                    # Pop song before playback to avoid UI flicker
-                    song = self.queue_manager.pop_next()
-                    if not song:
-                        continue
-                    singer = self.singers.settings_for(song["user"])
-                    result = self.playback_controller.play_file(
-                        song["file"],
-                        song["user"],
-                        singer.semitones,
-                        singer.vocal_volume,
-                        singer.sub_mode,
-                    )
-
-                    if not result.success and result.error:
-                        self.log_and_send(result.error, "danger")
-
+                    if self._count_down():
+                        self._start_next_song()
                 self.handle_run_loop()
             except KeyboardInterrupt:
                 logging.warning("Keyboard interrupt: Exiting pikaraoke...")

@@ -5,14 +5,20 @@ from __future__ import annotations
 import logging
 import os
 import threading
+import time
 from dataclasses import dataclass
+from datetime import datetime
 from typing import TYPE_CHECKING, Callable
 
 from flask_babel import _
 
 from pikaraoke.lib.events import EventSystem
-from pikaraoke.lib.overlay_manager import OverlayState, QueuedSong, ScreenMode
 from pikaraoke.lib.preference_manager import PreferenceManager
+from pikaraoke.lib.song_manager import split_title
+from pikaraoke.lib.tv.layer import BLACK_STEPS, STEP_S
+from pikaraoke.lib.tv.queue_view import QueueView
+from pikaraoke.lib.tv.state import NowSong, OverlayState, ScreenMode
+from pikaraoke.lib.tv.timeline import TvTimeline
 
 if TYPE_CHECKING:
     from pikaraoke.lib.mpv_controller import MpvController
@@ -93,8 +99,9 @@ class PlaybackController:
         self.mpv = mpv
         self.get_loudnorm_offset = get_loudnorm_offset
         self._playback_lock = threading.Lock()
+        self.timeline = TvTimeline()
         # Injected by Karaoke after queue_manager is available
-        self._get_queue_preview: Callable[[], tuple[QueuedSong, ...]] = lambda: ()
+        self._get_queue_view: Callable[[], QueueView] = QueueView
         # Subtitle availability (mutable dict, not class-level default)
         self.now_playing_subs_available: dict[str, bool] = {"ass": False, "srt": False}
 
@@ -181,12 +188,18 @@ class PlaybackController:
 
                 # 3. Duration is only known after mpv.play completes the duration wait
                 self.now_playing_duration = int(self.mpv.duration) if self.mpv.duration else None
+                self.timeline.song_started()
+                # A pause during the load found no clock to stop. Checked after the start, so a
+                # pause landing between the two is still caught by pause() or by this.
+                if self.is_paused:
+                    self.timeline.paused()
 
                 # 4. Single render with fully-consistent state
                 self.mpv.tick_overlays()
             except Exception:
                 logging.exception("mpv.play() failed — rolling back PC state")
                 self.reset_now_playing()
+                self.timeline.song_cleared()
                 self.events.emit("song_ended")
                 return PlaybackResult(success=False, error="MPV playback failed")
 
@@ -242,13 +255,19 @@ class PlaybackController:
         return (None, None)
 
     def end_song(self, reason: str | None = None) -> None:
-        """End current song. Must be called with _playback_lock held
-        (check_playback_ended acquires it) or acquires it when called
-        externally (skip, Socket.IO end_song).
+        """End the current song, waiting out a load in progress.
+
+        The one way in for the mpv end-of-file callback and the remote's force-end; a song that
+        ends twice at once ends once.
 
         Args:
             reason: Optional reason for ending (e.g., 'complete', 'skip').
         """
+        with self._playback_lock:
+            self._end_song(reason)
+
+    def _end_song(self, reason: str | None) -> None:
+        """``end_song`` with ``_playback_lock`` already held."""
         # Guard: prevent double end_song
         if not self.is_playing:
             return
@@ -284,31 +303,60 @@ class PlaybackController:
         except Exception:
             logging.exception("load_placeholder/tick_overlays failed in end_song — cosmetic only")
 
+        self.timeline.song_cleared()
         self.events.emit("song_ended")
         logging.debug("Cleanup complete")
 
     def skip(self, log_action: bool = True) -> bool:
-        """Skip the currently playing song.
+        """Skip the currently playing song: music and picture fade out together, then it ends.
+
+        Returns at once; the fade runs on a thread of its own. A second skip during the fade, or
+        one that lands as the song ends on its own, does nothing.
 
         Args:
             log_action: Whether to log and notify about the skip.
 
         Returns:
-            True if a song was skipped, False if nothing playing.
+            True if the skip began, False if nothing was playing or a skip already runs.
         """
-        if self.is_playing:
-            if log_action:
-                self.events.emit(
-                    "notification",
-                    _("Skip: %s") % self.now_playing,
-                    "info",
-                )
-            with self._playback_lock:
-                self.end_song(reason="skip")
-            return True
-        else:
+        song = self.timeline.song_number()  # before the check, so a later song is not this one
+        if not self.is_playing:
             logging.warning("Tried to skip, but no file is playing!")
             return False
+        token = self.timeline.song_ending(song)
+        if token is None:
+            return False
+        if log_action:
+            self.events.emit("notification", _("Skip: %s") % self.now_playing, "info")
+        self.mpv.tick_overlays()
+        threading.Thread(
+            target=self._fade_out_and_end, args=(token,), name="skip-fade", daemon=True
+        ).start()
+        return True
+
+    def _fade_out_and_end(self, token: int) -> None:
+        """Take the music down over BLACK_S, then end the song as skipped.
+
+        Each step first checks the skip ``token`` still runs. A song that ends on its own clears
+        it, and the song after it may be playing by then, so neither the volume steps nor the end
+        are for that one, even once it is skipped in turn.
+        """
+        try:
+            for step in range(1, BLACK_STEPS + 1):
+                if not self.timeline.is_ending(token):
+                    return
+                self.mpv.set_player_volume(100 - 100 * step // BLACK_STEPS)
+                time.sleep(STEP_S)
+            self._end_skipped(token)
+        except Exception:  # the thread's top: nothing above it would log the failure
+            # Left running, the song would play on under black with every later skip refused.
+            logging.exception("Skip fade failed; ending the song now")
+            self._end_skipped(token)
+
+    def _end_skipped(self, token: int) -> None:
+        with self._playback_lock:
+            if self.timeline.is_ending(token):
+                self._end_song(reason="skip")
 
     def pause(self) -> bool:
         """Toggle pause state of the current song.
@@ -319,9 +367,12 @@ class PlaybackController:
         if self.is_playing:
             self.mpv.toggle_pause()
             if self.is_paused:
+                self.timeline.paused()
                 self.events.emit("notification", _("Pause: %s") % self.now_playing, "info")
             else:
+                self.timeline.resumed()
                 self.events.emit("notification", _("Resume: %s") % self.now_playing, "info")
+            self.mpv.tick_overlays()  # an end fade runs on at once, not at the next idle frame
             self.events.emit("now_playing_update")
             return True
         else:
@@ -362,9 +413,11 @@ class PlaybackController:
         self.is_playing = False
 
     def build_overlay_state(self) -> OverlayState:
-        """Snapshot all data needed by compute_overlays into one immutable record.
+        """Snapshot all data needed by compute_layers into one immutable record.
 
-        Called each poll tick (and on immediate renders) by MpvController.tick_overlays.
+        Called for every frame on the overlay thread, so it must not take ``_playback_lock``
+        (``play_file`` holds it through the whole load). Frames therefore run during the load,
+        but no card shows over the song until ``play_file`` calls ``timeline.song_started()``.
         """
         if self.is_playing:
             mode = ScreenMode.PAUSED if self.mpv.is_paused else ScreenMode.PLAYING
@@ -373,27 +426,42 @@ class PlaybackController:
 
         return OverlayState(
             mode=mode,
-            now_playing_title=self.now_playing,
-            queue_preview=self._get_queue_preview(),
-            semitones=self.now_playing_transpose,
-            position=self.mpv.position,
-            duration=self.mpv.duration,
+            song=self._now_song(),
             screen_h=self.mpv.osd_size[1],
             hide_url=self.preferences.get_or_default("hide_url"),
             hide_now_playing=self.preferences.get_or_default("hide_now_playing_overlay"),
             hide_clock=self.preferences.get_or_default("hide_clock"),
             server_url=self.mpv._server_url,
+            overlay_scale=self.preferences.get_number("overlay_scale", 0.5, 2.0),
+            overlay_margin=int(self.preferences.get_number("overlay_margin", 0, 40)),
+            clock_text=datetime.now().strftime("%I:%M %p").lstrip("0"),
+            queue=self._get_queue_view(),
+            timeline=self.timeline.snapshot(),
+            song_countdown=int(self.preferences.get_number("song_countdown", 0, 99)),
+        )
+
+    def _now_song(self) -> NowSong | None:
+        """The song on screen, or None between songs (a read that can land mid ``play_file``)."""
+        title = self.now_playing  # read once: reset_now_playing clears it before is_playing
+        if not self.is_playing or not title:
+            return None
+        artist, song = split_title(title)
+        return NowSong(
+            song=song,
+            artist=artist,
+            singer=self.now_playing_user or "",
+            semitones=self.now_playing_transpose,
             dual_stem=self.now_playing_dual_stem,
             vocal_volume=self.now_playing_vocal_volume,
-            singer_name=self.now_playing_user,
-            overlay_scale=self.preferences.get_or_default("overlay_scale"),
+            position=self.mpv.position,
+            duration=self.mpv.duration,
         )
 
     def refresh_overlays(self) -> None:
         """Force an immediate overlay re-render outside the poll cycle.
 
         Call this after toggling any overlay-related preference so the change
-        is visible within the current frame rather than waiting up to 500ms.
+        is visible at once rather than at the overlay thread's next tick.
         """
         self.mpv.tick_overlays()
 
@@ -417,7 +485,10 @@ class PlaybackController:
         """Live pitch change on current song."""
         if self.is_playing:
             self.mpv.set_pitch(semitones)
+            changed = semitones != self.now_playing_transpose
             self.now_playing_transpose = semitones
+            if changed:
+                self.timeline.setting_changed("key")
             self.events.emit("now_playing_update")
 
     def set_subtitle_delay(self, seconds: float) -> None:
@@ -441,7 +512,10 @@ class PlaybackController:
         """Change vocal volume for the current song (dual-stem only)."""
         if self.is_playing:
             self.mpv.set_vocal_volume(volume)
+            changed = self.now_playing_dual_stem and volume != self.now_playing_vocal_volume
             self.now_playing_vocal_volume = volume
+            if changed:
+                self.timeline.setting_changed("vocals")
             self.events.emit("now_playing_update")
 
     def seek(self, position: float) -> None:
@@ -453,6 +527,7 @@ class PlaybackController:
         """Restart current song from beginning (seek 0 + unpause)."""
         if self.is_playing:
             self.mpv.restart()
+            self.timeline.restarted()
             self.events.emit("now_playing_update")
             return True
         logging.warning("Tried to restart, but no file is playing!")

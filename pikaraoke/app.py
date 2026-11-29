@@ -171,7 +171,7 @@ def main() -> None:
         port=args.port,
         download_path=args.download_path,
         youtubedl_proxy=args.youtubedl_proxy,
-        splash_delay=args.splash_delay,
+        song_countdown=args.song_countdown,
         log_level=args.log_level,
         volume=args.volume,
         normalize_audio=args.normalize_audio,
