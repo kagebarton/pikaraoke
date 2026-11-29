@@ -985,6 +985,20 @@ The "Small gaps inside the v2 group" above were ruled 2026-11-18 (S1-S4 in `plan
   `search.html`) because making the shared `.input` dark would restyle those pages at
   once. Moving the rule into the theme means checking each of them. Not ruled. Record:
   "Not doing" in `plans/search-phone.md` on tag `archive/search_phone`.
+- **Browse's Queue button label turns light blue after a tap and can't be read on the
+  green.** Reported by Ken 2026-11-29 during the `tv_screens` Phase 6 session (the toast the
+  tap raises is fine). The Queue slot is an `<a class="button is-success ...">` (`files.html`,
+  `a.add-song-link`). Likely cause, read from the stylesheets and not yet seen in a browser:
+  `bulma-dark.css` sets `a:hover { color: var(--dark-link-hover) }` (`#1dd2af`), which beats
+  the button's own text colour on an anchor (`a:hover` is more specific than `.button`), and
+  a touch screen keeps `:hover` on the tapped element until the next tap elsewhere, so the
+  label stays aqua on `#2ecc71`. A `<button>` never matches `a:hover`, so Search's Queue
+  buttons should be unaffected. Other anchors styled as buttons would turn the same way on
+  hover: Queue's "Add random songs" (green, the same clash) and "Clear the whole queue", the
+  Info page's `is-primary` links, Processing's "Continue" and "Pick lyrics" links, and the
+  Cancel links on the playlist, edit-words and repair pages. Fix shape: keep link colours off buttons (`a:not(.button)` and
+  `a:not(.button):hover` in `bulma-dark.css`), then tap a Queue button on a phone to check.
+  Not ruled.
 
 ## Processing page: review findings (on `dev`)
 
