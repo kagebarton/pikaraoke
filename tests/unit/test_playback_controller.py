@@ -362,7 +362,7 @@ class TestPlaybackControllerSkip:
         pc.events.on("notification", lambda *args: notices.append(args))
 
         assert pc.skip() is True
-        assert pc.skip() is True
+        assert pc.skip() is False
         threads[0].run()
 
         assert len(threads) == 1
@@ -414,17 +414,27 @@ class TestPlaybackControllerSkip:
         assert len(threads) == 2 and pc.timeline.snapshot().since_ending is not None
 
     def test_a_skip_that_lands_as_the_song_ends_on_its_own_leaves_nothing_behind(
-        self, pc, mock_mpv, threads
+        self, pc, mock_mpv, threads, monkeypatch
     ):
-        # skip() saw the song playing; the song ended and cleared the timeline before it marked.
-        pc.timeline.song_cleared()
+        # skip() read the song's number; the song then ended on its own and, with no countdown,
+        # the run loop began loading the next one before the skip marked.
+        read = pc.timeline.song_number
 
-        assert pc.skip() is True
+        def the_song_ends_and_the_next_one_loads():
+            song = read()
+            pc.end_song(reason="complete")
+            pc.timeline.song_starting()
+            pc.is_playing = True
+            return song
+
+        monkeypatch.setattr(pc.timeline, "song_number", the_song_ends_and_the_next_one_loads)
+
+        assert pc.skip() is False
 
         assert threads == []
         assert pc.timeline.snapshot().since_ending is None
-        pc.timeline.song_started()
-        pc.skip()
+        monkeypatch.setattr(pc.timeline, "song_number", read)
+        assert pc.skip() is True
         assert len(threads) == 1  # so the next song can still be skipped
 
     def test_a_fade_that_fails_is_logged(self, pc, mock_mpv, threads, sleeps, caplog):
