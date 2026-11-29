@@ -309,12 +309,41 @@ class TestSongSwitches:
     def test_the_first_call_to_song_ending_begins_it_and_the_second_does_not(self):
         clock = FakeClock()
         timeline = TvTimeline(clock)
+        timeline.song_started()
 
-        assert timeline.song_ending() is True
+        token = timeline.song_ending()
         clock.now += 0.4
-        assert timeline.song_ending() is False
+        assert timeline.song_ending() is None
 
+        assert token is not None and timeline.is_ending(token)
         assert timeline.snapshot().since_ending == pytest.approx(0.4)
+
+    def test_with_no_song_loading_or_playing_nothing_is_ending(self):
+        timeline = TvTimeline(FakeClock())
+
+        assert timeline.song_ending() is None
+        assert timeline.snapshot().since_ending is None
+
+    def test_a_skip_that_lands_after_the_song_ended_on_its_own_marks_nothing(self):
+        # The skip saw the song playing, then the song ended and cleared before it marked.
+        timeline = TvTimeline(FakeClock())
+        timeline.song_started()
+        timeline.song_cleared()
+
+        assert timeline.song_ending() is None
+        assert timeline.snapshot().since_ending is None
+
+    def test_a_skip_token_stops_running_when_its_song_ends_and_stays_stopped(self):
+        timeline = TvTimeline(FakeClock())
+        timeline.song_started()
+        first = timeline.song_ending()
+
+        timeline.song_cleared()
+        timeline.song_started()
+        second = timeline.song_ending()
+
+        assert not timeline.is_ending(first)  # the next song's skip is not the first one's
+        assert timeline.is_ending(second)
 
     def test_a_skip_during_the_load_is_still_ending_once_the_song_has_started(self):
         timeline = TvTimeline(FakeClock())
@@ -334,4 +363,5 @@ class TestSongSwitches:
 
         snap = timeline.snapshot()
         assert (snap.starting, snap.since_ending, snap.since_start) == (False, None, 0.0)
-        assert timeline.song_ending() is True  # the next song can be skipped
+        timeline.song_starting()
+        assert timeline.song_ending() is not None  # the next song can be skipped
