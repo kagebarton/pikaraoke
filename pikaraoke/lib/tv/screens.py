@@ -7,8 +7,11 @@ one ASS string mpv draws.
 
 from __future__ import annotations
 
+from dataclasses import dataclass
+
 from pikaraoke.lib.tv.draw import (
     BLACK,
+    LINE_BOX,
     TEAL,
     WHITE,
     rrect_path,
@@ -17,26 +20,37 @@ from pikaraoke.lib.tv.draw import (
 )
 from pikaraoke.lib.tv.during_song import during_song_layers, row_moving
 from pikaraoke.lib.tv.fonts import W_BOLD, W_REGULAR
-from pikaraoke.lib.tv.inter_song import counting, inter_song_layers
+from pikaraoke.lib.tv.inter_song import counting, footer_box, inter_song_layers
 from pikaraoke.lib.tv.layer import CANVAS_H, CANVAS_W, Z_CORNERS, Frame, Layer
 from pikaraoke.lib.tv.state import OverlayState, ScreenMode
-from pikaraoke.lib.tv.text_fit import text_width
+from pikaraoke.lib.tv.text_fit import fit, text_width
 
 _QR_SIZE = 180
 
 _PILL_OPACITY = 0.4
 _PILL_RADIUS = 10
 
+# Board sizes, each times overlay_scale.
+_CLOCK_PX, _CLOCK_PAD_X = 52, 12
+_ADDRESS_LABEL = "Add a song"
+_ADDRESS_PX, _ADDRESS_PAD_X, _ADDRESS_GAP = 34, 12, 14
+_CORNER_GAP = 16  # the least room between the two bottom pills
+
 
 def _pill(x: float, y: float, w: float, h: float, scale: float, opacity: float) -> str:
     return shape_event(x, y, rrect_path(w, h, _PILL_RADIUS * scale), BLACK, _PILL_OPACITY * opacity)
 
 
+def _clock_width(state: OverlayState) -> float:
+    s = state.overlay_scale
+    return text_width(state.clock_text, _CLOCK_PX * s, W_BOLD) + 2 * _CLOCK_PAD_X * s
+
+
 def _clock_layer(state: OverlayState) -> Layer:
     """Bottom-left pill: the time of day in Bold 52."""
     s = state.overlay_scale
-    px, pad_x, line_height = 52 * s, 12 * s, 1.15
-    w = text_width(state.clock_text, px, W_BOLD) + 2 * pad_x
+    px, pad_x, line_height = _CLOCK_PX * s, _CLOCK_PAD_X * s, 1.15
+    w = _clock_width(state)
     h = px * line_height
     x, y = state.overlay_margin, CANVAS_H - state.overlay_margin - h
 
@@ -58,15 +72,43 @@ def _clock_layer(state: OverlayState) -> Layer:
     return Layer("corner:clock", Z_CORNERS, draw)
 
 
-def _address_layer(state: OverlayState) -> Layer:
+@dataclass(frozen=True)
+class _AddressPill:
+    """The bottom-right pill laid out: its box, and the URL as it fits."""
+
+    x: float
+    y: float
+    w: float
+    h: float
+    url: str
+
+    def overlaps(self, box: tuple[float, float, float, float]) -> bool:
+        bx, by, bw, bh = box
+        return (
+            self.x < bx + bw and bx < self.x + self.w and self.y < by + bh and by < self.y + self.h
+        )
+
+
+def _address_pill(state: OverlayState) -> _AddressPill:
+    """The URL is cut short to keep the pill clear of the clock (a long ``--url`` near scale 2)."""
+    s = state.overlay_scale
+    px, pad_x, pad_y, gap = _ADDRESS_PX * s, _ADDRESS_PAD_X * s, 2 * s, _ADDRESS_GAP * s
+    right = CANVAS_W - state.overlay_margin
+    left = state.overlay_margin + (0 if state.hide_clock else _clock_width(state) + _CORNER_GAP * s)
+    fixed = 2 * pad_x + text_width(_ADDRESS_LABEL, px, W_BOLD) + gap
+    url = fit(state.server_url, right - left - fixed, px, W_REGULAR)
+    w = fixed + text_width(url, px, W_REGULAR)
+    h = 2 * pad_y + px * LINE_BOX
+    return _AddressPill(right - w, CANVAS_H - state.overlay_margin - h, w, h, url)
+
+
+def _address_layer(state: OverlayState, pill: _AddressPill) -> Layer:
     """Bottom-right pill: "Add a song" in Bold, then the server's URL in teal."""
     s = state.overlay_scale
-    px, pad_x, pad_y, gap, line_height = 34 * s, 12 * s, 2 * s, 14 * s, 1.2
-    label = "Add a song"
+    px, pad_x, pad_y, gap = _ADDRESS_PX * s, _ADDRESS_PAD_X * s, 2 * s, _ADDRESS_GAP * s
+    label, line_height = _ADDRESS_LABEL, LINE_BOX
     label_w = text_width(label, px, W_BOLD)
-    w = pad_x + label_w + gap + text_width(state.server_url, px, W_REGULAR) + pad_x
-    h = 2 * pad_y + px * line_height
-    x, y = CANVAS_W - state.overlay_margin - w, CANVAS_H - state.overlay_margin - h
+    x, y, w, h = pill.x, pill.y, pill.w, pill.h
 
     def draw(opacity: float) -> list[str]:
         top = y + pad_y
@@ -85,7 +127,7 @@ def _address_layer(state: OverlayState) -> Layer:
             text_event(
                 x + pad_x + label_w + gap,
                 top,
-                state.server_url,
+                pill.url,
                 px=px,
                 color=TEAL,
                 weight=W_REGULAR,
@@ -113,16 +155,19 @@ def qr_placement(state: OverlayState) -> tuple[int, int, int] | None:
 def compute_layers(state: OverlayState) -> Frame:
     """The layers the TV shows for ``state``, in no particular order (the animator stacks them)."""
     layers: list[Layer] = []
+    pill = None if state.hide_url else _address_pill(state)
 
     if state.mode is ScreenMode.IDLE:
-        layers.extend(inter_song_layers(state))
+        # A big overlay_scale grows the pill over the footer logo; the logo gives way.
+        show_footer = pill is None or not pill.overlaps(footer_box())
+        layers.extend(inter_song_layers(state, show_footer=show_footer))
     else:
         layers.extend(during_song_layers(state))
 
     if not state.hide_clock:
         layers.append(_clock_layer(state))
-    if not state.hide_url:
-        layers.append(_address_layer(state))
+    if pill is not None:
+        layers.append(_address_layer(state, pill))
 
     moving = counting(state) if state.mode is ScreenMode.IDLE else row_moving(state)
     return Frame(tuple(layers), animating=moving)

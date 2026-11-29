@@ -137,8 +137,10 @@ class TestWhichLayersShow:
         assert screen_layers(full_queue(), mode=mode) == {}
 
     def test_the_overlay_settings_leave_it_alone_but_the_corners_follow_them(self):
+        """Except that the footer logo gives way to the address pill it would sit under."""
         base = screen_layers(full_queue())
         moved = screen_layers(full_queue(), overlay_scale=2.0, hide_now_playing=True)
+        del base["inter:footer"]
         assert [e for layer in moved.values() for e in layer.draw(1.0)] == [
             e for layer in base.values() for e in layer.draw(1.0)
         ]
@@ -412,6 +414,16 @@ class TestFooter:
         layer = screen_layers(full_queue())["inter:footer"]
         logo_tops = [pos(e)[1] for e in layer.draw(1.0) if is_shape(e)]
         assert logo_tops == [CANVAS_H - 20 - 52] * 2  # the 52 px box ends 20 px up
+
+    @pytest.mark.parametrize("scale", [0.5, 1.0, 1.2])
+    def test_it_shows_beside_the_address_pill_up_to_the_usual_scales(self, scale):
+        assert "inter:footer" in screen_layers(full_queue(), overlay_scale=scale)
+
+    def test_it_hides_when_the_address_pill_would_cover_it(self):
+        assert "inter:footer" not in screen_layers(full_queue(), overlay_scale=2.0)
+
+    def test_with_the_address_hidden_it_shows_at_any_scale(self):
+        assert "inter:footer" in screen_layers(full_queue(), overlay_scale=2.0, hide_url=True)
 
     def test_it_is_four_bars_not_five(self):
         layer = screen_layers(full_queue())["inter:footer"]
