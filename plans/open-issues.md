@@ -677,12 +677,13 @@ Record: `plans/queue-hold.md` on tag `archive/queue_hold`, the manual checks row
   every page `admin`. `home.py` still passes the same value. Nothing is wrong today: both
   are `is_admin()` in the same request. Drop it when a branch next edits that route. Its
   tests then need `admin_bp` registered and `admin.is_admin` patched; without that,
-  `{{ admin | tojson }}` in `home.html` is a 500. `processing.py` dropped its own on
-  `processing_phone` (`3e66d9eb`, with `test_processing_page.py`'s `get()` changed to match). Found
+  `{{ admin | tojson }}` in `home.html` is a 500. Found
   2026-11-23 closing `queue_phone` Phase 3 (an Opus read of the call); record:
   `plans/queue-phone.md` Results log on tag `archive/queue_phone`. Not ruled. `files.py`,
   `info.py` and `queue.py` dropped theirs, with their tests, on `dev` 2026-11-24 (`df3febaf`,
-  `81df2907`; from `archive/browse_phone`).
+  `81df2907`; from `archive/browse_phone`), and `processing.py` on `dev` 2026-11-28
+  (`b29f83e2`, with `test_processing_page.py`'s `get()` changed to match; from
+  `archive/processing_phone`).
 
 - **The first page's own styles stay on every page tapped to after it.** On an SPA move,
   `injectInlineStyles` (`static/spa-navigation.js`) removes only the `<style>` elements it
@@ -774,7 +775,11 @@ change (L14).~~ Landed 2026-11-23 (see Stage 1).
 Stage 4, after `queue_phone` lands, side by side:
 
 - ~~`browse_phone` Phase 1, after GATE N.~~ Landed 2026-11-24 (see Stage 1).
-- `processing_phone` (`f28d582`), after its open question on group order under All is ruled.
+- ~~`processing_phone` (`f28d582`), after its open question on group order under All is ruled.~~
+  Landed on `dev` 2026-11-28 (`06eca57f`..`97d4fd02`, eight code commits and one open-issues
+  commit as copies; the catalog pass regenerated on `dev` as `7c14922d`; 4759 passed). The
+  branch `processing_phone` still carries the plan and its Results log until it is retired as
+  a tag.
 - ~~Search Part 3 (L12, L13), after Parts 1-2 land too (`download_modal_speed` is on `dev`
   already): it restyles the dialog's controls. Spec'd 2026-11-24 on tag `archive/search_phone`
   (`7d111ce9`).~~ Landed on `dev` 2026-11-27 (`35e9904a`..`076a8fab`, ten code commits as
@@ -982,9 +987,10 @@ The "Small gaps inside the v2 group" above were ruled 2026-11-18 (S1-S4 in `plan
   once. Moving the rule into the theme means checking each of them. Not ruled. Record:
   "Not doing" in `plans/search-phone.md` on tag `archive/search_phone`.
 
-## Processing page: review findings (on `processing_phone`)
+## Processing page: review findings (on `dev`)
 
-From `/code-review high 1da370a9..46469ee9` (2026-11-28); the rest were fixed in `526d37f0`.
+From `/code-review high 1da370a9..46469ee9` (2026-11-28); the rest were fixed in `526d37f0`
+(on `dev` as `beb4898f`).
 
 - **Opening a job row by keyboard drops focus to the top of the page.** The open flag is part
   of a row's state key, so `syncList` replaces the whole row element, chevron included, and the
@@ -1504,13 +1510,16 @@ listening sheets are in its `plans/backing-vocal-lines/probes/`).
   whose bundle also keeps `lyrics.genius` would read "Genius · <artist>". Going by
   origin first changes what a custom version that keeps a Genius identity reads,
   so not done blind. Record: review of `bac42182~1..0bde9554`, finding 10.
-- **A Processing job row never says "edited".** The row names its source from the
+- ~~**A Processing job row never says "edited".** The row names its source from the
   origin in the job's `lyric_method` (`<origin>+<route>`), which doesn't say whether
   the run read an edited sheet, so a regen from `.lrclib-auto-edited.srt` reads
   "LRCLIB (auto)" where Song Info reads "LRCLIB (auto, edited)" (and an edited
   caption reads "YouTube captions"). Fix shape: the pipeline records the edit in the
   job's method or row, and the page qualifies it. Not ruled. Record: review of
-  `dc17c08e~1..7b5eec48`, finding 2.
+  `dc17c08e~1..7b5eec48`, finding 2.~~ Closed 2026-11-28 by `processing_phone`
+  (`9b7439a1`): a finished row carries `edited`, read from the same bundle read that finds
+  the poor-song numbers, and the page names the source through the same `qualified_name`
+  Song Info uses, so every origin reads "(edited)" when its run timed an edit.
 - **SexyBack's repeated lines come out early and overlapping in three places.** Ken
   listened (2026-11-18): at 1:25, 2:31 and 3:20 "all the lines are there, just overlapping
   and early", the same repeated lines each time; he ruled "ship and log". The bundle marks
