@@ -2,18 +2,17 @@
 
 from __future__ import annotations
 
-import json
 import logging
-from urllib.parse import unquote
 
 import flask_babel
-from flask import jsonify, render_template, request
+from flask import jsonify, render_template, url_for
 from flask_smorest import Blueprint
 
 from pikaraoke.lib.current_app import get_karaoke_instance, is_admin
 from pikaraoke.lib.library_status import POOR_GUESSED_SHARE
+from pikaraoke.lib.song_manager import split_title
 from pikaraoke.lib.source_names import origin_names, qualified_name
-from pikaraoke.routes.library import needs_pick_subline
+from pikaraoke.routes.library import pick_source_word
 from pikaraoke.routes.song_info import posted_song
 
 _ = flask_babel.gettext
@@ -21,54 +20,65 @@ _ = flask_babel.gettext
 processing_bp = Blueprint("processing", __name__)
 
 
-def _cookie_user() -> str:
-    """The guest's name from the `user` cookie, which the page stores percent-encoded."""
-    return unquote(request.cookies.get("user", ""))
+def _page_rows(rows: list[dict]) -> list[dict]:
+    """Each row with its title split into ``artist`` and ``song``, as Queue's rows are, and
+    its song's Song Info and Delete links.
+
+    The server builds the links from the path's bytes, so a file name that isn't UTF-8
+    still makes one; the page's encodeURIComponent throws on it.
+    """
+    for row in rows:
+        row["artist"], row["song"] = split_title(row["title"])
+        if row.get("song_path"):
+            raw = row["song_path"].encode("utf-8", "surrogateescape")
+            row["info_url"] = url_for("song_info.song_info", song=raw)
+            row["delete_url"] = url_for("files.delete_file", song=raw, referrer="/processing")
+    return rows
 
 
 @processing_bp.route("/processing")
 def processing():
     """Processing pipeline monitoring page."""
     k = get_karaoke_instance()
+    names = origin_names()
     return render_template(
         "processing.html",
         site_title=getattr(k, "preferences", None)
         and k.preferences.get("site_name")
         or "PiKaraoke",
         title="Processing",
-        admin=is_admin(),
         poor_share=round(POOR_GUESSED_SHARE * 100),
+        # The script words "2nd in line" by this language's ordinal rules.
+        locale=str(flask_babel.get_locale() or "en").replace("_", "-"),
         lyric_sources={
-            origin: qualified_name(name, origin=origin) for origin, name in origin_names().items()
+            origin: qualified_name(name, origin=origin) for origin, name in names.items()
+        },
+        lyric_sources_edited={
+            origin: qualified_name(name, origin=origin, edited=True)
+            for origin, name in names.items()
         },
     )
 
 
 @processing_bp.route("/processing/status")
 def processing_status():
-    """Get the status of all pipeline items."""
+    """Get the status of all pipeline items (admin only; guests get none)."""
+    if not is_admin():
+        return jsonify([])
     k = get_karaoke_instance()
-    items = k.pipeline_tracker.get_status(
-        admin=is_admin(),
-        user=_cookie_user(),
-    )
-    return json.dumps(items)
+    return jsonify(_page_rows(k.pipeline_tracker.get_status()))
 
 
 @processing_bp.route("/processing/attention")
 def processing_attention():
-    """Songs that need the admin and have no job row (admin only; guests get none).
-
-    A song waiting for a lyrics pick carries its ``subline``, the words for where it
-    came from and why it waits.
-    """
+    """Songs that need the admin and have no job row (admin only; guests get none)."""
     if not is_admin():
         return jsonify([])
     k = get_karaoke_instance()
-    rows = k.library_tools.attention_rows(k.pipeline_tracker.tracked_paths())
+    rows = _page_rows(k.library_tools.attention_rows(k.pipeline_tracker.tracked_paths()))
     for row in rows:
         if row["state"] == "needs_pick":
-            row["subline"] = needs_pick_subline(row["source"], row["reason"])
+            row["source_word"] = pick_source_word(row["source"])
     return jsonify(rows)
 
 
@@ -90,29 +100,6 @@ def retry_song():
     return jsonify({"success": True})
 
 
-@processing_bp.route("/processing/user/cancel", methods=["POST"])
-def user_cancel_item():
-    """Let a user cancel their own pipeline item."""
-    k = get_karaoke_instance()
-    item_id = request.form.get("id", "")
-    user = _cookie_user()
-    if not user:
-        logging.warning("User cancel rejected: no user cookie (item_id=%s)", item_id)
-        return jsonify({"success": False, "error": _("Not owner")}), 403
-    owner = k.pipeline_tracker.get_item_user(item_id)
-    if owner is None or owner != user:
-        logging.warning(
-            "User cancel rejected: cookie user %r != owner %r (item_id=%s)",
-            user,
-            owner,
-            item_id,
-        )
-        return jsonify({"success": False, "error": _("Not owner")}), 403
-    logging.info("User cancel request: item_id=%s user=%s", item_id, user)
-    success = k.pipeline_tracker.cancel(item_id)
-    return jsonify({"success": success})
-
-
 @processing_bp.route("/processing/<item_id>/cancel", methods=["POST"])
 def cancel_item(item_id):
     """Cancel an in-progress download or processing job (admin only)."""
@@ -123,14 +110,6 @@ def cancel_item(item_id):
     k = get_karaoke_instance()
     success = k.pipeline_tracker.cancel(item_id)
     return jsonify({"success": success})
-
-
-@processing_bp.route("/processing/<item_id>/enqueue", methods=["POST"])
-def enqueue_item(item_id):
-    """Queue a completed song for playback."""
-    k = get_karaoke_instance()
-    success = k.pipeline_tracker.enqueue(item_id)
-    return json.dumps({"success": success})
 
 
 @processing_bp.route("/processing/<item_id>/remove", methods=["POST"])

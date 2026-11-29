@@ -11,6 +11,7 @@ from flask_smorest import Blueprint
 from pikaraoke.lib.current_app import get_karaoke_instance, get_site_name, is_admin
 from pikaraoke.lib.library_regen import RegenError
 from pikaraoke.lib.library_status import SONG_LISTS, SongStatus
+from pikaraoke.lib.song_manager import split_title
 from pikaraoke.lib.source_names import qualified_name
 
 _ = flask_babel.gettext
@@ -84,9 +85,13 @@ def songs():
     for path, status in k.library_tools.songs_in_list(name):
         # Bytes, so a file name that isn't UTF-8 still makes a link.
         raw = path.encode("utf-8", "surrogateescape")
+        display = k.song_manager.filename_from_path(path)
+        artist, song = split_title(display)
         rows.append(
             {
-                "name": k.song_manager.filename_from_path(path),
+                "name": display,
+                "artist": artist,
+                "song": song,
                 "subline": _subline(name, status),
                 "info_url": f"{info}?song={quote(raw)}",
                 "repair_url": url_for(
@@ -320,11 +325,15 @@ def run_discard():
     return jsonify({"success": True})
 
 
+def pick_source_word(source: str) -> str:
+    """Where a song waiting for a lyrics pick came from, in a word; the one place that words it."""
+    return {"playlist": _("Playlist"), "download": _("Download")}[source]
+
+
 def needs_pick_subline(source: str, reason: str) -> str:
     """Where a song waiting for a lyrics pick came from and why it waits, in words."""
-    sources = {"playlist": _("Playlist"), "download": _("Download")}
     reasons = {"no_caption": _("no caption"), "sparse_caption": _("caption too sparse")}
-    return f"{sources[source]} · {reasons[reason]}"
+    return f"{pick_source_word(source)} · {reasons[reason]}"
 
 
 def _needs_pick_json(view: dict) -> dict:
