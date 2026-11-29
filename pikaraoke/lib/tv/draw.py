@@ -82,18 +82,21 @@ def text_event(
     opacity: float = 1.0,
     spacing: float = 0.0,
     line_height: float = LINE_BOX,
+    clip: str | None = None,
 ) -> str:
     """One line of text with its top-left corner at (x, ``top``).
 
     ``top`` is the top of a CSS line box of ``line_height`` times ``px``; the text is centred
     in it the way CSS centres it. ``text`` is escaped here. Wrapping is off, so the caller
-    measures and cuts lines itself.
+    measures and cuts lines itself. ``clip`` is a drawing in screen coordinates, as for
+    ``shape_event``; only the part of the text inside it is painted.
     """
     y = top + (line_height - LINE_BOX) * px / 2
+    clip_tag = f"\\clip({clip})" if clip else ""
     return (
         f"{{\\an7\\pos({_n(x)},{_n(y)})\\q2{_FONT_TAGS[weight]}\\fs{_n(px * LINE_BOX)}"
-        f"\\fsp{_n(spacing)}\\bord0\\shad0\\c{ass_color(color)}\\1a{ass_alpha(opacity)}}}"
-        f"{ass_escape(text)}"
+        f"\\fsp{_n(spacing)}\\bord0\\shad0\\c{ass_color(color)}\\1a{ass_alpha(opacity)}"
+        f"{clip_tag}}}{ass_escape(text)}"
     )
 
 

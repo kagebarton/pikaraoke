@@ -1,4 +1,4 @@
-"""Tests for the TV timeline: the countdown before a song and the song's play clock."""
+"""Tests for the TV timeline: the countdown, the song's play clock and the settings row."""
 
 from pikaraoke.lib.tv.timeline import TimelineSnapshot, TvTimeline, mmss, song_key
 
@@ -163,6 +163,97 @@ class TestPlayClock:
         timeline.clear_countdown()
 
         assert timeline.snapshot().play_s == 3
+
+
+class TestSettingsRow:
+    def row(self, timeline):
+        snap = timeline.snapshot()
+        return snap.row_progress, snap.row_changed
+
+    def changed(self, which="key"):
+        clock = FakeClock()
+        timeline = TvTimeline(clock)
+        timeline.song_started()
+        timeline.setting_changed(which)
+        return clock, timeline
+
+    def test_there_is_no_row_until_something_changes(self):
+        timeline = TvTimeline(FakeClock())
+        timeline.song_started()
+        assert self.row(timeline) == (0.0, None)
+
+    def test_it_grows_over_400_ms_in_eight_steps(self):
+        clock, timeline = self.changed()
+        seen = []
+        for _ in range(9):
+            seen.append(self.row(timeline)[0])
+            clock.now += 0.05
+        assert seen == [0.0, 0.125, 0.25, 0.375, 0.5, 0.625, 0.75, 0.875, 1.0]
+
+    def test_it_names_the_setting_that_changed(self):
+        _, timeline = self.changed("vocals")
+        assert self.row(timeline)[1] == "vocals"
+
+    def test_it_holds_four_seconds_from_the_change_then_shrinks_over_400_ms_and_goes(self):
+        clock, timeline = self.changed()
+        clock.now += 4.0
+        assert self.row(timeline) == (1.0, "key")
+        clock.now += 0.2
+        assert self.row(timeline) == (0.5, "key")
+        clock.now += 0.15
+        assert self.row(timeline) == (0.125, "key")
+        clock.now += 0.06
+        assert self.row(timeline) == (0.0, None)
+
+    def test_a_second_change_holds_it_four_seconds_from_that_change(self):
+        clock, timeline = self.changed("key")
+        clock.now += 3.0
+        timeline.setting_changed("vocals")
+        clock.now += 3.9  # 6.9 s after the first change, past its 4.4 s
+        assert self.row(timeline) == (1.0, "vocals")
+        clock.now += 0.3  # 4.2 s after the second: halfway down
+        assert self.row(timeline) == (0.5, "vocals")
+
+    def test_a_change_during_the_growth_goes_on_from_where_it_is(self):
+        clock, timeline = self.changed()
+        clock.now += 0.2
+        timeline.setting_changed("key")
+        assert self.row(timeline)[0] == 0.5
+        clock.now += 0.2
+        assert self.row(timeline)[0] == 1.0
+
+    def test_a_change_during_the_shrink_grows_back_from_where_it_was(self):
+        clock, timeline = self.changed()
+        clock.now += 4.2  # halfway down
+        timeline.setting_changed("vocals")
+        assert self.row(timeline) == (0.5, "vocals")
+        clock.now += 0.1
+        assert self.row(timeline) == (0.75, "vocals")
+        clock.now += 0.2
+        assert self.row(timeline)[0] == 1.0
+        clock.now += 3.6  # 3.9 s after the change: the new four seconds, not the old
+        assert self.row(timeline)[0] == 1.0
+
+    def test_a_change_after_the_row_has_gone_starts_a_new_row_from_nothing(self):
+        clock, timeline = self.changed()
+        clock.now += 10
+        timeline.setting_changed("key")
+        assert self.row(timeline) == (0.0, "key")
+
+    def test_a_new_song_and_a_cleared_song_have_no_row(self):
+        clock, timeline = self.changed()
+        timeline.song_started()
+        assert self.row(timeline) == (0.0, None)
+        timeline.setting_changed("key")
+        timeline.song_cleared()
+        assert self.row(timeline) == (0.0, None)
+
+    def test_the_row_is_in_the_snapshot_with_or_without_a_countdown(self):
+        clock, timeline = self.changed()
+        timeline.start_countdown("a:Ann", 8)
+        clock.now += 0.2
+        snap = timeline.snapshot()
+        assert (snap.row_progress, snap.row_changed, snap.countdown_key) == (0.5, "key", "a:Ann")
 
 
 def test_mmss_writes_minutes_and_two_digit_seconds():

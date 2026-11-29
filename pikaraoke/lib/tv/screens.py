@@ -15,7 +15,7 @@ from pikaraoke.lib.tv.draw import (
     shape_event,
     text_event,
 )
-from pikaraoke.lib.tv.during_song import during_song_layers
+from pikaraoke.lib.tv.during_song import during_song_layers, row_moving
 from pikaraoke.lib.tv.inter_song import counting, inter_song_layers
 from pikaraoke.lib.tv.layer import CANVAS_H, CANVAS_W, Z_CORNERS, Frame, Layer
 from pikaraoke.lib.tv.state import OverlayState, ScreenMode
@@ -125,4 +125,5 @@ def compute_layers(state: OverlayState) -> Frame:
     if not state.hide_url:
         layers.append(_address_layer(state))
 
-    return Frame(tuple(layers), animating=state.mode is ScreenMode.IDLE and counting(state))
+    moving = counting(state) if state.mode is ScreenMode.IDLE else row_moving(state)
+    return Frame(tuple(layers), animating=moving)

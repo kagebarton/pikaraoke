@@ -95,6 +95,11 @@ class TestTextEvent:
     def test_default_line_height_has_no_offset(self):
         assert "\\pos(5,7)" in draw.text_event(5, 7, "x", px=30, color="#ffffff")
 
+    def test_clip_only_when_given_and_before_the_text(self):
+        assert "\\clip" not in draw.text_event(0, 0, "x", px=30, color="#ffffff")
+        clipped = draw.text_event(0, 0, "x", px=30, color="#ffffff", clip="m 1 1 l 2 2")
+        assert clipped.endswith("\\clip(m 1 1 l 2 2)}x")
+
 
 class TestShapeEvent:
     def test_fill_and_alpha(self):

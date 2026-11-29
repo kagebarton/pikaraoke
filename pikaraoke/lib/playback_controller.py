@@ -445,7 +445,10 @@ class PlaybackController:
         """Live pitch change on current song."""
         if self.is_playing:
             self.mpv.set_pitch(semitones)
+            changed = semitones != self.now_playing_transpose
             self.now_playing_transpose = semitones
+            if changed:
+                self.timeline.setting_changed("key")
             self.events.emit("now_playing_update")
 
     def set_subtitle_delay(self, seconds: float) -> None:
@@ -469,7 +472,10 @@ class PlaybackController:
         """Change vocal volume for the current song (dual-stem only)."""
         if self.is_playing:
             self.mpv.set_vocal_volume(volume)
+            changed = self.now_playing_dual_stem and volume != self.now_playing_vocal_volume
             self.now_playing_vocal_volume = volume
+            if changed:
+                self.timeline.setting_changed("vocals")
             self.events.emit("now_playing_update")
 
     def seek(self, position: float) -> None:
