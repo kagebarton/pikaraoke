@@ -37,6 +37,7 @@ from pikaraoke.lib.queue_hold import QueueHold
 from pikaraoke.lib.queue_manager import QueueManager
 from pikaraoke.lib.singers import SingerRegistry
 from pikaraoke.lib.song_manager import SongManager, split_title
+from pikaraoke.lib.tv.layer import FADE_S
 from pikaraoke.lib.tv.queue_view import QueueView, queue_view
 from pikaraoke.lib.tv.timeline import song_key
 from pikaraoke.lib.youtube_dl import get_youtubedl_version, upgrade_youtubedl
@@ -701,6 +702,36 @@ class Karaoke:
         timeline.clear_countdown()
         return False
 
+    def _start_next_song(self) -> None:
+        """Fade the inter-song screen to black, then pop the next song and play it.
+
+        The black holds the screen from the first fade step until ``play_file`` has started the
+        song (it lifts then), or until ``song_cleared`` when no song plays after all. The song is
+        popped before it plays, so the frame drawn in between shows black, not the queue without it.
+        """
+        timeline = self.playback_controller.timeline
+        timeline.song_starting()
+        self.playback_controller.refresh_overlays()
+        time.sleep(FADE_S)
+
+        song = self.queue_manager.pop_next()
+        result = None
+        if song:
+            singer = self.singers.settings_for(song["user"])
+            result = self.playback_controller.play_file(
+                song["file"],
+                song["user"],
+                singer.semitones,
+                singer.vocal_volume,
+                singer.sub_mode,
+            )
+            if not result.success and result.error:
+                self.log_and_send(result.error, "danger")
+        if result is None or not result.success:
+            timeline.song_cleared()
+        # This countdown is spent: the song after this one gets its own
+        timeline.clear_countdown()
+
     def run(self) -> None:
         """Main run loop - processes queue and plays songs.
 
@@ -732,23 +763,7 @@ class Karaoke:
                 ):
                     self.reset_now_playing()
                     if self._count_down():
-                        # Pop song before playback to avoid UI flicker
-                        song = self.queue_manager.pop_next()
-                        if song:
-                            singer = self.singers.settings_for(song["user"])
-                            result = self.playback_controller.play_file(
-                                song["file"],
-                                song["user"],
-                                singer.semitones,
-                                singer.vocal_volume,
-                                singer.sub_mode,
-                            )
-
-                            if not result.success and result.error:
-                                self.log_and_send(result.error, "danger")
-                        # This countdown is spent: the song after this one gets its own
-                        self.playback_controller.timeline.clear_countdown()
-
+                        self._start_next_song()
                 self.handle_run_loop()
             except KeyboardInterrupt:
                 logging.warning("Keyboard interrupt: Exiting pikaraoke...")

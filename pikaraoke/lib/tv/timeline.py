@@ -1,5 +1,6 @@
 """What the TV screens need to know about time: the countdown before each song, the song's play
-clock, and the settings row that grows under the compact card when the key or vocals change.
+clock, the settings row that grows under the compact card when the key or vocals change, and the
+two ends of a song's fade through black.
 
 The run loop and the playback controller tell the timeline when things happen; the overlay thread
 reads ``snapshot()`` for every frame. Times are stored as deadlines and start points on a
@@ -46,6 +47,9 @@ class TimelineSnapshot:
     countdown_left: float = 0.0  # seconds until it runs out
     countdown_s: float = 0.0  # how long it was set for
     started: bool = False  # the song has loaded and is playing; false while it loads
+    since_start: float = 0.0  # wall seconds since it started, pauses counted; 0 until it has
+    starting: bool = False  # the countdown has run out and the song is about to load
+    since_ending: float | None = None  # seconds since a skip began; None when none has
     play_s: float = 0.0  # seconds the song has played since it started or was restarted
     row_progress: float = 0.0  # how far the settings row has grown, 0-1, in steps of 1/ROW_STEPS
     row_changed: Setting | None = None  # which setting changed last while the row is up, else None
@@ -58,7 +62,9 @@ class TvTimeline:
         self._clock = clock
         self._lock = threading.Lock()
         self._countdown: tuple[str, float, float] | None = None  # key, deadline, seconds
-        self._started = False
+        self._starting = False
+        self._started_at: float | None = None  # when the song started; None until it has
+        self._ending_since: float | None = None  # when a skip began; None when none has
         self._played = 0.0  # playing seconds banked when the play clock last stopped
         self._running_since: float | None = None  # when the play clock last started; None if not
         # The row: grown from _row_since (back-dated when it grew from partway), held until
@@ -76,13 +82,31 @@ class TvTimeline:
         with self._lock:
             self._countdown = None
 
+    def song_starting(self) -> None:
+        """The countdown has run out: the screen goes black until the song has loaded."""
+        with self._lock:
+            self._starting = True
+
     def song_started(self) -> None:
         """The song has loaded and plays: the play clock starts from zero."""
         with self._lock:
-            self._started = True
+            now = self._clock()
+            self._starting = False
+            self._started_at = now
             self._played = 0.0
-            self._running_since = self._clock()
+            self._running_since = now
             self._row_changed = None
+
+    def song_ending(self) -> bool:
+        """A skip begins and the song fades out; False when one already has begun.
+
+        The caller skips only on True, so a second skip while the first fades does nothing.
+        """
+        with self._lock:
+            if self._ending_since is not None:
+                return False
+            self._ending_since = self._clock()
+            return True
 
     def paused(self) -> None:
         """Stop the play clock, keeping what it has counted."""
@@ -94,7 +118,7 @@ class TvTimeline:
     def resumed(self) -> None:
         """Start the play clock again after a pause."""
         with self._lock:
-            if self._started and self._running_since is None:
+            if self._started_at is not None and self._running_since is None:
                 self._running_since = self._clock()
 
     def restarted(self) -> None:
@@ -117,9 +141,11 @@ class TvTimeline:
             self._row_changed = which
 
     def song_cleared(self) -> None:
-        """No song is playing or loading any more."""
+        """No song is playing, loading or fading out any more."""
         with self._lock:
-            self._started = False
+            self._starting = False
+            self._started_at = None
+            self._ending_since = None
             self._played = 0.0
             self._running_since = None
             self._row_changed = None
@@ -135,24 +161,22 @@ class TvTimeline:
 
     def snapshot(self) -> TimelineSnapshot:
         with self._lock:
-            countdown = self._countdown
             now = self._clock()
-            started = self._started
+            key, deadline, seconds = self._countdown or (None, now, 0.0)
+            started_at, ending_since = self._started_at, self._ending_since
+            starting = self._starting
             running = 0.0 if self._running_since is None else now - self._running_since
             play_s = self._played + running
             progress, changed = self._row(now)
-        row_progress = round(progress * ROW_STEPS) / ROW_STEPS
-        if countdown is None:
-            return TimelineSnapshot(
-                started=started, play_s=play_s, row_progress=row_progress, row_changed=changed
-            )
-        key, deadline, seconds = countdown
         return TimelineSnapshot(
             countdown_key=key,
             countdown_left=max(0.0, deadline - now),
             countdown_s=seconds,
-            started=started,
+            started=started_at is not None,
+            since_start=0.0 if started_at is None else now - started_at,
+            starting=starting,
+            since_ending=None if ending_since is None else now - ending_since,
             play_s=play_s,
-            row_progress=row_progress,
+            row_progress=round(progress * ROW_STEPS) / ROW_STEPS,
             row_changed=changed,
         )

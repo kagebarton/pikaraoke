@@ -320,6 +320,24 @@ def test_play_clears_stale_duration_when_new_file_reports_none(ready_controller)
     assert ready_controller.duration == 0.0
 
 
+def test_play_puts_the_volume_back_to_full_before_loading(ready_controller):
+    # A skip's fade leaves mpv's own volume at 0; the next song must not start silent.
+    player = ready_controller._player
+    player.volume = 0
+    at_load = []
+    player.loadfile.side_effect = lambda path: at_load.append(player.volume)
+
+    ready_controller.play("/tmp/song.mp4")
+
+    assert at_load == [100]
+
+
+@pytest.mark.parametrize(("asked", "set_to"), [(40, 40), (0, 0), (100, 100), (150, 100), (-5, 0)])
+def test_set_player_volume_sets_mpvs_own_volume_within_0_to_100(controller, asked, set_to):
+    controller.set_player_volume(asked)
+    assert controller._player.volume == set_to
+
+
 def test_play_keeps_synchronous_duration_when_observer_misses(ready_controller):
     ready_controller._player.duration = 187.5  # fallback read succeeds
     ready_controller.play("/tmp/song.mp4")

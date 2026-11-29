@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import math
 from dataclasses import dataclass
 from enum import Enum
 
@@ -27,6 +28,12 @@ class NowSong:
     vocal_volume: float  # 0.0-1.0, meaningful only when dual_stem
     position: float  # seconds into the video, as mpv reports it
     duration: float  # 0 until mpv reports one
+
+    @property
+    def time_left(self) -> float:
+        """Seconds to the end; infinite until mpv reports a duration, so nothing near the end
+        ever shows for a song of unknown length."""
+        return self.duration - self.position if self.duration > 0 else math.inf
 
 
 @dataclass(frozen=True)

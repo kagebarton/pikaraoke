@@ -7,6 +7,8 @@ import pytest
 
 import pikaraoke.karaoke as karaoke_module
 from pikaraoke.lib.playback_controller import PlaybackResult
+from pikaraoke.lib.tv.screens import compute_layers
+from pikaraoke.lib.tv.state import OverlayState, ScreenMode
 from pikaraoke.lib.tv.timeline import TvTimeline, song_key
 
 ANN = "/songs/Artist - One---dQw4w9WgXcQ.mp4"
@@ -154,7 +156,19 @@ class TestCountDown:
 
 class TestRunLoopCountdown:
     @pytest.fixture
-    def play_file(self, mock_karaoke):
+    def slept(self, monkeypatch):
+        """The run loop's own sleeps, which take no time here; ``on_sleep`` runs inside each."""
+        taken = SimpleNamespace(seconds=[], on_sleep=lambda: None)
+
+        def sleep(seconds):
+            taken.seconds.append(seconds)
+            taken.on_sleep()
+
+        monkeypatch.setattr(karaoke_module, "time", SimpleNamespace(sleep=sleep))
+        return taken
+
+    @pytest.fixture
+    def play_file(self, mock_karaoke, slept):
         """A run loop that plays one song and stops, with the countdown set to zero."""
         mock_karaoke.url = "http://test"
         mock_karaoke.handle_run_loop = lambda: None
@@ -189,3 +203,103 @@ class TestRunLoopCountdown:
         mock_karaoke.run()
 
         assert during_load == [song_key({"file": ANN, "user": "Ann"})]
+
+
+class TestRunLoopStart:
+    """The screen goes black for 0.4 s, then the song is taken from the queue and played."""
+
+    @pytest.fixture
+    def loop(self, mock_karaoke, monkeypatch):
+        """A run loop with a zero countdown that stops once ``play_file`` or a sleep ends it."""
+        mock_karaoke.url = "http://test"
+        mock_karaoke.handle_run_loop = lambda: None
+        mock_karaoke.preferences.set("song_countdown", 0)
+        loop = SimpleNamespace(
+            order=[], seen_in_sleep=None, on_sleep=lambda: None, result=PlaybackResult(success=True)
+        )
+
+        def sleep(seconds):
+            loop.order.append(("sleep", seconds))
+            loop.seen_in_sleep = (
+                timeline_of(mock_karaoke).snapshot().starting,
+                mock_karaoke.queue_manager.upcoming(1),
+            )
+            loop.on_sleep()
+
+        def play_and_stop(*args):
+            loop.order.append(("play_file", args[0]))
+            mock_karaoke.running = False
+            return loop.result
+
+        monkeypatch.setattr(karaoke_module, "time", SimpleNamespace(sleep=sleep))
+        mock_karaoke.playback_controller.play_file = MagicMock(side_effect=play_and_stop)
+        loop.play_file = mock_karaoke.playback_controller.play_file
+        return loop
+
+    def test_the_screen_is_black_for_0_4_seconds_before_the_song_leaves_the_queue(
+        self, mock_karaoke, loop
+    ):
+        mock_karaoke.queue_manager.enqueue(ANN, "Ann")
+
+        mock_karaoke.run()
+
+        starting, queue = loop.seen_in_sleep
+        assert starting is True and [item["file"] for item in queue] == [ANN]
+        assert loop.order == [("sleep", 0.4), ("play_file", ANN)]
+
+    def test_nothing_plays_and_the_screen_comes_back_when_the_queue_empties_during_the_fade(
+        self, mock_karaoke, loop
+    ):
+        mock_karaoke.queue_manager.enqueue(ANN, "Ann")
+
+        def empty_the_queue():
+            mock_karaoke.queue_manager.queue_edit(ANN, "delete")
+            mock_karaoke.running = False
+
+        loop.on_sleep = empty_the_queue
+
+        mock_karaoke.run()
+
+        loop.play_file.assert_not_called()
+        assert timeline_of(mock_karaoke).snapshot().starting is False
+
+    def test_the_screen_comes_back_when_the_song_fails_to_play(self, mock_karaoke, loop):
+        mock_karaoke.queue_manager.enqueue(ANN, "Ann")
+        loop.result = PlaybackResult(success=False, error="Song file not found")
+
+        mock_karaoke.run()
+
+        assert timeline_of(mock_karaoke).snapshot().starting is False
+
+    @pytest.mark.parametrize("behind", [[], [(BOB, "Bob")]], ids=["last song", "song behind"])
+    def test_a_frame_between_the_pop_and_the_play_shows_black_and_the_corners(
+        self, mock_karaoke, loop, behind
+    ):
+        """Before the black layer this frame showed the next song's Up next, or the empty screen."""
+        mock_karaoke.queue_manager.enqueue(ANN, "Ann")
+        for file, user in behind:
+            mock_karaoke.queue_manager.enqueue(file, user)
+        frames = []
+        stop_after_play = loop.play_file.side_effect
+
+        def frame_then_play(*args):
+            # The song has left the queue; the player has not yet marked anything as playing.
+            state = OverlayState(
+                mode=ScreenMode.IDLE,
+                screen_h=1080,
+                hide_url=False,
+                hide_now_playing=False,
+                hide_clock=False,
+                server_url="http://test",
+                song_countdown=0,
+                queue=mock_karaoke._build_queue_view(),
+                timeline=timeline_of(mock_karaoke).snapshot(),
+            )
+            frames.append({layer.key for layer in compute_layers(state).layers})
+            return stop_after_play(*args)
+
+        loop.play_file.side_effect = frame_then_play
+
+        mock_karaoke.run()
+
+        assert frames == [{"black", "corner:clock", "corner:address"}]

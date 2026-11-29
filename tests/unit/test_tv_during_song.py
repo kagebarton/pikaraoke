@@ -56,7 +56,7 @@ def state(
         server_url="http://pikaraoke.local:5555",
         song_countdown=8,
         queue=QueueView(up_next=next_song),
-        timeline=TimelineSnapshot(started=started, play_s=play_s),
+        timeline=TimelineSnapshot(started=started, since_start=play_s, play_s=play_s),
     )
     defaults.update(overrides)
     return OverlayState(**defaults)
@@ -176,6 +176,18 @@ class TestNothingShows:
     def test_when_the_cards_are_hidden(self):
         for play_s in (3, 102, 340):
             assert during_song_layers(at(play_s, hide_now_playing=True)) == []
+
+    def test_in_the_last_second(self):
+        assert stage(at(300, duration=301.5)) is not None
+        assert stage(at(300.5, duration=301.5)) is None
+        assert during_song_layers(at(354.5)) == []
+
+    def test_while_a_skip_fades_out(self):
+        skipping = TimelineSnapshot(started=True, since_start=50, play_s=50, since_ending=0.0)
+        assert stage(state(timeline=skipping)) is None
+
+    def test_a_song_of_unknown_length_has_no_last_second(self):
+        assert stage(at(100, duration=0)) is not None
 
     def test_hiding_the_cards_leaves_the_corners(self):
         keys = {l.key for l in compute_layers(at(102, hide_now_playing=True)).layers}
@@ -445,12 +457,6 @@ class TestCompactCard:
         nums = [float(n) for n in re.findall(r"[-\d.]+", clip)]
         assert (min(nums[0::2]), max(nums[0::2])) == (approx(x), approx(x + w))
         assert (min(nums[1::2]), max(nums[1::2])) == (approx(y), approx(y + h))
-
-    def test_a_position_past_the_end_fills_the_strip_and_no_more(self):
-        compact = layers_by_key(at(400, duration=355))["compact"]
-        _, _, w, _ = backing(compact)
-        track, fill = [e for e in compact.draw(1.0) if is_shape(e) and "\\clip" in e]
-        assert box(fill)[2] == approx(w)
 
     def test_with_no_duration_the_strip_is_an_empty_track(self):
         compact = layers_by_key(at(100, duration=0))["compact"]

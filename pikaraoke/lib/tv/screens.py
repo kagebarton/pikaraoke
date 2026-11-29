@@ -21,7 +21,15 @@ from pikaraoke.lib.tv.draw import (
 from pikaraoke.lib.tv.during_song import during_song_layers, row_moving
 from pikaraoke.lib.tv.fonts import W_BOLD, W_REGULAR
 from pikaraoke.lib.tv.inter_song import counting, footer_box, inter_song_layers
-from pikaraoke.lib.tv.layer import CANVAS_H, CANVAS_W, Z_CORNERS, Frame, Layer
+from pikaraoke.lib.tv.layer import (
+    BLACK_S,
+    CANVAS_H,
+    CANVAS_W,
+    Z_BLACK,
+    Z_CORNERS,
+    Frame,
+    Layer,
+)
 from pikaraoke.lib.tv.state import OverlayState, ScreenMode
 from pikaraoke.lib.tv.text_fit import fit, text_width
 
@@ -35,6 +43,13 @@ _CLOCK_PX, _CLOCK_PAD_X = 52, 12
 _ADDRESS_LABEL = "Add a song"
 _ADDRESS_PX, _ADDRESS_PAD_X, _ADDRESS_GAP = 34, 12, 14
 _CORNER_GAP = 16  # the least room between the two bottom pills
+
+# The black layer moves in 20 steps over BLACK_S, one per frame at the animator's 50 ms. Before a
+# natural end the frames speed up this long ahead (a little over the idle cadence of 250 ms), so
+# the first step is not late.
+_BLACK_STEPS = 20
+_BLACK_LEAD_S = 0.3
+_FULL_SCREEN = rrect_path(CANVAS_W, CANVAS_H, 0)
 
 
 def _pill(x: float, y: float, w: float, h: float, scale: float, opacity: float) -> str:
@@ -152,17 +167,52 @@ def qr_placement(state: OverlayState) -> tuple[int, int, int] | None:
     return edge, edge, round(_QR_SIZE * state.overlay_scale * k)
 
 
+def _black_level(state: OverlayState) -> tuple[float, bool]:
+    """How far the screen is faded to black, 0-1 in 50 ms steps, and whether that is changing.
+
+    Black is total from the moment a song starts to load until it has started, and from there
+    it lifts over BLACK_S. A skip fades it in over BLACK_S and holds it until the song is gone,
+    so the video cannot flash back between the two. A song that plays to its end fades it in over
+    the last BLACK_S. Anywhere else the video shows.
+    """
+    timeline, song = state.timeline, state.song
+    if timeline.starting:
+        return 1.0, False
+    if timeline.since_ending is not None:
+        level, moving = timeline.since_ending / BLACK_S, timeline.since_ending < BLACK_S
+    elif song is None:
+        level, moving = 0.0, False
+    else:
+        lifting = BLACK_S - timeline.since_start if timeline.started else 0.0
+        level = max(lifting, BLACK_S - song.time_left) / BLACK_S
+        moving = lifting > 0 or song.time_left <= BLACK_S + _BLACK_LEAD_S
+    return round(min(max(level, 0.0), 1.0) * _BLACK_STEPS) / _BLACK_STEPS, moving
+
+
+def _black_layer(level: float) -> Layer:
+    """A full-screen black rect under the cards and the corners; its level is its own opacity."""
+
+    def draw(opacity: float) -> list[str]:
+        return [shape_event(0, 0, _FULL_SCREEN, BLACK, level * opacity)]
+
+    return Layer("black", Z_BLACK, draw, fade_s=0)
+
+
 def compute_layers(state: OverlayState) -> Frame:
     """The layers the TV shows for ``state``, in no particular order (the animator stacks them)."""
     layers: list[Layer] = []
     pill = None if state.hide_url else _address_pill(state)
 
-    if state.mode is ScreenMode.IDLE:
+    if state.mode is not ScreenMode.IDLE:
+        layers.extend(during_song_layers(state))
+    elif not state.timeline.starting:
         # A big overlay_scale grows the pill over the footer logo; the logo gives way.
         show_footer = pill is None or not pill.overlaps(footer_box())
         layers.extend(inter_song_layers(state, show_footer=show_footer))
-    else:
-        layers.extend(during_song_layers(state))
+
+    level, black_moving = _black_level(state)
+    if level > 0:
+        layers.append(_black_layer(level))
 
     if not state.hide_clock:
         layers.append(_clock_layer(state))
@@ -170,4 +220,4 @@ def compute_layers(state: OverlayState) -> Frame:
         layers.append(_address_layer(state, pill))
 
     moving = counting(state) if state.mode is ScreenMode.IDLE else row_moving(state)
-    return Frame(tuple(layers), animating=moving)
+    return Frame(tuple(layers), animating=moving or black_moving)

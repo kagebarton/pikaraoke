@@ -1,10 +1,12 @@
 """Unit tests for playback_controller module."""
 
 import sqlite3
+from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
 
 import pytest
 
+from pikaraoke.lib import playback_controller as pc_module
 from pikaraoke.lib.events import EventSystem
 from pikaraoke.lib.playback_controller import (
     PlaybackController,
@@ -272,32 +274,137 @@ class TestPlaybackControllerEndSong:
 
 
 class TestPlaybackControllerSkip:
-    """Tests for PlaybackController.skip method."""
+    """A skip fades the picture and the music out together, then ends the song."""
 
-    def test_skip_when_playing(self, test_prefs, mock_mpv):
-        """Test skip when a song is playing."""
-        events = EventSystem()
-        filename_fn = lambda x, remove_youtube_id=True: x
+    @pytest.fixture
+    def threads(self, monkeypatch):
+        """Threads skip() starts, held back so the test decides when the fade runs."""
+        started = []
 
-        pc = PlaybackController(test_prefs, events, filename_fn, mock_mpv)
-        pc.now_playing = "Test Song"
-        pc.is_playing = True
+        class HeldThread:
+            def __init__(self, target, name=None, daemon=None):
+                self.target = target
 
-        result = pc.skip(log_action=True)
+            def start(self):
+                started.append(self)
 
-        assert result is True
-        assert pc.is_playing is False
+        monkeypatch.setattr(pc_module, "threading", SimpleNamespace(Thread=HeldThread))
+        return started
+
+    @pytest.fixture
+    def sleeps(self, monkeypatch):
+        """Every sleep the fade makes, with no waiting; ``on_sleep`` runs inside each."""
+        taken = SimpleNamespace(seconds=[], on_sleep=lambda: None)
+
+        def sleep(seconds):
+            taken.seconds.append(seconds)
+            taken.on_sleep()
+
+        monkeypatch.setattr(pc_module, "time", SimpleNamespace(sleep=sleep))
+        return taken
+
+    @pytest.fixture
+    def pc(self, test_prefs, mock_mpv):
+        controller = PlaybackController(
+            test_prefs, EventSystem(), lambda p, remove_youtube_id=True: p, mock_mpv
+        )
+        controller.now_playing = "Test Song"
+        controller.is_playing = True
+        return controller
 
     def test_skip_when_not_playing(self, test_prefs, mock_mpv):
-        """Test skip when nothing is playing."""
-        events = EventSystem()
-        filename_fn = lambda x, remove_youtube_id=True: x
+        pc = PlaybackController(test_prefs, EventSystem(), lambda p, **kw: p, mock_mpv)
 
-        pc = PlaybackController(test_prefs, events, filename_fn, mock_mpv)
+        assert pc.skip() is False
+        assert pc.timeline.snapshot().since_ending is None
 
-        result = pc.skip()
+    def test_it_returns_at_once_with_the_song_still_playing_and_the_picture_fading(
+        self, pc, mock_mpv, threads
+    ):
+        assert pc.skip() is True
 
-        assert result is False
+        assert pc.is_playing is True
+        mock_mpv.stop.assert_not_called()
+        assert pc.timeline.snapshot().since_ending is not None
+        mock_mpv.tick_overlays.assert_called()  # the fade shows now, not at the next idle frame
+        assert len(threads) == 1
+
+    def test_the_music_steps_down_to_silence_in_twenty_steps_over_a_second(
+        self, pc, mock_mpv, threads, sleeps
+    ):
+        pc.skip()
+        threads[0].target()
+
+        assert [c.args[0] for c in mock_mpv.set_player_volume.call_args_list] == list(
+            range(95, -1, -5)
+        )
+        assert sleeps.seconds == [pytest.approx(0.05)] * 20
+        assert sum(sleeps.seconds) == pytest.approx(1.0)
+
+    def test_the_song_ends_as_skipped_after_the_last_step(self, pc, mock_mpv, threads, sleeps):
+        pc.skip()
+
+        threads[0].target()
+
+        assert pc.is_playing is False
+        calls = [c[0] for c in mock_mpv.mock_calls]
+        assert calls.index("set_player_volume") < calls.index("stop")
+        assert mock_mpv.set_player_volume.call_args_list[-1].args == (0,)
+        mock_mpv.stop.assert_called_once()
+        assert pc.timeline.snapshot().since_ending is None  # end_song cleared it
+
+    def test_a_second_skip_during_the_fade_does_nothing(self, pc, mock_mpv, threads, sleeps):
+        notices = []
+        pc.events.on("notification", lambda *args: notices.append(args))
+
+        assert pc.skip() is True
+        assert pc.skip() is True
+        threads[0].target()
+
+        assert len(threads) == 1
+        assert len(notices) == 1
+        mock_mpv.stop.assert_called_once()
+
+    def test_skipping_by_the_queue_says_nothing(self, pc, threads):
+        notices = []
+        pc.events.on("notification", lambda *args: notices.append(args))
+
+        pc.skip(log_action=False)
+
+        assert notices == []
+        assert len(threads) == 1
+
+    def test_a_song_that_ends_on_its_own_during_the_fade_ends_once(
+        self, pc, mock_mpv, threads, sleeps
+    ):
+        steps = []
+        sleeps.on_sleep = lambda: (
+            steps.append(None),
+            pc.end_song(reason="complete") if len(steps) == 10 else None,
+        )
+        pc.skip()
+
+        threads[0].target()
+
+        mock_mpv.stop.assert_called_once()
+        assert mock_mpv.set_player_volume.call_count == 10  # no more steps once it is gone
+
+    def test_the_next_song_is_left_alone_when_the_skipped_one_ended_on_its_own(
+        self, pc, mock_mpv, threads, sleeps
+    ):
+        def ends_and_the_next_one_starts():
+            if mock_mpv.set_player_volume.call_count == 10:
+                pc.end_song(reason="complete")
+                pc.is_playing = True  # the run loop has started the next song
+
+        sleeps.on_sleep = ends_and_the_next_one_starts
+        pc.skip()
+
+        threads[0].target()
+
+        assert pc.is_playing is True
+        mock_mpv.stop.assert_called_once()
+        assert mock_mpv.set_player_volume.call_count == 10
 
 
 class TestPlaybackControllerPause:
@@ -731,6 +838,13 @@ class TestPlayClockWiring:
         assert seen == [False]  # not started while mpv was still loading
         snap = pc.timeline.snapshot()
         assert (snap.started, snap.play_s) == (True, 7)
+
+    def test_the_screen_stops_being_black_for_the_start_once_the_song_has_started(self, pc):
+        pc.timeline.song_starting()
+
+        self.play(pc)
+
+        assert pc.timeline.snapshot().starting is False
 
     @patch("pikaraoke.lib.playback_controller.os.path.isfile", return_value=True)
     def test_a_start_that_fails_after_the_song_started_is_rolled_back(

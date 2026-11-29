@@ -5,6 +5,7 @@ from __future__ import annotations
 import logging
 import os
 import threading
+import time
 from dataclasses import dataclass
 from datetime import datetime
 from typing import TYPE_CHECKING, Callable
@@ -14,6 +15,7 @@ from flask_babel import _
 from pikaraoke.lib.events import EventSystem
 from pikaraoke.lib.preference_manager import PreferenceManager
 from pikaraoke.lib.song_manager import split_title
+from pikaraoke.lib.tv.layer import BLACK_S
 from pikaraoke.lib.tv.queue_view import QueueView
 from pikaraoke.lib.tv.state import NowSong, OverlayState, ScreenMode
 from pikaraoke.lib.tv.timeline import TvTimeline
@@ -23,6 +25,10 @@ if TYPE_CHECKING:
 
 # The lyric styles a song can play in: karaoke (the .ass file), srt (the captions) or off.
 SUB_MODES = ("karaoke", "srt", "off")
+
+# A skip takes the music from full to silent in this many steps over BLACK_S, as long as the
+# picture takes to fade to black.
+_SKIP_FADE_STEPS = 20
 
 
 def initial_sub_mode(chosen: str, has_ass: bool, has_srt: bool) -> str:
@@ -254,8 +260,7 @@ class PlaybackController:
 
     def end_song(self, reason: str | None = None) -> None:
         """End current song. Must be called with _playback_lock held
-        (check_playback_ended acquires it) or acquires it when called
-        externally (skip, Socket.IO end_song).
+        (the mpv end-of-file callback and the skip fade acquire it).
 
         Args:
             reason: Optional reason for ending (e.g., 'complete', 'skip').
@@ -300,7 +305,10 @@ class PlaybackController:
         logging.debug("Cleanup complete")
 
     def skip(self, log_action: bool = True) -> bool:
-        """Skip the currently playing song.
+        """Skip the currently playing song: music and picture fade out together, then it ends.
+
+        Returns at once; the fade runs on a thread of its own. A second skip during the fade does
+        nothing.
 
         Args:
             log_action: Whether to log and notify about the skip.
@@ -308,19 +316,37 @@ class PlaybackController:
         Returns:
             True if a song was skipped, False if nothing playing.
         """
-        if self.is_playing:
+        if not self.is_playing:
+            logging.warning("Tried to skip, but no file is playing!")
+            return False
+        if self.timeline.song_ending():
             if log_action:
                 self.events.emit(
                     "notification",
                     _("Skip: %s") % self.now_playing,
                     "info",
                 )
-            with self._playback_lock:
+            self.mpv.tick_overlays()
+            threading.Thread(target=self._fade_out_and_end, name="skip-fade", daemon=True).start()
+        return True
+
+    def _fade_out_and_end(self) -> None:
+        """Take the music down over BLACK_S, then end the song as skipped.
+
+        A song that ends on its own first clears the timeline's ending. The song after it may be
+        playing by then, so neither the volume steps nor the end are for it.
+        """
+        for step in range(1, _SKIP_FADE_STEPS + 1):
+            if not self._ending():
+                return
+            self.mpv.set_player_volume(100 - 100 * step // _SKIP_FADE_STEPS)
+            time.sleep(BLACK_S / _SKIP_FADE_STEPS)
+        with self._playback_lock:
+            if self._ending():
                 self.end_song(reason="skip")
-            return True
-        else:
-            logging.warning("Tried to skip, but no file is playing!")
-            return False
+
+    def _ending(self) -> bool:
+        return self.timeline.snapshot().since_ending is not None
 
     def pause(self) -> bool:
         """Toggle pause state of the current song.

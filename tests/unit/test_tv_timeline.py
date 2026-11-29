@@ -1,5 +1,7 @@
 """Tests for the TV timeline: the countdown, the song's play clock and the settings row."""
 
+import pytest
+
 from pikaraoke.lib.tv.timeline import TimelineSnapshot, TvTimeline, mmss, song_key
 
 
@@ -265,3 +267,71 @@ def test_mmss_writes_minutes_and_two_digit_seconds():
         "2:05",
         "59:59",
     ]
+
+
+class TestSongSwitches:
+    """The two ends of a song's fade through black: the start's and a skip's."""
+
+    def test_nothing_is_starting_or_ending_by_default(self):
+        snap = TvTimeline(FakeClock()).snapshot()
+        assert (snap.starting, snap.since_start, snap.since_ending) == (False, 0.0, None)
+
+    def test_the_song_is_starting_until_it_has_started(self):
+        timeline = TvTimeline(FakeClock())
+
+        timeline.song_starting()
+        assert timeline.snapshot().starting is True
+
+        timeline.song_started()
+        assert timeline.snapshot().starting is False
+
+    def test_since_start_counts_wall_seconds_pauses_included(self):
+        clock = FakeClock()
+        timeline = TvTimeline(clock)
+        timeline.song_started()
+        clock.now += 2
+        timeline.paused()
+        clock.now += 3
+
+        snap = timeline.snapshot()
+        assert (snap.since_start, snap.play_s) == (5, 2)
+
+    def test_a_restart_does_not_start_the_fade_in_again(self):
+        clock = FakeClock()
+        timeline = TvTimeline(clock)
+        timeline.song_started()
+        clock.now += 30
+
+        timeline.restarted()
+
+        assert timeline.snapshot().since_start == 30
+
+    def test_the_first_call_to_song_ending_begins_it_and_the_second_does_not(self):
+        clock = FakeClock()
+        timeline = TvTimeline(clock)
+
+        assert timeline.song_ending() is True
+        clock.now += 0.4
+        assert timeline.song_ending() is False
+
+        assert timeline.snapshot().since_ending == pytest.approx(0.4)
+
+    def test_a_skip_during_the_load_is_still_ending_once_the_song_has_started(self):
+        timeline = TvTimeline(FakeClock())
+        timeline.song_starting()
+        timeline.song_ending()
+
+        timeline.song_started()
+
+        assert timeline.snapshot().since_ending is not None
+
+    def test_clearing_the_song_clears_starting_and_ending(self):
+        timeline = TvTimeline(FakeClock())
+        timeline.song_starting()
+        timeline.song_ending()
+
+        timeline.song_cleared()
+
+        snap = timeline.snapshot()
+        assert (snap.starting, snap.since_ending, snap.since_start) == (False, None, 0.0)
+        assert timeline.song_ending() is True  # the next song can be skipped
