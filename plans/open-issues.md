@@ -1473,6 +1473,14 @@ listening sheets are in its `plans/backing-vocal-lines/probes/`).
   draws over the vocal tag. Only full movies with an extreme key and a vocal level reach it.
   Fix shape: fit or shrink the tags against the time's real width (`_settings_row` in
   `during_song.py`). Not seen. Record: `/code-review` of `96e1dec0^..976ee290`, finding 10.
+- **A pause in a song's last second shows no Paused card.** Paused within the last second
+  (or with mpv's position past the duration), the TV holds part-black with no card:
+  `during_song.stage()` returns no card in the last second whatever the pause state, and the
+  end fade holds where the pause caught it. The frame cadence half is fixed (`178612ef`: a
+  paused end fade no longer counts as moving). Open, Ken's call: should a pause there show the
+  Paused card? Suggested: yes, with the black frozen where it is and the card over it, since a
+  pause is when someone wants to see the song's state. Not seen. Record: `/code-review` of
+  `68315644^..8ec977f4`, finding 6.
 
 ## Test suite (Windows box)
 
