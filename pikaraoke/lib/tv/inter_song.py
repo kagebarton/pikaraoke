@@ -32,7 +32,7 @@ from pikaraoke.lib.tv.fonts import W_BLACK, W_BOLD, W_REGULAR
 from pikaraoke.lib.tv.layer import CANVAS_H, CANVAS_W, Z_SCREEN, Layer
 from pikaraoke.lib.tv.queue_view import QueueRow
 from pikaraoke.lib.tv.state import OverlayState
-from pikaraoke.lib.tv.text_fit import fit, text_width, wrap
+from pikaraoke.lib.tv.text_fit import fit, fit_pair, text_width, wrap
 from pikaraoke.lib.tv.timeline import mmss
 
 # The left column: Up next, or the waiting message. It is centred in this box.
@@ -309,7 +309,7 @@ def _row_events(
 
     # A song that is not ready shows dimmed; its slot stays at full strength.
     text_opacity = opacity if ready else opacity * 0.4
-    song = f"{row.song} · {row.artist}" if row.artist else row.song
+    song, artist = fit_pair(row.song, row.artist, text_w, 30, W_REGULAR, W_REGULAR)
     events.append(
         text_event(
             text_x,
@@ -326,7 +326,7 @@ def _row_events(
         text_event(
             text_x,
             top + _ROW_SINGER_H + _ROW_GAP,
-            fit(song, text_w, 30, W_REGULAR),
+            f"{song} · {artist}" if artist else song,
             px=30,
             color=SOFT,
             weight=W_REGULAR,

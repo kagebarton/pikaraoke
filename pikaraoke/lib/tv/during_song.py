@@ -34,7 +34,7 @@ from pikaraoke.lib.tv.fonts import W_BLACK, W_BOLD, W_REGULAR
 from pikaraoke.lib.tv.layer import CANVAS_W, Z_SCREEN, Layer
 from pikaraoke.lib.tv.queue_view import NextSong
 from pikaraoke.lib.tv.state import NowSong, OverlayState, ScreenMode
-from pikaraoke.lib.tv.text_fit import ELLIPSIS, fit, text_width, wrap
+from pikaraoke.lib.tv.text_fit import fit, fit_pair, fit_tail, text_width, wrap
 from pikaraoke.lib.tv.timeline import mmss
 
 # Playing seconds the full card stays up, and the time left at which the up-next card comes. A
@@ -121,11 +121,6 @@ class _Box:
 
 
 # ── Shared pieces ──────────────────────────────────────────────────────────────
-
-
-def _tail(text: str, room: float, px: float, weight: int) -> str:
-    """``text`` cut to ``room``, or "" when not even an ellipsis fits: a line's last part yields."""
-    return fit(text, room, px, weight) if room >= text_width(ELLIPSIS, px, weight) else ""
 
 
 def _time_text(song: NowSong) -> str:
@@ -344,7 +339,7 @@ def _next_line(state: OverlayState, nxt: NextSong, top: float) -> _Box:
     label_w = text_width("NEXT", label_px, W_BOLD, 4 * s)
     singer = fit(nxt.singer, inner - label_w - gap, singer_px, W_BLACK)
     singer_w = text_width(singer, singer_px, W_BLACK)
-    song = _tail(nxt.song, inner - label_w - gap - singer_w - gap, song_px, W_REGULAR)
+    song = fit_tail(nxt.song, inner - label_w - gap - singer_w - gap, song_px, W_REGULAR)
     baseline = top + pad_y + ASCENT * singer_px
     height = 2 * pad_y + singer_px * LINE_BOX
 
@@ -516,10 +511,8 @@ def _small_next(state: OverlayState, nxt: NextSong, top: float) -> _Box:
     avail = 560 * s - 2 * pad_x
     head_w = text_width("Next ", px, W_REGULAR)
     gap_w = text_width(" ", px, W_REGULAR)
-    singer = fit(nxt.singer, avail - head_w, px, W_BLACK)
+    singer, song = fit_pair(nxt.singer, nxt.song, avail - head_w, px, W_BLACK, W_REGULAR)
     singer_w = text_width(singer, px, W_BLACK)
-    room = avail - head_w - singer_w - gap_w
-    song = _tail(nxt.song, room - text_width("· ", px, W_REGULAR), px, W_REGULAR)
     w = (
         2 * pad_x
         + head_w
@@ -581,15 +574,9 @@ def _up_next_card(state: OverlayState, nxt: NextSong, top: float) -> _Box:
 
     suffix = ", you're up next"
     head = fit(nxt.singer, inner - text_width(suffix, head_px, W_BLACK), head_px, W_BLACK) + suffix
-    song = fit(nxt.song, inner, line_px, W_BOLD)
+    song, artist = fit_pair(nxt.song, nxt.artist, inner, line_px, W_BOLD, W_REGULAR)
     song_w = text_width(song, line_px, W_BOLD)
     gap_w = text_width(" ", line_px, W_REGULAR)
-    artist = ""
-    if (
-        nxt.artist
-    ):  # whatever the song leaves; a cut song leaves nothing, so the artist yields first
-        room = inner - song_w - gap_w - text_width("· ", line_px, W_REGULAR)
-        artist = _tail(nxt.artist, room, line_px, W_REGULAR)
     head_top = top + border + pad_y
     line_top = head_top + head_px * LINE_BOX + 6 * s
     height = line_top + line_px * LINE_BOX + pad_y + border - top
