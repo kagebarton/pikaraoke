@@ -32,6 +32,7 @@ from pikaraoke.lib.tv.layer import CANVAS_H, CANVAS_W, Z_SCREEN, Layer
 from pikaraoke.lib.tv.queue_view import QueueRow
 from pikaraoke.lib.tv.state import OverlayState
 from pikaraoke.lib.tv.text_fit import fit, text_width, wrap
+from pikaraoke.lib.tv.timeline import mmss
 
 _REGULAR, _BOLD, _BLACK = 400, 700, 900
 
@@ -80,10 +81,6 @@ def inter_song_layers(state: OverlayState) -> list[Layer]:
     return layers
 
 
-def _mmss(seconds: int) -> str:
-    return f"{seconds // 60}:{seconds % 60:02d}"
-
-
 def _up_next_layer(state: OverlayState) -> Layer:
     nxt = state.queue.up_next
     timeline = state.timeline
@@ -92,7 +89,7 @@ def _up_next_layer(state: OverlayState) -> Layer:
         share = 1.0 - left / length if length > 0 else 1.0
     else:  # the run loop has not started this song's countdown yet
         left, share = float(state.song_countdown), 0.0
-    starts_in = f"Starts in {_mmss(math.ceil(left))}"
+    starts_in = f"Starts in {mmss(math.ceil(left))}"
 
     label_h, singer_px, mic = 36 * LINE_BOX, 150, 104
     singer_x = _COL_X + mic + 28

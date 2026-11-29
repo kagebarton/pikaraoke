@@ -38,7 +38,6 @@ from pikaraoke.lib.queue_manager import QueueManager
 from pikaraoke.lib.singers import SingerRegistry
 from pikaraoke.lib.song_manager import SongManager, split_title
 from pikaraoke.lib.tv.queue_view import QueueView, queue_view
-from pikaraoke.lib.tv.state import QueuedSong
 from pikaraoke.lib.tv.timeline import song_key
 from pikaraoke.lib.youtube_dl import get_youtubedl_version, upgrade_youtubedl
 from pikaraoke.version import __version__ as VERSION
@@ -327,10 +326,6 @@ class Karaoke:
 
         # Wire the overlay state provider so the overlay thread can render the TV screens
         if self.mpv_controller.is_running:
-            self.playback_controller._get_queue_preview = lambda: tuple(
-                QueuedSong(title=item["title"], singer=item["user"])
-                for item in self.queue_manager.upcoming(5)
-            )
             self.playback_controller._get_queue_view = self._build_queue_view
             self.mpv_controller.set_overlay_state_provider(
                 self.playback_controller.build_overlay_state
