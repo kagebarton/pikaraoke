@@ -1481,6 +1481,14 @@ listening sheets are in its `plans/backing-vocal-lines/probes/`).
   Paused card? Suggested: yes, with the black frozen where it is and the card over it, since a
   pause is when someone wants to see the song's state. Not seen. Record: `/code-review` of
   `68315644^..8ec977f4`, finding 6.
+  - **A skip made while paused there stalls the black, then catches up.** The skip's level
+    adds the song's end fade, read from the live time left (which the pause freezes), to the
+    time since the skip began (which keeps counting), so paused with 0.4 s left the black
+    holds still for 0.6 s and only rises over the last 0.4 s, while the music fades steadily.
+    Fix shape: the timeline records the black level when the skip begins and the skip darkens
+    on from that (`screens._black_level`); build it with the ruling above, since both are how
+    a paused last second looks. Not seen. Record: `/code-review` of `99bbfd5b^..178612ef`,
+    finding 8.
 
 ## Test suite (Windows box)
 
