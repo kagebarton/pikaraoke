@@ -1444,3 +1444,102 @@ Differences from the spec, and choices the spec left open (Ken judges each at Ph
   `started` set.
 - Self-review: both commits add layout and timeline logic across several files, so both are pending for
   the `/code-review` of Phases 3-4, which is now due.
+
+### Phase 5: songs fade through black (Claude Sonnet 5.5, 2026-11-29)
+
+Commit `6ecafea7` `feat(tv): songs fade through black at the end and the start; a skip fades the music`,
+on `tv_screens` (HEAD `e3285cda` before it).
+
+Suite: 4962 before, 5016 after (`pytest`, 61 s). Pre-commit on the changed files: all hooks passed (isort
+reformatted one import in `screens.py`, then a clean run). Mutation check on one line only: listing the
+inter-song screen while `starting` fails four tests (the two run-loop frame tests and two screen tests). No
+wider mutation pass.
+
+Tests added: black opacity for a natural end (seven time-lefts), a skip (fading, held, and idle mode before
+`song_cleared`), the start (before the pop, during the load, and over the first second), stepped to twentieths,
+frames wanted around each; the inter-song screen unlisted while `starting` (with a queue and with none); the
+cards gone in the last second and while a skip fades; the timeline's `starting`, `since_start`, `since_ending`
+and `song_ending()` (second call False, a skip during the load, `song_cleared`); the skip thread (20 volume
+steps 95 to 0, 20 sleeps of 0.05 s, `end_song` after the last step, a second skip does nothing, a natural end
+during the fade ends once, the song that follows is left alone); `play()` sets `volume` 100 before `loadfile`;
+`set_player_volume` clamps; the run loop sleeps 0.4 s with `starting` set and the song still in the queue,
+brings the screen back when the queue empties during the fade or `play_file` fails, and the frame between
+`pop_next()` and `play_file` is `{black, corner:clock, corner:address}` with one song and with two.
+
+VM checks (the production box, DISPLAY `:1`; the real-app pass in Xephyr `:7`, 1920 x 1080, libmpv 0.42.0,
+software GL, a throwaway `HOME`, three real library songs as symlinks, `ao=null`, `set_system_volume` stubbed).
+Harnesses and shots are in `/home/ken/projects/pikaraoke/.claude/tv-shots/phase5/` (`phase5_real.py`,
+`phase5_slow.py`, `phase5_skip_paused.py`, `real/`, `slow/`, `paused/`, `paused2/`; local, gitignored).
+
+1. Audio, through `MpvController.play` with the dual-stem graph (Adele, Someone Like You) and
+   `set_player_volume` stepped 95, 90, ... 0 every 50 ms (1.010 s wall), `ao=pcm` (it runs in real time:
+   3.0 s wall read 2.96 s of playback), RMS of 100 ms windows, in dB:
+
+   | Window (s into the wav) | 2.0-5.2 | 5.4 | 5.6 | 5.8 | 6.0 | 6.1 | 6.2 | 6.3 | 6.4 | 6.5 and after |
+   | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+   | RMS (dB) | -17.5 mean | -22.8 | -21.8 | -28.5 | -38.6 | -44.3 | -51.8 | -70.7 | -81.4 | -140 (floor of the read-out, digital zero) |
+
+   The level is 40 dB under the baseline by the 6.3 s window and silent from 6.5 s, about 1.1 s after the
+   first step. After `stop()` and `load_placeholder()` (what `end_song` does) a second `play()` read `volume`
+   100.0 (it was 0.0 before) and its windows ran -19 to -26 dB. A second `play()` without the `stop()` raised
+   an mpv command error (-12) in `audio-add`: not part of the app's sequence, not looked into.
+2. Real app, real time (`phase5_real.py`; `samples.csv` is the overlay state sampled every 50 ms; `t` is
+   seconds since the harness started):
+   - Song start (`song_countdown` 3, `play_file` held 1.0 s by the harness): `starting` at t 3.54 with black
+     1.00 and the inter-song layers gone from the list; `started` at 5.51, so the harness delay plus 0.4 s
+     plus the load took 1.97 s, the load itself about 0.57 s. From `started` black reads 0.95, 0.90 ... 0.05
+     in 20 steps and is 0.00 at since_start 1.01; the full card and the NEXT line are listed from the first
+     step. `a2-black-corners-only.png` (0.5 s after the countdown ran out): black, QR, clock, address, nothing
+     else.
+   - Skip (`pc.skip()` at play_s 20.0): the first sample (0.02 s) has the cards unlisted and `volume` 95;
+     black 0.05 at 0.07 s, 0.50 at 0.49 s, 0.95 at 0.98 s, 1.00 at 1.03 s with `volume` 0; `end_song` ran
+     between that sample and the next (1.09 s) and the next lists the inter-song layers (footer, panel, Up next). 20 volume steps,
+     95 down to 5, then 0.
+   - Natural end (seek to 4 s before the end): cards unlisted at 0.90 s left (the last sample with them had
+     1.02), black 0.05 at 0.90 s left, 0.30 at 0.70, 0.50 at 0.50, 0.65 at 0.34, 0.80 at 0.22, 0.85 at 0.14,
+     the last sample before the song ended; after it the inter-song layers fade in and black is gone.
+     Shots `c1`-`c7`: cards fading as black comes up, then black with the corners.
+3. A shot under software GL takes about 1 s for a bright frame (PNG encoding) and about 0.16 s for a dark
+   one, so shots at fixed offsets in real time land late. The mid-fade pictures come from two other passes:
+   - `phase5_slow.py`: `BLACK_S` set to 6 s in the harness only, so one shot lands inside the fade.
+     `slow/contact-fade.png` is eight shots: Toxic coming up out of black (black 1.00-0.95, 0.85-0.70,
+     0.60-0.50, 0.40-0.20 before and after each call, the full card fading in with it) and Toxic going down
+     in a skip (0.25-0.45, 0.55-0.75, 0.80-0.95; the first, 0.00-0.20, still shows the compact card
+     because the call began at the skip). Each frame is the video darkened evenly, the corners untouched.
+   - `phase5_skip_paused.py`: a real-time skip over a paused frame, mean luminance of the middle of the
+     picture against a baseline. With the first shot called at the skip: 174.17 against 174.17 (the frame was
+     taken before black started). With it called 0.45 s after the skip: 105.31 against 175.52, a ratio of
+     0.60 at black 0.40-0.45.
+   - One shot is not explained: in the first real-time pass `b1-skip-plus-0.5.png` (call began 0.45 s after
+     the skip, playing, not paused) shows the video at full brightness with the corners and no cards, where
+     the sampler had black at 0.45. The paused pass at the same offset and the slow pass both show the
+     black. The strings the overlay thread sent in the paused pass carry the black rect from 0.05 s to the end.
+
+Departures from the spec, and choices it left open:
+
+- The run loop's start sequence is `Karaoke._start_next_song`, called from `run`; the sleep is `FADE_S`
+  (0.4 s). `conftest.py` binds it on `MockKaraoke` and gives `MockPlaybackController` a `refresh_overlays`.
+- The skip thread checks before every volume step, and again under the lock before `end_song`, that the
+  timeline is still ending. The spec relied on `end_song`'s `is_playing` guard; that guard does not cover a
+  natural end followed by the next song starting inside the fade (a countdown of 0 gives 0.4 s plus the load),
+  because the thread would then end the new song and set its volume to 0.
+- `skip()` emits its notification and starts the thread only when `song_ending()` is True, and calls
+  `tick_overlays()` so the fade does not wait for the idle cadence; the spec does not say a second skip is
+  silent.
+- The black layer is listed when its level is above 0, not "whenever `starting` or `since_ending` is set":
+  the first frame of a skip (level 0) draws nothing either way.
+- Frames speed up to 50 ms from 1.3 s before a natural end (`_BLACK_LEAD_S`, a little over the 250 ms idle
+  cadence), so the first step is not late. The spec is silent.
+- `NowSong.time_left` (infinite while the duration is unknown) replaces three copies of
+  `duration - position`. The compact card's `min(1.0, ...)` on the progress share and its test are removed:
+  no card shows in the last second, so the share cannot reach 1.
+- `TvTimeline._started` became `_started_at`, which also gives `since_start`; `song_started()` after a skip
+  during the load leaves the ending alone.
+- `test_tv_during_song.state()` sets `since_start` to the play clock, so a mid-song state is not read as
+  "just started".
+- Not done: the stepped steps of the natural end follow mpv's `time-pos`, which repeats a value on some
+  samples (0.86 twice, 0.70 twice); the black layer repeats with it.
+
+Self-review: the commit adds timeline state, a thread, a lock-order change (`skip` no longer takes
+`_playback_lock` itself) and a run-loop change across several files, so it is pending for the `/code-review` of
+Phase 5, which covers `68315644^..HEAD` (Phases 3-4 and their review, then this).
