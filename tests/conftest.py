@@ -40,6 +40,9 @@ class MockPlaybackController:
             return True
         return False
 
+    def refresh_overlays(self) -> None:
+        pass
+
     def reset_now_playing(self) -> None:
         self.now_playing = None
         self.now_playing_filename = None
@@ -173,6 +176,7 @@ class MockKaraoke:
     reset_now_playing_notification = Karaoke.reset_now_playing_notification
     run = Karaoke.run
     _count_down = Karaoke._count_down
+    _start_next_song = Karaoke._start_next_song
     _build_queue_view = Karaoke._build_queue_view
 
 

@@ -380,6 +380,7 @@ class MpvController:
             with self._lock:
                 p.pause = False  # also clear MPV's pause property (pause-on-start fix)
                 self.is_paused = False
+            p.volume = 100  # a skip's fade left it at 0
             self.position = 0.0
 
             # Reset duration alongside the readiness event: if _on_duration never
@@ -831,6 +832,15 @@ class MpvController:
         except Exception as e:
             log.warning("Failed to read system volume (%s); assuming 100", e)
         return 100
+
+    @_safe
+    def set_player_volume(self, percent: int) -> None:
+        """Set mpv's own volume (0-100), which only a skip's music fade moves.
+
+        The master volume is the system mixer (``set_system_volume``), so ``play`` puts this back
+        to 100 for every song.
+        """
+        self._player.volume = max(0, min(100, percent))
 
     def set_system_volume(self, percent: int) -> None:
         """Set system volume (0-100)."""

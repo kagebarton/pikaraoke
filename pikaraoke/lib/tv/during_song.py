@@ -31,7 +31,7 @@ from pikaraoke.lib.tv.draw import (
     text_event,
 )
 from pikaraoke.lib.tv.fonts import W_BLACK, W_BOLD, W_REGULAR
-from pikaraoke.lib.tv.layer import CANVAS_W, Z_SCREEN, Layer
+from pikaraoke.lib.tv.layer import BLACK_S, CANVAS_W, Z_SCREEN, Layer
 from pikaraoke.lib.tv.queue_view import NextSong
 from pikaraoke.lib.tv.state import NowSong, OverlayState, ScreenMode
 from pikaraoke.lib.tv.text_fit import fit, fit_pair, fit_tail, text_width, wrap
@@ -57,9 +57,12 @@ class Stage:
 
 
 def stage(state: OverlayState) -> Stage | None:
-    """The boxes to show over the song, or None when there are none (hidden, or not playing yet)."""
+    """The boxes to show over the song, or None when there are none (hidden, not playing yet, or
+    the song is on its way to black)."""
     song, timeline = state.song, state.timeline
     if song is None or state.hide_now_playing or not timeline.started:
+        return None
+    if timeline.since_ending is not None or song.time_left <= BLACK_S:
         return None
     duration, paused = song.duration, state.mode is ScreenMode.PAUSED
     has_next = state.queue.up_next is not None
@@ -71,7 +74,7 @@ def stage(state: OverlayState) -> Stage | None:
         up_next = has_next and second_half
     else:
         full = paused or timeline.play_s < FULL_S
-        up_next = has_next and duration > 0 and duration - song.position <= UP_NEXT_S
+        up_next = has_next and song.time_left <= UP_NEXT_S
     return Stage("full" if full else "compact", next_line=has_next and not up_next, up_next=up_next)
 
 
@@ -402,7 +405,8 @@ def _compact_card(state: OverlayState, song: NowSong, top: float) -> _Box:
     row_h = (8 * s + _tag_height(_ROW_TAG_PX * s, s)) * progress
     height = pad_top + head_h + 2 * s + artist_h + row_h + pad_bottom
     line2_top = top + pad_top + head_h + 2 * s
-    share = min(1.0, max(0.0, song.position / song.duration)) if song.duration > 0 else 0.0
+    # stage() shows no card in the last second, so the share stays under 1.
+    share = max(0.0, song.position / song.duration) if song.duration > 0 else 0.0
 
     def draw(opacity: float) -> list[str]:
         events = [
