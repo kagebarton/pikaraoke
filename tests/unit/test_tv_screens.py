@@ -7,7 +7,7 @@ import pytest
 from pikaraoke.lib.tv.layer import Z_CORNERS, Z_SCREEN
 from pikaraoke.lib.tv.screens import compute_layers, qr_placement
 from pikaraoke.lib.tv.state import OverlayState, ScreenMode
-from pikaraoke.lib.tv.text_fit import text_width
+from pikaraoke.lib.tv.text_fit import ELLIPSIS, text_width
 
 BOLD, REGULAR = 700, 400
 URL = "http://pikaraoke.local:5555"
@@ -130,6 +130,23 @@ class TestCornerLook:
         pill, label, url = layers_by_key()["corner:address"].draw(0.5)
         assert "\\1a&HCC&" in pill  # 40% x 50% = 20%
         assert "\\1a&H80&" in label and "\\1a&H80&" in url
+
+    def test_a_url_too_long_for_the_room_beside_the_clock_is_cut(self):
+        long_url = "http://karaoke-livingroom.local:5555"
+        clock, _ = layers_by_key(server_url=long_url, overlay_scale=2.0)["corner:clock"].draw(1.0)
+        pill, _, url = layers_by_key(server_url=long_url, overlay_scale=2.0)["corner:address"].draw(
+            1.0
+        )
+        clock_x, _, clock_w, _ = pill_box(clock)
+        assert url.endswith(ELLIPSIS)
+        assert pill_box(pill)[0] >= clock_x + clock_w + 16 * 2.0 - 0.01
+
+    def test_with_the_clock_hidden_the_url_gets_the_whole_width(self):
+        long_url = "http://karaoke-livingroom.local:5555"
+        _, _, url = layers_by_key(server_url=long_url, overlay_scale=2.0, hide_clock=True)[
+            "corner:address"
+        ].draw(1.0)
+        assert url.endswith(long_url)
 
     def test_the_url_is_escaped(self):
         _, _, url = layers_by_key(server_url="http://x/{evil}")["corner:address"].draw(1.0)

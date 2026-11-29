@@ -63,8 +63,11 @@ def counting(state: OverlayState) -> bool:
     )
 
 
-def inter_song_layers(state: OverlayState) -> list[Layer]:
-    """The layers of the screen between songs, for the queue ``state`` holds."""
+def inter_song_layers(state: OverlayState, *, show_footer: bool) -> list[Layer]:
+    """The layers of the screen between songs, for the queue ``state`` holds.
+
+    ``show_footer`` is False when a corner would cover the footer logo (a big ``overlay_scale``).
+    """
     view = state.queue
     if view.up_next is not None:
         layers = [_up_next_layer(state)]
@@ -76,7 +79,8 @@ def inter_song_layers(state: OverlayState) -> list[Layer]:
     if view.rows:
         title = "AFTER THAT" if view.up_next is not None else "IN THE QUEUE"
         layers.append(_panel_layer(state, title))
-    layers.append(_footer_layer())
+    if show_footer:
+        layers.append(_footer_layer())
     return layers
 
 
@@ -336,13 +340,23 @@ def _row_events(
     return events
 
 
+_FOOTER_ICON, _FOOTER_GAP, _FOOTER_PX, _FOOTER_SPACING = 52, 14, 38, -1
+
+
+def footer_box() -> tuple[float, float, float, float]:
+    """(x, y, width, height) of the footer logo and wordmark: the logo's box, the text inside it."""
+    word_w = sum(  # drawn as two texts, so measured as two
+        text_width(word, _FOOTER_PX, W_BLACK, _FOOTER_SPACING) for word in ("gpu", "karaoke")
+    )
+    w = _FOOTER_ICON + _FOOTER_GAP + word_w
+    return (CANVAS_W - w) / 2, CANVAS_H - _FOOTER_BOTTOM - _FOOTER_ICON, w, _FOOTER_ICON
+
+
 def _footer_layer() -> Layer:
     """The small logo and wordmark at the bottom centre."""
-    icon, gap, px, spacing = 52, 14, 38, -1
+    icon, gap, px, spacing = _FOOTER_ICON, _FOOTER_GAP, _FOOTER_PX, _FOOTER_SPACING
     gpu_w = text_width("gpu", px, W_BLACK, spacing)
-    word_w = gpu_w + text_width("karaoke", px, W_BLACK, spacing)
-    x = (CANVAS_W - (icon + gap + word_w)) / 2
-    top = CANVAS_H - _FOOTER_BOTTOM - icon
+    x, top, _, _ = footer_box()
     text_top = top + (icon - px * LINE_BOX) / 2
 
     def draw(opacity: float) -> list[str]:
