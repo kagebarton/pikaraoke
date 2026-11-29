@@ -1,5 +1,6 @@
 """The TV screens as layers: which layers a state wants, and where the corners sit."""
 
+import dataclasses
 import re
 
 import pytest
@@ -277,6 +278,44 @@ class TestBlackLayer:
 
     def test_hiding_the_cards_does_not_hide_the_black(self):
         assert self.level(self.playing(since_ending=0.5, hide_now_playing=True)) > 0
+
+    def skipped_at(self, position: float, since_start: float = 50.0) -> list[float]:
+        """The black level every 50 ms for 1.25 s from a skip made at ``position``."""
+        return [
+            self.level(self.playing(position + t, since_start=since_start + t, since_ending=t))
+            for t in (step * 0.05 for step in range(25))
+        ]
+
+    @pytest.mark.parametrize(
+        ("at_skip", "first"),
+        [
+            (dict(position=0.3, since_start=0.3), 0.7),  # the video still fading in
+            (dict(position=199.8), 0.8),  # the song playing out its last fade
+        ],
+    )
+    def test_a_skip_during_another_fade_darkens_on_from_where_it_was(self, at_skip, first):
+        levels = self.skipped_at(**at_skip)
+
+        assert levels[0] == pytest.approx(first, abs=0.003)
+        assert levels == sorted(levels)  # never lighter, so the video never flashes back
+        assert levels[-1] == 1
+
+    def test_a_skip_during_the_load_stays_black_once_the_song_has_started(self):
+        # Skipped 0.2 s before the load finished: started 0.2 s after since_ending began.
+        for t in (0.2, 0.3, 0.6, 1.0):
+            st = self.playing(position=t - 0.2, since_start=t - 0.2, since_ending=t)
+            assert self.level(st) == 1
+
+    def test_a_paused_song_near_its_end_wants_no_fast_frames(self):
+        paused = self.playing(position=199.5)
+        paused = dataclasses.replace(paused, mode=ScreenMode.PAUSED)
+        assert self.level(paused) == pytest.approx(0.5, abs=0.003)
+        assert compute_layers(paused).animating is False
+
+    def test_a_song_past_its_end_wants_no_fast_frames(self):
+        st = self.playing(position=200.4)
+        assert self.level(st) == 1
+        assert compute_layers(st).animating is False
 
 
 class TestWhileTheSongStarts:
