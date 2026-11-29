@@ -170,22 +170,29 @@ def _black_level(state: OverlayState) -> tuple[float, bool]:
     """How far the screen is faded to black, 0-1 in 50 ms steps, and whether that is changing.
 
     Black is total from the moment a song starts to load until it has started, and from there
-    it lifts over BLACK_S. A skip fades it in over BLACK_S and holds it until the song is gone,
-    so the video cannot flash back between the two. A song that plays to its end fades it in over
-    the last BLACK_S. Anywhere else the video shows.
+    it lifts over BLACK_S. A song that plays to its end fades it in over the last BLACK_S. A skip
+    darkens it at the same pace from wherever those had it when the skip began, and holds it until
+    the song is gone, so the video never flashes back. Anywhere else the video shows.
     """
     timeline, song = state.timeline, state.song
     if timeline.starting:
         return 1.0, False
-    if timeline.since_ending is not None:
-        level, moving = timeline.since_ending / BLACK_S, timeline.since_ending < BLACK_S
-    elif song is None:
-        level, moving = 0.0, False
+    skipped = timeline.since_ending
+    # The song's own fades, in seconds into BLACK_S, as they stood when the skip began (now if none).
+    back = skipped or 0.0
+    lifting = (
+        BLACK_S - (timeline.since_start - back) if song is not None and timeline.started else 0.0
+    )
+    ending = BLACK_S - (song.time_left + back) if song is not None else 0.0
+    if skipped is not None:
+        level = min(max(lifting, ending, 0.0) + skipped, BLACK_S)
+        moving = level < BLACK_S
     else:
-        lifting = BLACK_S - timeline.since_start if timeline.started else 0.0
-        level = max(lifting, BLACK_S - song.time_left) / BLACK_S
-        moving = lifting > 0 or song.time_left <= BLACK_S + _BLACK_LEAD_S
-    return round(min(max(level, 0.0), 1.0) * BLACK_STEPS) / BLACK_STEPS, moving
+        level = max(lifting, ending)
+        # A paused song's end fade holds still, and one past its end has nothing left to move.
+        near_end = song is not None and 0 < song.time_left <= BLACK_S + _BLACK_LEAD_S
+        moving = lifting > 0 or near_end and state.mode is not ScreenMode.PAUSED
+    return round(min(max(level / BLACK_S, 0.0), 1.0) * BLACK_STEPS) / BLACK_STEPS, moving
 
 
 def _black_layer(level: float) -> Layer:
