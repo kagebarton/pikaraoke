@@ -777,9 +777,8 @@ Stage 4, after `queue_phone` lands, side by side:
 - ~~`browse_phone` Phase 1, after GATE N.~~ Landed 2026-11-24 (see Stage 1).
 - ~~`processing_phone` (`f28d582`), after its open question on group order under All is ruled.~~
   Landed on `dev` 2026-11-28 (`06eca57f`..`97d4fd02`, eight code commits and one open-issues
-  commit as copies; the catalog pass regenerated on `dev` as `7c14922d`; 4759 passed). The
-  branch `processing_phone` still carries the plan and its Results log until it is retired as
-  a tag.
+  commit as copies; the catalog pass regenerated on `dev` as `7c14922d`; 4759 passed). Retired
+  as `archive/processing_phone` 2026-11-28; the plan and its Results log are on the tag.
 - ~~Search Part 3 (L12, L13), after Parts 1-2 land too (`download_modal_speed` is on `dev`
   already): it restyles the dialog's controls. Spec'd 2026-11-24 on tag `archive/search_phone`
   (`7d111ce9`).~~ Landed on `dev` 2026-11-27 (`35e9904a`..`076a8fab`, ten code commits as
@@ -990,7 +989,8 @@ The "Small gaps inside the v2 group" above were ruled 2026-11-18 (S1-S4 in `plan
 ## Processing page: review findings (on `dev`)
 
 From `/code-review high 1da370a9..46469ee9` (2026-11-28); the rest were fixed in `526d37f0`
-(on `dev` as `beb4898f`).
+(on `dev` as `beb4898f`). The range and the Results log are in `plans/processing-phone.md` on
+tag `archive/processing_phone`.
 
 - **Opening a job row by keyboard drops focus to the top of the page.** The open flag is part
   of a row's state key, so `syncList` replaces the whole row element, chevron included, and the
@@ -999,6 +999,19 @@ From `/code-review high 1da370a9..46469ee9` (2026-11-28); the rest were fixed in
   toggle `is-open`, `aria-expanded` and the detail in place, or put focus back on the new
   row's chevron after the rebuild. It touches how the list redraws, so not done in the review
   fixes. Not ruled.
+- **Song Info and Delete for a file name that isn't UTF-8 reach a path no file has.**
+  `_page_rows` (`routes/processing.py`) builds `info_url` and `delete_url` from the path's
+  bytes, so the page no longer throws in `encodeURIComponent` and the list no longer freezes.
+  But Flask's query decoding hands the route a byte that isn't valid UTF-8 as a literal `%E9`
+  (checked 2026-11-28 with the test client), not the byte, so `/info` gets a path that is not
+  in the library and answers 400, and `/files/delete`, which has no library check, passes that
+  path to `song_manager.delete` (not run; expected to flash an error). `TestSongLinks` only
+  checks the link is built, not that a route reads it back. The Library tools lists
+  (`songs` in `routes/library.py`) build their Song Info links the same way. Fix shape:
+  one helper that turns the query's `%XX` back into bytes with `surrogateescape`, used by
+  `library_song` and `delete_file`. It changes how three routes read `song`, and such names
+  only come from files put in the library by hand, so not done. Found 2026-11-28 reading
+  `beb4898f` after the landing, not by the `/code-review`. Not ruled.
 
 ## Queue page: review findings (on `dev`)
 
