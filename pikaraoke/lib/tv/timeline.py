@@ -1,5 +1,5 @@
-"""What the TV screens need to know about time: the countdown before each song, and the song's
-play clock.
+"""What the TV screens need to know about time: the countdown before each song, the song's play
+clock, and the settings row that grows under the compact card when the key or vocals change.
 
 The run loop and the playback controller tell the timeline when things happen; the overlay thread
 reads ``snapshot()`` for every frame. Times are stored as deadlines and start points on a
@@ -12,7 +12,15 @@ from __future__ import annotations
 import threading
 import time
 from dataclasses import dataclass
-from typing import Any, Callable
+from typing import Any, Callable, Literal
+
+# The settings row grows over ROW_S, holds ROW_HOLD_S from the last change, and shrinks over ROW_S.
+# Its progress moves in ROW_STEPS steps (one per 50 ms, like every fade) so frames are few and exact.
+ROW_S = 0.4
+ROW_HOLD_S = 4.0
+ROW_STEPS = 8
+
+Setting = Literal["key", "vocals"]
 
 
 def mmss(seconds: int) -> str:
@@ -39,6 +47,8 @@ class TimelineSnapshot:
     countdown_s: float = 0.0  # how long it was set for
     started: bool = False  # the song has loaded and is playing; false while it loads
     play_s: float = 0.0  # seconds the song has played since it started or was restarted
+    row_progress: float = 0.0  # how far the settings row has grown, 0-1, in steps of 1/ROW_STEPS
+    row_changed: Setting | None = None  # which setting changed last while the row is up, else None
 
 
 class TvTimeline:
@@ -51,6 +61,11 @@ class TvTimeline:
         self._started = False
         self._played = 0.0  # playing seconds banked when the play clock last stopped
         self._running_since: float | None = None  # when the play clock last started; None if not
+        # The row: grown from _row_since (back-dated when it grew from partway), held until
+        # _row_hold_until, then shrunk. _row_changed is the setting the highlight is on.
+        self._row_since = 0.0
+        self._row_hold_until = 0.0
+        self._row_changed: Setting | None = None
 
     def start_countdown(self, key: str, seconds: float) -> None:
         """Count ``seconds`` down for the song ``key`` names, replacing any countdown running."""
@@ -67,6 +82,7 @@ class TvTimeline:
             self._started = True
             self._played = 0.0
             self._running_since = self._clock()
+            self._row_changed = None
 
     def paused(self) -> None:
         """Stop the play clock, keeping what it has counted."""
@@ -87,12 +103,35 @@ class TvTimeline:
             self._played = 0.0
             self._running_since = self._clock()
 
+    def setting_changed(self, which: Setting) -> None:
+        """The key or the vocal level changed: the row grows, or grows on from where it is.
+
+        Each further change holds the row another ROW_HOLD_S, and one made while it shrinks turns
+        it back to growing from the progress it has.
+        """
+        with self._lock:
+            now = self._clock()
+            progress, _ = self._row(now)
+            self._row_since = now - progress * ROW_S
+            self._row_hold_until = now + ROW_HOLD_S
+            self._row_changed = which
+
     def song_cleared(self) -> None:
         """No song is playing or loading any more."""
         with self._lock:
             self._started = False
             self._played = 0.0
             self._running_since = None
+            self._row_changed = None
+
+    def _row(self, now: float) -> tuple[float, Setting | None]:
+        """(how far the row has grown, 0-1 and not yet stepped, and its setting; None once gone)."""
+        if self._row_changed is None:
+            return 0.0, None
+        if now <= self._row_hold_until:
+            return min(1.0, (now - self._row_since) / ROW_S), self._row_changed
+        progress = 1.0 - (now - self._row_hold_until) / ROW_S
+        return (progress, self._row_changed) if progress > 0 else (0.0, None)
 
     def snapshot(self) -> TimelineSnapshot:
         with self._lock:
@@ -101,8 +140,12 @@ class TvTimeline:
             started = self._started
             running = 0.0 if self._running_since is None else now - self._running_since
             play_s = self._played + running
+            progress, changed = self._row(now)
+        row_progress = round(progress * ROW_STEPS) / ROW_STEPS
         if countdown is None:
-            return TimelineSnapshot(started=started, play_s=play_s)
+            return TimelineSnapshot(
+                started=started, play_s=play_s, row_progress=row_progress, row_changed=changed
+            )
         key, deadline, seconds = countdown
         return TimelineSnapshot(
             countdown_key=key,
@@ -110,4 +153,6 @@ class TvTimeline:
             countdown_s=seconds,
             started=started,
             play_s=play_s,
+            row_progress=row_progress,
+            row_changed=changed,
         )

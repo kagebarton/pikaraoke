@@ -833,3 +833,50 @@ class TestNowSongInTheOverlayState:
         pc.is_playing = True
         pc.now_playing = None
         assert pc.build_overlay_state().song is None
+
+
+class TestSettingChangesReachTheTimeline:
+    """A key or vocal change grows the settings row; a repeat of the same value does not."""
+
+    @pytest.fixture
+    def pc(self, tmp_path, mock_mpv):
+        prefs = PreferenceManager(str(tmp_path / "config.ini"))
+        controller = PlaybackController(
+            prefs, EventSystem(), lambda p, remove_youtube_id=True: p, mock_mpv
+        )
+        controller.is_playing = True
+        controller.now_playing = "Artist - Title"
+        controller.now_playing_transpose = 2
+        controller.now_playing_vocal_volume = 0.4
+        controller.now_playing_dual_stem = True
+        return controller
+
+    def changed(self, pc):
+        return pc.timeline.snapshot().row_changed
+
+    def test_a_new_key_is_a_key_change(self, pc):
+        pc.set_pitch(3)
+        assert self.changed(pc) == "key"
+
+    def test_the_same_key_again_is_not(self, pc):
+        pc.set_pitch(2)
+        assert self.changed(pc) is None
+
+    def test_a_new_vocal_level_is_a_vocals_change(self, pc):
+        pc.set_vocal_volume(0.7)
+        assert self.changed(pc) == "vocals"
+
+    def test_the_same_vocal_level_again_is_not(self, pc):
+        pc.set_vocal_volume(0.4)
+        assert self.changed(pc) is None
+
+    def test_a_song_with_one_track_has_no_vocal_level_to_change(self, pc):
+        pc.now_playing_dual_stem = False
+        pc.set_vocal_volume(0.7)
+        assert self.changed(pc) is None
+
+    def test_nothing_changes_when_no_song_is_playing(self, pc):
+        pc.is_playing = False
+        pc.set_pitch(5)
+        pc.set_vocal_volume(0.9)
+        assert self.changed(pc) is None

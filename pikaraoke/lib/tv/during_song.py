@@ -4,7 +4,8 @@ multiplied by ``overlay_scale``; a CSS ``line-height: normal`` is Lato's 1.2.
 
 ``stage`` decides which boxes show, from the state alone. Each box is a layer of its own, so a
 change of stage crossfades, and what changes inside a box (the time, the progress) is redrawn in
-place.
+place. A key or vocal change grows the compact card by a row of settings: the same layer, taller,
+so whatever sits under it moves down with it.
 """
 
 from __future__ import annotations
@@ -44,6 +45,7 @@ FULL_S, UP_NEXT_S, SHORT_S = 15.0, 30.0, 45.0
 _BACKING = 0.7  # black behind every card but the up-next one
 _UP_NEXT_BACKING = 0.75
 _STACK_GAP = 8  # between the boxes of the stack
+_ROW_TAG_PX = 26  # the compact card's tags, a little under the full card's 28
 
 
 @dataclass(frozen=True)
@@ -69,6 +71,15 @@ def stage(state: OverlayState) -> Stage | None:
     has_next = state.queue.up_next is not None
     up_next = has_next and duration > 0 and duration - song.position <= up_s
     return Stage("full" if full else "compact", next_line=has_next and not up_next, up_next=up_next)
+
+
+def row_moving(state: OverlayState) -> bool:
+    """Whether the settings row is up (growing, held or shrinking), so frames must keep coming.
+
+    Held rows count: the shrink begins at a time no event announces, and a frame at the idle
+    cadence could start it 250 ms late.
+    """
+    return state.timeline.row_changed is not None
 
 
 def during_song_layers(state: OverlayState) -> list[Layer]:
@@ -130,9 +141,18 @@ def _tag_width(text: str, px: float, s: float) -> float:
 
 
 def _tag_events(
-    x: float, y: float, text: str, px: float, s: float, color: str, opacity: float
+    x: float,
+    y: float,
+    text: str,
+    *,
+    px: float,
+    s: float,
+    color: str,
+    opacity: float,
+    ink: float = 1.0,
+    clip: str | None = None,
 ) -> list[str]:
-    """One setting tag: a pale rounded box with its text, padding 4 / 10."""
+    """One setting tag: a pale rounded box with its text (at ``ink`` of the opacity), 4 / 10 pad."""
     return [
         shape_event(
             x,
@@ -140,8 +160,18 @@ def _tag_events(
             rrect_path(_tag_width(text, px, s), 8 * s + px * LINE_BOX, 10 * s),
             WHITE,
             0.14 * opacity,
+            clip=clip,
         ),
-        text_event(x + 10 * s, y + 4 * s, text, px=px, color=color, weight=_BOLD, opacity=opacity),
+        text_event(
+            x + 10 * s,
+            y + 4 * s,
+            text,
+            px=px,
+            color=color,
+            weight=_BOLD,
+            opacity=opacity * ink,
+            clip=clip,
+        ),
     ]
 
 
@@ -256,7 +286,7 @@ def _settings_row(
         events: list[str] = []
         tag_x = x
         for _, text in tags:
-            events += _tag_events(tag_x, top, text, px, s, WHITE, opacity)
+            events += _tag_events(tag_x, top, text, px=px, s=s, color=WHITE, opacity=opacity)
             tag_x += _tag_width(text, px, s) + 10 * s
         right_x = x + inner - right_w
         if paused:
@@ -361,7 +391,12 @@ def _compact_card(state: OverlayState, song: NowSong, top: float) -> _Box:
 
     title = fit(song.song, inner - 20 * s - block_w, title_px, _BLACK)
     artist = fit(song.artist, inner - 16 * s - time_w, artist_px, _REGULAR) if song.artist else ""
-    height = pad_top + head_h + 2 * s + artist_h + pad_bottom
+    # The settings row grows the card: 8 px under line two (the flex gap and the row's margin),
+    # then the tags, as much of it as the timeline says.
+    progress, changed = state.timeline.row_progress, state.timeline.row_changed
+    tags_h = 8 * s + _ROW_TAG_PX * s * LINE_BOX  # a tag: 4 px padding above and below its text
+    row_h = (8 * s + tags_h) * progress
+    height = pad_top + head_h + 2 * s + artist_h + row_h + pad_bottom
     line2_top = top + pad_top + head_h + 2 * s
     share = min(1.0, max(0.0, song.position / song.duration)) if song.duration > 0 else 0.0
 
@@ -409,9 +444,48 @@ def _compact_card(state: OverlayState, song: NowSong, top: float) -> _Box:
                     opacity=opacity,
                 )
             )
+        if progress > 0:
+            events += _compact_tags(
+                song,
+                changed,
+                x + pad_x,
+                line2_top + artist_h + 8 * s,
+                s,
+                opacity * progress,
+                rrect_path(w, height, 10 * s, dx=x, dy=top),
+            )
         return events + _progress_strip(x, top, w, height, 10 * s, share, 6 * s, opacity)
 
     return _Box(height, draw)
+
+
+def _compact_tags(
+    song: NowSong,
+    changed: str | None,
+    x: float,
+    top: float,
+    s: float,
+    opacity: float,
+    clip: str,
+) -> list[str]:
+    """The key and vocal tags under the compact card: the one that changed in amber, the other
+    dimmer. Clipped to the card, so a row only partly grown does not spill out of it."""
+    events: list[str] = []
+    for which, text in _setting_tags(song):
+        hit = which == changed
+        events += _tag_events(
+            x,
+            top,
+            text,
+            px=_ROW_TAG_PX * s,
+            s=s,
+            color=AMBER if hit else SOFT,
+            opacity=opacity,
+            ink=1.0 if hit else 0.7,
+            clip=clip,
+        )
+        x += _tag_width(text, _ROW_TAG_PX * s, s) + 10 * s
+    return events
 
 
 def _progress_strip(

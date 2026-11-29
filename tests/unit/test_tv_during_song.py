@@ -4,7 +4,7 @@ import re
 
 import pytest
 
-from pikaraoke.lib.tv.during_song import Stage, during_song_layers, stage
+from pikaraoke.lib.tv.during_song import Stage, during_song_layers, row_moving, stage
 from pikaraoke.lib.tv.layer import CANVAS_W, Z_SCREEN
 from pikaraoke.lib.tv.queue_view import NextSong, QueueView
 from pikaraoke.lib.tv.screens import compute_layers
@@ -553,3 +553,152 @@ class TestScaleMarginAndFade:
         events = full.draw(0.5)
         assert "\\1a&HA6&" in events[0]
         assert all("\\1a&H80&" in e for e in events if "\\fnLato Black" in e)
+
+
+# ── The settings row on the compact card ───────────────────────────────────────
+
+
+def with_row(progress, changed, play_s=102.0, song=None, **kwargs) -> OverlayState:
+    """A song with the settings row ``progress`` grown for a ``changed`` setting."""
+    song = song or now_song(position=play_s)
+    timeline = TimelineSnapshot(
+        started=True, play_s=play_s, row_progress=progress, row_changed=changed
+    )
+    return state(play_s=play_s, song=song, timeline=timeline, **kwargs)
+
+
+ROW_FULL = 8 + 8 + 26 * 1.2  # the gap under line two (2 + 6), then the tags at 26 px
+
+
+class TestSettingsRow:
+    def compact(self, progress, changed="key", **kwargs):
+        return layers_by_key(with_row(progress, changed, **kwargs))["compact"]
+
+    def test_the_card_grows_by_the_row_as_far_as_it_has_progressed(self):
+        base = backing(layers_by_key(at(102))["compact"])[3]
+        for progress in (0.0, 0.25, 0.5, 1.0):
+            assert backing(self.compact(progress))[3] == approx(base + ROW_FULL * progress)
+
+    def test_a_row_with_no_progress_draws_no_tags_and_leaves_the_card_alone(self):
+        plain = layers_by_key(at(102))["compact"].draw(1.0)
+        assert self.compact(0.0).draw(1.0) == plain
+
+    def test_the_grown_card_has_a_tag_for_the_key_and_one_for_the_vocal_level(self):
+        listed = texts(self.compact(1.0))
+        assert listed[-2:] == ["Key +2", "Original Vocals 40%"]
+        assert event_with(self.compact(1.0), "Key +2") and font_size(
+            event_with(self.compact(1.0), "Key +2")
+        ) == approx(26 * 1.2)
+
+    def test_the_tags_sit_8_px_under_line_two_inside_the_card(self):
+        compact = self.compact(1.0)
+        x, y, w, h = backing(compact)
+        key = event_with(compact, "Key +2")
+        line_two = y + 6 + 36 * 1.2 + 2
+        assert pos(key) == (approx(x + 12 + 10), approx(line_two + 28 * 1.2 + 8 + 4))
+        assert pos(key)[1] + 26 * 1.2 < y + h - 12  # clear of the strip's padding
+
+    def test_the_second_tag_follows_the_first_10_px_on(self):
+        compact = self.compact(1.0)
+        x = backing(compact)[0]
+        second = event_with(compact, "Original Vocals 40%")
+        first_w = text_width("Key +2", 26, BOLD) + 20
+        assert pos(second)[0] == approx(x + 12 + first_w + 10 + 10)
+
+    def test_the_tag_that_changed_is_amber_and_the_other_a_dimmer_soft_grey(self):
+        key, vocals = (
+            event_with(self.compact(1.0, "key"), t) for t in ("Key +2", "Original Vocals 40%")
+        )
+        assert "\\c&H0EB7F1&" in key and "\\1a&H00&" in key
+        assert "\\c&HE0DEDB&" in vocals and "\\1a&H4D&" in vocals  # 70%
+
+    def test_the_highlight_follows_the_setting(self):
+        key, vocals = (
+            event_with(self.compact(1.0, "vocals"), t) for t in ("Key +2", "Original Vocals 40%")
+        )
+        assert "\\c&HE0DEDB&" in key and "\\c&H0EB7F1&" in vocals
+
+    def test_the_tags_fade_in_with_the_rows_progress(self):
+        key = event_with(self.compact(0.5), "Key +2")
+        assert "\\1a&H80&" in key  # amber at 50%
+        box = next(
+            e
+            for e in self.compact(0.5).draw(1.0)
+            if is_shape(e) and "\\clip" in e and "\\c&HFFFFFF&" in e
+        )
+        assert "\\1a&HED&" in box  # the 14% white box at 50% is 7%
+
+    def test_the_tags_are_clipped_to_the_card_as_it_stands(self):
+        compact = self.compact(0.5)
+        x, y, w, h = backing(compact)
+        clip = re.search(r"\\clip\(([^)]*)\)", event_with(compact, "Key +2")).group(1)
+        nums = [float(n) for n in re.findall(r"[-\d.]+", clip)]
+        assert (min(nums[1::2]), max(nums[1::2])) == (approx(y), approx(y + h))
+        assert (min(nums[0::2]), max(nums[0::2])) == (approx(x), approx(x + w))
+
+    def test_the_strip_stays_on_the_cards_bottom_edge_as_it_grows(self):
+        compact = self.compact(0.5)
+        x, y, w, h = backing(compact)
+        track = next(
+            e for e in compact.draw(1.0) if is_shape(e) and "\\c&HFFFFFF&" in e and box(e)[3] == 6
+        )
+        assert pos(track)[1] == approx(y + h - 6)
+
+    def test_whatever_sits_under_the_card_moves_down_with_it(self):
+        for progress in (0.0, 0.375, 1.0):
+            keys = layers_by_key(with_row(progress, "key"))
+            _, y, _, h = backing(keys["compact"])
+            assert backing(keys["smallnext:a.mp4:Jae"])[1] == approx(y + h + 8)
+
+    def test_the_up_next_card_moves_down_with_it_too(self):
+        keys = layers_by_key(with_row(1.0, "key", play_s=340.0))
+        _, y, _, h = backing(keys["compact"])
+        assert backing(keys["upnext:a.mp4:Jae:under-compact"])[1] == approx(y + h + 8)
+
+    def test_a_song_with_one_track_has_the_key_alone(self):
+        song = now_song(dual_stem=False)
+        compact = layers_by_key(with_row(1.0, "key", song=song))["compact"]
+        assert texts(compact)[-1] == "Key +2" and "Original Vocals 40%" not in texts(compact)
+
+    def test_the_width_does_not_change_with_the_row(self):
+        assert backing(self.compact(1.0))[:3] == backing(layers_by_key(at(102))["compact"])[:3]
+
+    def test_the_row_scales_with_the_card(self):
+        base = backing(layers_by_key(at(102, overlay_scale=2.0))["compact"])[3]
+        grown = backing(self.compact(1.0, overlay_scale=2.0))[3]
+        assert grown == approx(base + 2 * ROW_FULL)
+
+    def test_the_full_card_updates_its_own_row_in_place_with_no_highlight(self):
+        song = now_song(semitones=5, vocal_volume=0.7, position=3.0)
+        plain = state(play_s=3, song=song)
+        marked = with_row(1.0, "key", play_s=3.0, song=song)
+        full = layers_by_key(marked)["full"]
+        assert full.draw(1.0) == layers_by_key(plain)["full"].draw(1.0)
+        assert "Key +5" in texts(full) and "Original Vocals 70%" in texts(full)
+        assert "\\c&HFFFFFF&" in event_with(full, "Key +5")
+        assert not any("\\clip" in e for e in full.draw(1.0))
+
+    def test_the_row_is_still_up_when_the_full_card_gives_way_to_the_compact_one(self):
+        # A change made while the full card was up counts for the compact card's 4 s too.
+        marked = with_row(1.0, "key")
+        assert "Key +2" in texts(layers_by_key(marked)["compact"])
+
+
+class TestFramesKeepComing:
+    def test_the_row_being_up_at_any_progress_keeps_the_fast_cadence(self):
+        for progress in (0.0, 0.5, 1.0):
+            assert row_moving(with_row(progress, "key"))
+            assert compute_layers(with_row(progress, "key")).animating is True
+
+    def test_no_row_means_no_motion(self):
+        assert not row_moving(at(102))
+        assert compute_layers(at(102)).animating is False
+
+    def test_the_countdown_still_animates_the_screen_between_songs(self):
+        idle = state(
+            mode=ScreenMode.IDLE,
+            song=None,
+            queue=QueueView(up_next=NEXT),
+            timeline=TimelineSnapshot(countdown_key=NEXT.key, countdown_left=5.0, countdown_s=8.0),
+        )
+        assert compute_layers(idle).animating is True
