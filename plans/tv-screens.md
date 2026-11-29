@@ -1083,6 +1083,9 @@ the volume reset in `play()`, and the run loop's start sequence. Tests:
 - A second skip while ending does nothing; a natural end during the fade ends the song once.
 - `play()` resets the volume.
 - A `pop_next()` that returns None during the start fade brings the inter-song screen back.
+- A frame drawn after `pop_next()` and before `play_file` sets `is_playing` shows black and the
+  corners, not the next song's Up next or the empty screen. Before Phase 5 it did (review of
+  Phases 3-4, finding 1; only the run loop's comment was fixed then, in `68315644`).
 
 VM checks:
 
