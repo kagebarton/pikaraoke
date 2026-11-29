@@ -1,0 +1,534 @@
+"""The cards over the playing song: a full card for the first seconds, then a compact one, and a
+big up-next card for the last seconds. Sizes are the board's (``DuringCards.dc.html``), each
+multiplied by ``overlay_scale``; a CSS ``line-height: normal`` is Lato's 1.2.
+
+``stage`` decides which boxes show, from the state alone. Each box is a layer of its own, so a
+change of stage crossfades, and what changes inside a box (the time, the progress) is redrawn in
+place.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from typing import Callable, Literal
+
+from pikaraoke.lib.tv.draw import (
+    AMBER,
+    ASCENT,
+    BLACK,
+    BLUE,
+    GREEN,
+    LINE_BOX,
+    MUTED,
+    SOFT,
+    WHITE,
+    mic_path,
+    pause_path,
+    ring_path,
+    rrect_path,
+    shape_event,
+    text_event,
+)
+from pikaraoke.lib.tv.layer import CANVAS_W, Z_SCREEN, Layer
+from pikaraoke.lib.tv.queue_view import NextSong
+from pikaraoke.lib.tv.state import NowSong, OverlayState, ScreenMode
+from pikaraoke.lib.tv.text_fit import ELLIPSIS, fit, text_width, wrap
+from pikaraoke.lib.tv.timeline import mmss
+
+_REGULAR, _BOLD, _BLACK = 400, 700, 900
+
+# Playing seconds the full card stays up, and the time left at which the up-next card comes. A
+# song shorter than SHORT_S splits its time evenly between the two.
+FULL_S, UP_NEXT_S, SHORT_S = 15.0, 30.0, 45.0
+
+_BACKING = 0.7  # black behind every card but the up-next one
+_UP_NEXT_BACKING = 0.75
+_STACK_GAP = 8  # between the boxes of the stack
+
+
+@dataclass(frozen=True)
+class Stage:
+    """Which boxes the state wants, top to bottom: a card, then at most one box under it."""
+
+    card: Literal["full", "compact"]
+    next_line: bool  # the NEXT line (full card) or the small Next line (compact card)
+    up_next: bool  # the big up-next card
+
+
+def stage(state: OverlayState) -> Stage | None:
+    """The boxes to show over the song, or None when there are none (hidden, or not playing yet)."""
+    song, timeline = state.song, state.timeline
+    if song is None or state.hide_now_playing or not timeline.started:
+        return None
+    duration = song.duration
+    if 0 < duration < SHORT_S:
+        full_s = up_s = duration / 2
+    else:
+        full_s, up_s = FULL_S, UP_NEXT_S
+    full = state.mode is ScreenMode.PAUSED or timeline.play_s < full_s
+    has_next = state.queue.up_next is not None
+    up_next = has_next and duration > 0 and duration - song.position <= up_s
+    return Stage("full" if full else "compact", next_line=has_next and not up_next, up_next=up_next)
+
+
+def during_song_layers(state: OverlayState) -> list[Layer]:
+    """The layers of the cards over the song, one per box, stacked top-right."""
+    shown = stage(state)
+    if shown is None:
+        return []
+    song, nxt = state.song, state.queue.up_next
+    top = float(state.overlay_margin)
+    gap = _STACK_GAP * state.overlay_scale
+
+    build = _full_card if shown.card == "full" else _compact_card
+    card = build(state, song, top)
+    layers = [Layer(shown.card, Z_SCREEN, card.draw)]
+    top += card.height + gap
+    if shown.up_next:
+        box = _up_next_card(state, nxt, top)
+        layers.append(Layer(f"upnext:{nxt.key}:under-{shown.card}", Z_SCREEN, box.draw))
+    elif shown.next_line:
+        if shown.card == "full":
+            layers.append(Layer(f"next:{nxt.key}", Z_SCREEN, _next_line(state, nxt, top).draw))
+        else:
+            layers.append(
+                Layer(f"smallnext:{nxt.key}", Z_SCREEN, _small_next(state, nxt, top).draw)
+            )
+    return layers
+
+
+@dataclass(frozen=True)
+class _Box:
+    """A laid-out box: how tall it is and how to draw it at an opacity."""
+
+    height: float
+    draw: Callable[[float], list[str]]
+
+
+# ── Shared pieces ──────────────────────────────────────────────────────────────
+
+
+def _tail(text: str, room: float, px: float, weight: int) -> str:
+    """``text`` cut to ``room``, or "" when not even an ellipsis fits: a line's last part yields."""
+    return fit(text, room, px, weight) if room >= text_width(ELLIPSIS, px, weight) else ""
+
+
+def _time_text(song: NowSong) -> str:
+    return f"{mmss(int(song.position))} / {mmss(int(song.duration))}"
+
+
+def _setting_tags(song: NowSong) -> list[tuple[str, str]]:
+    """(which setting, its text): the key, and for a dual-stem song the vocal level."""
+    tags = [("key", f"Key {song.semitones:+d}" if song.semitones else "Key 0")]
+    if song.dual_stem:
+        tags.append(("vocals", f"Original Vocals {round(song.vocal_volume * 100)}%"))
+    return tags
+
+
+def _tag_width(text: str, px: float, s: float) -> float:
+    return text_width(text, px, _BOLD) + 20 * s
+
+
+def _tag_events(
+    x: float, y: float, text: str, px: float, s: float, color: str, opacity: float
+) -> list[str]:
+    """One setting tag: a pale rounded box with its text, padding 4 / 10."""
+    return [
+        shape_event(
+            x,
+            y,
+            rrect_path(_tag_width(text, px, s), 8 * s + px * LINE_BOX, 10 * s),
+            WHITE,
+            0.14 * opacity,
+        ),
+        text_event(x + 10 * s, y + 4 * s, text, px=px, color=color, weight=_BOLD, opacity=opacity),
+    ]
+
+
+def _singer_events(
+    x: float, top: float, name: str, *, mic: float, px: float, height: float, gap: float, o: float
+) -> list[str]:
+    """The singer's mic and name, both centred in a block ``height`` tall whose top is ``top``."""
+    return [
+        shape_event(x, top + (height - mic) / 2, mic_path(mic), GREEN, o),
+        text_event(
+            x + mic + gap,
+            top,
+            name,
+            px=px,
+            color=GREEN,
+            weight=_BLACK,
+            opacity=o,
+            line_height=height / px,
+        ),
+    ]
+
+
+def _singer_width(name: str, mic: float, px: float, gap: float) -> float:
+    return mic + gap + text_width(name, px, _BLACK)
+
+
+# ── The full card ──────────────────────────────────────────────────────────────
+
+
+def _full_card(state: OverlayState, song: NowSong, top: float) -> _Box:
+    s = state.overlay_scale
+    w = 656 * s
+    x = CANVAS_W - state.overlay_margin - w
+    pad_x, pad_y = 16 * s, 12 * s
+    inner = w - 2 * pad_x
+    title_px, artist_px = 44 * s, 34 * s
+
+    name = fit(song.singer, 260 * s, 40 * s, _BLACK)
+    block_w = _singer_width(name, 34 * s, 40 * s, 10 * s)
+    block_h = 53 * s
+    title = wrap(song.song, inner - 24 * s - block_w, 2, title_px, _BLACK)
+    head_top = top + pad_y
+    head_h = max(len(title) * title_px * LINE_BOX, block_h)
+    artist = fit(song.artist, inner, artist_px, _REGULAR) if song.artist else ""
+    artist_top = head_top + head_h + 4 * s
+    column_bottom = artist_top + artist_px * LINE_BOX if artist else head_top + head_h
+    row = _settings_row(
+        song, state.mode is ScreenMode.PAUSED, x + pad_x, column_bottom + 12 * s, inner, s
+    )
+    height = column_bottom + 12 * s + row.height + pad_y - top
+
+    def draw(opacity: float) -> list[str]:
+        events = [shape_event(x, top, rrect_path(w, height, 14 * s), BLACK, _BACKING * opacity)]
+        for i, line in enumerate(title):
+            events.append(
+                text_event(
+                    x + pad_x,
+                    head_top + i * title_px * LINE_BOX,
+                    line,
+                    px=title_px,
+                    color=AMBER,
+                    weight=_BLACK,
+                    opacity=opacity,
+                )
+            )
+        events += _singer_events(
+            x + pad_x + inner - block_w,
+            head_top,
+            name,
+            mic=34 * s,
+            px=40 * s,
+            height=block_h,
+            gap=10 * s,
+            o=opacity,
+        )
+        if artist:
+            events.append(
+                text_event(
+                    x + pad_x,
+                    artist_top,
+                    artist,
+                    px=artist_px,
+                    color=SOFT,
+                    weight=_REGULAR,
+                    opacity=opacity,
+                )
+            )
+        return events + row.draw(opacity)
+
+    return _Box(height, draw)
+
+
+def _settings_row(
+    song: NowSong, paused: bool, x: float, top: float, inner: float, s: float
+) -> _Box:
+    """The tags on the left and the time (or the pause mark) on the right, ``inner`` px across.
+
+    Both always fit on one line: the widest case, ``Key -12`` and ``Original Vocals 100%`` beside
+    ``10:03 / 59:59``, is 609 of the 624 px.
+    """
+    px, tag_h, line_h = 28 * s, 8 * s + 28 * s * LINE_BOX, 30 * s * LINE_BOX
+    tags = _setting_tags(song)
+    time = _time_text(song)
+    right_w = (
+        24 * s + 10 * s + text_width("Paused", 30 * s, _BOLD)
+        if paused
+        else text_width(time, 30 * s, _REGULAR)
+    )
+    right_y = top + (tag_h - line_h) / 2
+
+    def draw(opacity: float) -> list[str]:
+        events: list[str] = []
+        tag_x = x
+        for _, text in tags:
+            events += _tag_events(tag_x, top, text, px, s, WHITE, opacity)
+            tag_x += _tag_width(text, px, s) + 10 * s
+        right_x = x + inner - right_w
+        if paused:
+            events.append(
+                shape_event(
+                    right_x, right_y + (line_h - 24 * s) / 2, pause_path(24 * s), WHITE, opacity
+                )
+            )
+            events.append(
+                text_event(
+                    right_x + 34 * s,
+                    right_y,
+                    "Paused",
+                    px=30 * s,
+                    color=WHITE,
+                    weight=_BOLD,
+                    opacity=opacity,
+                )
+            )
+        else:
+            events.append(
+                text_event(
+                    right_x,
+                    right_y,
+                    time,
+                    px=30 * s,
+                    color=SOFT,
+                    weight=_REGULAR,
+                    opacity=opacity,
+                )
+            )
+        return events
+
+    return _Box(tag_h, draw)
+
+
+def _next_line(state: OverlayState, nxt: NextSong, top: float) -> _Box:
+    """``NEXT  Jae  Dancing Queen`` under the full card, the three sharing one baseline."""
+    s = state.overlay_scale
+    w = 656 * s
+    x = CANVAS_W - state.overlay_margin - w
+    pad_x, pad_y, gap = 16 * s, 8 * s, 16 * s
+    label_px, singer_px, song_px = 24 * s, 34 * s, 30 * s
+    inner = w - 2 * pad_x
+    label_w = text_width("NEXT", label_px, _BOLD, 4 * s)
+    singer = fit(nxt.singer, inner - label_w - gap, singer_px, _BLACK)
+    singer_w = text_width(singer, singer_px, _BLACK)
+    song = _tail(nxt.song, inner - label_w - gap - singer_w - gap, song_px, _REGULAR)
+    baseline = top + pad_y + ASCENT * singer_px
+    height = 2 * pad_y + singer_px * LINE_BOX
+
+    def draw(opacity: float) -> list[str]:
+        events = [shape_event(x, top, rrect_path(w, height, 12 * s), BLACK, _BACKING * opacity)]
+        for text, px, color, weight, at, spacing in (
+            ("NEXT", label_px, MUTED, _BOLD, x + pad_x, 4 * s),
+            (singer, singer_px, GREEN, _BLACK, x + pad_x + label_w + gap, 0),
+            (song, song_px, SOFT, _REGULAR, x + pad_x + label_w + gap + singer_w + gap, 0),
+        ):
+            if text:
+                events.append(
+                    text_event(
+                        at,
+                        baseline - ASCENT * px,
+                        text,
+                        px=px,
+                        color=color,
+                        weight=weight,
+                        opacity=opacity,
+                        spacing=spacing,
+                    )
+                )
+        return events
+
+    return _Box(height, draw)
+
+
+# ── The compact card ───────────────────────────────────────────────────────────
+
+
+def _compact_card(state: OverlayState, song: NowSong, top: float) -> _Box:
+    s = state.overlay_scale
+    pad_x, pad_top, pad_bottom = 12 * s, 6 * s, 12 * s
+    title_px, artist_px = 36 * s, 28 * s
+    head_h, artist_h = title_px * LINE_BOX, artist_px * LINE_BOX
+
+    name = fit(song.singer, 220 * s, 34 * s, _BLACK)
+    block_w = _singer_width(name, 28 * s, 34 * s, 10 * s)
+    block_h = 34 * s * LINE_BOX
+    # The time is measured at its widest (the duration's digits twice) so the card does not change
+    # width, or cut the artist differently, as the clock ticks over a digit.
+    total = mmss(int(song.duration))
+    time = _time_text(song)
+    widest = text_width(f"{total} / {total}", artist_px, _REGULAR)
+    time_w = max(text_width(time, artist_px, _REGULAR), widest)
+    artist_w = text_width(song.artist, artist_px, _REGULAR) if song.artist else 0.0
+    natural = max(
+        text_width(song.song, title_px, _BLACK) + 20 * s + block_w, artist_w + 16 * s + time_w
+    )
+    w = min(560 * s, max(420 * s, natural + 2 * pad_x))
+    x = CANVAS_W - state.overlay_margin - w
+    inner = w - 2 * pad_x
+
+    title = fit(song.song, inner - 20 * s - block_w, title_px, _BLACK)
+    artist = fit(song.artist, inner - 16 * s - time_w, artist_px, _REGULAR) if song.artist else ""
+    height = pad_top + head_h + 2 * s + artist_h + pad_bottom
+    line2_top = top + pad_top + head_h + 2 * s
+    share = min(1.0, max(0.0, song.position / song.duration)) if song.duration > 0 else 0.0
+
+    def draw(opacity: float) -> list[str]:
+        events = [
+            shape_event(x, top, rrect_path(w, height, 10 * s), BLACK, _BACKING * opacity),
+            text_event(
+                x + pad_x,
+                top + pad_top,
+                title,
+                px=title_px,
+                color=AMBER,
+                weight=_BLACK,
+                opacity=opacity,
+            ),
+            *_singer_events(
+                x + pad_x + inner - block_w,
+                top + pad_top + (head_h - block_h) / 2,
+                name,
+                mic=28 * s,
+                px=34 * s,
+                height=block_h,
+                gap=10 * s,
+                o=opacity,
+            ),
+            text_event(
+                x + w - pad_x - text_width(time, artist_px, _REGULAR),
+                line2_top,
+                time,
+                px=artist_px,
+                color=SOFT,
+                weight=_REGULAR,
+                opacity=opacity,
+            ),
+        ]
+        if artist:
+            events.append(
+                text_event(
+                    x + pad_x,
+                    line2_top,
+                    artist,
+                    px=artist_px,
+                    color=SOFT,
+                    weight=_REGULAR,
+                    opacity=opacity,
+                )
+            )
+        return events + _progress_strip(x, top, w, height, 10 * s, share, 6 * s, opacity)
+
+    return _Box(height, draw)
+
+
+def _progress_strip(
+    x: float, top: float, w: float, h: float, radius: float, share: float, thick: float, o: float
+) -> list[str]:
+    """A strip along the bottom edge of the card at (x, top), cut to the card's rounded corners."""
+    clip = rrect_path(w, h, radius, dx=x, dy=top)
+    y = top + h - thick
+    events = [shape_event(x, y, rrect_path(w, thick, 0), WHITE, 0.18 * o, clip=clip)]
+    if share > 0:
+        events.append(shape_event(x, y, rrect_path(w * share, thick, 0), BLUE, o, clip=clip))
+    return events
+
+
+def _small_next(state: OverlayState, nxt: NextSong, top: float) -> _Box:
+    """``Next Jae · Dancing Queen``, one small line under the compact card."""
+    s = state.overlay_scale
+    px, pad_x, pad_y = 28 * s, 10 * s, 3 * s
+    avail = 560 * s - 2 * pad_x
+    head_w = text_width("Next ", px, _REGULAR)
+    gap_w = text_width(" ", px, _REGULAR)
+    singer = fit(nxt.singer, avail - head_w, px, _BLACK)
+    singer_w = text_width(singer, px, _BLACK)
+    room = avail - head_w - singer_w - gap_w
+    song = _tail(nxt.song, room - text_width("· ", px, _REGULAR), px, _REGULAR)
+    w = (
+        2 * pad_x
+        + head_w
+        + singer_w
+        + (gap_w + text_width(f"· {song}", px, _REGULAR) if song else 0)
+    )
+    x = CANVAS_W - state.overlay_margin - w
+    height = 2 * pad_y + px * LINE_BOX
+
+    def draw(opacity: float) -> list[str]:
+        events = [
+            shape_event(x, top, rrect_path(w, height, 8 * s), BLACK, _BACKING * opacity),
+            text_event(
+                x + pad_x, top + pad_y, "Next", px=px, color=MUTED, weight=_REGULAR, opacity=opacity
+            ),
+            text_event(
+                x + pad_x + head_w,
+                top + pad_y,
+                singer,
+                px=px,
+                color=GREEN,
+                weight=_BLACK,
+                opacity=opacity,
+            ),
+        ]
+        if song:
+            events.append(
+                text_event(
+                    x + pad_x + head_w + singer_w + gap_w,
+                    top + pad_y,
+                    f"· {song}",
+                    px=px,
+                    color=SOFT,
+                    weight=_REGULAR,
+                    opacity=opacity,
+                )
+            )
+        return events
+
+    return _Box(height, draw)
+
+
+# ── The up-next card ───────────────────────────────────────────────────────────
+
+
+def _up_next_card(state: OverlayState, nxt: NextSong, top: float) -> _Box:
+    """``Jae, you're up next`` in a green-bordered card, with the song and artist under it."""
+    s = state.overlay_scale
+    w, border, pad_x, pad_y, radius = 596 * s, 3 * s, 16 * s, 12 * s, 14 * s
+    x = CANVAS_W - state.overlay_margin - w
+    inner = w - 2 * (border + pad_x)
+    head_px, line_px = 46 * s, 32 * s
+
+    suffix = ", you're up next"
+    head = fit(nxt.singer, inner - text_width(suffix, head_px, _BLACK), head_px, _BLACK) + suffix
+    song = fit(nxt.song, inner, line_px, _BOLD)
+    song_w = text_width(song, line_px, _BOLD)
+    gap_w = text_width(" ", line_px, _REGULAR)
+    artist = ""
+    if (
+        nxt.artist
+    ):  # whatever the song leaves; a cut song leaves nothing, so the artist yields first
+        room = inner - song_w - gap_w - text_width("· ", line_px, _REGULAR)
+        artist = _tail(nxt.artist, room, line_px, _REGULAR)
+    head_top = top + border + pad_y
+    line_top = head_top + head_px * LINE_BOX + 6 * s
+    height = line_top + line_px * LINE_BOX + pad_y + border - top
+
+    def draw(opacity: float) -> list[str]:
+        left = x + border + pad_x
+        events = [
+            shape_event(x, top, rrect_path(w, height, radius), BLACK, _UP_NEXT_BACKING * opacity),
+            shape_event(x, top, ring_path(w, height, radius, border), GREEN, opacity),
+            text_event(
+                left, head_top, head, px=head_px, color=GREEN, weight=_BLACK, opacity=opacity
+            ),
+            text_event(
+                left, line_top, song, px=line_px, color=AMBER, weight=_BOLD, opacity=opacity
+            ),
+        ]
+        if artist:
+            events.append(
+                text_event(
+                    left + song_w + gap_w,
+                    line_top,
+                    f"· {artist}",
+                    px=line_px,
+                    color=SOFT,
+                    weight=_REGULAR,
+                    opacity=opacity,
+                )
+            )
+        return events
+
+    return _Box(height, draw)

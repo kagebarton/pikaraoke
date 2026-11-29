@@ -13,8 +13,9 @@ from flask_babel import _
 
 from pikaraoke.lib.events import EventSystem
 from pikaraoke.lib.preference_manager import PreferenceManager
+from pikaraoke.lib.song_manager import split_title
 from pikaraoke.lib.tv.queue_view import QueueView
-from pikaraoke.lib.tv.state import OverlayState, QueuedSong, ScreenMode
+from pikaraoke.lib.tv.state import NowSong, OverlayState, ScreenMode
 from pikaraoke.lib.tv.timeline import TvTimeline
 
 if TYPE_CHECKING:
@@ -98,7 +99,6 @@ class PlaybackController:
         self._playback_lock = threading.Lock()
         self.timeline = TvTimeline()
         # Injected by Karaoke after queue_manager is available
-        self._get_queue_preview: Callable[[], tuple[QueuedSong, ...]] = lambda: ()
         self._get_queue_view: Callable[[], QueueView] = QueueView
         # Subtitle availability (mutable dict, not class-level default)
         self.now_playing_subs_available: dict[str, bool] = {"ass": False, "srt": False}
@@ -186,12 +186,14 @@ class PlaybackController:
 
                 # 3. Duration is only known after mpv.play completes the duration wait
                 self.now_playing_duration = int(self.mpv.duration) if self.mpv.duration else None
+                self.timeline.song_started()
 
                 # 4. Single render with fully-consistent state
                 self.mpv.tick_overlays()
             except Exception:
                 logging.exception("mpv.play() failed — rolling back PC state")
                 self.reset_now_playing()
+                self.timeline.song_cleared()
                 self.events.emit("song_ended")
                 return PlaybackResult(success=False, error="MPV playback failed")
 
@@ -289,6 +291,7 @@ class PlaybackController:
         except Exception:
             logging.exception("load_placeholder/tick_overlays failed in end_song — cosmetic only")
 
+        self.timeline.song_cleared()
         self.events.emit("song_ended")
         logging.debug("Cleanup complete")
 
@@ -324,8 +327,10 @@ class PlaybackController:
         if self.is_playing:
             self.mpv.toggle_pause()
             if self.is_paused:
+                self.timeline.paused()
                 self.events.emit("notification", _("Pause: %s") % self.now_playing, "info")
             else:
+                self.timeline.resumed()
                 self.events.emit("notification", _("Resume: %s") % self.now_playing, "info")
             self.events.emit("now_playing_update")
             return True
@@ -381,25 +386,35 @@ class PlaybackController:
 
         return OverlayState(
             mode=mode,
-            now_playing_title=self.now_playing,
-            queue_preview=self._get_queue_preview(),
-            semitones=self.now_playing_transpose,
-            position=self.mpv.position,
-            duration=self.mpv.duration,
+            song=self._now_song(),
             screen_h=self.mpv.osd_size[1],
             hide_url=self.preferences.get_or_default("hide_url"),
             hide_now_playing=self.preferences.get_or_default("hide_now_playing_overlay"),
             hide_clock=self.preferences.get_or_default("hide_clock"),
             server_url=self.mpv._server_url,
-            dual_stem=self.now_playing_dual_stem,
-            vocal_volume=self.now_playing_vocal_volume,
-            singer_name=self.now_playing_user or "",
             overlay_scale=self.preferences.get_number("overlay_scale", 0.5, 2.0),
             overlay_margin=int(self.preferences.get_number("overlay_margin", 0, 40)),
             clock_text=datetime.now().strftime("%I:%M %p").lstrip("0"),
             queue=self._get_queue_view(),
             timeline=self.timeline.snapshot(),
             song_countdown=int(self.preferences.get_number("song_countdown", 0, 99)),
+        )
+
+    def _now_song(self) -> NowSong | None:
+        """The song on screen, or None between songs (a read that can land mid ``play_file``)."""
+        title = self.now_playing  # read once: reset_now_playing clears it before is_playing
+        if not self.is_playing or not title:
+            return None
+        artist, song = split_title(title)
+        return NowSong(
+            song=song,
+            artist=artist,
+            singer=self.now_playing_user or "",
+            semitones=self.now_playing_transpose,
+            dual_stem=self.now_playing_dual_stem,
+            vocal_volume=self.now_playing_vocal_volume,
+            position=self.mpv.position,
+            duration=self.mpv.duration,
         )
 
     def refresh_overlays(self) -> None:
@@ -466,6 +481,7 @@ class PlaybackController:
         """Restart current song from beginning (seek 0 + unpause)."""
         if self.is_playing:
             self.mpv.restart()
+            self.timeline.restarted()
             self.events.emit("now_playing_update")
             return True
         logging.warning("Tried to restart, but no file is playing!")

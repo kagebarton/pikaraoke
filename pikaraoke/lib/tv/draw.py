@@ -25,6 +25,9 @@ DASH = "#8c9b9d"  # the dashed border of a slot that is not ready
 
 # libass draws a Lato line 1.2 em tall, so ``\fs`` is the board's CSS px times this.
 LINE_BOX = 1.2
+# How far Lato's baseline sits below the top of that line box, as a share of the font size. Lets
+# texts of different sizes share one baseline.
+ASCENT = 0.987
 
 # Bezier control-point distance for a quarter circle, as a share of its radius.
 _ARC_K = 0.5523
@@ -272,6 +275,12 @@ def mic_path(size: float) -> str:
     caps = f"{_circle_path(5 * k, 10 * k, half * k)} {_circle_path(19 * k, 10 * k, half * k)}"
     stem = rrect_path(2.2 * k, 7.2 * k, half * k, dx=10.9 * k, dy=15.9 * k)
     return f"{capsule} {cup} {caps} {stem}"
+
+
+def pause_path(size: float) -> str:
+    """The pause icon, ``size`` px square: two rounded bars, from the boards' 24-unit SVG."""
+    k = size / 24
+    return " ".join(rrect_path(5 * k, 16 * k, 1.5 * k, dx=x * k, dy=4 * k) for x in (5, 14))
 
 
 # The logo's bars as (x, y, width, height, radius) on a 200-unit box: the amber ones, then the

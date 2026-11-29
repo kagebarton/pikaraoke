@@ -10,21 +10,23 @@ from pikaraoke.lib.tv.timeline import TimelineSnapshot
 
 
 class ScreenMode(Enum):
-    IDLE = "idle"  # placeholder loaded; splash overlays visible
+    IDLE = "idle"  # placeholder loaded; the screen between songs
     PLAYING = "playing"  # video playing
     PAUSED = "paused"  # video paused
 
 
 @dataclass(frozen=True)
-class QueuedSong:
-    """Minimal queue entry consumed by overlays.
+class NowSong:
+    """The song on screen, as the cards show it."""
 
-    Decoupled from the queue dict so overlay logic stays pure. The future
-    "next N songs" overlay will receive a list of these.
-    """
-
-    title: str
+    song: str
+    artist: str  # "" when the title has no artist in it
     singer: str
+    semitones: int
+    dual_stem: bool  # has separate vocal and music tracks, so a vocal level to show
+    vocal_volume: float  # 0.0-1.0, meaningful only when dual_stem
+    position: float  # seconds into the video, as mpv reports it
+    duration: float  # 0 until mpv reports one
 
 
 @dataclass(frozen=True)
@@ -35,11 +37,6 @@ class OverlayState:
     """
 
     mode: ScreenMode
-    now_playing_title: str | None
-    queue_preview: tuple[QueuedSong, ...]
-    semitones: int
-    position: float
-    duration: float
     screen_h: int
     # preference snapshot
     hide_url: bool
@@ -47,16 +44,14 @@ class OverlayState:
     hide_clock: bool
     server_url: str
     song_countdown: int  # seconds, as saved: what the screen shows before its countdown starts
-    # dual-stem vocal volume (for timecode overlay)
-    dual_stem: bool = False
-    vocal_volume: float = 0.0
-    singer_name: str = ""
-    # user-facing multiplier scaling every overlay (1.0 = default size)
+    # the song playing or loading; None between songs
+    song: NowSong | None = None
+    # user-facing multiplier scaling the corners and the cards (1.0 = default size)
     overlay_scale: float = 1.0
     # px in from every screen edge, on the 1920 x 1080 canvas; not scaled by overlay_scale
     overlay_margin: int = 16
     # the wall clock as shown in the corner ("9:42 PM"), read by the caller so frames stay pure
     clock_text: str = ""
-    # the queue as the screen between songs shows it, and the countdown running on it
+    # the queue as the screens show it, and the clocks running on it
     queue: QueueView = QueueView()
     timeline: TimelineSnapshot = TimelineSnapshot()

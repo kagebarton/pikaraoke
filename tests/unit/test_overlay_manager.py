@@ -9,7 +9,8 @@ import pytest
 from pikaraoke.lib import overlay_manager
 from pikaraoke.lib.overlay_manager import OSD_ID, Animator, OverlayManager
 from pikaraoke.lib.tv.layer import Frame, Layer
-from pikaraoke.lib.tv.state import OverlayState, QueuedSong, ScreenMode
+from pikaraoke.lib.tv.state import NowSong, OverlayState, ScreenMode
+from pikaraoke.lib.tv.timeline import TimelineSnapshot
 
 # ── Helpers ────────────────────────────────────────────────────────────────────
 
@@ -39,11 +40,6 @@ def state(**overrides) -> OverlayState:
     """A playing state with no song, so only the corners draw (the screens are tested apart)."""
     defaults = dict(
         mode=ScreenMode.PLAYING,
-        now_playing_title=None,
-        queue_preview=(),
-        semitones=0,
-        position=0.0,
-        duration=0.0,
         screen_h=1080,
         hide_url=False,
         hide_now_playing=False,
@@ -323,20 +319,20 @@ class TestRenderFrame:
         mpv.clear_osd.assert_called_once_with(OSD_ID)
         mpv.remove_qr_bitmap.assert_called_once()
 
-    def test_the_old_screens_ride_in_one_layer_under_the_corners(self):
+    def test_the_cards_over_a_song_are_drawn_under_the_corners(self):
         clock = FakeClock()
-        manager, mpv = manager_for(
-            lambda: state(
-                now_playing_title="Halo",
-                queue_preview=(QueuedSong("Crazy", "Ann"),),
-                singer_name="Ann",
-            ),
-            clock,
+        playing = state(
+            song=NowSong("Halo", "Beyonce", "Ann", 0, False, 0.0, 12.0, 240.0),
+            timeline=TimelineSnapshot(started=True, play_s=12.0),
         )
-        manager.render_frame()
+        manager, mpv = manager_for(lambda: playing, clock)
+        for _ in range(9):
+            manager.render_frame()
+            clock.advance(0.05)
         events = mpv.osd_overlay.call_args.args[1].split("\n")
-        assert "Halo" in events[0]  # the now-playing title, drawn first
-        assert "9:42 PM" in "".join(events[3:])  # after its timecode and up-next line
+        card = max(i for i, event in enumerate(events) if event.endswith("Halo"))
+        clock_pill = next(i for i, event in enumerate(events) if event.endswith("9:42 PM"))
+        assert card < clock_pill
 
 
 class TestCadence:

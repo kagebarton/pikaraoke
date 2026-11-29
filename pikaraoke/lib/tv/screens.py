@@ -15,9 +15,9 @@ from pikaraoke.lib.tv.draw import (
     shape_event,
     text_event,
 )
+from pikaraoke.lib.tv.during_song import during_song_layers
 from pikaraoke.lib.tv.inter_song import counting, inter_song_layers
-from pikaraoke.lib.tv.layer import CANVAS_H, CANVAS_W, Z_CORNERS, Z_SCREEN, Frame, Layer
-from pikaraoke.lib.tv.legacy import legacy_events
+from pikaraoke.lib.tv.layer import CANVAS_H, CANVAS_W, Z_CORNERS, Frame, Layer
 from pikaraoke.lib.tv.state import OverlayState, ScreenMode
 from pikaraoke.lib.tv.text_fit import text_width
 
@@ -117,10 +117,8 @@ def compute_layers(state: OverlayState) -> Frame:
 
     if state.mode is ScreenMode.IDLE:
         layers.extend(inter_song_layers(state))
-
-    events = legacy_events(state)
-    if events:
-        layers.append(Layer("legacy", Z_SCREEN, lambda _opacity: events, fade_s=0))
+    else:
+        layers.extend(during_song_layers(state))
 
     if not state.hide_clock:
         layers.append(_clock_layer(state))

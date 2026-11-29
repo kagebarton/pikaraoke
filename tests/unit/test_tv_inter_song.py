@@ -34,11 +34,6 @@ def row(number, singer="Jae", song="Dancing Queen", artist="ABBA", word="") -> Q
 def state(queue: QueueView = QueueView(), **overrides) -> OverlayState:
     defaults = dict(
         mode=ScreenMode.IDLE,
-        now_playing_title=None,
-        queue_preview=(),
-        semitones=0,
-        position=0.0,
-        duration=0.0,
         screen_h=1080,
         hide_url=False,
         hide_now_playing=False,

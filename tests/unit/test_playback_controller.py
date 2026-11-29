@@ -13,6 +13,8 @@ from pikaraoke.lib.playback_controller import (
 )
 from pikaraoke.lib.preference_manager import PreferenceManager
 from pikaraoke.lib.tv.queue_view import NextSong, QueueView
+from pikaraoke.lib.tv.state import NowSong
+from pikaraoke.lib.tv.timeline import TvTimeline
 
 
 @pytest.fixture
@@ -685,14 +687,149 @@ class TestBuildOverlayState:
             assert pc.build_overlay_state().clock_text == "9:42 PM"
             clock.now.return_value.strftime.assert_called_once_with("%I:%M %p")
 
+    def test_building_the_state_does_not_take_the_playback_lock(self, pc):
+        # play_file holds the lock through the whole load; the overlay thread must not wait.
+        with pc._playback_lock:
+            assert pc.build_overlay_state() is not None
+
+
+class FakeClock:
+    def __init__(self) -> None:
+        self.now = 100.0
+
+    def __call__(self) -> float:
+        return self.now
+
+
+class TestPlayClockWiring:
+    """The timeline hears about every start, pause, restart and end, so the cards can time stages."""
+
+    @pytest.fixture
+    def clock(self):
+        return FakeClock()
+
+    @pytest.fixture
+    def pc(self, tmp_path, mock_mpv, clock):
+        prefs = PreferenceManager(str(tmp_path / "config.ini"))
+        controller = PlaybackController(
+            prefs, EventSystem(), lambda p, remove_youtube_id=True: "Artist - Title", mock_mpv
+        )
+        controller.timeline = TvTimeline(clock)
+        return controller
+
+    @patch("pikaraoke.lib.playback_controller.os.path.isfile", return_value=True)
+    def play(self, pc, mock_isfile):
+        assert pc.play_file("/songs/a.mp4", "Ann", 0, 0.4, "off").success
+
+    def test_a_song_starts_the_clock_once_mpv_has_loaded_it(self, pc, mock_mpv, clock):
+        seen = []
+        mock_mpv.play.side_effect = lambda *a, **k: seen.append(pc.timeline.snapshot().started)
+
+        self.play(pc)
+        clock.now += 7
+
+        assert seen == [False]  # not started while mpv was still loading
+        snap = pc.timeline.snapshot()
+        assert (snap.started, snap.play_s) == (True, 7)
+
+    @patch("pikaraoke.lib.playback_controller.os.path.isfile", return_value=True)
+    def test_a_start_that_fails_after_the_song_started_is_rolled_back(
+        self, mock_isfile, pc, mock_mpv
+    ):
+        mock_mpv.tick_overlays.side_effect = RuntimeError("player gone")
+
+        result = pc.play_file("/songs/a.mp4", "Ann", 0, 0.4, "off")
+
+        assert not result.success and pc.timeline.snapshot().started is False
+
+    @patch("flask_babel._", side_effect=lambda x: x)
+    def test_pausing_stops_the_clock_and_resuming_starts_it(self, _, pc, mock_mpv, clock):
+        self.play(pc)
+        clock.now += 10
+
+        mock_mpv.toggle_pause.side_effect = lambda: setattr(mock_mpv, "is_paused", True)
+        pc.pause()
+        clock.now += 60
+
+        assert pc.timeline.snapshot().play_s == 10
+
+        mock_mpv.toggle_pause.side_effect = lambda: setattr(mock_mpv, "is_paused", False)
+        pc.pause()
+        clock.now += 5
+
+        assert pc.timeline.snapshot().play_s == 15
+
+    def test_a_restart_starts_the_clock_over(self, pc, clock):
+        self.play(pc)
+        clock.now += 90
+
+        pc.restart()
+        clock.now += 2
+
+        assert pc.timeline.snapshot().play_s == 2
+
+    def test_seeking_does_not_move_the_clock(self, pc, clock):
+        self.play(pc)
+        clock.now += 4
+
+        pc.seek(200.0)
+
+        assert pc.timeline.snapshot().play_s == 4
+
+    def test_ending_a_song_clears_the_timeline(self, pc):
+        self.play(pc)
+
+        pc.end_song(reason="complete")
+
+        snap = pc.timeline.snapshot()
+        assert (snap.started, snap.play_s) == (False, 0.0)
+
+
+class TestNowSongInTheOverlayState:
+    @pytest.fixture
+    def pc(self, tmp_path, mock_mpv):
+        prefs = PreferenceManager(str(tmp_path / "config.ini"))
+        return PlaybackController(
+            prefs, EventSystem(), lambda p, remove_youtube_id=True: p, mock_mpv
+        )
+
+    def test_there_is_no_song_between_songs(self, pc):
+        assert pc.build_overlay_state().song is None
+
+    def test_the_song_carries_the_split_title_the_singer_and_the_settings(self, pc, mock_mpv):
+        pc.is_playing = True
+        pc.now_playing = "Queen - Bohemian Rhapsody"
+        pc.now_playing_user = "Mina"
+        pc.now_playing_transpose = -2
+        pc.now_playing_dual_stem = True
+        pc.now_playing_vocal_volume = 0.4
+        mock_mpv.position, mock_mpv.duration = 42.5, 355.0
+
+        assert pc.build_overlay_state().song == NowSong(
+            song="Bohemian Rhapsody",
+            artist="Queen",
+            singer="Mina",
+            semitones=-2,
+            dual_stem=True,
+            vocal_volume=0.4,
+            position=42.5,
+            duration=355.0,
+        )
+
+    def test_a_title_with_no_artist_is_all_song(self, pc):
+        pc.is_playing = True
+        pc.now_playing = "Halo"
+        song = pc.build_overlay_state().song
+        assert (song.artist, song.song) == ("", "Halo")
+
     def test_a_song_with_no_singer_yet_reads_as_an_empty_name(self, pc):
         # The overlay thread can land between the steps of play_file / reset_now_playing.
         pc.is_playing = True
         pc.now_playing = "Halo"
         pc.now_playing_user = None
-        assert pc.build_overlay_state().singer_name == ""
+        assert pc.build_overlay_state().song.singer == ""
 
-    def test_building_the_state_does_not_take_the_playback_lock(self, pc):
-        # play_file holds the lock through the whole load; the overlay thread must not wait.
-        with pc._playback_lock:
-            assert pc.build_overlay_state() is not None
+    def test_no_song_while_reset_now_playing_has_cleared_the_title_but_not_yet_the_flag(self, pc):
+        pc.is_playing = True
+        pc.now_playing = None
+        assert pc.build_overlay_state().song is None

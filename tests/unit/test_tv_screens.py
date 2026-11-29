@@ -17,11 +17,6 @@ def state(**overrides) -> OverlayState:
     """A playing state with no song, so only the corners draw."""
     defaults = dict(
         mode=ScreenMode.PLAYING,
-        now_playing_title=None,
-        queue_preview=(),
-        semitones=0,
-        position=0.0,
-        duration=0.0,
         screen_h=1080,
         hide_url=False,
         hide_now_playing=False,
@@ -73,15 +68,6 @@ class TestWhichLayersShow:
         corners = layers_by_key()
         assert all(layer.z == Z_CORNERS for layer in corners.values())
         assert Z_CORNERS > Z_SCREEN
-
-    def test_the_old_screens_share_one_layer_with_no_fade(self):
-        keys = layers_by_key(now_playing_title="Halo")
-        assert keys["legacy"].fade_s == 0 and keys["legacy"].z == Z_SCREEN
-        assert any("Halo" in event for event in keys["legacy"].draw(1.0))
-
-    def test_no_legacy_layer_when_the_old_screens_draw_nothing(self):
-        assert "legacy" not in layers_by_key()
-        assert "legacy" not in layers_by_key(now_playing_title="Halo", hide_now_playing=True)
 
     def test_the_frame_is_not_animating_on_its_own(self):
         assert compute_layers(state()).animating is False
