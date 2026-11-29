@@ -1584,8 +1584,20 @@ listening sheets are in its `plans/backing-vocal-lines/probes/`).
   ("An echo on its cue can show over the next line's early first word"). Not ruled; no echo
   seen placed wrong. Record: Results row 24 and row 23's disk read.
 
-## TV screens (branch `tv_screens`)
+## TV screens (on `dev`)
 
+Landed on `dev` 2026-11-29 (`a53ca6b3`..`be0af289`, sixteen code commits as copies, then the
+six open-issues commits as `17af9173`..`5fe32977`; 5243 passed). Retired as
+`archive/tv_screens`: the plan, its Results log and the design canvases are on the tag, and its
+"Landing" section maps the branch's hashes, which the entries below still cite, to `dev`'s.
+
+- **The translation catalogs lack the TV screens' two new labels.** `info.html` now says
+  "Overlay margin from screen edge (px)" and "Countdown before the next song (seconds)", and
+  no longer says "The delay in seconds before starting the next song". The branch never
+  regenerated the catalogs, so both new labels show in English in every locale and the old
+  label sits in each `.po` as live. Nothing breaks. Fix shape: `pybabel extract` / `update`
+  and `compile_translations.py`, as `7c14922d` did for the Processing page. Not done at
+  landing.
 - **A failed overlay send is never retried.** `OverlayManager.render_frame` and `_apply_qr`
   record the text and the QR placement as sent whether or not the mpv call worked:
   `osd_overlay` and `send_qr_bitmap` go through `_safe`, which logs and returns None, and
@@ -1607,9 +1619,9 @@ listening sheets are in its `plans/backing-vocal-lines/probes/`).
   the preference lock. At the 50 ms cadence (a countdown, the settings row, and Phase 5's
   fades) that is about 120 file reads a second, and a `set()` from a request thread waits
   behind them. Fix shape: `PreferenceManager` caches the parsed file, reloaded on `set()` or a
-  changed mtime; it touches every preference read in the app, so on its own branch after
-  `tv_screens` lands. Bring it forward if a save from the phone lags at the TV in Phase 6. Not
-  seen. Record: `/code-review` of `96e1dec0^..976ee290`, finding 6 (its cadence half was fixed
+  changed mtime; it touches every preference read in the app, so on its own branch now that
+  `tv_screens` has landed. Bring it forward if a save from the phone lags at the TV (Ken saw
+  none in Phase 6). Not seen. Record: `/code-review` of `96e1dec0^..976ee290`, finding 6 (its cadence half was fixed
   in `68315644`).
 - **The full card's time can run into the setting tags on videos of 100 minutes or more.**
   `mmss` writes minutes with no hours, so a 2 h movie shows `1:23 / 120:00`, two digits wider
@@ -1760,7 +1772,7 @@ listening sheets are in its `plans/backing-vocal-lines/probes/`).
   project is now". Not decided, and the scope (package, repo, UI strings) not
   discussed. Moved out of `tv_screens` 2026-11-25: that branch only puts the new
   `gpukaraoke` wordmark logo on the inter-song screen. Record: `plans/tv-screens.md`
-  on branch `tv_screens`, Decisions 2026-11-23 item 1.
+  on tag `archive/tv_screens`, Decisions 2026-11-23 item 1.
 - **Translate the TV screens.** The phone pages go through gettext; the TV overlays
   (`overlay_manager.py`) never have, so their text is English whatever the language
   setting. Ken, 2026-11-25: the new inter-song and during-song screens stay English
