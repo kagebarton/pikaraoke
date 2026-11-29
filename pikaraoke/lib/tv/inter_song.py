@@ -28,13 +28,12 @@ from pikaraoke.lib.tv.draw import (
     shape_event,
     text_event,
 )
+from pikaraoke.lib.tv.fonts import W_BLACK, W_BOLD, W_REGULAR
 from pikaraoke.lib.tv.layer import CANVAS_H, CANVAS_W, Z_SCREEN, Layer
 from pikaraoke.lib.tv.queue_view import QueueRow
 from pikaraoke.lib.tv.state import OverlayState
 from pikaraoke.lib.tv.text_fit import fit, text_width, wrap
 from pikaraoke.lib.tv.timeline import mmss
-
-_REGULAR, _BOLD, _BLACK = 400, 700, 900
 
 # The left column: Up next, or the waiting message. It is centred in this box.
 _COL_X, _COL_W = 88, 1116
@@ -93,13 +92,13 @@ def _up_next_layer(state: OverlayState) -> Layer:
 
     label_h, singer_px, mic = 36 * LINE_BOX, 150, 104
     singer_x = _COL_X + mic + 28
-    singer = fit(nxt.singer, _COL_X + _COL_W - singer_x, singer_px, _BLACK)
-    title_lines = wrap(nxt.song, _COL_W, 2, 76, _BOLD)
+    singer = fit(nxt.singer, _COL_X + _COL_W - singer_x, singer_px, W_BLACK)
+    title_lines = wrap(nxt.song, _COL_W, 2, 76, W_BOLD)
     title_line_h = 76 * 1.1
-    artist = fit(nxt.artist, _COL_W, 52, _REGULAR) if nxt.artist else ""
+    artist = fit(nxt.artist, _COL_W, 52, W_REGULAR) if nxt.artist else ""
     artist_h = 10 + 52 * 1.1 if artist else 0
     row_h = 40 * LINE_BOX
-    text_w = text_width(starts_in, 40, _BOLD)
+    text_w = text_width(starts_in, 40, W_BOLD)
     bar_w = _COL_W - 28 - text_w
 
     total = (
@@ -116,7 +115,7 @@ def _up_next_layer(state: OverlayState) -> Layer:
                 "UP NEXT",
                 px=36,
                 color=MUTED,
-                weight=_BOLD,
+                weight=W_BOLD,
                 opacity=opacity,
                 spacing=6,
             )
@@ -130,7 +129,7 @@ def _up_next_layer(state: OverlayState) -> Layer:
                 singer,
                 px=singer_px,
                 color=GREEN,
-                weight=_BLACK,
+                weight=W_BLACK,
                 opacity=opacity,
                 line_height=1.0,
             )
@@ -144,7 +143,7 @@ def _up_next_layer(state: OverlayState) -> Layer:
                     line,
                     px=76,
                     color=AMBER,
-                    weight=_BOLD,
+                    weight=W_BOLD,
                     opacity=opacity,
                     line_height=1.1,
                 )
@@ -159,7 +158,7 @@ def _up_next_layer(state: OverlayState) -> Layer:
                     artist,
                     px=52,
                     color=SOFT,
-                    weight=_REGULAR,
+                    weight=W_REGULAR,
                     opacity=opacity,
                     line_height=1.1,
                 )
@@ -179,7 +178,7 @@ def _up_next_layer(state: OverlayState) -> Layer:
                 starts_in,
                 px=40,
                 color=MUTED,
-                weight=_BOLD,
+                weight=W_BOLD,
                 opacity=opacity,
             )
         )
@@ -190,7 +189,7 @@ def _up_next_layer(state: OverlayState) -> Layer:
 
 def _waiting_layer(message: str) -> Layer:
     px, line_height = 76, 1.15
-    lines = wrap(message, _COL_W, _WAITING_LINES, px, _BOLD)
+    lines = wrap(message, _COL_W, _WAITING_LINES, px, W_BOLD)
     top = _COL_TOP + (_COL_BOTTOM - _COL_TOP - len(lines) * px * line_height) / 2
 
     def draw(opacity: float) -> list[str]:
@@ -201,7 +200,7 @@ def _waiting_layer(message: str) -> Layer:
                 line,
                 px=px,
                 color=WHITE,
-                weight=_BOLD,
+                weight=W_BOLD,
                 opacity=opacity,
                 line_height=line_height,
             )
@@ -230,7 +229,7 @@ def _panel_layer(state: OverlayState, title: str) -> Layer:
                 title,
                 px=28,
                 color=MUTED,
-                weight=_BOLD,
+                weight=W_BOLD,
                 opacity=opacity,
                 spacing=5,
             ),
@@ -246,7 +245,7 @@ def _panel_layer(state: OverlayState, title: str) -> Layer:
                     f"+ {view.more} more in the queue",
                     px=28,
                     color=MUTED,
-                    weight=_REGULAR,
+                    weight=W_REGULAR,
                     opacity=opacity,
                 )
             )
@@ -284,12 +283,12 @@ def _row_events(
         )
     events.append(
         text_event(
-            slot_x + (_SLOT - text_width(number, 38, _BLACK)) / 2,
+            slot_x + (_SLOT - text_width(number, 38, W_BLACK)) / 2,
             number_y,
             number,
             px=38,
             color=ink,
-            weight=_BLACK,
+            weight=W_BLACK,
             opacity=opacity,
             line_height=1.0,
         )
@@ -297,12 +296,12 @@ def _row_events(
     if row.word:
         events.append(
             text_event(
-                slot_x + (_SLOT - text_width(row.word, 14, _REGULAR)) / 2,
+                slot_x + (_SLOT - text_width(row.word, 14, W_REGULAR)) / 2,
                 number_y + 38 + 4,
                 row.word,
                 px=14,
                 color=ink,
-                weight=_REGULAR,
+                weight=W_REGULAR,
                 opacity=opacity,
                 line_height=1.0,
             )
@@ -315,10 +314,10 @@ def _row_events(
         text_event(
             text_x,
             top,
-            fit(row.singer, text_w, 44, _BLACK),
+            fit(row.singer, text_w, 44, W_BLACK),
             px=44,
             color=GREEN,
-            weight=_BLACK,
+            weight=W_BLACK,
             opacity=text_opacity,
             line_height=1.1,
         )
@@ -327,10 +326,10 @@ def _row_events(
         text_event(
             text_x,
             top + _ROW_SINGER_H + _ROW_GAP,
-            fit(song, text_w, 30, _REGULAR),
+            fit(song, text_w, 30, W_REGULAR),
             px=30,
             color=SOFT,
-            weight=_REGULAR,
+            weight=W_REGULAR,
             opacity=text_opacity,
         )
     )
@@ -340,8 +339,8 @@ def _row_events(
 def _footer_layer() -> Layer:
     """The small logo and wordmark at the bottom centre."""
     icon, gap, px, spacing = 52, 14, 38, -1
-    gpu_w = text_width("gpu", px, _BLACK, spacing)
-    word_w = gpu_w + text_width("karaoke", px, _BLACK, spacing)
+    gpu_w = text_width("gpu", px, W_BLACK, spacing)
+    word_w = gpu_w + text_width("karaoke", px, W_BLACK, spacing)
     x = (CANVAS_W - (icon + gap + word_w)) / 2
     top = CANVAS_H - _FOOTER_BOTTOM - icon
     text_top = top + (icon - px * LINE_BOX) / 2
@@ -372,7 +371,7 @@ def _wordmark(
             word,
             px=px,
             color=color,
-            weight=_BLACK,
+            weight=W_BLACK,
             opacity=opacity,
             spacing=spacing,
             line_height=line_height,
@@ -389,9 +388,9 @@ def _empty_layer(hide_url: bool) -> Layer:
         if hide_url
         else "The queue is empty. Scan the code to add a song."
     )
-    gpu_w = text_width("gpu", word_px, _BLACK, spacing)
-    word_w = gpu_w + text_width("karaoke", word_px, _BLACK, spacing)
-    message_w = text_width(message, message_px, _REGULAR)
+    gpu_w = text_width("gpu", word_px, W_BLACK, spacing)
+    word_w = gpu_w + text_width("karaoke", word_px, W_BLACK, spacing)
+    message_w = text_width(message, message_px, W_REGULAR)
     total = icon + gap + word_px + gap + message_px * LINE_BOX
     top = _EMPTY_TOP + (_COL_BOTTOM - _EMPTY_TOP - total) / 2
 
@@ -406,7 +405,7 @@ def _empty_layer(hide_url: bool) -> Layer:
                 message,
                 px=message_px,
                 color=SOFT,
-                weight=_REGULAR,
+                weight=W_REGULAR,
                 opacity=opacity,
             ),
         ]

@@ -8,11 +8,13 @@ from pathlib import Path
 
 FONTS_DIR = Path(__file__).resolve().parents[2] / "static" / "fonts"
 
-# CSS font-weight -> file.
+# The CSS font-weights the boards use, one per bundled file.
+W_REGULAR, W_BOLD, W_BLACK = 400, 700, 900
+
 FONT_FILES = {
-    400: FONTS_DIR / "Lato-Regular.ttf",
-    700: FONTS_DIR / "Lato-Bold.ttf",
-    900: FONTS_DIR / "Lato-Black.ttf",
+    W_REGULAR: FONTS_DIR / "Lato-Regular.ttf",
+    W_BOLD: FONTS_DIR / "Lato-Bold.ttf",
+    W_BLACK: FONTS_DIR / "Lato-Black.ttf",
 }
 
 # ASS ``\fn`` names. Regular and Bold share the family (Bold is ``\b1``); Black is a family of

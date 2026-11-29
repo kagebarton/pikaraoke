@@ -142,6 +142,16 @@ FULL, COMPACT = "full", "compact"
         (at(20.0, duration=40), Stage(COMPACT, next_line=False, up_next=True)),
         (at(15.0, duration=45), Stage(COMPACT, next_line=False, up_next=True)),
         (at(15.0, duration=44.9), Stage(FULL, next_line=True, up_next=False)),
+        # Both halves run on the play clock, so mpv's position running ahead of it (the setup
+        # after the duration arrives) neither overlaps the two cards nor leaves a gap between them.
+        (state(play_s=19.0, song=now_song(position=21.0, duration=40)), Stage(FULL, True, False)),
+        (
+            state(play_s=21.0, song=now_song(position=19.0, duration=40)),
+            Stage(COMPACT, False, True),
+        ),
+        # Paused in the second half: the full card comes back over the up-next card.
+        (at(30, duration=40, paused=True), Stage(FULL, next_line=False, up_next=True)),
+        (at(30, duration=40, next_song=None), Stage(COMPACT, next_line=False, up_next=False)),
         # A duration mpv has not reported leaves the time left unknown: no up-next card.
         (at(100, duration=0), Stage(COMPACT, next_line=True, up_next=False)),
         # Seeking moves the video but not the play clock, so the full card does not come back...
@@ -693,6 +703,12 @@ class TestFramesKeepComing:
     def test_no_row_means_no_motion(self):
         assert not row_moving(at(102))
         assert compute_layers(at(102)).animating is False
+
+    def test_a_row_with_no_compact_card_to_grow_is_still(self):
+        """The full card has its own settings row, and hidden cards have none."""
+        assert not row_moving(with_row(1.0, "key", play_s=3))
+        assert not row_moving(with_row(1.0, "key", paused=True))
+        assert not row_moving(with_row(1.0, "key", hide_now_playing=True))
 
     def test_the_countdown_still_animates_the_screen_between_songs(self):
         idle = state(

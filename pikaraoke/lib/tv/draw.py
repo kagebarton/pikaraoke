@@ -8,7 +8,13 @@ Every function that paints takes a final ``opacity`` (0-1): a layer fading at 0.
 
 from __future__ import annotations
 
-from pikaraoke.lib.tv.fonts import FONT_NAME, FONT_NAME_BLACK
+from pikaraoke.lib.tv.fonts import (
+    FONT_NAME,
+    FONT_NAME_BLACK,
+    W_BLACK,
+    W_BOLD,
+    W_REGULAR,
+)
 
 # The boards' colours.
 WHITE = "#ffffff"
@@ -34,9 +40,9 @@ _ARC_K = 0.5523
 
 # CSS font-weight -> the ``\fn`` / ``\b`` tags that select the bundled file.
 _FONT_TAGS = {
-    400: f"\\fn{FONT_NAME}\\b0",
-    700: f"\\fn{FONT_NAME}\\b1",
-    900: f"\\fn{FONT_NAME_BLACK}\\b0",
+    W_REGULAR: f"\\fn{FONT_NAME}\\b0",
+    W_BOLD: f"\\fn{FONT_NAME}\\b1",
+    W_BLACK: f"\\fn{FONT_NAME_BLACK}\\b0",
 }
 
 
@@ -78,7 +84,7 @@ def text_event(
     *,
     px: float,
     color: str,
-    weight: int = 400,
+    weight: int = W_REGULAR,
     opacity: float = 1.0,
     spacing: float = 0.0,
     line_height: float = LINE_BOX,

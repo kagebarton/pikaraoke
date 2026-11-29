@@ -16,6 +16,7 @@ from pikaraoke.lib.tv.draw import (
     text_event,
 )
 from pikaraoke.lib.tv.during_song import during_song_layers, row_moving
+from pikaraoke.lib.tv.fonts import W_BOLD, W_REGULAR
 from pikaraoke.lib.tv.inter_song import counting, inter_song_layers
 from pikaraoke.lib.tv.layer import CANVAS_H, CANVAS_W, Z_CORNERS, Frame, Layer
 from pikaraoke.lib.tv.state import OverlayState, ScreenMode
@@ -26,8 +27,6 @@ _QR_SIZE = 180
 _PILL_OPACITY = 0.4
 _PILL_RADIUS = 10
 
-_BOLD, _REGULAR = 700, 400
-
 
 def _pill(x: float, y: float, w: float, h: float, scale: float, opacity: float) -> str:
     return shape_event(x, y, rrect_path(w, h, _PILL_RADIUS * scale), BLACK, _PILL_OPACITY * opacity)
@@ -37,7 +36,7 @@ def _clock_layer(state: OverlayState) -> Layer:
     """Bottom-left pill: the time of day in Bold 52."""
     s = state.overlay_scale
     px, pad_x, line_height = 52 * s, 12 * s, 1.15
-    w = text_width(state.clock_text, px, _BOLD) + 2 * pad_x
+    w = text_width(state.clock_text, px, W_BOLD) + 2 * pad_x
     h = px * line_height
     x, y = state.overlay_margin, CANVAS_H - state.overlay_margin - h
 
@@ -50,7 +49,7 @@ def _clock_layer(state: OverlayState) -> Layer:
                 state.clock_text,
                 px=px,
                 color=WHITE,
-                weight=_BOLD,
+                weight=W_BOLD,
                 opacity=opacity,
                 line_height=line_height,
             ),
@@ -64,8 +63,8 @@ def _address_layer(state: OverlayState) -> Layer:
     s = state.overlay_scale
     px, pad_x, pad_y, gap, line_height = 34 * s, 12 * s, 2 * s, 14 * s, 1.2
     label = "Add a song"
-    label_w = text_width(label, px, _BOLD)
-    w = pad_x + label_w + gap + text_width(state.server_url, px, _REGULAR) + pad_x
+    label_w = text_width(label, px, W_BOLD)
+    w = pad_x + label_w + gap + text_width(state.server_url, px, W_REGULAR) + pad_x
     h = 2 * pad_y + px * line_height
     x, y = CANVAS_W - state.overlay_margin - w, CANVAS_H - state.overlay_margin - h
 
@@ -79,7 +78,7 @@ def _address_layer(state: OverlayState) -> Layer:
                 label,
                 px=px,
                 color=WHITE,
-                weight=_BOLD,
+                weight=W_BOLD,
                 opacity=opacity,
                 line_height=line_height,
             ),
@@ -89,7 +88,7 @@ def _address_layer(state: OverlayState) -> Layer:
                 state.server_url,
                 px=px,
                 color=TEAL,
-                weight=_REGULAR,
+                weight=W_REGULAR,
                 opacity=opacity,
                 line_height=line_height,
             ),
