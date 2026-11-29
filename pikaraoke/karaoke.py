@@ -225,12 +225,9 @@ class Karaoke:
             get_loudnorm_offset=self.song_manager.get_loudnorm_offset,
         )
 
-        # Wire song-end callback through PlaybackController
-        def _on_song_end():
-            with self.playback_controller._playback_lock:
-                self.playback_controller.end_song(reason="complete")
-
-        self.mpv_controller.set_callbacks(on_song_end=_on_song_end)
+        self.mpv_controller.set_callbacks(
+            on_song_end=lambda: self.playback_controller.end_song(reason="complete")
+        )
 
         audio_device = self.preferences.get_or_default("audio_device")
         self.mpv_controller.start(audio_device=audio_device, audio_delay=self.audio_delay)

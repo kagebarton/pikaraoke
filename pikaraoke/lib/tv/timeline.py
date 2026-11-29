@@ -15,11 +15,13 @@ import time
 from dataclasses import dataclass
 from typing import Any, Callable, Literal
 
+from pikaraoke.lib.tv.layer import STEP_S
+
 # The settings row grows over ROW_S, holds ROW_HOLD_S from the last change, and shrinks over ROW_S.
-# Its progress moves in ROW_STEPS steps (one per 50 ms, like every fade) so frames are few and exact.
+# Its progress moves one step per STEP_S, like every fade, so frames are few and exact.
 ROW_S = 0.4
 ROW_HOLD_S = 4.0
-ROW_STEPS = 8
+ROW_STEPS = round(ROW_S / STEP_S)
 
 Setting = Literal["key", "vocals"]
 

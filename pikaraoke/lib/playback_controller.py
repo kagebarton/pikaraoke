@@ -255,12 +255,19 @@ class PlaybackController:
         return (None, None)
 
     def end_song(self, reason: str | None = None) -> None:
-        """End current song. Must be called with _playback_lock held
-        (the mpv end-of-file callback, the skip fade and the remote's force-end acquire it).
+        """End the current song, waiting out a load in progress.
+
+        The one way in for the mpv end-of-file callback and the remote's force-end; a song that
+        ends twice at once ends once.
 
         Args:
             reason: Optional reason for ending (e.g., 'complete', 'skip').
         """
+        with self._playback_lock:
+            self._end_song(reason)
+
+    def _end_song(self, reason: str | None) -> None:
+        """``end_song`` with ``_playback_lock`` already held."""
         # Guard: prevent double end_song
         if not self.is_playing:
             return
@@ -340,11 +347,16 @@ class PlaybackController:
                     return
                 self.mpv.set_player_volume(100 - 100 * step // BLACK_STEPS)
                 time.sleep(STEP_S)
-            with self._playback_lock:
-                if self.timeline.is_ending(token):
-                    self.end_song(reason="skip")
+            self._end_skipped(token)
         except Exception:  # the thread's top: nothing above it would log the failure
-            logging.exception("Skip fade failed")
+            # Left running, the song would play on under black with every later skip refused.
+            logging.exception("Skip fade failed; ending the song now")
+            self._end_skipped(token)
+
+    def _end_skipped(self, token: int) -> None:
+        with self._playback_lock:
+            if self.timeline.is_ending(token):
+                self._end_song(reason="skip")
 
     def pause(self) -> bool:
         """Toggle pause state of the current song.
@@ -360,6 +372,7 @@ class PlaybackController:
             else:
                 self.timeline.resumed()
                 self.events.emit("notification", _("Resume: %s") % self.now_playing, "info")
+            self.mpv.tick_overlays()  # an end fade runs on at once, not at the next idle frame
             self.events.emit("now_playing_update")
             return True
         else:

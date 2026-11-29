@@ -28,8 +28,7 @@ OSD_ID = 1
 
 # Opacity moves in STEP_S steps, so a 400 ms fade is 8 steps and 8 resends. The first step is
 # drawn on the frame the ramp starts, so a fade answers at once and the last step lands 350 ms in.
-# Seconds between frames while something is moving, and while nothing is.
-_FAST_S = STEP_S
+# A frame comes every STEP_S while something is moving, and every _IDLE_S while nothing is.
 _IDLE_S = 0.25
 # How long stop() waits for a frame in progress to finish.
 _STOP_WAIT_S = 2.0
@@ -224,4 +223,4 @@ class OverlayManager:
                 if key != self._last_error:
                     log.exception("TV overlay frame failed")
                 self._last_error = key
-            self._wake.wait(timeout=_FAST_S if animating else _IDLE_S)
+            self._wake.wait(timeout=STEP_S if animating else _IDLE_S)
