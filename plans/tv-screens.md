@@ -1337,3 +1337,107 @@ Departures from the spec:
   (seconds)".
 - Self-review: commit 1 is simple enough that the review above covers it. Commit 2 adds layout code across
   several files, so it is pending for the `/code-review` of Phases 3-4.
+
+### Phase 4: the during-song cards (Claude Sonnet 5.5, 2026-11-28)
+
+Commits on `tv_screens`, on top of `d391f1a1`:
+
+- `ae0e0014` `feat(tv): during-song cards in three stages`: `during_song.py` (stage rules, the full card,
+  the NEXT line, the compact card with its strip, the small Next line, the up-next card), the play clock
+  in `timeline.py` (`song_started`, `paused`, `resumed`, `restarted`, `song_cleared`; snapshot `started`
+  and `play_s`), `NowSong` in `state.py`, `pause_path` and `ASCENT` in `draw.py`, the wiring in
+  `PlaybackController`. Deleted: `legacy.py`, `Overlay`, `render_ass`, `_OVERLAY_STYLE`, the old colours and
+  icons, `_overlay_font_size`, `QueuedSong`, `_get_queue_preview` and the old `OverlayState` fields, with
+  `test_tv_legacy.py`.
+- `976ee290` `feat(tv): a key or vocal change grows the compact card by a settings row for 4 s`:
+  `setting_changed`, `row_progress` and `row_changed` in the timeline; the row on the compact card;
+  `set_pitch` and `set_vocal_volume` tell the timeline.
+
+Suite: 4814 before, 4904 after commit 1, 4941 after commit 2 (`pytest`, 73 s). Pre-commit on the changed
+files: all hooks passed on both (black reformatted some files on both, then a clean run). Mutation passes
+over the new logic: commit 1, 38 mutants; 33 failed a test at once and 5 survived: the compact card's
+reserved time width, the paused element's width, the strip share past 100%, the rollback of a start that
+fails after `song_started` (the test made `mpv.play` raise, which is before it), and a condition in the
+up-next card that turned out to be redundant (a cut song leaves no room for the artist; condition
+deleted). The other four got tests. Commit 2, 23 mutants, all 23 failed a test at once.
+
+VM checks, on the production box in Xephyr `:7` (exact 1920 x 1080, libmpv 0.42.0, software GL). Harnesses
+and shots are in `/home/ken/projects/pikaraoke/.claude/tv-shots/phase4/` (`phase4_boards.py`,
+`phase4_real.py`, `phase4_cpu.py`; local, gitignored).
+
+1. Boards: hand-built states over the three stills, the real `MpvController` and `OverlayManager`, one shot
+   per board, named after it: `DuringCards`, `DuringCardsMid`, `DuringCardsEnd`, `DuringHidden`,
+   `DuringPaused`, `DuringPausedEnd`, `DuringQueueEmpty`, `DuringLongTitle`, `DuringLongTitleMid`,
+   `DuringSettingKey`, `DuringSettingVocals` (the row at full progress with the changed tag set by hand).
+   Also `SettingQuarter`, `SettingHalf` and `SettingThreeQuarters`, which are not boards: the row part
+   grown, to see the clip. Contact sheets: `contact-queueempty-paused-hidden.png`,
+   `contact-settings-row.png`. Read back against the board CSS (the boards were not rendered beside the
+   shots): same stacking, widths, colours and text on all eleven; `DuringHidden` draws no card;
+   `DuringQueueEmpty` is the compact card alone; in the part-grown frames the tags are cut at the card's
+   edge, the text included, and the strip stays on the bottom edge.
+2. Real app: the real `Karaoke` run loop, `PlaybackController` and libmpv over three real library songs (a
+   throwaway library of symlinks to Britney Spears "Toxic" 3:31, Adele "Rolling in the Deep" and Queen
+   "Bohemian Rhapsody", each with its `.ass`, `.srt` and both stems), `song_countdown` 1, a throwaway
+   `HOME`. The calls are the ones the routes make (`pc.seek`, `pc.pause`, `k.transpose_current`,
+   `k.set_vocal_volume`), not HTTP: there is no `ui-check` here. Shots in `phase4/real/`
+   (`sheet-a.png`, `sheet-b.png` are crops of the top-right corner); `play_s` is the timeline's play clock,
+   `left` is the video's time left:
+
+   | Shot | play_s | left (s) | Row | What shows |
+   | --- | --- | --- | --- | --- |
+   | `real-1-full` | 2.95 | 208.7 | none | full card, `Key 0`, `Original Vocals 40%`, `0:01 / 3:31`, NEXT line |
+   | `real-1b-crossfade` | 16.37 | 195.3 | none | still the full card at `0:15` (see below) |
+   | `real-1c-compact` | 21.29 | 190.3 | none | compact card, strip, small Next line |
+   | `real-2a-seek-40s-before` | 33.67 | 37.9 | none | compact card, small Next line (the up-next card is 30 s out) |
+   | `real-2b-upnext` | 44.87 | 26.8 | none | compact card with the green up-next card under it, no Next line |
+   | `real-2c-seek-back` | 47.65 | 149.3 | none | up-next card gone, small Next line back |
+   | `real-3a-paused` | 47.95 | 149.0 | none | full card, `Paused`, NEXT line |
+   | `real-3b-resumed` | 50.31 | 146.6 | none | compact card again |
+   | `real-3c-paused-end` | 52.11 | 18.5 | none | full card, `Paused`, up-next card under it, no NEXT line |
+   | `real-4a-row-at-1s` | 55.40 | 148.5 | 1.0 key | row up: `Key +2` amber, `Original Vocals 40%` dimmer; small Next line moved down |
+   | `real-4b-row-gone` | 59.24 | 144.7 | none | card back to two lines |
+   | `real-4c-vocals-change` | 62.07 | 142.0 | 1.0 vocals | `Key 0` dimmer, `Original Vocals 20%` amber |
+
+   `play_s` read 47.95 before and after 3.0 s of pause. `real-1b-crossfade` was meant to catch the
+   full-to-compact crossfade: it polled for `play_s` 15.06, but a screenshot under software GL took about
+   1.3 s and shows the frame drawn just before the switch, so no frame mid-fade was captured. The
+   stepped fades themselves are the animator's (Phase 2 tests); a stage change is a new layer key, and the
+   key tests cover it.
+3. CPU of the `tv-overlay` thread (`/proc/self/task/<tid>/stat`, ticks of 100/s), real run: steady compact
+   card 5 ticks in 10.0 s (0.50% of one core) and 4 in 8.0 s (0.50%); settings row up (grow, hold, shrink,
+   4.4 s at the 50 ms cadence) 10 ticks in 4.4 s (2.27%); steady again 2 ticks in 4.0 s (0.50%).
+
+Differences from the spec, and choices the spec left open (Ken judges each at Phase 6):
+
+- The singer caps (260 px full card, 220 px compact) are applied to the name, as the build spec words it
+  ("the name ... at most 260 px wide"). The board CSS caps the whole block with its mic, which leaves the
+  name 216 and 182 px. The name can be 44 px (full) and 38 px (compact) wider here, and the title that
+  much narrower; one constant each.
+- The settings row sits 8 px under line two: the board's flex gap 2 plus the row's margin 6. The spec says
+  "6 px under line 2".
+- Short songs: the build spec's rule is followed exactly. A song under 45 s shows the full card for half
+  its length, then the compact card with the up-next card under it, so "no compact stage" holds only in
+  the sense that there is no compact-only stage while a song is next. With nobody queued, the second half
+  is the compact card alone. If Ken meant the up-next card alone, the compact card would go in that half.
+- With a long title the compact card gives the title what the singer's name leaves of its 560 px: "Bohemian
+  Rha…" beside "Mina and th…" in `DuringLongTitleMid`. That is the design's cuts, not a bug.
+- The compact card measures its time at the width of the duration's digits twice, so the card does not
+  change width, or cut the artist differently, when the clock gains a digit (Lato's digits are one width).
+- The settings row on the full card was written to wrap its right-hand part onto a second line, as the
+  board's flex-wrap would, then the wrap was removed: the widest possible row (`Key -12`, `Original Vocals
+  100%`, `10:03 / 59:59`) is 609 of the 624 px.
+- `TimelineSnapshot.row_changed` is None once the row is gone and the setting while it is up, and
+  `row_progress` is stepped in eighths (`round(p * 8) / 8`). `Frame.animating` is true for the whole life
+  of the row, held part included: at the idle cadence the first grow step and the start of the shrink
+  would otherwise come up to 250 ms late.
+- `setting_changed` is called only when the value differs, and the vocal level only on a dual-stem song
+  (the spec is silent). A repeat of the same key does not grow the row.
+- `text_event` gained a `clip` option so the tags are cut to the card while it is part grown; the spec
+  names only the tags' opacity.
+- `mmss` moved into `timeline.py` (the countdown and the cards both write m:ss), and the countdown's
+  `_mmss` in `inter_song.py` is gone. No `since_start` in the snapshot: its reader is Phase 5.
+- `song_cleared()` runs in `end_song` after the placeholder step and in the rollback of a failed start, as
+  the table says. A natural end, a skip and the Socket.IO `end_song` all reach `end_song`, so none leaves
+  `started` set.
+- Self-review: both commits add layout and timeline logic across several files, so both are pending for
+  the `/code-review` of Phases 3-4, which is now due.
