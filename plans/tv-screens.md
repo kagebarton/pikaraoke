@@ -1543,3 +1543,46 @@ Departures from the spec, and choices it left open:
 Self-review: the commit adds timeline state, a thread, a lock-order change (`skip` no longer takes
 `_playback_lock` itself) and a run-loop change across several files, so it is pending for the `/code-review` of
 Phase 5, which covers `68315644^..HEAD` (Phases 3-4 and their review, then this).
+
+### Phase 6: Ken at the TV (2026-11-29)
+
+Run by Ken on the production box (`kenskaraoke`, DISPLAY `:1`), the app started from this worktree
+(`python -m pikaraoke.app`, `models/` linked from the main checkout, branch HEAD `4892ebeb`), against the TV on
+`HDMI-A-0` (1920 x 1080, above the laptop panel). Claude Sonnet 5.5 set it up and recorded the results; the
+looking was Ken's.
+
+- Setup: this branch lacks `dev`'s `9c381e0b` (fullscreen on the TV when a second screen is connected), so the
+  player opened as a 1344 x 768 window on the laptop panel, and Ken was asked to drag it to the TV and press `f`.
+  The first start migrated the saved `splash_delay = 5` into `song_countdown = 5` (the config was backed up to
+  `~/.pikaraoke/config.ini.pre-tv-screens`); `song_countdown` still read 5 at the end of the session, so the
+  "set it to 8 if it carried a 2" step did not apply.
+- Songs offered for each check (library facts from `ffprobe`, all 249 songs have an `.ass`, an `.srt` and
+  stems): 16:9 Adele, Rolling in the Deep; 4:3 Michelle Branch, Everywhere (640 x 480) and NSYNC, Gone
+  (960 x 720); wide KPop Demon Hunters, Free (1720 x 720) and Rent, Seasons of Love (1728 x 720); CJK Jay Chou,
+  晴天; SRT mode by the phone's subtitle-mode buttons on any song; the shortest song, Frozen, In Summer
+  (1:53), for the card stages; long titles Justin Timberlake, CAN'T STOP THE FEELING!, Demi Lovato and Joe
+  Jonas, Wouldn't Change a Thing, and 風繼續吹 (Leslie Cheung). **No song in the library is under 45 s**
+  (shortest 113 s), so the short-song rule has only the unit tests; a test clip was offered and not made.
+- Result (Ken): "all other checks work fine", meaning Phase 6 steps 1-7 with no change asked: lyrics in Lato
+  Bold over 16:9, 4:3 and SRT, the corners and `overlay_margin`, the inter-song screen, the during-song cards,
+  song end, skip and start, `overlay_scale` 2, and the settings (Decided items 1, 7 and 13). No difference
+  listed under Phases 3-5 ("Ken judges each at Phase 6") was overruled. No screenshots were taken.
+
+Rulings (Ken, 2026-11-29):
+
+1. **A pause in a song's last second stays as it is**, and so does a skip made there (the black stalls, then
+   catches up). Unlikely to happen; any look is fine as long as the song pauses and resumes properly. Both
+   open-issues entries are struck through with this ruling. The unit tests that cover the pause and resume are
+   `test_a_pause_or_resume_draws_a_frame_at_once` and `test_a_paused_song_near_its_end_wants_no_fast_frames`;
+   the edge itself was not tried on the TV.
+
+Raised at the TV, not built:
+
+- The AFTER THAT list should fill the panel's height by itself instead of stopping at five rows: open-issues
+  "TV screens" (`c410f7de`). The panel ignores `overlay_scale`; only `overlay_margin` moves its room.
+- Browse's Queue button label turns light blue after a tap, unreadable on the green. Not a TV matter: filed on
+  `dev` (`dae5829d`, "Phone pages: one look"). Likely cause: `a:hover` colours the `<a class="button">`.
+
+No code changed in this phase, so no suite run and no review is due. Left for Ken: landing (copy the code
+commits onto `dev` in order, plan edits stripped) and retiring the branch as `archive/tv_screens`. The
+`TV screens` section of `plans/open-issues.md` exists only on this branch and has to reach `dev` too.
