@@ -311,9 +311,9 @@ class TestSongSwitches:
         timeline = TvTimeline(clock)
         timeline.song_started()
 
-        token = timeline.song_ending()
+        token = timeline.song_ending(timeline.song_number())
         clock.now += 0.4
-        assert timeline.song_ending() is None
+        assert timeline.song_ending(timeline.song_number()) is None
 
         assert token is not None and timeline.is_ending(token)
         assert timeline.snapshot().since_ending == pytest.approx(0.4)
@@ -321,7 +321,7 @@ class TestSongSwitches:
     def test_with_no_song_loading_or_playing_nothing_is_ending(self):
         timeline = TvTimeline(FakeClock())
 
-        assert timeline.song_ending() is None
+        assert timeline.song_ending(timeline.song_number()) is None
         assert timeline.snapshot().since_ending is None
 
     def test_a_skip_that_lands_after_the_song_ended_on_its_own_marks_nothing(self):
@@ -330,17 +330,31 @@ class TestSongSwitches:
         timeline.song_started()
         timeline.song_cleared()
 
-        assert timeline.song_ending() is None
+        assert timeline.song_ending(timeline.song_number()) is None
         assert timeline.snapshot().since_ending is None
+
+    def test_a_skip_that_saw_its_song_cannot_pass_to_the_next_one_loading(self):
+        # The skip read the song's number, the song ended on its own, and with no countdown the
+        # next one was loading before the skip marked.
+        timeline = TvTimeline(FakeClock())
+        timeline.song_started()
+        song = timeline.song_number()
+
+        timeline.song_cleared()
+        timeline.song_starting()
+
+        assert timeline.song_ending(song) is None
+        assert timeline.snapshot().since_ending is None
+        assert timeline.song_ending(timeline.song_number()) is not None  # its own skip still runs
 
     def test_a_skip_token_stops_running_when_its_song_ends_and_stays_stopped(self):
         timeline = TvTimeline(FakeClock())
         timeline.song_started()
-        first = timeline.song_ending()
+        first = timeline.song_ending(timeline.song_number())
 
         timeline.song_cleared()
         timeline.song_started()
-        second = timeline.song_ending()
+        second = timeline.song_ending(timeline.song_number())
 
         assert not timeline.is_ending(first)  # the next song's skip is not the first one's
         assert timeline.is_ending(second)
@@ -348,7 +362,7 @@ class TestSongSwitches:
     def test_a_skip_during_the_load_is_still_ending_once_the_song_has_started(self):
         timeline = TvTimeline(FakeClock())
         timeline.song_starting()
-        timeline.song_ending()
+        timeline.song_ending(timeline.song_number())
 
         timeline.song_started()
 
@@ -357,11 +371,13 @@ class TestSongSwitches:
     def test_clearing_the_song_clears_starting_and_ending(self):
         timeline = TvTimeline(FakeClock())
         timeline.song_starting()
-        timeline.song_ending()
+        timeline.song_ending(timeline.song_number())
 
         timeline.song_cleared()
 
         snap = timeline.snapshot()
         assert (snap.starting, snap.since_ending, snap.since_start) == (False, None, 0.0)
         timeline.song_starting()
-        assert timeline.song_ending() is not None  # the next song can be skipped
+        assert (
+            timeline.song_ending(timeline.song_number()) is not None
+        )  # the next song can be skipped

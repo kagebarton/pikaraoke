@@ -310,23 +310,21 @@ class PlaybackController:
             log_action: Whether to log and notify about the skip.
 
         Returns:
-            True if a song was skipped, False if nothing playing.
+            True if the skip began, False if nothing was playing or a skip already runs.
         """
+        song = self.timeline.song_number()  # before the check, so a later song is not this one
         if not self.is_playing:
             logging.warning("Tried to skip, but no file is playing!")
             return False
-        token = self.timeline.song_ending()
-        if token is not None:
-            if log_action:
-                self.events.emit(
-                    "notification",
-                    _("Skip: %s") % self.now_playing,
-                    "info",
-                )
-            self.mpv.tick_overlays()
-            threading.Thread(
-                target=self._fade_out_and_end, args=(token,), name="skip-fade", daemon=True
-            ).start()
+        token = self.timeline.song_ending(song)
+        if token is None:
+            return False
+        if log_action:
+            self.events.emit("notification", _("Skip: %s") % self.now_playing, "info")
+        self.mpv.tick_overlays()
+        threading.Thread(
+            target=self._fade_out_and_end, args=(token,), name="skip-fade", daemon=True
+        ).start()
         return True
 
     def _fade_out_and_end(self, token: int) -> None:
