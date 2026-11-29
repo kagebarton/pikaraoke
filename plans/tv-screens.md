@@ -1586,3 +1586,36 @@ Raised at the TV, not built:
 No code changed in this phase, so no suite run and no review is due. Left for Ken: landing (copy the code
 commits onto `dev` in order, plan edits stripped) and retiring the branch as `archive/tv_screens`. The
 `TV screens` section of `plans/open-issues.md` exists only on this branch and has to reach `dev` too.
+
+## Landing
+
+Landed on `dev` 2026-11-29 as copies, in branch order, with their messages. Suite 5243 passed on `dev`
+(5030 on the branch; `dev` carries its own tests). The two copies that differ from the branch's diff in context
+lines only (`dev` changed the neighbouring code) are the first and third. Retired as `archive/tv_screens`.
+
+| Branch | `dev` | Subject |
+| --- | --- | --- |
+| `3df22c4b` | `a53ca6b3` | bundle Lato and draw the lyrics in Lato Bold |
+| `d8a58433` | `04e5de66` | ASS drawing kit and text measurer |
+| `e25398ee` | `e9eb1437` | one render thread draws the overlay; new corners |
+| `96e1dec0` | `52af4d6a` | a preference read on the overlay thread cannot revert a save |
+| `f2ea21b0` | `01072954` | the countdown replaces `splash_delay` |
+| `84f54566` | `c3bf028f` | the inter-song screen |
+| `ae0e0014` | `ce75ec5c` | during-song cards in three stages |
+| `976ee290` | `bb186746` | settings row on the compact card |
+| `68315644` | `63bf0932` | pause during the load; short songs on the play clock |
+| `f1c6f72a` | `92998d0a` | one rule for a "song · artist" line |
+| `3af82a3c` | `063960f8` | address pill cut to clear the clock |
+| `6ecafea7` | `661e6727` | fade through black; a skip fades the music |
+| `99bbfd5b` | `013cecf3` | a skip is tied to its song |
+| `178612ef` | `818bfe2a` | a skip during another fade darkens on |
+| `4c7c0e03` | `dfef4724` | a skip names its song |
+| `9ac03c39` | `be0af289` | `end_song` takes the playback lock |
+
+Open-issues commits copied after the code: `faacc7bd` -> `17af9173`, `e797e8f9` -> `a04386a3`, `5844ce56` ->
+`3b8a9bbb`, `4892ebeb` -> `b2ac2352`, `c410f7de` -> `d7f3e951`, `cbafd527` -> `5fe32977`, plus the landing note
+`b2f8fcf3`. Plan-only commits (`40567231`, `9b63ab9d`, `aae11696`, `5cbd22d8`, `7dc577b1`, `d391f1a1`, `004d8576`,
+`e3285cda`, `8ec977f4`, `5dddbd40`) stay on this tag only.
+
+Found at landing, not fixed: the translation catalogs were not regenerated for the two new labels (overlay margin,
+song countdown) or the dropped splash-delay one (open-issues "TV screens").
