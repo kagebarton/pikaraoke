@@ -329,6 +329,13 @@ class TestPanel:
         view = QueueView(up_next=next_song(), rows=(row(2, song="Valerie", artist=""),))
         assert "Valerie" in texts(self.panel(view))
 
+    def test_a_song_too_long_for_the_row_is_cut_and_the_artist_goes(self):
+        """As on the up-next card and the Next line: the artist yields before the song."""
+        long_song = "Supercalifragilisticexpialidocious Extended Twelve Inch Club Remix"
+        view = QueueView(up_next=next_song(), rows=(row(2, song=long_song, artist="ABBA"),))
+        line = next(t for t in texts(self.panel(view)) if t.startswith("Supercali"))
+        assert line.endswith(ELLIPSIS) and "·" not in line
+
     def test_rows_are_a_fixed_step_apart(self):
         layer = self.panel()
         singers = [pos(event_with(layer, name))[1] for name in ("Jae", "Ken", "Priya")]

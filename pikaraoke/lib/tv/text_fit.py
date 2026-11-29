@@ -74,6 +74,27 @@ def fit(text: str, max_w: float, px: float, weight: int, spacing: float = 0.0) -
     return text[:lo].rstrip() + ELLIPSIS
 
 
+def fit_tail(text: str, room: float, px: float, weight: int) -> str:
+    """``text`` cut to ``room``, or "" when not even an ellipsis fits: a line's last part yields."""
+    return fit(text, room, px, weight) if room >= text_width(ELLIPSIS, px, weight) else ""
+
+
+def fit_pair(
+    first: str, rest: str, room: float, px: float, first_weight: int, rest_weight: int
+) -> tuple[str, str]:
+    """``first · rest`` on one line ``room`` wide, as (first, rest) each cut to fit.
+
+    ``first`` takes what it needs and ``rest`` gets what is left, so ``rest`` is cut first and
+    goes ("") when not even ``· …`` fits. The caller draws ``rest`` as `` · rest``, the
+    separator measured at ``rest_weight``.
+    """
+    head = fit(first, room, px, first_weight)
+    if not rest:
+        return head, ""
+    left = room - text_width(head, px, first_weight) - text_width(" · ", px, rest_weight)
+    return head, fit_tail(rest, left, px, rest_weight)
+
+
 def _words(text: str) -> list[tuple[str, bool]]:
     """(word, preceded by a space) pairs; every wide character is a word of its own."""
     words: list[tuple[str, bool]] = []

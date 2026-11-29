@@ -2,7 +2,15 @@
 
 import pytest
 
-from pikaraoke.lib.tv.text_fit import ELLIPSIS, WIDE_EM, fit, text_width, wrap
+from pikaraoke.lib.tv.text_fit import (
+    ELLIPSIS,
+    WIDE_EM,
+    fit,
+    fit_pair,
+    fit_tail,
+    text_width,
+    wrap,
+)
 
 REGULAR, BOLD, BLACK = 400, 700, 900
 
@@ -85,6 +93,40 @@ class TestFit:
 
     def test_nothing_fits_gives_the_bare_ellipsis(self):
         assert fit("anything", 1, 36, BLACK) == ELLIPSIS
+
+
+class TestFitPair:
+    """``first · rest`` on one line: the rest yields first."""
+
+    def test_both_whole_when_they_fit(self):
+        assert fit_pair("Halo", "Beyonce", 1000, 30, BOLD, REGULAR) == ("Halo", "Beyonce")
+
+    def test_the_rest_is_cut_to_what_the_first_and_the_separator_leave(self):
+        room = text_width("Halo · Bey", 30, REGULAR)
+        first, rest = fit_pair("Halo", "Beyonce", room, 30, REGULAR, REGULAR)
+        assert first == "Halo" and rest.endswith(ELLIPSIS)
+        assert text_width(f"{first} · {rest}", 30, REGULAR) <= room + 0.5
+
+    def test_the_rest_goes_when_not_even_an_ellipsis_fits_after_the_first(self):
+        room = text_width("Halo · ", 30, REGULAR)
+        assert fit_pair("Halo", "Beyonce", room, 30, REGULAR, REGULAR) == ("Halo", "")
+
+    def test_a_first_too_long_for_the_line_is_cut_and_leaves_no_rest(self):
+        first, rest = fit_pair("Bohemian Rhapsody", "Queen", 150, 30, BOLD, REGULAR)
+        assert first.endswith(ELLIPSIS) and rest == ""
+
+    def test_no_rest_is_the_first_alone(self):
+        assert fit_pair("Halo", "", 1000, 30, BOLD, REGULAR) == ("Halo", "")
+
+
+class TestFitTail:
+    def test_cut_like_fit_when_an_ellipsis_fits(self):
+        assert fit_tail("Bohemian Rhapsody", 150, 30, REGULAR) == fit(
+            "Bohemian Rhapsody", 150, 30, REGULAR
+        )
+
+    def test_nothing_when_not_even_an_ellipsis_fits(self):
+        assert fit_tail("Bohemian Rhapsody", 1, 30, REGULAR) == ""
 
 
 class TestWrap:
