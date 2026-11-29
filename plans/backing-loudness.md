@@ -1,0 +1,195 @@
+# Backing loudness normalization
+
+Model: Claude Sonnet 5.5
+
+Branch / worktree: `backing_loudness` at `.claude/worktrees/backing_loudness`, cut from `dev` `1507d29f`.
+
+## Problem
+
+Songs play at very different volumes with `normalize_audio = True`. Two causes, measured
+2026-11-29 on all 249 songs (raw data and scripts in `plans/backing-loudness/`):
+
+1. **The stored gain is the wrong number.** `LoudnormAnalyzeStage` stores ffmpeg loudnorm's
+   `target_offset`, which is `target_i - output_i` of loudnorm's own *dynamic* first pass (the
+   residual after compression), not `target_i - input_i`. Stored values run -2.39..+0.05 dB; a
+   -8.5 LUFS master needs about -16 dB. Verified on Frozen - Let It Go: input_i -22.37,
+   output_i -21.61, target_offset -2.39 = -24 - (-21.61).
+2. **Only 54/249 songs have a value.** The stage runs only on a fresh-stem pipeline; imports,
+   `backfill_artifacts.py`, and regens that reuse stems never write one.
+3. **Secondary: vocal dominance.** All songs play as a stem remix (vocal at the singer's level +
+   backing at 1.0). At 50% vocal, the remix is 0.6..7.0 dB quieter than the full mix, and how
+   much tracks vocal-minus-backing loudness (r = -0.66). A correct full-mix gain still leaves a
+   3.1 dB p10-p90 spread.
+
+Spread of played loudness at 50% vocal, target -24 (from `analyze.py`):
+
+| Method | min | p10 | median | p90 | max | p10-p90 | sd |
+|---|---|---|---|---|---|---|---|
+| raw full mix | -24.9 | -20.6 | -14.2 | -8.5 | -5.9 | 12.1 | 4.4 |
+| today (remix + stored offset) | -30.9 | -23.3 | -16.9 | -12.5 | -9.2 | 10.8 | 4.2 |
+| A: correct full-mix gain | -31.0 | -28.5 | -26.4 | -25.4 | -24.6 | 3.1 | 1.2 |
+| B: gain from predicted remix | -25.1 | -24.4 | -24.1 | -23.8 | -23.4 | 0.6 | 0.2 |
+| C: gain from backing stem only | -24.2 | -23.6 | -23.0 | -22.2 | -18.9 | 1.4 | 0.7 |
+
+Songs short of target under the -1 dBTP limit (worst case vocal 100%, backing-only gain,
+`peak100.tsv`):
+
+| Target | songs short | median short | worst |
+|---|---|---|---|
+| -24 | 12 | 1.8 | 2.8 |
+| -21 | 36 | 2.5 | 5.8 |
+| -18 | 96 | 2.3 | 8.8 |
+| -16 | 157 | 2.4 | 10.8 |
+| -14 | 222 | 3.4 | 12.8 |
+
+## Decisions (Ken, 2026-11-29)
+
+- **Backing only.** The gain puts the backing stem at the target; the guide vocal sits on top at
+  the singer's level. The gain does not depend on the vocal slider.
+- **Ballad cap.** The gain may not push the whole mix at 50% vocal more than 2 dB over target.
+  Affects the sparse-backing songs (Wicked For Good - The Girl in the Bubble +5.1, Rent - Will I
+  +4.5, several Last Five Years +3..3.7).
+- **Plain limit, no limiter.** The gain may not push the remix at 100% vocal over -1 dBTP. No
+  `alimiter` in the graph.
+- **Target is an info-page setting**, default -24 LUFS, range -30..-20 (above -20 the plain limit
+  leaves too many songs short), step 1. A change applies to the playing song too.
+- **Measurements live in the backing stem file**, as tags, not in the DB. Store measurements, not
+  gain: a target change never re-measures. Own tag names, not ReplayGain fields (our peak is the
+  pair's, not the file's).
+- **Old path deleted**: `LoudnormAnalyzeStage`, `loudnorm_target_*` config, `loudnorm_offset_db`
+  column and its forwarders, the offset persistence in `processing_manager`.
+- `normalize_audio` keeps its default (off) and stays the master switch.
+
+Change from what was said in chat: songs **without stems play un-normalized** (the chat said a
+full-mix fallback). The fallback would need a second storage place for a case the queue hold
+already makes rare. Tell Ken at the first checkpoint.
+
+## Design
+
+### Tag contents
+
+Three freeform MP4 atoms on `nonvocal/<stem>---nonvocal.m4a`, values as decimal strings:
+
+| atom | meaning |
+|---|---|
+| `----:com.pikaraoke:backing_lufs` | integrated loudness of the backing stem |
+| `----:com.pikaraoke:mix50_lufs` | integrated loudness of vocal x0.5 + backing, `amix normalize=0` |
+| `----:com.pikaraoke:mix_peak_dbtp` | true peak of vocal x1.0 + backing |
+
+The tag describes the stem *pair*. Stems are always regenerated together, so a fresh pair has
+no tag. A missing atom = unmeasured. The 0.5 reference is a module constant baked into the
+measurement; changing it means re-measuring (document beside the constant).
+
+### Gain
+
+```
+gain_db = min(target - backing_lufs,          # backing at target
+              target + 2.0 - mix50_lufs,      # ballad cap
+              -1.0 - mix_peak_dbtp)           # plain limit
+```
+
+Constants `BALLAD_HEADROOM_DB = 2.0`, `PEAK_CEILING_DBTP = -1.0`, `MIX_REFERENCE_VOCAL = 0.5`. A
+silent backing (ebur128 reports -70.0) is fine: the other two terms bound it. Test it.
+
+### New module `pikaraoke/lib/stem_loudness.py`
+
+- `StemLoudness` frozen dataclass (the three numbers).
+- `measure(vocal: Path, nonvocal: Path) -> StemLoudness`: ffmpeg `ebur128` (`peak=true` for the
+  peak). One decode with `asplit` and three `ebur128` instances is preferred; parse each summary by
+  its `Parsed_ebur128_N` prefix. If that parse gets fragile, three runs are acceptable (baseline
+  scripts `measure.sh` / `peak.sh` show the exact filter graphs). Raise a specific error on a
+  missing summary; never return a guess.
+- `read_tag(nonvocal: Path) -> StemLoudness | None`: mutagen `MP4`; None on any missing atom or
+  unparsable value (log the latter).
+- `write_tag(nonvocal: Path, values: StemLoudness) -> None`: copy to a sibling temp in the same
+  folder (e.g. `.<name>.tagging`, a name `song_files()` does not match), tag the copy, `os.replace`
+  onto the original; unlink the temp on failure. Sibling, not `get_temp_directory()`, because
+  `os.replace` cannot cross filesystems (library copy on `/media/ken/Data`); say so in a comment.
+  Atomic: a crash leaves the old stem intact, never a half-rewritten `moov` (stems have `moov`
+  after `mdat`).
+- `gain_db(values: StemLoudness, target: float) -> float`.
+- Add `mutagen` to `pyproject.toml` dependencies (installed today only as a yt-dlp extra).
+
+### Where measuring happens
+
+1. **Pipeline**: new `StemLoudnessStage` after `FFmpegTranscodeStage` in
+   `processing_manager.py`'s stage list and in `library_regen.py`'s builder, in *both* branches
+   (fresh stems and `LoadVocalFromM4aStage` reuse). No-op when the tag is present. Covered by the
+   existing busy guard (rename/delete refused while the job runs).
+2. **Sweep**: after each library sync (startup and admin Sync Now, `karaoke.py`
+   `_background_sync`), a background thread tags every song with both stems and no tag,
+   sequentially, `-threads 1`, one song at a time. Skip songs `LibraryTools.is_busy()` reports.
+   While it works on a song, `is_busy()` must report that song too, so rename/delete are refused
+   for that window (same check-then-act tolerance as pipeline jobs). One sweep at a time; a sync
+   during a sweep does not start a second. Log a count at the end. On Windows `os.replace` onto a
+   stem mpv has open raises `PermissionError`: catch, log, leave for the next sweep.
+
+Keep the sweep its own small class (in `stem_loudness.py` or beside it); `ProcessingManager`'s
+queue is wrong for it (it would show 249 jobs on the processing pages and hold regens behind
+them).
+
+### Playback
+
+- `PlaybackController.play()`: when `normalize_audio` is on and both stems exist, read the tag and
+  compute `gain_db` with the `loudness_target` preference; None otherwise (no tag yet, no stems,
+  switch off). Replaces the `get_loudnorm_offset` call and constructor argument.
+- `MPVController.build_filter`: drop `normalization_db` from the single-stem branch (nothing sets
+  it any more). Dual-stem keeps `[mixed]volume=<gain>dB`.
+- Live change: `MPVController.set_normalization(db: float | None)` stores and calls
+  `_rebuild_lavfi_complex()`, like `set_vocal_volume`. `PlaybackController` gets a method that
+  recomputes the current song's gain and calls it; `routes/preferences.py` calls that when
+  `loudness_target` or `normalize_audio` changes (the `audio_delay` pattern there).
+
+### Setting
+
+- `PreferenceManager.DEFAULTS["loudness_target"] = -24.0`.
+- `info.html`: number input after the normalize checkbox, `min=-30 max=-20 step=1`,
+  `data-pref="loudness_target"`, with a `MSG:` comment. Label along the lines of "Normalized
+  loudness in LUFS (higher = louder; raise for quiet TVs, max -20)". Pass the value from
+  `routes/info.py`. Server-side, clamp to the range (the route accepts any string).
+- Regenerate the babel catalogs the way recent UI branches did (see `archive/tv_screens`'s
+  catalog commit).
+
+### Deletions
+
+`pipeline/stages/loudnorm_analyze.py` + its tests; `loudnorm_target_i/tp/lra` in
+`pipeline/config.py`; `LoudnormAnalyzeStage` in `processing_manager.py`, `library_regen.py`,
+`scripts/backfill_artifacts.py`; `set/get_loudnorm_offset` in `karaoke_database.py` and
+`song_manager.py`; the offset persistence block in `processing_manager.py`; `Phase.LOUDNORM` if
+nothing else uses it (check the processing page's phase labels); `loudnorm_offset_db` from
+`_SCHEMA`, plus a migration that drops it when present (SQLite 3.51 here; `DROP COLUMN` needs
+3.35+). Grep `loudnorm` afterwards: only the migration should remain.
+
+## Commits
+
+1. `stem_loudness` module + `mutagen` dependency + tests: gain math (each of the three terms
+   winning, silent backing), ebur128 summary parsing from captured stderr samples, tag round trip
+   on a small real `.m4a` fixture (generate once with ffmpeg, commit it; mutagen is a library, not
+   external I/O), `write_tag` leaves the original intact when tagging the copy fails.
+2. Pipeline stage + sweep + `is_busy` hook + tests (mocked `measure`).
+3. Playback reads tags; old offset path, stage, config, DB column deleted; migration + tests.
+4. `loudness_target` setting, info page, live apply, catalogs + tests.
+
+Self-review per CLAUDE.md after each. Commits 2 and 3 are multi-file core-pipeline changes:
+track for the checkpoint review.
+
+## GATE L (Ken)
+
+After commit 4, run the app from the worktree (see memory: symlink `models/`), let the sweep tag
+the library, then:
+
+1. Script check: read every tag, compute played loudness at 50% vocal at -24. Expect backing
+   within ~0.5 dB of target except songs held by the cap or the limit, and no song over target +
+   2. Record a table in Results.
+2. Ken listens to a set across the extremes at default settings: Ed Sheeran - Shape of You,
+   Ne-Yo - Because Of You, The Lion King (1994) - Can You Feel The Love Tonight, Wicked For Good
+   (2025) - The Girl in the Bubble, Lewis Capaldi - Someone You Loved, Frozen (2013) - Let It
+   Go. Then moves the target to -20 mid-song and confirms the change is heard.
+
+Stop at the GATE; Ken rules.
+
+## Results log
+
+| date | step | result |
+|---|---|---|
+| 2026-11-29 | baseline measurement | tables above; `plans/backing-loudness/*.tsv` |
