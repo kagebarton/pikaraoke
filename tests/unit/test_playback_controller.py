@@ -759,6 +759,25 @@ class TestPlayClockWiring:
 
         assert pc.timeline.snapshot().play_s == 15
 
+    @patch("flask_babel._", side_effect=lambda x: x)
+    def test_a_pause_while_the_song_loads_holds_the_clock_at_zero(self, _, pc, mock_mpv, clock):
+        def pause_mid_load(*args, **kwargs):
+            mock_mpv.toggle_pause.side_effect = lambda: setattr(mock_mpv, "is_paused", True)
+            pc.pause()  # is_playing is already set, so the phone's pause lands
+
+        mock_mpv.is_paused = False
+        mock_mpv.play.side_effect = pause_mid_load
+        self.play(pc)
+        clock.now += 20
+
+        assert pc.timeline.snapshot().play_s == 0
+
+        mock_mpv.toggle_pause.side_effect = lambda: setattr(mock_mpv, "is_paused", False)
+        pc.pause()
+        clock.now += 3
+
+        assert pc.timeline.snapshot().play_s == 3
+
     def test_a_restart_starts_the_clock_over(self, pc, clock):
         self.play(pc)
         clock.now += 90

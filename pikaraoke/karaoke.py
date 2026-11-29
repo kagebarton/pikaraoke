@@ -747,7 +747,7 @@ class Karaoke:
 
                             if not result.success and result.error:
                                 self.log_and_send(result.error, "danger")
-                        # The TV kept the countdown on screen until the song took over
+                        # This countdown is spent: the song after this one gets its own
                         self.playback_controller.timeline.clear_countdown()
 
                 self.handle_run_loop()

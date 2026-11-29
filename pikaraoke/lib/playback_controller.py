@@ -187,6 +187,10 @@ class PlaybackController:
                 # 3. Duration is only known after mpv.play completes the duration wait
                 self.now_playing_duration = int(self.mpv.duration) if self.mpv.duration else None
                 self.timeline.song_started()
+                # A pause during the load found no clock to stop. Checked after the start, so a
+                # pause landing between the two is still caught by pause() or by this.
+                if self.is_paused:
+                    self.timeline.paused()
 
                 # 4. Single render with fully-consistent state
                 self.mpv.tick_overlays()
@@ -375,9 +379,8 @@ class PlaybackController:
         """Snapshot all data needed by compute_layers into one immutable record.
 
         Called for every frame on the overlay thread, so it must not take ``_playback_lock``
-        (``play_file`` holds it through the whole load). Frames therefore run during the load:
-        the new title and singer show as soon as ``play_file`` sets them, over the idle image and
-        with a 0:00 duration until mpv reports one, which it waits up to 5 s for.
+        (``play_file`` holds it through the whole load). Frames therefore run during the load,
+        but no card shows over the song until ``play_file`` calls ``timeline.song_started()``.
         """
         if self.is_playing:
             mode = ScreenMode.PAUSED if self.mpv.is_paused else ScreenMode.PLAYING
