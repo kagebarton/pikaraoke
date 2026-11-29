@@ -1473,21 +1473,22 @@ listening sheets are in its `plans/backing-vocal-lines/probes/`).
   draws over the vocal tag. Only full movies with an extreme key and a vocal level reach it.
   Fix shape: fit or shrink the tags against the time's real width (`_settings_row` in
   `during_song.py`). Not seen. Record: `/code-review` of `96e1dec0^..976ee290`, finding 10.
-- **A pause in a song's last second shows no Paused card.** Paused within the last second
-  (or with mpv's position past the duration), the TV holds part-black with no card:
-  `during_song.stage()` returns no card in the last second whatever the pause state, and the
-  end fade holds where the pause caught it. The frame cadence half is fixed (`178612ef`: a
-  paused end fade no longer counts as moving). Open, Ken's call: should a pause there show the
-  Paused card? Suggested: yes, with the black frozen where it is and the card over it, since a
-  pause is when someone wants to see the song's state. Not seen. Record: `/code-review` of
-  `68315644^..8ec977f4`, finding 6.
-  - **A skip made while paused there stalls the black, then catches up.** The skip's level
-    adds the song's end fade, read from the live time left (which the pause freezes), to the
-    time since the skip began (which keeps counting), so paused with 0.4 s left the black
-    holds still for 0.6 s and only rises over the last 0.4 s, while the music fades steadily.
-    Fix shape: the timeline records the black level when the skip begins and the skip darkens
-    on from that (`screens._black_level`); build it with the ruling above, since both are how
-    a paused last second looks. Not seen. Record: `/code-review` of `99bbfd5b^..178612ef`,
+- ~~**A pause in a song's last second shows no Paused card.**~~ Left as it is (Ken,
+  2026-11-29, Phase 6): it is unlikely to happen, and any look will do there as long as the
+  song pauses and resumes properly, which the unit tests cover
+  (`test_a_pause_or_resume_draws_a_frame_at_once`; not tried on the TV). Was: paused within
+  the last second (or with mpv's position past the duration), the TV holds part-black with no
+  card: `during_song.stage()` returns no card in the last second whatever the pause state,
+  and the end fade holds where the pause caught it. The frame cadence half is fixed
+  (`178612ef`: a paused end fade no longer counts as moving). Suggested then: show the Paused
+  card over the frozen black. Record: `/code-review` of `68315644^..8ec977f4`, finding 6.
+  - ~~**A skip made while paused there stalls the black, then catches up.**~~ Left as it is,
+    same ruling. Was: the skip's level adds the song's end fade, read from the live time left
+    (which the pause freezes), to the time since the skip began (which keeps counting), so
+    paused with 0.4 s left the black holds still for 0.6 s and only rises over the last
+    0.4 s, while the music fades steadily. The song still ends. Fix shape, if it is ever
+    wanted: the timeline records the black level when the skip begins and the skip darkens
+    on from that (`screens._black_level`). Record: `/code-review` of `99bbfd5b^..178612ef`,
     finding 8.
 - **The AFTER THAT list stops at five rows and leaves the panel part empty; it should fill
   the screen by itself.** `queue_view.ROWS_SHOWN = 5` fixes the row count, but the panel is
