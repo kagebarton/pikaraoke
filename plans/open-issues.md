@@ -1489,6 +1489,21 @@ listening sheets are in its `plans/backing-vocal-lines/probes/`).
     on from that (`screens._black_level`); build it with the ruling above, since both are how
     a paused last second looks. Not seen. Record: `/code-review` of `99bbfd5b^..178612ef`,
     finding 8.
+- **The AFTER THAT list stops at five rows and leaves the panel part empty; it should fill
+  the screen by itself.** `queue_view.ROWS_SHOWN = 5` fixes the row count, but the panel is
+  drawn full height (from the top margin down to y 930) however many rows it holds. At the
+  default 16 px margin the first row starts at about y 108, five rows end at about y 664, and
+  the "+ N more in the queue" line sits at about y 864: roughly 200 px of empty panel, room
+  for a sixth row, and seven rows fit when no "+ N more" line is needed. The panel ignores
+  `overlay_scale` (`inter_song.py` docstring), so those numbers hold at any scale; only
+  `overlay_margin` moves them (a bigger margin shortens the panel), which is why the count
+  has to be worked out from the panel's height, not raised to 6. Fix shape: `_panel_layer`
+  works out how many rows fit (rows start at `first_row` and each takes `_ROW_H` plus
+  `_PANEL_GAP`; the "+ N more" line needs one line's room unless every song fits), and
+  `queue_view` hands it the whole list instead of the first five, with "+ N more" counting
+  the rest. It reverses the plan's "up to 5 rows" (build spec, The screens, and Decisions
+  2026-11-25 on the inter-song screen), its tests, and the canvas boards, which draw five.
+  Asked for by Ken 2026-11-29 at the start of Phase 6. Not ruled; not seen on the TV.
 
 ## Test suite (Windows box)
 
