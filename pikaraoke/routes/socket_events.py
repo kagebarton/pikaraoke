@@ -30,9 +30,7 @@ def setup_socket_events(socketio):
         Args:
             reason: Reason for ending the song (e.g., 'complete', 'error').
         """
-        playback = get_karaoke_instance().playback_controller
-        with playback._playback_lock:
-            playback.end_song(reason)
+        get_karaoke_instance().playback_controller.end_song(reason)
 
     @socketio.on("clear_notification")
     def clear_notification() -> None:

@@ -260,6 +260,17 @@ class TestPlaybackControllerEndSong:
         mock_mpv.tick_overlays.assert_called_once()
         assert "song_ended" in emitted_events
 
+    def test_end_song_holds_the_playback_lock(self, test_prefs, mock_mpv):
+        """A skip's fade, end of file and the remote's force-end can land together: one ends it."""
+        pc = PlaybackController(test_prefs, EventSystem(), lambda x, **kw: x, mock_mpv)
+        pc.is_playing = True
+        held = []
+        mock_mpv.stop.side_effect = lambda: held.append(pc._playback_lock.locked())
+
+        pc.end_song(reason="error")
+
+        assert held == [True]
+
     def test_end_song_prevents_double_end(self, test_prefs, mock_mpv):
         """Test that end_song doesn't double-end."""
         events = EventSystem()
@@ -437,13 +448,17 @@ class TestPlaybackControllerSkip:
         assert pc.skip() is True
         assert len(threads) == 1  # so the next song can still be skipped
 
-    def test_a_fade_that_fails_is_logged(self, pc, mock_mpv, threads, sleeps, caplog):
+    def test_a_fade_that_fails_is_logged_and_still_ends_the_song(
+        self, pc, mock_mpv, threads, sleeps, caplog
+    ):
         mock_mpv.set_player_volume.side_effect = RuntimeError("mpv gone")
         pc.skip()
 
         threads[0].run()
 
         assert "Skip fade failed" in caplog.text
+        assert pc.is_playing is False  # not left playing under black with skip refused
+        assert pc.timeline.snapshot().since_ending is None
 
 
 class TestPlaybackControllerPause:
@@ -463,6 +478,16 @@ class TestPlaybackControllerPause:
 
         assert result is True
         mock_mpv.toggle_pause.assert_called_once()
+
+    def test_a_pause_or_resume_draws_a_frame_at_once(self, test_prefs, mock_mpv):
+        """Paused, the overlay idles; an end fade must not wait out that idle on resume."""
+        pc = PlaybackController(test_prefs, EventSystem(), lambda x, **kw: x, mock_mpv)
+        pc.is_playing = True
+
+        pc.pause()
+        pc.pause()
+
+        assert mock_mpv.tick_overlays.call_count == 2
 
     @patch("flask_babel._", side_effect=lambda x: x)
     def test_pause_reports_mpv_state_after_restart_while_paused(
