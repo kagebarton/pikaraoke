@@ -36,9 +36,6 @@
         // Handle browser back/forward buttons
         window.addEventListener('popstate', handlePopState);
 
-        // Ensure hamburger menu works across all pages
-        initHamburgerMenu();
-
         // Initialize the guest form's handlers
         initSingerForm();
 
@@ -52,28 +49,6 @@
 
         isInitialized = true;
         console.log('SPA Navigation initialized');
-    }
-
-    /**
-     * Initialize hamburger menu with event delegation
-     * This ensures it works reliably across all page transitions
-     */
-    function initHamburgerMenu() {
-        // Remove any existing handlers first to avoid duplicates
-        $(document).off('click', '.navbar-burger');
-
-        // Bind with event delegation
-        $(document).on('click', '.navbar-burger', function(e) {
-            e.preventDefault();
-            e.stopPropagation();
-            $('.navbar-burger').toggleClass('is-active');
-            $('.navbar-menu').toggleClass('is-active');
-        });
-    }
-
-    function closeBurgerMenu() {
-        $('.navbar-burger').removeClass('is-active');
-        $('.navbar-menu').removeClass('is-active');
     }
 
     /**
@@ -229,8 +204,6 @@
 
         $(document).on('click.singer', '#current-user', function(e) {
             e.preventDefault();
-            // Don't leave the burger menu open behind the form
-            closeBurgerMenu();
             // Remove focus from the link to prevent CSS focus styling (black background)
             $(this).blur();
             // A second tap while the load is out would open the form twice
@@ -456,7 +429,6 @@
 
         isNavigating = true;
 
-        closeBurgerMenu();
         dropSingerStateLoad();
 
         try {
