@@ -3,7 +3,9 @@ Model: Claude Sonnet 5.5 (executor, Phases 1-2). Author: Claude Opus 5.5, 2026-1
 # Similar-song flag: clean titles the way Genius matching does
 
 **Status: spec written 2026-11-29, prototype measured (below); raw-library leg added
-2026-11-30 (Decision 6). No code yet. Next: Phase 1, Sonnet.**
+2026-11-30 (Decision 6). Phases 1-2 executed 2026-11-30 (Sonnet): code commits `7ee7ca83`,
+`904998bb`, `6df9be65`, open-issues `38a123e3`. Next: the review checkpoint, then Ken
+cherry-picks to `dev`.**
 
 ## Goal
 
@@ -374,3 +376,4 @@ is multi-file and touches the Genius fixtures' module, so it is due before landi
 | --- | --- | --- | --- |
 | 1 | 2026-11-29 | Opus 5.5 | Spec and prototype measurement (above). |
 | 2 | 2026-11-30 | Opus 5.5 | Decision 6: raw-library leg added to the gate; prototype measured on it (titles with a match 214 to 224, pairs +86 / -12; 79/7 gained correct/wrong, 3/9 lost correct/wrong; all wrong gains and losses from the partner-set threshold). |
+| 3 | 2026-11-30 | Sonnet 5.5 | Phases 1-2 executed. Commits: `7ee7ca83` (rename `strip_junk_tail`), `904998bb` (separators, 5 tests), `6df9be65` (segment cleanup, 10 tests), `38a123e3` (open-issues entry). Full suite 5258 passed; `test_song_match` + `test_search_routes` + `test_library_tools` 537 passed (522 before + 15 new, none edited); pre-commit clean on the changed files. Measured by `measure.py` (scratchpad, not in the repo) against `1507d29f` on this VM: library `/home/ken/shared-drives/D:/Shared/pikaraoke-songs`, 249 songs; the fixtures hold 283 distinct titles in `gate_g` + `unseen` (the Goal's 273 differs) and 294 distinct IDs. Search side: titles with a library match 111 to 120, matches lost 0, matches gained 10 pairs over 9 titles (the table's seven rows: Aladdin & Jasmine 2 songs, Bohemian Rhapsody 1981, KPop Demon Hunters Golden, All Of Me, Jung Kook Seven, Suit & Tie 3 titles, Threw It on the Ground). Library vs library: 0 changes, whether the index is rebuilt without the song or one index drops the song from the result. Raw leg: videos with a match 214 to 224, pairs gained 86, lost 12; the 98-line sorted diff equals the block above line for line (`diff` of the plan's lines 182-279 against the script's output, trailing spaces stripped: identical). |
