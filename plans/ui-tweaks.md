@@ -58,6 +58,45 @@ up 2026-11-23. Where this file and the canvas differ, this file wins.
      dropdown CSS in `base.html`. The nav highlight for `/info` keeps working through `#info`.
    - Do it before item 2, so the sticky nav bar has no menu to account for.
 
+5. **A link styled as a button keeps its own text colour after a tap.** Open-issues entry
+   "Browse's Queue button label turns light blue after a tap and can't be read on the green."
+   Added by Ken 2026-11-30.
+
+   - Probable cause, read from the stylesheets and not yet seen in a browser: `bulma-dark.css`
+     colours every `a` and `a:hover` with the link teal, `a:hover` beats `.button`'s own
+     colour on an anchor, and a phone keeps `:hover` on the tapped element. So Browse's
+     green Queue (`a.add-song-link`) shows aqua on green after a tap.
+   - Fix once in `bulma-dark.css`: the link colours skip buttons (`a:not(.button)`,
+     `a:not(.button):hover`).
+   - Every anchor button is affected, not just Browse: Queue's "Add random songs" and "Clear
+     the whole queue", the Info page's `is-primary` links, Processing's "Continue" and "Pick
+     lyrics", the Cancel links on the playlist, edit-words and repair pages. Check them all.
+   - Ruled out (Ken, 2026-11-30): marking songs already queued on Browse. The queue holds
+     one copy of a song and already refuses a second with a toast.
+
+6. **A page's own styles stop following the guest to the next page.** Open-issues entry "The
+   first page's own styles stay on every page tapped to after it." Added by Ken 2026-11-30.
+
+   - On an SPA move, `injectInlineStyles` (`spa-navigation.js`) removes only the `<style>`
+     elements it added; the first full-loaded page's `{% block styles %}` stays until a
+     reload. Seen: Home's title margin makes the gap under the title 8 px on Browse and Queue
+     after a tap from Home, 24 px on a reload.
+   - The fix is not designed yet. It must leave `base.html`'s shared `<style>` in place, and
+     must handle every page as the first one loaded. Design it at the start of its phase,
+     before code.
+   - Shares `spa-navigation.js` with item 4, so it runs after it.
+
+7. **One dark field style for every page.** Open-issues entry "One dark field style for every
+   page." Added by Ken 2026-11-30.
+
+   - `bulma-dark.css`'s `.input` and `.textarea` stay white, so the admin edit, info and
+     batch-rename pages and Processing's playlist box show white fields on the dark theme.
+     Search has its own dark-field rule (`search_phone` A8, in `search.html`).
+   - Move that rule into the theme for `.input` and `.textarea`, then delete what Search's
+     copy duplicates (its lyrics list may need to stay).
+   - Check each page with a field, with focus, error and disabled states: the admin pages
+     above, Processing's playlist box, Search, and the guest join and edit forms.
+
 Ruled out (2026-11-23): putting the bars in the nav bar so they show on every page. The admin's
 phone nav is already full, and every page would have to track pause state.
 
@@ -67,11 +106,15 @@ phone nav is already full, and every page would have to track pause state.
 1. Bars (item 1), with tests for the gif/png pick.
 2. Burger to (i) (item 4).
 3. Sticky nav bar (item 2).
-4. Tap flash (item 3).
-5. Ken's phone check (Chrome, Android): all four on Now Playing, Queue, and one other page,
-   including the stepper buttons where the square flash was first seen, and the (i) as guest
-   and as admin.
-6. Land on `dev` per CLAUDE.md; drop the shipped entries from `plans/open-issues.md`; retire
+4. Tap flash (item 3) and link colour on buttons (item 5): both are touch-screen looks of a
+   tap, checked in one pass.
+5. Page styles on SPA moves (item 6): design first, then code.
+6. Dark fields (item 7).
+7. Ken's phone check (Chrome, Android): all seven on Now Playing, Queue, and one other page,
+   including the stepper buttons where the square flash was first seen, the (i) as guest
+   and as admin, a Queue tap on Browse, the title gap on Browse after a tap from Home, and
+   one admin page with a field.
+8. Land on `dev` per CLAUDE.md; drop the shipped entries from `plans/open-issues.md`; retire
    the branch as `archive/ui_tweaks`.
 
 ## Plan log
@@ -81,3 +124,4 @@ phone nav is already full, and every page would have to track pause state.
 | 2026-11-23 | `31f0adc1` | Plan recorded; waiting on the revamps.                        |
 | 2026-11-23 | `29014e7f` | Ken: keep the gif's yellow, add the tap flash; slot is 60 px. |
 | 2026-11-23 | -          | Ken: burger menu becomes an (i) icon to the Info page.        |
+| 2026-11-30 | -          | Ken: adds items 5-7 from open issues; no "in queue" marker.   |
