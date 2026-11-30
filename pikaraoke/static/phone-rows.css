@@ -220,3 +220,12 @@
 	padding: 12px 0 16px;
 	background: var(--dark-bg-tertiary);
 }
+
+/* A strip sticks only inside its parent, so on a short page (no results, no jobs) it would ride
+   up with the page and slip behind the nav bar. The phone page scrolls 20vh past its content
+   (base.html's body min-height), so a parent of 30vh keeps the strip pinned to the end. */
+@media screen and (max-width: 1088px) {
+	.pin-parent {
+		min-height: 30vh;
+	}
+}
