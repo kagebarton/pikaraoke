@@ -23,6 +23,7 @@ CREATE TABLE IF NOT EXISTS songs (
     metadata_status TEXT DEFAULT 'pending',
     enrichment_attempts INTEGER DEFAULT 0,
     last_enrichment_attempt TEXT,
+    loudnorm_offset_db REAL,  -- unused; other branches sharing this database still read it
     pipeline_state TEXT NOT NULL DEFAULT 'skipped',
     created_at TEXT DEFAULT CURRENT_TIMESTAMP,
     updated_at TEXT DEFAULT CURRENT_TIMESTAMP
@@ -70,13 +71,11 @@ class KaraokeDatabase:
         cur_version = self._conn.execute("PRAGMA user_version").fetchone()[0]
         if cur_version < 2:
             self._migrate_v2_pipeline_columns()
-        if cur_version < 3:
-            self._migrate_v3_drop_loudnorm_offset()
         with self._conn:
-            self._conn.execute("PRAGMA user_version = 3")
+            self._conn.execute("PRAGMA user_version = 2")
 
     def _migrate_v2_pipeline_columns(self) -> None:
-        """Add the pipeline_state column (idempotent).
+        """Add the loudnorm_offset_db and pipeline_state columns (idempotent).
 
         Defaults: pipeline_state='skipped' so pre-upgrade rows back-migrate
         without triggering a reprocess backlog. The new-song insert path
@@ -84,17 +83,12 @@ class KaraokeDatabase:
         """
         cols = {row[1] for row in self._conn.execute("PRAGMA table_info(songs)")}
         with self._conn:
+            if "loudnorm_offset_db" not in cols:
+                self._conn.execute("ALTER TABLE songs ADD COLUMN loudnorm_offset_db REAL")
             if "pipeline_state" not in cols:
                 self._conn.execute(
                     "ALTER TABLE songs ADD COLUMN pipeline_state TEXT " "NOT NULL DEFAULT 'skipped'"
                 )
-
-    def _migrate_v3_drop_loudnorm_offset(self) -> None:
-        """Drop loudnorm_offset_db: loudness now lives in each backing stem's tags (idempotent)."""
-        cols = {row[1] for row in self._conn.execute("PRAGMA table_info(songs)")}
-        if "loudnorm_offset_db" in cols:
-            with self._conn:
-                self._conn.execute("ALTER TABLE songs DROP COLUMN loudnorm_offset_db")
 
     # ------------------------------------------------------------------
     # Read operations
