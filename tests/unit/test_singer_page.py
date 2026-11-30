@@ -1,9 +1,9 @@
 """Render tests for the guest parts base.html puts on every page.
 
 A guest's name is free text and lands inside an inline script, so a name that closes the script
-tag must stay inert. The name's link sits in the bar, not the burger menu, and the join form's
-line draws the settings icon rather than printing it. The state's own values are tested in
-test_singer_routes.py.
+tag must stay inert. The name's link and the Info link sit in the bar, with no menu behind a
+burger, and the join form's line draws the settings icon rather than printing it. The state's own
+values are tested in test_singer_routes.py.
 """
 
 import json
@@ -88,10 +88,12 @@ def test_the_page_opens_on_its_doctype(app):
     assert html.startswith("<!DOCTYPE html>")
 
 
-def test_the_name_sits_in_the_bar_outside_the_burger_menu(app):
+def test_the_name_and_the_info_link_sit_in_the_bar_with_no_menu(app):
     html = app.test_client().get("/page").get_data(as_text=True)
 
-    assert html.index('id="brand"') < html.index('id="current-user"') < html.index('id="menu"')
+    assert html.index('id="brand"') < html.index('id="current-user"') < html.index('id="info"')
+    assert "navbar-burger" not in html
+    assert "navbar-menu" not in html
 
 
 def test_every_page_defines_the_pick_of_the_now_playing_bars(app):

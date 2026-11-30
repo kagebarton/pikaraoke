@@ -371,17 +371,6 @@ hr {
 	color: var(--dark-link);
 }
 
-.navbar-burger {
-	color: var(--dark-text-primary);
-}
-
-@media screen and (max-width: 1023px) {
-	.navbar-menu {
-		background-color: var(--dark-primary);
-		border-radius: 0 0 0.4em 0.4em;
-	}
-}
-
 .navbar-dropdown {
 	background-color: var(--dark-primary);
 	border: 1px solid rgba(0, 0, 0, 0.2);
