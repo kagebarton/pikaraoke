@@ -236,12 +236,103 @@ class TestQuotes:
             "popular",
         }
 
+    def test_a_quote_holding_a_separator_is_read_whole(self):
+        assert parse_title('Lin-Manuel Miranda "Hamilton: My Shot" Live').parts == {
+            "hamilton my shot"
+        }
+
 
 class TestSeparators:
     @pytest.mark.parametrize("separator", ["｜", "－", "："], ids=["bar", "hyphen", "colon"])
     def test_fullwidth_separator_splits_like_its_ascii_form(self, separator):
         title = f"Perfect {separator} Ed Sheeran"
         assert found(title, "Ed Sheeran - Perfect") == ["Ed Sheeran - Perfect"]
+
+    def test_box_drawing_bar_splits(self):
+        assert found(
+            "Aladdin & Jasmine 1992 │ A Whole New World", "Aladdin (2019) - A Whole New World"
+        ) == ["Aladdin (2019) - A Whole New World"]
+
+    def test_double_slash_splits(self):
+        assert found(
+            "Journey - Don't Stop Believin' // BASS COVER", "Journey - Don't Stop Believin'"
+        ) == ["Journey - Don't Stop Believin'"]
+
+    def test_a_run_of_bars_is_one_separator(self):
+        assert "im tired alfred" in parse_title("I'm Tired Alfred || Batman Tribute").parts
+
+    def test_colon_after_a_word_splits(self):
+        assert found(
+            "Beat Saber: I Just Can't Wait To Be King",
+            "The Lion King - I Just Can't Wait To Be King",
+        ) == ["The Lion King - I Just Can't Wait To Be King"]
+
+    def test_a_time_or_verse_does_not_split(self):
+        assert "bible 3 16" in parse_title("Bible 3:16 - Song Name").parts
+
+
+class TestSegmentCleanup:
+    """Trailing credit, junk words and year are cut as genius_query cuts them."""
+
+    @pytest.mark.parametrize(
+        ("title", "library_title"),
+        [
+            (
+                "Mark Ronson - Uptown Funk (Official Video) ft. Bruno Mars",
+                "Mark Ronson - Uptown Funk",
+            ),
+            (
+                "Justin Timberlake - Suit & Tie (Live on SNL) ft. JAY Z",
+                "Justin Timberlake - Suit & Tie (feat. JAY-Z)",
+            ),
+            (
+                "Ariana Grande - Almost Is Never Enough",
+                "Ariana Grande - Almost Is Never Enough (Official Video) ft. Nathan Sykes",
+            ),
+            (
+                "Mamma Mia! (2008) - Dancing Queen Scene (3/10) | Movieclips",
+                "Mamma Mia! (2008) - Dancing Queen",
+            ),
+            (
+                "A Star is Born - Shallow Sing-Along (Lady Gaga & Bradley Cooper) | Netflix",
+                "Lady Gaga & Bradley Cooper - Shallow (A Star Is Born, 2018)",
+            ),
+            (
+                "Queen - Bohemian Rhapsody 1981 Live Video Full HD",
+                "Queen - Bohemian Rhapsody",
+            ),
+            # The year hides the junk word from the strip, so the strip runs again after it.
+            ("The Beatles - Hey Jude Remastered 2009", "The Beatles - Hey Jude"),
+        ],
+    )
+    def test_cleaned_title_finds_the_library_copy(self, title, library_title):
+        assert found(title, library_title) == [library_title]
+
+    def test_a_segment_that_is_only_a_year_stays(self):
+        assert "1999" in parse_title("Prince - 1999").parts
+
+    def test_junk_words_inside_a_title_stay(self):
+        # "Clean" is a junk word NOISE_PATTERN keeps, so only the tail-only rule saves it.
+        assert "clean bandit" in parse_title("Clean Bandit - Rather Be").parts
+
+    def test_a_year_after_only_junk_words_stays(self):
+        # Cut to a bare "remastered", the part would match any other remaster.
+        assert (
+            found(
+                "ABBA - Waterloo - Remastered 2014",
+                "The Beatles - Hey Jude - Remastered 2009",
+                "Queen - Bohemian Rhapsody - Remastered 2011",
+            )
+            == []
+        )
+
+    def test_a_credit_at_the_start_is_a_name(self):
+        assert parse_title("Ft. Lauderdale - Song").lead == "lauderdale"
+
+    def test_quote_is_read_before_the_junk_strip_eats_its_closing_mark(self):
+        assert found("BTS 'Butter (Hotter Remix)' Official MV", "BTS 방탄소년단 - Butter") == [
+            "BTS 방탄소년단 - Butter"
+        ]
 
 
 class TestParseTitle:

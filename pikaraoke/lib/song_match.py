@@ -12,6 +12,7 @@ from collections import Counter
 from collections.abc import Iterable
 from dataclasses import dataclass
 
+from pikaraoke.lib.genius_query import FEAT, JUNK, TRAILING_YEAR, strip_junk_tail
 from pikaraoke.lib.metadata_parser import NOISE_PATTERN
 from pikaraoke.lib.song_manager import SongManager
 
@@ -20,7 +21,10 @@ MIN_PART_LENGTH = 4
 COMMON_PART_COUNT = 3
 
 _BRACKETED = re.compile(r"\([^)]*\)|\[[^\]]*\]")
-_SEPARATOR = re.compile(r"\s[-|–—_:]\s")
+# A run of dash-like marks between spaces ("||", "--"), a box-drawing bar NFKC leaves alone, " // ",
+# and a colon glued to the word before it ("Hunters: Golden"). A time or verse ("3:16") has no
+# space after its colon, so it stays whole.
+_SEPARATOR = re.compile(r"\s[-|–—_:]+\s|\s*[│┃]\s*|\s//\s|(?<=\S):\s")
 # A quote opens after a non-word character, closes with its own kind of mark before one, and
 # runs to the last closer, so the apostrophes of "Don't Stop Believin'" and "Rockin' Robin" do
 # not end it early.
@@ -69,6 +73,35 @@ def _normalize(text: str) -> str:
     return " ".join(word for word in words if word not in _STOP_WORDS)
 
 
+def _strip_year(segment: str) -> str:
+    """Drop a trailing year, unless only junk words would be left.
+
+    "Remastered 2009" cut to "Remastered" would give unrelated songs a shared part.
+    """
+    year = TRAILING_YEAR.match(segment)
+    if year and re.search(r"\w", JUNK.sub("", year.group(1))):
+        return year.group(1)
+    return segment
+
+
+def _clean_segment(segment: str) -> str:
+    """Cut what trails the song name: a ``ft. Name`` credit, junk words, a year.
+
+    These are genius_query's rules, so the two modules read a title alike. Only the end
+    of a segment is cut, so "Clean Bandit" stays whole. Junk and year can hide behind
+    each other ("Hey Jude Remastered 2009"), so they repeat until nothing changes.
+    """
+    segment = segment.strip()
+    # Searched from the second character: a credit at the start is a name ("Ft. Lauderdale").
+    if feat := FEAT.search(segment, 1):
+        segment = segment[: feat.start()].strip()
+    previous = None
+    while previous != segment:
+        previous = segment
+        segment = _strip_year(strip_junk_tail(segment).strip())
+    return segment
+
+
 def _count_parts(titles: Iterable[TitleParts]) -> Counter[str]:
     """For each part, how many different sets of other parts it appears beside.
 
@@ -90,15 +123,20 @@ def parse_title(title: str) -> TitleParts:
 
     Bracketed text is dropped: "(From 'Frozen')" names a film, not the song.
     A quote of 4+ characters outside brackets is the song name and the only part kept.
+    Otherwise each segment is cleaned as :mod:`genius_query` cleans a title (see
+    :func:`_clean_segment`); the quote is found first, because the junk strip eats a
+    lone closing ``'``.
     """
     # NFKC first, so fullwidth separators ("｜", "－", "：") split like their ASCII forms.
-    segments = _SEPARATOR.split(_BRACKETED.sub(" ", unicodedata.normalize("NFKC", title)))
-    quoted = [
-        _normalize("".join(match)) for segment in segments for match in _QUOTED.findall(segment)
-    ]
+    text = _BRACKETED.sub(" ", unicodedata.normalize("NFKC", title))
+    segments = _SEPARATOR.split(text)
+    # Per segment, so a closing apostrophe further on cannot stretch a quote over a separator.
+    # A quote that holds a separator ("Hamilton: My Shot") is whole only in the full text.
+    matches = [match for segment in segments for match in _QUOTED.findall(segment)]
+    quoted = [_normalize("".join(match)) for match in matches or _QUOTED.findall(text)]
     if kept := frozenset(quote for quote in quoted if len(quote) >= MIN_PART_LENGTH):
         return TitleParts(kept, frozenset(), lead="")
-    normalized = [_normalize(segment) for segment in segments]
+    normalized = [_normalize(_clean_segment(segment)) for segment in segments]
     parts = frozenset(part for part in normalized if len(part) >= MIN_PART_LENGTH)
     return TitleParts(parts, frozenset(filter(None, normalized)), lead=normalized[0])
 
