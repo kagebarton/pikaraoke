@@ -460,6 +460,65 @@ the old `<img>` element back in place of the new one (`replaceWith`) left 1 dist
 after, 14 of 14, so re-inserting the element restarts the gif; keeping it running there would mean
 patching the Now card in place instead of rebuilding it, not built.
 
+### Phase 2 (2026-11-30, Sonnet; code `4df6beda`)
+
+Tests: `tests/unit/test_singer_page.py`, 7 passed (the burger test is now
+`test_the_name_and_the_info_link_sit_in_the_bar_with_no_menu`: order brand, name, `#info`; no
+`navbar-burger`, no `navbar-menu`). Pre-commit clean on the five files. Not run: the full suite
+(Phase 6); `node` is not installed here, so no JS syntax check beyond the page loading.
+
+ui-check: instance on port 5683 from this worktree (`FAKE_JOB_S=5`, `admin_password = pw`), phone
+context (`is_mobile`, `has_touch`, scale 2), joined through `POST /singer`; the admin also has the
+`admin=pw` cookie. Guest name "Abcdefghij Klmnopqrst Uvwxyz12", admin name "Wwwwwwwwww Mmmmmmmmmm
+Wwwwwww1" (30 characters each). Queue, full load. Scripts, output and screenshots:
+`/tmp/claude-1000/-home-ken-pikaraoke/1a9107b7-0f13-4750-a0d4-bdec0af6e191/scratchpad/`
+(`check_info.py`/`.out`, `check_info_wide.py`/`.out`, `info_*.png`).
+
+Boxes (left, top, width, height in px):
+
+| Viewport  | Viewer | Bar           | (i)            | (i) icon       | Pill            | Name shown / full (px) | Items past the bar's right | Page scroll width |
+| --------- | ------ | ------------- | -------------- | -------------- | --------------- | ---------------------- | -------------------------- | ----------------- |
+| 412 x 915 | guest  | 5, 5, 402, 52 | 363, 5, 44, 52 | 372, 19, 24, 24 | 191, 5, 172, 52 | 131 / 213              | none                       | 412               |
+| 412 x 915 | admin  | 5, 5, 402, 52 | 363, 5, 44, 52 | 372, 19, 24, 24 | 235, 5, 128, 52 | 87 / 328               | none                       | 412               |
+| 360 x 640 | guest  | 5, 5, 350, 52 | 311, 5, 44, 52 | 320, 19, 24, 24 | 191, 5, 120, 52 | 79 / 213               | none                       | 360               |
+| 360 x 640 | admin  | 5, 5, 350, 52 | 311, 5, 44, 52 | 320, 19, 24, 24 | 235, 5, 76, 52  | 35 / 328               | none                       | 360               |
+
+Bar right edge is 407 (412) and 355 (360): the (i)'s right edge. Icon right edge to bar right
+edge: 11 px. The label span is `display: none` at both. Phase 0's bar for comparison (360 admin):
+pill 235, 5, 74, 52, burger 309, 11, 40, 40. The bar's height is 52 throughout; the Home item and
+icon boxes are as in Phase 0 (15, 5, 44, 52 and 24, 19, 24, 24).
+
+Not joined (no cookies, join form open, pill `display: none`): (i) at the same boxes as the
+guest's (363 and 311, 44 x 52), no item past the bar's right, bar 402 and 350 wide.
+
+Tap on the (i), touchscreen tap at its centre, all four viewer/viewport cells: lands on `/info`
+with the document marker kept (SPA move, no full load); `#info` has `is-active`, colour
+rgb(26, 188, 156) against rgb(255, 255, 255) at rest; the active nav items are `['info']`; the
+pill stays rgb(255, 255, 255). Info page text: guest: "URL of PiKaraoke", the QR line, then
+"Admin", "Enter the administrator password", "Login"; admin: "Song Library", "User Preferences"
+with its tabs (Playback, Display, Queue, Advanced), "System Data", "System Info", and a "Log out"
+string; no "settings" string in either. Console: admin, none; guest, on `/info` only, two
+"Failed to load resource ... 403 (FORBIDDEN)" and "Failed to fetch system stats" (`info.html`
+fetches `info.get_system_stats` at line 106 and `admin.library_stats` at 119 on load); Queue
+loads, none. Not compared against the burger-era build.
+
+Wide, admin cookie, name "Zyxwvutsrq Ponmlkjihg Fedcba12", Queue:
+
+| Width | Bar            | (i)              | (i) label                 | Pill             | Bar right | Items past it |
+| ----- | -------------- | ---------------- | ------------------------- | ---------------- | --------- | ------------- |
+| 1280  | 195, 5, 890, 52 | 954, 5, 131, 52 | 1004, 19, 69, 24 (block)  | 777, 5, 177, 52  | 1085      | none          |
+| 1100  | 105, 5, 890, 52 | 864, 5, 131, 52 | 914, 19, 69, 24 (block)   | 687, 5, 177, 52  | 995       | none          |
+| 1050  | 80, 5, 890, 52  | 926, 5, 44, 52  | none                      | 693, 5, 233, 52  | 970       | none          |
+| 800   | 5, 5, 790, 52   | 751, 5, 44, 52  | none                      | 499, 5, 252, 52  | 795       | none          |
+
+Page errors on the wide runs: none. Leftover grep after the edits for `burger`, `navbar-menu`,
+`#menu`, `closeBurger`, `initHamburger` over `pikaraoke/` and `tests/` (vendored Bulma aside):
+only the test's two negative assertions.
+
+Differences from the spec text: the old label's trailing `&nbsp;&nbsp;` (the menu's padding) is
+not carried over; no rule zeroes the `.navbar-item > i` 2 px right margin on `#info`, so the icon
+sits 11 px from the edge, not 10.
+
 ## Plan log
 
 | Date       | Commit     | Step                                                                  |
@@ -472,3 +531,4 @@ patching the Now card in place instead of rebuilding it, not built.
 | 2026-11-30 | -          | Phase 0: rebased onto `dev` `1507d29f`; bars checked; spec written.   |
 | 2026-11-30 | `9f437935` | Phase 1 (item 1): bars for every viewer on Home and on Queue's card.  |
 | 2026-11-30 | `384211e7` | Home's bars no longer restart on a push; Queue's restart left as is. |
+| 2026-11-30 | `4df6beda` | Phase 2 (item 4): the (i) replaces the burger menu in the nav bar.    |
