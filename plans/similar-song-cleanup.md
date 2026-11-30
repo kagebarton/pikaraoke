@@ -2,8 +2,8 @@ Model: Claude Sonnet 5.5 (executor, Phases 1-2). Author: Claude Opus 5.5, 2026-1
 
 # Similar-song flag: clean titles the way Genius matching does
 
-**Status: spec written 2026-11-29, prototype measured (below). No code yet. Next: Phase 1,
-Sonnet.**
+**Status: spec written 2026-11-29, prototype measured (below); raw-library leg added
+2026-11-30 (Decision 6). No code yet. Next: Phase 1, Sonnet.**
 
 ## Goal
 
@@ -48,6 +48,14 @@ Radiohead Cover ...`), while `song_match` compares every part and is order-blind
    Nathan Sykes`).
 5. Rules A-D from `archive/similar_song_flag` (the lead rule, partner-set frequency, quote
    pairing, fullwidth folding) are unchanged.
+6. (Ken, 2026-11-30) The gate also runs against a **raw library**. Ken mass-renames the
+   library to `Artist - Title` before a session, but songs downloaded during it keep their
+   YouTube title as the filename, and a later search for another upload of the same song
+   then compares raw against raw. The playlist check compares raw against raw too. The
+   search side stays raw YouTube titles in every leg. The raw library is built from the
+   fixture titles passed through the filename sanitizer pikaraoke's yt-dlp call uses
+   (`--compat-options filename-sanitization`: `:` becomes ` -`, `/` `|` become `_`, runs of
+   `_` collapse), so `//` and `Hunters: Golden` arrive as `_` and ` - ` on that side.
 
 Out of scope, so Phase 2 proposes `plans/open-issues.md` entries for them:
 
@@ -58,6 +66,12 @@ Out of scope, so Phase 2 proposes `plans/open-issues.md` entries for them:
   not split on it either.
 - Hashtags and handles stay as parts (`@disneykids`). This is harmless: they become common
   parts and are ignored. `test_yt_dlp_underscore_separator` pins it.
+- The partner-set threshold (Rule B) on a small or raw library. A part is common once it
+  sits beside three different sets of other parts. So a film with only two songs in the
+  library stays distinctive and matches its other songs (`Wicked`, `Lion King` in the raw
+  leg), and a song with three versions by different singers goes common and stops matching
+  (`Remember Me` from Coco). The raw leg shows both; the cleanup only exposes them by
+  parsing more titles correctly.
 
 ## The rules (source of truth; the prototype below meets them)
 
@@ -122,6 +136,149 @@ Matches gained, all of them correct:
 Uptown Funk, Dancing Queen Scene, Remember Me (Dúo) and the other fixes are not in the
 library, so they show up only in the tests.
 
+### Raw-library leg (Opus, 2026-11-30)
+
+Decision 6. The 294 distinct fixture videos (by ID) each get a download path
+`sanitize_filename(yt_title, restricted=False, is_id=False) + "---" + id + ".mp4"`, the call
+yt-dlp makes for `%(title)s` under the compat option. Each raw `yt_title` is matched with
+`similar_songs` against an index of every other video's path (leave-one-out, so a title
+never finds its own download).
+
+| | before | after |
+| --- | --- | --- |
+| search titles with a match | 214 | 224 |
+| pairs gained | | 86 |
+| pairs lost | | 12 |
+
+By hand, against the song each video is:
+
+| | correct pair | wrong pair |
+| --- | --- | --- |
+| gained | 79 | 7 |
+| lost | 3 | 9 |
+
+Every wrong gain and every loss comes from the partner-set threshold, not from the cleanup
+misreading a title (out of scope, above):
+
+- Wrong gains: `The Lion King: Circle of Life by LEBO M. ...` and
+  `The Circle of Life - Song - Lion King 2019` each find the three
+  `I Just Can't Wait To Be King - Lion King ...` titles; `Defying Gravity AO VIVO | Wicked: One Wonderful Night` finds `The Wizard and I -
+  Wicked (Cover ...)`. The colon split and the year strip now leave `lion king` and `wicked`
+  as parts of their own. With the searched title left out, each has two partners, one short
+  of common.
+- Wrong pairs dropped: the three `I Just Can't Wait To Be King` titles no longer find the two
+  Circle of Life titles, and `Circle of Life (w/ lyrics) From Disney's "The Lion King"` no
+  longer finds the three `I Just Can't Wait` titles: `lion king` reaches three partners.
+- Correct pairs lost: `Remember Me (Lullaby) (From "Coco"/Sing-Along)` loses the Reunion and
+  Ernesto de la Cruz versions, because Miguel's `... Remember Me (Dúo) ... ft. Natalia
+  Lafourcade` now parses to `remember me` and gives the song its third partner; `Circle of
+  Life (w/ lyrics) ...` loses LEBO M.'s Circle of Life, because its only part is the quoted
+  film name, now common.
+
+The full diff, sorted, one pair per line (`search title => library display name`). Phase 2's
+raw leg must reproduce it exactly (compare with trailing spaces stripped):
+
+```text
++ A Star is Born - Shallow Sing-Along (Lady Gaga & Bradley Cooper) | Netflix => Lady Gaga, Bradley Cooper - Shallow (From A Star Is Born_Live From The Oscars)
++ A Star is Born - Shallow Sing-Along (Lady Gaga & Bradley Cooper) | Netflix => Lady Gaga, Bradley Cooper - Shallow (Lyrics)
++ A Star is Born - Shallow Sing-Along (Lady Gaga & Bradley Cooper) | Netflix => Lady Gaga, Bradley Cooper - Shallow (from A Star Is Born) (Official Music Video)
++ A Whole New World => Aladdin & Jasmine 1992 │ A Whole New World BluRay 4K 60FPS
++ A whole new world (English) => Aladdin & Jasmine 1992 │ A Whole New World BluRay 4K 60FPS
++ ABBA - Dancing Queen (Lyrics) => Mamma Mia! (2008) - Dancing Queen Scene (3_10) _ Movieclips
++ ABBA - Dancing Queen (Official Lyric Video) => Mamma Mia! (2008) - Dancing Queen Scene (3_10) _ Movieclips
++ ABBA - Dancing Queen (Official Music Video) => Mamma Mia! (2008) - Dancing Queen Scene (3_10) _ Movieclips
++ Aladdin & Jasmine 1992 │ A Whole New World BluRay 4K 60FPS => A Whole New World
++ Aladdin & Jasmine 1992 │ A Whole New World BluRay 4K 60FPS => A whole new world (English)
++ Anthony Gonzalez, Ana Ofelia Murguía - Remember Me (Reunion) (From "Coco"/Sing-Along) => Miguel - Remember Me (Dúo) (From 'Coco'_Official Lyric Video) ft. Natalia Lafourcade
++ Beat Saber: I Just Can't Wait To Be King (Lion King) => I Just Can't Wait To Be King - Lion King (Karaoke Version)
++ Beat Saber: I Just Can't Wait To Be King (Lion King) => I Just Can't Wait To Be King - Lion King (Rod Tuffcurls & The Bench Press Cover)
++ Beat Saber: I Just Can't Wait To Be King (Lion King) => I Just Can't Wait To Be King - Lion King Lyrics
++ Benjamin Bratt - Remember Me (Ernesto de la Cruz) (From "Coco") => Miguel - Remember Me (Dúo) (From 'Coco'_Official Lyric Video) ft. Natalia Lafourcade
++ Bohemian Rhapsody (Remastered 2011) => Queen - Bohemian Rhapsody 1981 Live Video Full HD
++ Bohemian Rhapsody - Queen Live In Wembley Stadium 12th July 1986 (4K - 60 FPS) => Queen - Bohemian Rhapsody 1981 Live Video Full HD
++ Bohemian Rhapsody => Queen - Bohemian Rhapsody 1981 Live Video Full HD
++ Bruno Mars - Uptown Funk | Dance workout | DJ Raphi => Mark Ronson - Uptown Funk (Lyrics) ft. Bruno Mars
++ Bruno Mars - Uptown Funk | Dance workout | DJ Raphi => Mark Ronson - Uptown Funk (Official Video) ft. Bruno Mars
++ Defying Gravity AO VIVO | Wicked: One Wonderful Night => Defying Gravity _ Wicked (HDR)
++ Defying Gravity AO VIVO | Wicked: One Wonderful Night => The Wizard and I - Wicked (Cover by Ana D'Abreu)
++ EJAE, Audrey Nuna and Rei Ami from KPop Demon Hunters: Golden | The Tonight Show => 'Golden' from Kpop Demon Hunters _ Kelly Clarkson Kellyoke Cover
++ EJAE, Audrey Nuna and Rei Ami from KPop Demon Hunters: Golden | The Tonight Show => HUNTR_X - 'Golden' _ KPop Demon Hunters
++ Go The Distance - Hercules Soundtrack | One Voice Children's Choir Cover (Official Music Video) => Hercules _ I can Go The Distance HD 720p
++ Go The Distance - Hercules Soundtrack | One Voice Children's Choir Cover (Official Music Video) => I Can Go The Distance - Hercules Lyrics
++ Hercules | I can Go The Distance HD 720p => Go The Distance - Hercules Soundtrack _ One Voice Children's Choir Cover (Official Music Video)
++ I Can Go The Distance - Hercules Lyrics => Go The Distance - Hercules Soundtrack _ One Voice Children's Choir Cover (Official Music Video)
++ I Dreamed a Dream (Lea Salonga) | Les Misérables in Concert: The 25th Anniversary | TUNE => Les Misérables (2012) - I Dreamed A Dream Scene (1_10) _ Movieclips
++ John Legend - Vevo Go Shows: All Of Me => John Legend - All Of Me (Live on Letterman)
++ John Legend - Vevo Go Shows: All Of Me => John Legend - All of Me (Lyrics)
++ John Legend - Vevo Go Shows: All Of Me => Lindsey Stirling & John Legend - All Of Me (Official Music Video)
++ Journey - Don't Stop Believin'  // BASS COVER + Play-Along Tabs => Journey - Don't Stop Believin' (Lyrics)
++ Journey - Don't Stop Believin'  // BASS COVER + Play-Along Tabs => Journey - Don't Stop Believin´ _ Guitar cover WITH TABS
++ Jung Kook (정국) - Seven (Lyrics) ft. Latto => Jung Kook - 'Seven' Live from London on The One Show - BBC
++ Jung Kook (정국) - Seven (Lyrics) ft. Latto => Jung Kook - Seven (Explicit Ver.) [Audio]
++ Jung Kook (정국) - Seven (Lyrics) ft. Latto => 정국 (Jung Kook) 'Seven (feat. Latto)' Official MV
++ Jung Kook - 'Seven' Live from London on The One Show - BBC => Jung Kook (정국) - Seven (Lyrics) ft. Latto
++ Jung Kook - Seven (Explicit Ver.) [Audio] => Jung Kook (정국) - Seven (Lyrics) ft. Latto
++ Justin Timberlake - Suit & Tie (Live on SNL) ft. JAY Z => Suit & Tie (feat. JAY Z) ([Radio Edit])
++ Justin Timberlake - Suit & Tie (Official Audio) ft. JAY Z => Suit & Tie (feat. JAY Z) ([Radio Edit])
++ Justin Timberlake - Suit & Tie (Official Video) ft. Jay-Z => Suit & Tie (feat. JAY Z) ([Radio Edit])
++ Lady Gaga, Bradley Cooper - Shallow (From A Star Is Born/Live From The Oscars) => A Star is Born - Shallow Sing-Along (Lady Gaga & Bradley Cooper) _ Netflix
++ Lady Gaga, Bradley Cooper - Shallow (Lyrics) => A Star is Born - Shallow Sing-Along (Lady Gaga & Bradley Cooper) _ Netflix
++ Lady Gaga, Bradley Cooper - Shallow (from A Star Is Born) (Official Music Video) => A Star is Born - Shallow Sing-Along (Lady Gaga & Bradley Cooper) _ Netflix
++ Les Misérables (2012) - I Dreamed A Dream Scene (1/10) | Movieclips => I Dreamed a Dream (Lea Salonga) _ Les Misérables in Concert - The 25th Anniversary _ TUNE
++ Les Misérables (2012) - I Dreamed A Dream Scene (1/10) | Movieclips => Ruthie Henshall - I Dreamed A Dream (Les Miserables 10th Anniversary Concert - Royal Albert Hall)
++ Mamma Mia! (2008) - Dancing Queen Scene (3/10) | Movieclips => ABBA - Dancing Queen (Lyrics)
++ Mamma Mia! (2008) - Dancing Queen Scene (3/10) | Movieclips => ABBA - Dancing Queen (Official Lyric Video)
++ Mamma Mia! (2008) - Dancing Queen Scene (3/10) | Movieclips => ABBA - Dancing Queen (Official Music Video)
++ Mark Ronson & Bruno Mars Perform 'Uptown Funk' => Mark Ronson - Uptown Funk (Lyrics) ft. Bruno Mars
++ Mark Ronson & Bruno Mars Perform 'Uptown Funk' => Mark Ronson - Uptown Funk (Official Video) ft. Bruno Mars
++ Mark Ronson - Uptown Funk (Lyrics) ft. Bruno Mars => Bruno Mars - Uptown Funk _ Dance workout _ DJ Raphi
++ Mark Ronson - Uptown Funk (Lyrics) ft. Bruno Mars => Mark Ronson & Bruno Mars Perform 'Uptown Funk'
++ Mark Ronson - Uptown Funk (Official Video) ft. Bruno Mars => Bruno Mars - Uptown Funk _ Dance workout _ DJ Raphi
++ Mark Ronson - Uptown Funk (Official Video) ft. Bruno Mars => Mark Ronson & Bruno Mars Perform 'Uptown Funk'
++ Miguel - Remember Me (Dúo) (From "Coco"/Official Lyric Video) ft. Natalia Lafourcade => Anthony Gonzalez, Ana Ofelia Murguía - Remember Me (Reunion) (From 'Coco'_Sing-Along)
++ Miguel - Remember Me (Dúo) (From "Coco"/Official Lyric Video) ft. Natalia Lafourcade => Benjamin Bratt - Remember Me (Ernesto de la Cruz) (From 'Coco')
++ Miguel - Remember Me (Dúo) (From "Coco"/Official Lyric Video) ft. Natalia Lafourcade => Remember Me (Lullaby) (From 'Coco'_Sing-Along)
++ Queen - Bohemian Rhapsody (Live Aid 1985) => Queen - Bohemian Rhapsody 1981 Live Video Full HD
++ Queen - Bohemian Rhapsody (Lyrics In Italian & English / Testo in Inglese e Italiano) => Queen - Bohemian Rhapsody 1981 Live Video Full HD
++ Queen - Bohemian Rhapsody (Lyrics) => Queen - Bohemian Rhapsody 1981 Live Video Full HD
++ Queen - Bohemian Rhapsody (Lyrics) => Queen - Bohemian Rhapsody 1981 Live Video Full HD
++ Queen - Bohemian Rhapsody 1981 Live Video Full HD => Bohemian Rhapsody
++ Queen - Bohemian Rhapsody 1981 Live Video Full HD => Bohemian Rhapsody (Remastered 2011)
++ Queen - Bohemian Rhapsody 1981 Live Video Full HD => Bohemian Rhapsody - Queen Live In Wembley Stadium 12th July 1986 (4K - 60 FPS)
++ Queen - Bohemian Rhapsody 1981 Live Video Full HD => Queen - Bohemian Rhapsody (Live Aid 1985)
++ Queen - Bohemian Rhapsody 1981 Live Video Full HD => Queen - Bohemian Rhapsody (Lyrics In Italian & English _ Testo in Inglese e Italiano)
++ Queen - Bohemian Rhapsody 1981 Live Video Full HD => Queen - Bohemian Rhapsody (Lyrics)
++ Queen - Bohemian Rhapsody 1981 Live Video Full HD => Queen - Bohemian Rhapsody (Lyrics)
++ Ruthie Henshall - I Dreamed A Dream (Les Miserables 10th Anniversary Concert - Royal Albert Hall) => Les Misérables (2012) - I Dreamed A Dream Scene (1_10) _ Movieclips
++ SNL Digital Short: Threw It on the Ground - SNL => Threw It On the Ground _ The Lonely Island and Seth Meyers Podcast Episode 73
++ Suit & Tie (feat. JAY Z) ([Radio Edit]) => Justin Timberlake - Suit & Tie (Live on SNL) ft. JAY Z
++ Suit & Tie (feat. JAY Z) ([Radio Edit]) => Justin Timberlake - Suit & Tie (Official Audio) ft. JAY Z
++ Suit & Tie (feat. JAY Z) ([Radio Edit]) => Justin Timberlake - Suit & Tie (Official Video) ft. Jay-Z
++ The Circle of Life - Song - Lion King 2019 => Circle of Life (w_ lyrics) From Disney's 'The Lion King'
++ The Circle of Life - Song - Lion King 2019 => I Just Can't Wait To Be King - Lion King (Karaoke Version)
++ The Circle of Life - Song - Lion King 2019 => I Just Can't Wait To Be King - Lion King (Rod Tuffcurls & The Bench Press Cover)
++ The Circle of Life - Song - Lion King 2019 => I Just Can't Wait To Be King - Lion King Lyrics
++ The Circle of Life - Song - Lion King 2019 => The Lion King - Circle of Life by LEBO M. — LIVE at the HAVASI Symphonic Concert Show
++ The Lion King: Circle of Life by LEBO M. — LIVE at the HAVASI Symphonic Concert Show => Circle of Life (w_ lyrics) From Disney's 'The Lion King'
++ The Lion King: Circle of Life by LEBO M. — LIVE at the HAVASI Symphonic Concert Show => I Just Can't Wait To Be King - Lion King (Karaoke Version)
++ The Lion King: Circle of Life by LEBO M. — LIVE at the HAVASI Symphonic Concert Show => I Just Can't Wait To Be King - Lion King (Rod Tuffcurls & The Bench Press Cover)
++ The Lion King: Circle of Life by LEBO M. — LIVE at the HAVASI Symphonic Concert Show => I Just Can't Wait To Be King - Lion King Lyrics
++ The Lion King: Circle of Life by LEBO M. — LIVE at the HAVASI Symphonic Concert Show => The Circle of Life - Song - Lion King 2019
++ 정국 (Jung Kook) 'Seven (feat. Latto)' Official MV => Jung Kook (정국) - Seven (Lyrics) ft. Latto
+- Circle of Life (w/ lyrics) From Disney's "The Lion King" => I Just Can't Wait To Be King - Lion King (Karaoke Version)
+- Circle of Life (w/ lyrics) From Disney's "The Lion King" => I Just Can't Wait To Be King - Lion King (Rod Tuffcurls & The Bench Press Cover)
+- Circle of Life (w/ lyrics) From Disney's "The Lion King" => I Just Can't Wait To Be King - Lion King Lyrics
+- Circle of Life (w/ lyrics) From Disney's "The Lion King" => The Lion King - Circle of Life by LEBO M. — LIVE at the HAVASI Symphonic Concert Show
+- I Just Can't Wait To Be King - Lion King (Karaoke Version) => Circle of Life (w_ lyrics) From Disney's 'The Lion King'
+- I Just Can't Wait To Be King - Lion King (Karaoke Version) => The Lion King - Circle of Life by LEBO M. — LIVE at the HAVASI Symphonic Concert Show
+- I Just Can't Wait To Be King - Lion King (Rod Tuffcurls & The Bench Press Cover) => Circle of Life (w_ lyrics) From Disney's 'The Lion King'
+- I Just Can't Wait To Be King - Lion King (Rod Tuffcurls & The Bench Press Cover) => The Lion King - Circle of Life by LEBO M. — LIVE at the HAVASI Symphonic Concert Show
+- I Just Can't Wait To Be King - Lion King Lyrics => Circle of Life (w_ lyrics) From Disney's 'The Lion King'
+- I Just Can't Wait To Be King - Lion King Lyrics => The Lion King - Circle of Life by LEBO M. — LIVE at the HAVASI Symphonic Concert Show
+- Remember Me (Lullaby) (From "Coco"/Sing-Along) => Anthony Gonzalez, Ana Ofelia Murguía - Remember Me (Reunion) (From 'Coco'_Sing-Along)
+- Remember Me (Lullaby) (From "Coco"/Sing-Along) => Benjamin Bratt - Remember Me (Ernesto de la Cruz) (From 'Coco')
+```
+
 ## Phase 1: build (Sonnet)
 
 Work in worktree `.claude/worktrees/similar_song_cleanup`, branch `similar_song_cleanup`,
@@ -173,11 +330,13 @@ Run the full suite, then pre-commit on the changed files.
 ## Phase 2: measure and log (Sonnet)
 
 Rerun the prototype measurement on the built code: the same titles, the real library, the
-same two directions. The script is below; put it in the scratchpad, not the repo.
+same two directions, plus the raw-library leg. The script is below; put it in the
+scratchpad, not the repo.
 
 ```python
 # run from the worktree root with the pik env: python <scratchpad>/measure.py <old-commit>
-# Prints matches gained (+) and lost (-) per search title, and library-vs-library changes.
+# Prints matches gained (+) and lost (-) per search title, library-vs-library changes, and
+# the raw leg's sorted pair diff in the format of the block above.
 # "before" = song_match.py at dev 1507d29f loaded via `git show`, "after" = the working tree.
 ```
 
@@ -185,15 +344,20 @@ Write it to: load `song_match.py` from `git show 1507d29f:pikaraoke/lib/song_mat
 second module; collect the library like `library_scanner._walk_disk`, skipping the sidecar
 folders (`alignment_debug backups regen_backups subtitles karaoke lyrics vocal nonvocal
 dereverb`); match each fixture `yt_title` with `similar_songs`; match each library song's
-`SongManager.filename_from_path(p, tidy=False)` against the index minus itself.
+`SongManager.filename_from_path(p, tidy=False)` against the index minus itself. For the raw
+leg, build the paths and the leave-one-out index as "Raw-library leg" above says, using
+`yt_dlp.utils.sanitize_filename`, and print each changed pair as `+ <yt_title> => <display>`
+or `- ...`, where display is `filename_from_path(path, tidy=False)`, sorted.
 
-**Pass:** the gained list is the table above, nothing is lost, and the library-vs-library
-side is unchanged. Any difference means you stop and report it with the diff. Don't tune
-the rules.
+**Pass:** the gained list is the table above, nothing is lost, the library-vs-library side
+is unchanged, and the raw leg's diff is the block above line for line. The raw leg's 12
+losses and 7 wrong gains are expected (Decision 6); don't treat them as a failure. Any other
+difference means you stop and report it with the diff. Don't tune the rules.
 
 Then, in its own commit `docs(open-issues): similar-song flag out-of-scope titles`, add one
-entry under "Search results (on `dev`)" in `plans/open-issues.md` holding the three
-out-of-scope items above (CJK names, `•`, handles as parts). Add a Results row here.
+entry under "Search results (on `dev`)" in `plans/open-issues.md` holding the four
+out-of-scope items above (CJK names, `•`, handles as parts, the partner-set threshold on a
+small or raw library). Add a Results row here.
 
 **Stop.** Report the commits and the measurement. The review checkpoint comes next. This
 is multi-file and touches the Genius fixtures' module, so it is due before landing.
@@ -209,3 +373,4 @@ is multi-file and touches the Genius fixtures' module, so it is due before landi
 | # | Date | Who | What |
 | --- | --- | --- | --- |
 | 1 | 2026-11-29 | Opus 5.5 | Spec and prototype measurement (above). |
+| 2 | 2026-11-30 | Opus 5.5 | Decision 6: raw-library leg added to the gate; prototype measured on it (titles with a match 214 to 224, pairs +86 / -12; 79/7 gained correct/wrong, 3/9 lost correct/wrong; all wrong gains and losses from the partner-set threshold). |
