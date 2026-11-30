@@ -147,6 +147,13 @@
 </head>
 
 <style>
+  /* The bar stays on screen while the page scrolls. Bulma's z-index 30 keeps it above the pinned
+     strips (.pin-top, Queue's BRB bar: 10) and the notifications (20), below modals and info-tip
+     notes (40). Whatever pins under it takes its top from --bulma-navbar-height. */
+  .navbar {
+    position: sticky;
+    top: 0;
+  }
   .navbar-item > i {
     margin-right: 2px;
   }
