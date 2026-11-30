@@ -214,6 +214,12 @@ class PlaybackController:
         target = self.preferences.get_number("loudness_target", *LOUDNESS_TARGET_RANGE)
         return gain_db(values, target)
 
+    def refresh_normalization(self) -> None:
+        """Re-apply the normalization gain to the song playing now (the setting changed)."""
+        if self.is_playing and self.now_playing_filename:
+            _, nonvocal_path = self._find_companions(self.now_playing_filename)
+            self.mpv.set_normalization(self._normalization_db(nonvocal_path))
+
     def _find_subtitles(self, file_path: str) -> dict[str, str | None]:
         """Find companion subtitle files for a media file.
 

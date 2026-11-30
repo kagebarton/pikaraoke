@@ -703,12 +703,16 @@ class TestPlaybackControllerNormalization:
         return str(song)
 
     @staticmethod
-    def played_gain(test_prefs, mock_mpv, song: str):
+    def start(test_prefs, mock_mpv, song: str) -> PlaybackController:
         pc = PlaybackController(
             test_prefs, EventSystem(), lambda x, remove_youtube_id=True: "Test Song", mock_mpv
         )
         mock_mpv.duration = 180
         assert pc.play_file(song, "TestUser", 0, 0.4, "karaoke").success is True
+        return pc
+
+    def played_gain(self, test_prefs, mock_mpv, song: str):
+        self.start(test_prefs, mock_mpv, song)
         return mock_mpv.play.call_args[1]["normalization_db"]
 
     def test_the_gain_is_forwarded_when_normalize_is_on(self, tmp_path, test_prefs, mock_mpv):
@@ -764,6 +768,35 @@ class TestPlaybackControllerNormalization:
         song = self.make_song(tmp_path, stems=False)
 
         assert self.played_gain(test_prefs, mock_mpv, song) is None
+
+    def test_a_new_target_reaches_the_song_playing_now(self, tmp_path, test_prefs, mock_mpv):
+        test_prefs.set("normalize_audio", True)
+        song = self.make_song(tmp_path, values=self.MEASURED)
+        pc = self.start(test_prefs, mock_mpv, song)
+
+        test_prefs.set("loudness_target", -20.0)
+        pc.refresh_normalization()
+
+        mock_mpv.set_normalization.assert_called_once_with(pytest.approx(-2.4))
+
+    def test_switching_normalize_off_removes_the_gain_mid_song(
+        self, tmp_path, test_prefs, mock_mpv
+    ):
+        test_prefs.set("normalize_audio", True)
+        song = self.make_song(tmp_path, values=self.MEASURED)
+        pc = self.start(test_prefs, mock_mpv, song)
+
+        test_prefs.set("normalize_audio", False)
+        pc.refresh_normalization()
+
+        mock_mpv.set_normalization.assert_called_once_with(None)
+
+    def test_nothing_is_applied_when_no_song_is_playing(self, test_prefs, mock_mpv):
+        pc = PlaybackController(test_prefs, EventSystem(), lambda x, y=True: x, mock_mpv)
+
+        pc.refresh_normalization()
+
+        mock_mpv.set_normalization.assert_not_called()
 
 
 class TestBuildOverlayState:

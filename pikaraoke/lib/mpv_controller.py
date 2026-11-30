@@ -545,12 +545,22 @@ class MpvController:
         self._current_vocal_volume = volume
         self._rebuild_lavfi_complex()
 
+    @_safe
+    def set_normalization(self, db: float | None) -> None:
+        """Live gain change for the stem remix (the target or the switch changed).
+
+        A song without stems has no gain stage, so there is no graph to rebuild.
+        """
+        self._current_normalization_db = db
+        if self._dual_stem:
+            self._rebuild_lavfi_complex()
+
     def _rebuild_lavfi_complex(self) -> None:
         """Rebuild lavfi-complex from current pitch/normalization/vocal state.
 
-        The shared tail of set_pitch() and set_vocal_volume(): each mutates one
-        piece of live filter state, then calls this to rebuild the whole graph
-        from the current state and swap it in under the player lock.
+        The shared tail of set_pitch(), set_vocal_volume() and set_normalization():
+        each mutates one piece of live filter state, then calls this to rebuild the
+        whole graph from the current state and swap it in under the player lock.
         """
         filter_str = self.build_filter(
             self._current_pitch,
