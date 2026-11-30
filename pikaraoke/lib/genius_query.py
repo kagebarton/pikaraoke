@@ -177,7 +177,7 @@ def _strip_tail_words(s: str) -> str:
     return s
 
 
-def _strip_junk_tail(s: str) -> str:
+def strip_junk_tail(s: str) -> str:
     """Junk words at the end go, also before a kept bracket ('Shallow Sing-Along (Lady Gaga)')."""
     m = re.match(r"^(.*?)((?:\s*\([^()]*\))+)\s*$", s)
     if m and m.group(1).strip():
@@ -234,7 +234,7 @@ def _open_brackets(t: str, draft: _Draft) -> str:
         inner = (m.group(1) if m.group(1) is not None else m.group(2)).strip()
         frm = FROM.match(inner)
         if frm:
-            draft.film = draft.film or _tidy(_strip_junk_tail(frm.group(1) or frm.group(2)))
+            draft.film = draft.film or _tidy(strip_junk_tail(frm.group(1) or frm.group(2)))
             return " "
         if YEAR.match(inner):
             draft.year = int(inner)
@@ -282,7 +282,7 @@ def _read_dash(head: str, rest: list[str], act: str, draft: _Draft) -> None:
     if len(raw_parts) < 2:
         raw_parts = COLON.split(raw_parts[0])
     year_side = next((i for i, x in enumerate(raw_parts) if YEAR_MARK in x), None)
-    parts = [(i, _clean(_strip_junk_tail(_tidy(x)))) for i, x in enumerate(raw_parts)]
+    parts = [(i, _clean(strip_junk_tail(_tidy(x)))) for i, x in enumerate(raw_parts)]
     parts = [(i, x) for i, x in parts if x and x.lower() != "cast"]
     # '- Uncensored Version', '- Lyrics (The Little Mermaid)' are junk parts
     real = [(i, x) for i, x in parts if _clean(JUNK.sub(" ", _bare(x)))]
@@ -340,10 +340,10 @@ def parse(text: str, channel: str = "") -> Parsed:
         t = t.replace(quoted.group(0), " | ")
     segments = _segments(t)
     head = segments[0] if segments else ""
-    rest = [_tidy(_strip_junk_tail(s)) for s in segments[1:]]
+    rest = [_tidy(strip_junk_tail(s)) for s in segments[1:]]
     if quoted_title:
         draft.title = _clean(FEAT.sub("", quoted_title))
-        artist = " ".join([_tidy(_strip_junk_tail(FEAT.sub("", head)))] + rest)
+        artist = " ".join([_tidy(strip_junk_tail(FEAT.sub("", head)))] + rest)
         draft.artist = _clean(BY.sub(" ", artist))
     else:
         _read_dash(head, rest, act, draft)
