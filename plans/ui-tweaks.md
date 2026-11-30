@@ -451,6 +451,15 @@ What pushes `now_playing` (grep, then the function names read): `update_now_play
 `playback_controller.py` 376, 492, 509, 519, 531 (functions not read); a connect
 (`socket_events.py` 24). How often they fire during a song was not measured.
 
+Follow-up (same day, Ken asked whether the restart is easy to fix; code `384211e7`): Home's
+`showPaused` sets `src` only when it differs. Same probe, 14 random points, Home: distinct frames
+right after the redraw 6 of 14 (was 1 of 14); right after equals before 3 of 14. Pause and resume
+matrix and live push rerun, same readings as above (`check_bars_guard.out`,
+`check_restart_guarded.out` in the same scratchpad). Queue tried and reverted: a redraw that put
+the old `<img>` element back in place of the new one (`replaceWith`) left 1 distinct frame right
+after, 14 of 14, so re-inserting the element restarts the gif; keeping it running there would mean
+patching the Now card in place instead of rebuilding it, not built.
+
 ## Plan log
 
 | Date       | Commit     | Step                                                                  |
@@ -462,3 +471,4 @@ What pushes `now_playing` (grep, then the function names read): `update_now_play
 | 2026-11-30 | `754da251` | Ken: adds items 5-7 from open issues; no "in queue" marker.           |
 | 2026-11-30 | -          | Phase 0: rebased onto `dev` `1507d29f`; bars checked; spec written.   |
 | 2026-11-30 | `9f437935` | Phase 1 (item 1): bars for every viewer on Home and on Queue's card.  |
+| 2026-11-30 | `384211e7` | Home's bars no longer restart on a push; Queue's restart left as is. |
