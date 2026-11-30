@@ -307,7 +307,22 @@ class TestSegmentCleanup:
         assert "1999" in parse_title("Prince - 1999").parts
 
     def test_junk_words_inside_a_title_stay(self):
-        assert "and let die" in parse_title("Wings - Live and Let Die").parts
+        # "Clean" is a junk word NOISE_PATTERN keeps, so only the tail-only rule saves it.
+        assert "clean bandit" in parse_title("Clean Bandit - Rather Be").parts
+
+    def test_a_year_after_only_junk_words_stays(self):
+        # Cut to a bare "remastered", the part would match any other remaster.
+        assert (
+            found(
+                "ABBA - Waterloo - Remastered 2014",
+                "The Beatles - Hey Jude - Remastered 2009",
+                "Queen - Bohemian Rhapsody - Remastered 2011",
+            )
+            == []
+        )
+
+    def test_a_credit_at_the_start_is_a_name(self):
+        assert parse_title("Ft. Lauderdale - Song").lead == "lauderdale"
 
     def test_quote_is_read_before_the_junk_strip_eats_its_closing_mark(self):
         assert found("BTS 'Butter (Hotter Remix)' Official MV", "BTS 방탄소년단 - Butter") == [

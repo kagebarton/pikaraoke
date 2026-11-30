@@ -12,7 +12,7 @@ from collections import Counter
 from collections.abc import Iterable
 from dataclasses import dataclass
 
-from pikaraoke.lib.genius_query import FEAT, TRAILING_YEAR, strip_junk_tail
+from pikaraoke.lib.genius_query import FEAT, JUNK, TRAILING_YEAR, strip_junk_tail
 from pikaraoke.lib.metadata_parser import NOISE_PATTERN
 from pikaraoke.lib.song_manager import SongManager
 
@@ -73,18 +73,32 @@ def _normalize(text: str) -> str:
     return " ".join(word for word in words if word not in _STOP_WORDS)
 
 
+def _strip_year(segment: str) -> str:
+    """Drop a trailing year, unless only junk words would be left.
+
+    "Remastered 2009" cut to "Remastered" would give unrelated songs a shared part.
+    """
+    year = TRAILING_YEAR.match(segment)
+    if year and re.search(r"\w", JUNK.sub("", year.group(1))):
+        return year.group(1)
+    return segment
+
+
 def _clean_segment(segment: str) -> str:
     """Cut what trails the song name: a ``ft. Name`` credit, junk words, a year.
 
     These are genius_query's rules, so the two modules read a title alike. Only the end
-    of a segment is cut, so "Live and Let Die" stays whole. Junk and year can hide behind
+    of a segment is cut, so "Clean Bandit" stays whole. Junk and year can hide behind
     each other ("Hey Jude Remastered 2009"), so they repeat until nothing changes.
     """
-    segment = FEAT.sub("", segment).strip()
+    segment = segment.strip()
+    # Searched from the second character: a credit at the start is a name ("Ft. Lauderdale").
+    if feat := FEAT.search(segment, 1):
+        segment = segment[: feat.start()].strip()
     previous = None
     while previous != segment:
         previous = segment
-        segment = TRAILING_YEAR.sub(r"\1", strip_junk_tail(segment).strip())
+        segment = _strip_year(strip_junk_tail(segment).strip())
     return segment
 
 
