@@ -8,13 +8,14 @@ fake over a dict of songs, and LRCLIB's network calls are patched.
 
 import json
 import os
+import shutil
 import subprocess
 import threading
 from datetime import timedelta
 from functools import partial
 from pathlib import Path
 from types import SimpleNamespace
-from unittest.mock import MagicMock
+from unittest.mock import MagicMock, patch
 
 import pytest
 import srt
@@ -69,6 +70,7 @@ from pikaraoke.lib.srt_slice_fit import (
     fit_slice,
     heard_streams,
 )
+from pikaraoke.lib.stem_loudness import StemLoudness, stem_paths
 from pikaraoke.lib.word_edit import WordsCleaned, WordSheet
 from tests.unit.movie_slices import (
     CLIP_S,
@@ -84,6 +86,7 @@ from tests.unit.movie_slices import (
 )
 
 GENIUS = {"id": 7, "title": "Song", "artist": "Artist"}
+TINY_STEM = Path(__file__).parent / "data" / "stem_loudness" / "tiny.m4a"
 
 
 def make_video(folder: Path, stem: str) -> Path:
@@ -240,6 +243,49 @@ class TestIsBusy:
         tools, _ = make_tools(tmp_path, [], pending=["a.mp4"])
         assert tools.is_busy("a.mp4")
         assert not tools.is_busy("b.mp4")
+
+
+class TestLoudnessSweepBusy:
+    """The sweep rewrites a song's backing stem, so rename, delete and regen wait for it."""
+
+    @staticmethod
+    def song_with_stems(folder: Path) -> str:
+        song = make_video(folder, "A---aaaaaaaaaaa")
+        for stem in stem_paths(song):
+            stem.parent.mkdir(exist_ok=True)
+            shutil.copy(TINY_STEM, stem)
+        return str(song)
+
+    @staticmethod
+    def run_sweep(tools: LibraryTools) -> None:
+        assert tools.start_loudness_sweep()
+        for thread in threading.enumerate():
+            if thread.name == "loudness-sweep":
+                thread.join(5)
+
+    def test_a_song_is_busy_while_its_stems_are_measured_and_free_after(self, tmp_path):
+        song = self.song_with_stems(tmp_path)
+        tools, _ = make_tools(tmp_path, [song])
+        seen = []
+
+        def measure(*_):
+            seen.append(tools.is_busy(song))
+            return StemLoudness(-18.0, -15.6, -1.4)
+
+        with patch("pikaraoke.lib.loudness_sweep.measure", side_effect=measure):
+            self.run_sweep(tools)
+
+        assert seen == [True]
+        assert not tools.is_busy(song)
+
+    def test_the_sweep_leaves_a_song_a_job_has(self, tmp_path):
+        song = self.song_with_stems(tmp_path)
+        tools, _ = make_tools(tmp_path, [song], pending=[song])
+
+        with patch("pikaraoke.lib.loudness_sweep.measure") as measure:
+            self.run_sweep(tools)
+
+        measure.assert_not_called()
 
 
 class TestAttentionRows:

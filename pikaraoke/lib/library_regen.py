@@ -35,6 +35,7 @@ from pikaraoke.lib.metadata_parser import (
 from pikaraoke.lib.song_list import SongList
 from pikaraoke.lib.srt_cues import cue_spans_from_srt
 from pikaraoke.lib.srt_provenance import clear_generated_marker, is_generated
+from pikaraoke.lib.stem_loudness import stem_paths
 from pikaraoke.lib.youtube_dl import (
     ASR_JSON3_SUFFIX,
     CaptionDownloadFailed,
@@ -47,6 +48,7 @@ from pikaraoke.pipeline.stages.base import BaseStage
 from pikaraoke.pipeline.stages.ffmpeg_extract import FFmpegExtractStage
 from pikaraoke.pipeline.stages.ffmpeg_transcode import FFmpegTranscodeStage
 from pikaraoke.pipeline.stages.load_vocal import LoadVocalFromM4aStage
+from pikaraoke.pipeline.stages.loudness_measure import StemLoudnessStage
 from pikaraoke.pipeline.stages.loudnorm_analyze import LoudnormAnalyzeStage
 from pikaraoke.pipeline.stages.lyric_align import LyricAlignStage
 from pikaraoke.pipeline.stages.lyrics_fetch import LyricsFetchStage
@@ -736,9 +738,7 @@ def backfill_lrc(job: SongJob, config: PipelineConfig) -> None:
 
 
 def _stems_present(song: Path) -> bool:
-    vocal = song.parent / "vocal" / f"{song.stem}---vocal.m4a"
-    nonvocal = song.parent / "nonvocal" / f"{song.stem}---nonvocal.m4a"
-    return vocal.is_file() and nonvocal.is_file()
+    return all(stem.is_file() for stem in stem_paths(song))
 
 
 def _dereverb_cache(song: Path) -> Path:
@@ -769,6 +769,7 @@ def build_stages(
         stages.append(LoudnormAnalyzeStage(config))
         stages.append(StemSeparationStage(stem_worker))
         stages.append(FFmpegTranscodeStage(config))
+    stages.append(StemLoudnessStage(config))
     if lyric_stage is not None:
         stages.append(lyric_stage)
     stages.append(LyricAlignStage(whisper, config, stem_worker, auto_lrc_timing=auto_lrc_timing))

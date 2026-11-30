@@ -131,6 +131,32 @@ class TestStart:
     @patch("pikaraoke.lib.processing_manager.WhisperWorker")
     @patch("pikaraoke.lib.processing_manager.StemWorker")
     @patch("pikaraoke.lib.processing_manager.PipelineOrchestrator")
+    def test_a_download_measures_its_stems_right_after_transcoding(
+        self,
+        mock_orch_cls,
+        mock_sw_cls,
+        mock_ww_cls,
+        mock_pt_cls,
+        mock_gtd,
+        mock_iw,
+        events,
+        preferences,
+    ):
+        mgr = ProcessingManager(events=events, preferences=preferences)
+        mgr.start()
+        try:
+            kinds = [type(stage).__name__ for stage in mock_orch_cls.call_args.args[0]]
+        finally:
+            mgr.stop()
+
+        assert kinds[kinds.index("FFmpegTranscodeStage") + 1] == "StemLoudnessStage"
+
+    @patch("pikaraoke.lib.processing_manager.is_windows", return_value=True)
+    @patch("pikaraoke.lib.processing_manager.get_temp_directory", return_value="/tmp/pk")
+    @patch("pikaraoke.lib.processing_manager.ProcessTerminal")
+    @patch("pikaraoke.lib.processing_manager.WhisperWorker")
+    @patch("pikaraoke.lib.processing_manager.StemWorker")
+    @patch("pikaraoke.lib.processing_manager.PipelineOrchestrator")
     def test_start_subscribes_song_deleted(
         self,
         mock_orch_cls,
