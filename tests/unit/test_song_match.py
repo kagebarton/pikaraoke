@@ -236,6 +236,11 @@ class TestQuotes:
             "popular",
         }
 
+    def test_a_quote_holding_a_separator_is_read_whole(self):
+        assert parse_title('Lin-Manuel Miranda "Hamilton: My Shot" Live').parts == {
+            "hamilton my shot"
+        }
+
 
 class TestSeparators:
     @pytest.mark.parametrize("separator", ["｜", "－", "："], ids=["bar", "hyphen", "colon"])
