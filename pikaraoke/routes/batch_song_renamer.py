@@ -19,7 +19,7 @@ from marshmallow import Schema, fields
 
 from pikaraoke.lib.current_app import get_karaoke_instance, get_site_name, is_admin
 from pikaraoke.lib.metadata_parser import clear_song_name_cache, get_song_correct_name
-from pikaraoke.routes.files import song_busy_message
+from pikaraoke.routes.files import song_held_for_change
 
 _ = flask_babel.gettext
 
@@ -251,9 +251,14 @@ def rename_song(form):
             )
         )
 
-    if busy := song_busy_message(k, old_name):
-        return jsonify(_error_response(busy))
+    with song_held_for_change(k, old_name) as busy:
+        if busy:
+            return jsonify(_error_response(busy))
+        return _rename(k, old_name, new_name)
 
+
+def _rename(k, old_name: str, new_name: str):
+    """Rename one song, both steps for a change of case only; the JSON reply."""
     file_extension = os.path.splitext(old_name)[1]
     old_filename = k.song_manager.filename_from_path(old_name, remove_youtube_id=False)
     is_case_only_rename = old_filename.lower() == new_name.lower() and old_filename != new_name

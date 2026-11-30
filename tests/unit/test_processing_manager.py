@@ -982,6 +982,58 @@ class TestSongDeletedDropsRegenJobs:
         assert manager.pending_jobs == ["/songs/Song---abc123.mp4"]
 
 
+class TestHold:
+    """A rename, delete or loudness measurement keeps jobs off a song's files."""
+
+    SONG = "/songs/Song---abc123.mp4"
+
+    def test_a_free_song_is_held_until_the_block_ends(self, manager):
+        with manager.hold(self.SONG) as held:
+            assert held
+            with manager.hold(self.SONG) as again:
+                assert not again  # one holder at a time
+        with manager.hold(self.SONG) as held:
+            assert held
+
+    def test_a_song_waiting_in_either_lane_is_not_held(self, manager, tmp_path):
+        manager.enqueue(self.SONG)
+        regen = _regen_job(tmp_path)
+        manager.enqueue_regen(regen)
+
+        for song in (self.SONG, str(regen.song.song_path)):
+            with manager.hold(song) as held:
+                assert not held
+
+    def test_the_running_song_is_not_held(self, manager):
+        manager._active = _ActiveJob(song_path=self.SONG, cancel_token=None)
+        with manager.hold(self.SONG) as held:
+            assert not held
+
+    def test_a_job_queued_during_a_hold_starts_after_it(
+        self, events, preferences, mock_orchestrator, tmp_path
+    ):
+        mgr = _runnable_manager(events, preferences, mock_orchestrator, tmp_path)
+        order = []
+        holding, done = threading.Event(), threading.Event()
+
+        def run_job():
+            holding.wait(5)
+            mgr._run_job(self.SONG, lambda: order.append("job"))
+            done.set()
+
+        job = threading.Thread(target=run_job, daemon=True)
+        job.start()
+        with mgr.hold(self.SONG) as held:
+            assert held
+            holding.set()
+            assert not done.wait(0.2)  # the job waits on the hold
+            order.append("hold")
+        assert done.wait(5)
+        job.join(5)
+
+        assert order == ["hold", "job"]
+
+
 class TestProcessRegen:
     def _run(self, events, preferences, orchestrator, tmp_path, regen, song_manager=None):
         mgr = _runnable_manager(events, preferences, orchestrator, tmp_path, song_manager)

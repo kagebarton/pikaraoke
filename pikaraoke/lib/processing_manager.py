@@ -18,7 +18,8 @@ import tempfile
 import threading
 import time
 from collections import Counter
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -238,6 +239,9 @@ class ProcessingManager:
         self._cancelled_paths: Counter[str] = Counter()
         self._active: _ActiveJob | None = None
         self._state_lock = threading.Lock()
+        # Songs whose files a rename, delete or loudness measurement is using (see hold).
+        self._held: set[str] = set()
+        self._hold_released = threading.Condition(self._state_lock)
 
         self._orchestrator_thread: threading.Thread | None = None
         self._stop_event = threading.Event()
@@ -475,6 +479,28 @@ class ProcessingManager:
             logging.info(f"Cancelling active job: {Path(song_path).name}")
             self._orchestrator.cancel_active()
 
+    @contextmanager
+    def hold(self, song_path: str) -> Iterator[bool]:
+        """Keep jobs off a song's files while work outside the pipeline changes them.
+
+        Yields False, holding nothing, when a job has the song (running or
+        waiting) or something else holds it. Checked under the lock every
+        enqueue takes: a job queued before the hold is refused here, and one
+        queued after it waits for the release before it starts (see _run_job).
+        """
+        with self._state_lock:
+            active = self._active is not None and self._active.song_path == song_path
+            held = not (active or song_path in self.pending_jobs or song_path in self._held)
+            if held:
+                self._held.add(song_path)
+        try:
+            yield held
+        finally:
+            if held:
+                with self._hold_released:
+                    self._held.discard(song_path)
+                    self._hold_released.notify_all()
+
     def get_active_job(self) -> str | None:
         """Return the path of the currently active processing job, or None."""
         with self._state_lock:
@@ -571,8 +597,11 @@ class ProcessingManager:
         so an error anywhere in setting up or running a job fails that job
         instead of ending the loop. An error while reporting it (the ``failed``
         write, an event handler) still escapes. ``regen`` is None for a download.
+        A job whose song is held (see hold) starts once the hold ends.
         """
         try:
+            with self._hold_released:
+                self._hold_released.wait_for(lambda: song_path not in self._held)
             process()
         except Exception as e:
             self._report_failure(song_path, e, regen)

@@ -10,7 +10,10 @@ import logging
 import threading
 from collections import Counter
 from collections.abc import Callable, Iterable
+from contextlib import AbstractContextManager
 from pathlib import Path
+
+from mutagen import MutagenError
 
 from pikaraoke.lib.stem_loudness import (
     MeasureError,
@@ -27,34 +30,43 @@ class LoudnessSweep:
     """Measures untagged stem pairs one song at a time, off the request threads."""
 
     def __init__(
-        self, songs: Callable[[], Iterable[str]], is_processing: Callable[[str], bool]
+        self,
+        songs: Callable[[], Iterable[str]],
+        hold: Callable[[str], AbstractContextManager[bool]],
     ) -> None:
+        """``hold`` is ``ProcessingManager.hold``: it keeps jobs, renames and deletes off a song."""
         self._songs = songs
-        self._is_processing = is_processing
+        self._hold = hold
         self._running = threading.Lock()
-        self._measuring: str | None = None
-
-    def is_measuring(self, song_path: str) -> bool:
-        """Whether this song's stems are being measured or rewritten right now."""
-        return self._measuring == song_path
+        self._again = threading.Event()
 
     def start(self) -> bool:
-        """Begin a sweep in the background; False when one is already running."""
+        """Begin a sweep in the background; False when one is running (it sweeps again after)."""
+        self._again.set()
         if not self._running.acquire(blocking=False):
             return False
         threading.Thread(target=self._run_and_release, name="loudness-sweep", daemon=True).start()
         return True
 
     def _run_and_release(self) -> None:
-        try:
-            outcomes = self.sweep()
-            if outcomes:
-                logger.info(
-                    f"Loudness sweep: {outcomes['tagged']} tagged, {outcomes['failed']} failed, "
-                    f"{outcomes['busy']} busy"
-                )
-        finally:
-            self._running.release()
+        while True:
+            try:
+                while self._again.is_set():
+                    self._again.clear()
+                    self._log(self.sweep())
+            finally:
+                self._running.release()
+            # A start() between the last check and the release found the lock still taken.
+            if not (self._again.is_set() and self._running.acquire(blocking=False)):
+                return
+
+    @staticmethod
+    def _log(outcomes: Counter[str]) -> None:
+        if outcomes:
+            logger.info(
+                f"Loudness sweep: {outcomes['tagged']} tagged, {outcomes['failed']} failed, "
+                f"{outcomes['busy']} busy"
+            )
 
     def sweep(self) -> Counter[str]:
         """Tag every untagged song, one after another; the count of each outcome."""
@@ -70,17 +82,13 @@ class LoudnessSweep:
         vocal, nonvocal = stem_paths(Path(song_path))
         if not (vocal.is_file() and nonvocal.is_file()) or read_tag(nonvocal) is not None:
             return None
-        # Claim the song before asking whether a job has it: a regen that starts
-        # after this sees the claim in is_busy and refuses, one that started
-        # before is seen here.
-        self._measuring = song_path
-        try:
-            if self._is_processing(song_path):
+        with self._hold(song_path) as held:
+            if not held:
                 return "busy"
-            write_tag(nonvocal, measure(vocal, nonvocal))
+            try:
+                write_tag(nonvocal, measure(vocal, nonvocal))
+            # OSError: a stem mpv holds open, or one renamed or deleted since the check above.
+            except (MeasureError, OSError, MutagenError) as exc:
+                logger.warning(f"Loudness sweep skipped {Path(song_path).name}: {exc}")
+                return "failed"
             return "tagged"
-        except (MeasureError, OSError) as exc:  # a stem mpv holds open fails on Windows
-            logger.warning(f"Loudness sweep skipped {Path(song_path).name}: {exc}")
-            return "failed"
-        finally:
-            self._measuring = None
