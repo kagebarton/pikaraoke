@@ -915,3 +915,4 @@ batch-rename page read through injected markup, as above).
 | 2026-11-30 | `2af877d1` | Phase 4 (items 3, 5): tap highlight off with a pressed tint; link colours skip `.button`. |
 | 2026-11-30 | `dabf032e` | Phase 5 (item 6): base.html's shared CSS moves to custom.css; the SPA marks and drops the first page's styles. |
 | 2026-11-30 | `474a80d4` | Phase 6 (item 7): every text field is dark on every page; state colours show as the border. |
+| 2026-11-30 | `22312a84` | Review fixes: the bar's parent covers the scroll (rode up 15 px on Home at 820x1180); overscroll one variable; Processing rows pressed look; dead navbar CSS. SPA style order logged on `dev` `4ec96066`. |
