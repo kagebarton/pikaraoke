@@ -602,9 +602,9 @@ measurements: `plans/search-official-captions.md` on the tag.
   run reads it. Fix: `/download` deletes the choice when it answers `in_library`, or one route
   checks once. Narrow window; not ruled. Found in the Phase 2 `/code-review` (finding 3),
   Results log in `plans/search-phone.md` on tag `archive/search_phone`.
-- **Similar-song flag: titles it still cannot match** (branch `similar_song_cleanup`, measured
-  2026-11-30). The flag now cleans titles the way Genius matching does; six kinds stay out of
-  its reach. None blocks anything, since the flag only adds a note.
+- **Similar-song flag: titles it still cannot match** (on `dev`, measured 2026-11-30; branch
+  retired as `archive/similar_song_cleanup`). The flag now cleans titles the way Genius matching
+  does; six kinds stay out of its reach. None blocks anything, since the flag only adds a note.
   - **CJK song names.** The comparison folds to ASCII, so `Beyond - 海闊天空 (Boundless Oceans,
     Vast Skies)` keeps only `beyond`: the CJK title vanishes and the English one sits in a
     dropped bracket. Such songs never match by song name.
@@ -628,8 +628,8 @@ measurements: `plans/search-official-captions.md` on the tag.
     `Happy Anniversary` gives `happy`, which matches Pharrell's `Happy`. A minimum length for
     what is left would narrow it.
 
-  Record: "Out of scope" and "Raw-library leg" in `plans/similar-song-cleanup.md` on branch
-  `similar_song_cleanup`; the last two from its `/code-review` (Results log). Not ruled.
+  Record: "Out of scope" and "Raw-library leg" in `plans/similar-song-cleanup.md` on tag
+  `archive/similar_song_cleanup`; the last two from its `/code-review` (Results log). Not ruled.
 
 ## Movie splits (on `dev`)
 
