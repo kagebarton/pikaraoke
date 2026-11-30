@@ -25,6 +25,7 @@ CREATE TABLE IF NOT EXISTS songs (
     last_enrichment_attempt TEXT,
     loudnorm_offset_db REAL,  -- unused; other branches sharing this database still read it
     pipeline_state TEXT NOT NULL DEFAULT 'skipped',
+    view_count INTEGER,
     created_at TEXT DEFAULT CURRENT_TIMESTAMP,
     updated_at TEXT DEFAULT CURRENT_TIMESTAMP
 );
@@ -73,7 +74,7 @@ class KaraokeDatabase:
             self._conn.execute("PRAGMA user_version = 2")
 
     def _add_missing_columns(self) -> None:
-        """Add the loudnorm_offset_db and pipeline_state columns where missing.
+        """Add the loudnorm_offset_db, pipeline_state and view_count columns where missing.
 
         Checked on every start, whatever user_version says: a database an
         earlier backing_loudness build moved to v3 lost loudnorm_offset_db, and
@@ -91,6 +92,8 @@ class KaraokeDatabase:
                 self._conn.execute(
                     "ALTER TABLE songs ADD COLUMN pipeline_state TEXT " "NOT NULL DEFAULT 'skipped'"
                 )
+            if "view_count" not in cols:
+                self._conn.execute("ALTER TABLE songs ADD COLUMN view_count INTEGER")
 
     # ------------------------------------------------------------------
     # Read operations
@@ -215,6 +218,35 @@ class KaraokeDatabase:
                 states,
             ).fetchall()
         return [row[0] for row in rows]
+
+    # ------------------------------------------------------------------
+    # Popularity (YouTube view count, read once)
+    # ------------------------------------------------------------------
+
+    def set_popularity(self, file_path: str, view_count: int) -> None:
+        """Store the song's YouTube view count, as read when it was filled."""
+        with self._lock, self._conn:
+            self._conn.execute(
+                "UPDATE songs SET view_count = ?, updated_at = CURRENT_TIMESTAMP "
+                "WHERE file_path = ?",
+                (view_count, file_path),
+            )
+
+    def get_paths_missing_popularity(self) -> list[str]:
+        """Return the file_path of every song with a YouTube ID and no view count yet."""
+        with self._lock:
+            rows = self._conn.execute(
+                "SELECT file_path FROM songs WHERE youtube_id IS NOT NULL AND view_count IS NULL"
+            ).fetchall()
+        return [row[0] for row in rows]
+
+    def get_popularity(self) -> dict[str, int]:
+        """Return the view count of every song that has one, by file_path."""
+        with self._lock:
+            rows = self._conn.execute(
+                "SELECT file_path, view_count FROM songs WHERE view_count IS NOT NULL"
+            ).fetchall()
+        return dict(rows)
 
     # ------------------------------------------------------------------
     # Metadata (app-level key-value store)
