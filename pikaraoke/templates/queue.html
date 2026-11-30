@@ -5,7 +5,7 @@
 <style>
   /* What only the Queue page draws; the rows are phone-rows.css. */
   .qp-now { display: flex; align-items: center; gap: 12px; padding: 12px; margin-bottom: 16px; border: 1px solid var(--dark-primary); border-radius: 8px; background: var(--dark-bg-secondary); }
-  /* Bars standing still: the song is playing, and nothing on this page moves. */
+  /* The Now card's left slot: the yellow bars over the "Now" label. */
   .qp-now-slot { flex: none; width: 60px; display: flex; flex-direction: column; align-items: center; gap: 2px; color: var(--dark-text-sub); }
   .qp-now-label { font-size: 10px; text-transform: uppercase; letter-spacing: 0.5px; }
   .qp-up-next { margin: 0 0 8px; font-size: 13px; color: var(--dark-text-sub); }
@@ -98,13 +98,12 @@ function songLine(artist, song) {
   return artist ? song + ' · ' + artist : song;
 }
 
-// Five bars standing still, and the "!" of a failed song: drawn, so neither is a text glyph
-var BARS = '<svg width="26" height="18" viewBox="0 0 30 18" fill="currentColor" aria-hidden="true"><rect x="0" y="8" width="4" height="10"></rect><rect x="6" y="3" width="4" height="15"></rect><rect x="12" y="10" width="4" height="8"></rect><rect x="18" y="1" width="4" height="17"></rect><rect x="24" y="6" width="4" height="12"></rect></svg>';
+// The "!" of a failed song: drawn, so it is not a text glyph
 var BANG = '<svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M8 2.5v7"></path><path d="M8 13.2v0.3"></path></svg>';
 
 function generateNowCard(np) {
   var html = '<div class="qp-now">';
-  html += '<div class="qp-now-slot">' + BARS + '<span class="qp-now-label">' + T.now + '</span></div>';
+  html += '<div class="qp-now-slot"><img class="qp-now-bars" src="' + nowPlayingBarsSrc(np.is_paused) + '" width="32" alt=""><span class="qp-now-label">' + T.now + '</span></div>';
   html += '<div class="sr-main"><span class="sr-name">' + escapeHtml(np.now_playing_user) + '</span>';
   html += '<span class="sr-sub">' + escapeHtml(songLine(np.now_playing_artist, np.now_playing_song)) + '</span></div>';
   if (isAdmin) {

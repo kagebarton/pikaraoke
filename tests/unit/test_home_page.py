@@ -2,7 +2,8 @@
 
 The seek bar, Volume and Subtitle delay are the admin's, and a guest's Key stops at KEY_LIMIT
 while the admin's reaches ADMIN_KEY_LIMIT. Hiding is all there is: the routes behind the
-controls check nobody (ruled acceptable), so nothing here tests a refusal.
+controls check nobody (ruled acceptable), so nothing here tests a refusal. The bars beside the
+heading are every viewer's.
 """
 
 import os
@@ -94,6 +95,13 @@ def test_a_guest_has_the_transport_key_and_lyrics_only(app):
     for control_id in ("restart", "pause-resume", "skip", "subtitle-mode-section"):
         assert f'id="{control_id}"' in html
     assert key_range(html) == (-KEY_LIMIT, KEY_LIMIT)
+
+
+def test_a_guest_gets_the_bars_beside_the_heading(app):
+    html = page(app)
+
+    [bars] = re.findall(r"<img[^>]*?id=\"np-bars\"[^>]*>", html)
+    assert "control-box" not in bars
 
 
 def test_a_wrong_admin_cookie_is_a_guest(app):

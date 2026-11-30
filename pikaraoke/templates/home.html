@@ -143,11 +143,7 @@ function showPaused(paused) {
   var button = $("#pause-resume");
   button.text(button.data(paused ? "labelResume" : "labelPause")).toggleClass("is-selected", paused);
   $("#paused-tag").toggle(paused);
-  if (paused) {
-    $(".playing_gif").attr("src", "{{ url_for('static', filename='images/now-playing.png') }}");
-  } else {
-    $(".playing_gif").attr("src", "{{ url_for('static', filename='images/now-playing.gif') }}");
-  }
+  $("#np-bars").attr("src", nowPlayingBarsSrc(paused));
 }
 
 // Subtitle mode toggle
@@ -186,6 +182,7 @@ function handleNowPlaying(np) {
   if (np.now_playing) {
     var nowPlayingHtml = `<p style="margin-bottom: 5px">${escapeHtml(np.now_playing)}<span class="has-text-success" style="margin-left: 12px"><i class="icon icon-mic-1" title="{{ _('Current singer') }}"></i>${escapeHtml(np.now_playing_user)}</span></p>`;
     $("#now-playing").html(nowPlayingHtml);
+    $("#np-bars").show();
     if (isAdmin || Cookies.get("user") === np.now_playing_user) {
       $(".control-box").show();
     } else {
@@ -194,6 +191,7 @@ function handleNowPlaying(np) {
   } else {
     // {# MSG: Message which shows in the "Now Playing" section when there is no song currently playing #}
     $("#now-playing").html("{{ _('Nothing is playing right now.') }}");
+    $("#np-bars").hide();
     $(".control-box").hide();
   }
 
@@ -342,8 +340,9 @@ $(function () {
 <h1>
 {% block title %} {# MSG: Header showing the currently playing song. #} {% trans %}Now Playing{% endtrans %}
 <img
+  id="np-bars"
   style="display: none"
-  class="playing_gif control-box"
+  alt=""
   width="40"
   src="{{ url_for('static', filename='images/now-playing.png') }}"
 />
