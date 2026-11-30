@@ -145,12 +145,27 @@ html {
   filter: brightness(1.2);
 }
 
-/* The bar stays on screen while the page scrolls. Bulma's z-index 30 keeps it above the pinned
-   strips (.pin-top, Queue's BRB bar: 10) and the notifications (20), below modals and info-tip
-   notes (40). Whatever pins under it takes its top from --bulma-navbar-height. */
+/* The gap round the page's content, and so above the bar at rest (base.html's .container). */
+:root {
+  --page-gap: 5px;
+}
+/* The bar stays on screen while the page scrolls, where it sits at rest, so a scroll doesn't
+   move it. Bulma's z-index 30 keeps it above the pinned strips (.pin-top, Queue's BRB bar: 10)
+   and the notifications (20), below modals and info-tip notes (40). Whatever pins under it
+   takes its top from --bulma-navbar-height plus the gap. */
 .navbar {
   position: sticky;
-  top: 0;
+  top: var(--page-gap);
+}
+/* The gap above the stuck bar is page colour, so rows scrolling past don't show in it. */
+.navbar::before {
+  content: "";
+  position: absolute;
+  top: calc(-1 * var(--page-gap));
+  left: 0;
+  right: 0;
+  height: var(--page-gap);
+  background: var(--dark-bg-primary);
 }
 .navbar-item > i {
   margin-right: 2px;
@@ -218,11 +233,6 @@ html {
     max-width: 12rem;
   }
 }
-/* How far the phone page scrolls past its content (the media block below, phone-rows.css's
-   .pin-parent). */
-:root {
-  --phone-overscroll: 20vh;
-}
 .base-notification {
   position: fixed;
   width: 500px;
@@ -248,11 +258,5 @@ tr:nth-child(even) {
     bottom: 5px;
     left: 0px;
     margin-left: 0px;
-  }
-  /* The phone page scrolls past its content, so the end of a list can be pulled up from under the
-     thumb. On the container, not the body: the nav bar sticks only inside its parent, so the
-     parent must cover the whole scroll or the bar rides up at the end on a short page. */
-  .container {
-    min-height: calc(100vh + var(--phone-overscroll));
   }
 }
