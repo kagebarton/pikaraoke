@@ -33,12 +33,6 @@ class TestPipelineConfigDefaults:
         assert cfg.joint_alpha == 2.0
         assert cfg.joint_margin_s == 0.3
 
-    def test_loudnorm_targets(self):
-        cfg = PipelineConfig()
-        assert cfg.loudnorm_target_i == -24.0
-        assert cfg.loudnorm_target_tp == -2.0
-        assert cfg.loudnorm_target_lra == 7.0
-
     def test_capture_alignment_debug_on_by_default(self):
         assert PipelineConfig().capture_alignment_debug is True
 
@@ -147,7 +141,7 @@ class TestCancelToken:
     def test_activity_clears_active_target_on_clean_exit(self):
         tok = self._token()
         target = _RecordingCancellable()
-        with tok.activity(Phase.LOUDNORM, target):
+        with tok.activity(Phase.LOUDNESS, target):
             assert tok.active is target
         assert tok.active is None
 

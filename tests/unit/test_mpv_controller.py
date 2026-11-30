@@ -280,6 +280,27 @@ def test_set_vocal_volume_rebuilds_filter_for_dual_stem(controller):
     assert "azmq" not in controller._player.lavfi_complex
 
 
+def test_set_normalization_rebuilds_the_dual_stem_graph_with_the_new_gain(controller):
+    controller._dual_stem = True
+    controller.set_normalization(-6.4)
+    assert controller._current_normalization_db == -6.4
+    assert controller._player.lavfi_complex.endswith("[mixed]volume=-6.4dB[ao]")
+
+    controller.set_normalization(None)  # switched off mid-song
+    assert "volume=-6.4dB" not in controller._player.lavfi_complex
+    assert controller._player.lavfi_complex.endswith(
+        "[vocal][nonvocal]amix=inputs=2:normalize=0[ao]"
+    )
+
+
+def test_set_normalization_leaves_a_single_stem_graph_alone(controller):
+    controller._dual_stem = False
+    controller._player.lavfi_complex = "untouched"
+    controller.set_normalization(-6.4)
+    assert controller._current_normalization_db == -6.4  # kept for the next song's graph
+    assert controller._player.lavfi_complex == "untouched"
+
+
 # ── osd_size property ──────────────────────────────────────────────────────────
 
 
@@ -299,9 +320,10 @@ def test_build_filter_single_stem_no_normalization():
     assert MpvController.build_filter(1.0) == f"[aid1]rubberband@rb=pitch=1.0:{_RB_FULLMIX}[ao]"
 
 
-def test_build_filter_single_stem_applies_normalization_volume():
+def test_build_filter_single_stem_ignores_normalization():
+    """Only the stem remix is normalized; a song without stems plays as it is."""
     f = MpvController.build_filter(1.0, normalization_db=-3.5)
-    assert f == f"[aid1]rubberband@rb=pitch=1.0:{_RB_FULLMIX}[pre];[pre]volume=-3.5dB[ao]"
+    assert f == f"[aid1]rubberband@rb=pitch=1.0:{_RB_FULLMIX}[ao]"
 
 
 def test_build_filter_dual_stem_graph():

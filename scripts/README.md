@@ -131,7 +131,7 @@ Library status cannot group and a later Regenerate cannot reuse a caption from.
 
 | Missing                      | Stages                                                                                       |
 |------------------------------|----------------------------------------------------------------------------------------------|
-| `stems`                      | `FFmpegExtractStage → LoudnormAnalyzeStage → StemSeparationStage → FFmpegTranscodeStage`     |
+| `stems`                      | `FFmpegExtractStage → StemSeparationStage → FFmpegTranscodeStage → StemLoudnessStage`        |
 | `stems` + (karaoke/subs)     | `... full stem chain ... → LyricAlignStage`                                                  |
 | karaoke and/or subs only     | `LoadVocalFromM4aStage → LyricAlignStage`                                                    |
 

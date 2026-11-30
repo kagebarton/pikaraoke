@@ -222,7 +222,6 @@ class Karaoke:
             events=self.events,
             filename_from_path=SongManager.filename_from_path,
             mpv=self.mpv_controller,
-            get_loudnorm_offset=self.song_manager.get_loudnorm_offset,
         )
 
         self.mpv_controller.set_callbacks(
@@ -346,7 +345,11 @@ class Karaoke:
             return queue_view(self.queue_manager.queue, upcoming[0] if upcoming else None)
 
     def _apply_scan_result(self, result: ScanResult) -> None:
-        """Update SongList and emit notifications after a scan."""
+        """Update SongList, emit notifications and start the loudness sweep after a scan.
+
+        Both the cold start scan and the background sync end here, so the sweep
+        cannot be skipped by whichever path a start takes.
+        """
         if result.added or result.moved or result.deleted:
             self.song_manager.songs.update(self.db.get_all_song_paths())
             parts = [
@@ -375,6 +378,7 @@ class Karaoke:
             return
 
         logging.info(f"Scan complete: {result}")
+        self.library_tools.start_loudness_sweep()
 
     def sync_library(self) -> bool:
         """Trigger a background library scan.

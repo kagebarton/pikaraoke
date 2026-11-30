@@ -225,3 +225,25 @@ class TestRunJobsSeedsTheOrigin:
         stages, lyrics_path = pipeline_runs[0]
         assert lyrics_path is None
         assert not any(isinstance(s, SeedArtifactsStage) for s in stages)
+
+
+class TestBuildStagesFor:
+    """Fresh stems are measured as the pipeline would; reused stems are left to the sweep."""
+
+    @staticmethod
+    def _kinds(missing):
+        stages = backfill.build_stages_for(missing, object(), PipelineConfig(), object())
+        return [type(stage).__name__ for stage in stages]
+
+    def test_new_stems_are_measured_right_after_transcoding(self):
+        kinds = self._kinds({backfill.STEMS})
+
+        assert kinds == [
+            "FFmpegExtractStage",
+            "StemSeparationStage",
+            "FFmpegTranscodeStage",
+            "StemLoudnessStage",
+        ]
+
+    def test_a_lyrics_only_run_does_not_touch_the_stems(self):
+        assert self._kinds({backfill.KARAOKE}) == ["LoadVocalFromM4aStage", "LyricAlignStage"]

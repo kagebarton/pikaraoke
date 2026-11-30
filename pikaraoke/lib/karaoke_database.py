@@ -23,7 +23,7 @@ CREATE TABLE IF NOT EXISTS songs (
     metadata_status TEXT DEFAULT 'pending',
     enrichment_attempts INTEGER DEFAULT 0,
     last_enrichment_attempt TEXT,
-    loudnorm_offset_db REAL,
+    loudnorm_offset_db REAL,  -- unused; other branches sharing this database still read it
     pipeline_state TEXT NOT NULL DEFAULT 'skipped',
     created_at TEXT DEFAULT CURRENT_TIMESTAMP,
     updated_at TEXT DEFAULT CURRENT_TIMESTAMP
@@ -68,14 +68,16 @@ class KaraokeDatabase:
 
     def _create_schema(self) -> None:
         self._conn.executescript(_SCHEMA)
-        cur_version = self._conn.execute("PRAGMA user_version").fetchone()[0]
-        if cur_version < 2:
-            self._migrate_v2_pipeline_columns()
+        self._add_missing_columns()
         with self._conn:
             self._conn.execute("PRAGMA user_version = 2")
 
-    def _migrate_v2_pipeline_columns(self) -> None:
-        """Add loudnorm_offset_db and pipeline_state columns (idempotent).
+    def _add_missing_columns(self) -> None:
+        """Add the loudnorm_offset_db and pipeline_state columns where missing.
+
+        Checked on every start, whatever user_version says: a database an
+        earlier backing_loudness build moved to v3 lost loudnorm_offset_db, and
+        other branches sharing it still read that column.
 
         Defaults: pipeline_state='skipped' so pre-upgrade rows back-migrate
         without triggering a reprocess backlog. The new-song insert path
@@ -180,26 +182,8 @@ class KaraokeDatabase:
         self.update_paths([(old_path, new_path)])
 
     # ------------------------------------------------------------------
-    # Pipeline state / loudnorm methods
+    # Pipeline state methods
     # ------------------------------------------------------------------
-
-    def set_loudnorm_offset(self, file_path: str, offset_db: float) -> None:
-        """Persist the loudnorm target offset (in dB) for one song."""
-        with self._lock, self._conn:
-            self._conn.execute(
-                "UPDATE songs SET loudnorm_offset_db = ?, "
-                "updated_at = CURRENT_TIMESTAMP WHERE file_path = ?",
-                (offset_db, file_path),
-            )
-
-    def get_loudnorm_offset(self, file_path: str) -> float | None:
-        """Return the loudnorm target offset for a song, or None."""
-        with self._lock:
-            row = self._conn.execute(
-                "SELECT loudnorm_offset_db FROM songs WHERE file_path = ?",
-                (file_path,),
-            ).fetchone()
-            return row[0] if row else None
 
     def set_pipeline_state(self, file_path: str, state: str) -> None:
         """Set 'pending' | 'ready' | 'failed' | 'skipped'."""

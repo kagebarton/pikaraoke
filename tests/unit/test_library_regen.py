@@ -15,6 +15,7 @@ import pytest
 from pikaraoke.lib import library_regen as lr
 from pikaraoke.lib import lrc_auto_timing
 from pikaraoke.lib.alignment_capture import SCHEMA_VERSION
+from pikaraoke.lib.stem_loudness import stem_paths
 from pikaraoke.lib.youtube_dl import ASR_JSON3_SUFFIX, VideoLookup
 from pikaraoke.pipeline.config import PipelineConfig
 
@@ -1844,6 +1845,26 @@ class TestBuildStages:
 
     def test_a_first_download_arms_it(self, tmp_path):
         assert self._align_stage(tmp_path, auto_lrc_timing=True)._auto_lrc_timing is True
+
+    @pytest.mark.parametrize("stems_on_disk", [False, True], ids=["fresh stems", "reused stems"])
+    def test_the_stem_pair_is_measured_in_both_branches_before_the_lyrics(
+        self, tmp_path, stems_on_disk
+    ):
+        song = _touch_video(tmp_path, YT_STEM)
+        if stems_on_disk:
+            for stem in stem_paths(song):
+                stem.parent.mkdir(exist_ok=True)
+                stem.touch()
+        lyric_stage = MagicMock(name="lyric_stage")
+
+        stages = lr.build_stages(song, lyric_stage, MagicMock(), PipelineConfig(), MagicMock())
+
+        kinds = [type(stage).__name__ for stage in stages]
+        loudness = kinds.index("StemLoudnessStage")
+        assert loudness > kinds.index(
+            "FFmpegTranscodeStage" if not stems_on_disk else "LoadVocalFromM4aStage"
+        )
+        assert stages[loudness + 1] is lyric_stage
 
     def test_a_job_is_a_first_download_only_when_its_caller_says_so(self, tmp_path):
         assert _job(tmp_path, YT_STEM, None).first_download is False

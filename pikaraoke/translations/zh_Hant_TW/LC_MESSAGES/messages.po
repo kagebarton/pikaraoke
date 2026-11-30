@@ -6,7 +6,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version:  1.1.1\n"
 "Report-Msgid-Bugs-To: EMAIL@ADDRESS\n"
-"POT-Creation-Date: 2026-11-28 21:24-0500\n"
+"POT-Creation-Date: 2026-11-30 09:27-0500\n"
 "PO-Revision-Date: 2024-08-28 10:09-0400\n"
 "Last-Translator: \n"
 "Language: zh_TW\n"
@@ -17,46 +17,46 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Generated-By: Babel 2.17.0\n"
 
-#: karaoke.py:514
+#: karaoke.py:516
 #, python-format
 msgid "Transposing by %s semitones: %s"
 msgstr "調整音調 %s 個半音：%s"
 
-#: karaoke.py:547
+#: karaoke.py:549
 #, python-format
 msgid "Volume: %s"
 msgstr "音量：%s"
 
-#: karaoke.py:559
+#: karaoke.py:561
 #, python-format
 msgid "Subtitle delay: %s seconds"
 msgstr ""
 
 #. Message shown on the TV when the original vocals level changes
-#: karaoke.py:570
+#: karaoke.py:572
 #, python-format
 msgid "Original vocals: %s%%"
 msgstr ""
 
 #. Lyric style where each word lights up as it is sung
-#: karaoke.py:582 templates/singer_tips.html:34
+#: karaoke.py:584 templates/singer_tips.html:34
 #, fuzzy
 msgid "Karaoke"
 msgstr "退出卡拉OK派"
 
 #. Lyric style that shows the song's words a whole line at a time
-#: karaoke.py:584 templates/singer_tips.html:36
+#: karaoke.py:586 templates/singer_tips.html:36
 msgid "Subtitles"
 msgstr ""
 
 #. Lyric style that shows no words
-#: karaoke.py:586 templates/singer_tips.html:38
+#: karaoke.py:588 templates/singer_tips.html:38
 msgid "Off"
 msgstr ""
 
 #. Message shown on the TV when the lyric style changes. %s is Karaoke,
 #. Subtitles or Off
-#: karaoke.py:589
+#: karaoke.py:591
 #, fuzzy, python-format
 msgid "Lyrics: %s"
 msgstr "正在播放"
@@ -88,44 +88,44 @@ msgstr "下載：%s"
 msgid "Error downloading song: "
 msgstr "下載歌曲時出錯："
 
-#: lib/playback_controller.py:123
+#: lib/playback_controller.py:129
 #, fuzzy, python-format
 msgid "Song file not found: %s"
 msgstr "歌曲已刪除：%s"
 
-#: lib/playback_controller.py:262
+#: lib/playback_controller.py:293
 #, python-format
 msgid "Song ended abnormally: %s"
 msgstr "歌曲異常結束：%s"
 
-#: lib/playback_controller.py:303
+#: lib/playback_controller.py:342
 #, python-format
 msgid "Skip: %s"
 msgstr "跳過：%s"
 
-#: lib/playback_controller.py:322
+#: lib/playback_controller.py:383
 #, fuzzy, python-format
 msgid "Pause: %s"
 msgstr "音量：%s"
 
-#: lib/playback_controller.py:324
+#: lib/playback_controller.py:386
 #, python-format
 msgid "Resume: %s"
 msgstr "繼續播放：%s"
 
-#: lib/preference_manager.py:141 lib/preference_manager.py:146
+#: lib/preference_manager.py:161 lib/preference_manager.py:166
 msgid "Your preferences were changed successfully"
 msgstr "您的偏好設定已成功更改"
 
-#: lib/preference_manager.py:149
+#: lib/preference_manager.py:169
 msgid "Something went wrong! Your preferences were not changed"
 msgstr "發生錯誤！您的偏好設定未被更改"
 
-#: lib/preference_manager.py:166
+#: lib/preference_manager.py:187
 msgid "Your preferences were cleared successfully"
 msgstr "您的偏好設定已成功清除"
 
-#: lib/preference_manager.py:169
+#: lib/preference_manager.py:190
 msgid "Something went wrong! Your preferences were not cleared"
 msgstr "發生錯誤！您的偏好設定未被清除"
 
@@ -376,7 +376,7 @@ msgstr "歌曲已刪除：%s"
 msgid "Renamed file: %s to %s"
 msgstr "已重命名檔案：%s 到 %s"
 
-#: routes/info.py:110
+#: routes/info.py:114
 msgid "CPU usage query unsupported"
 msgstr "不支援 CPU 使用率查詢"
 
@@ -626,12 +626,12 @@ msgid "Nothing to add: those songs are already in the library or waiting."
 msgstr ""
 
 #. Message shown after trying to change preferences without admin permissions.
-#: routes/preferences.py:49
+#: routes/preferences.py:57
 msgid "You don't have permission to change preferences"
 msgstr "您沒有權限更改偏好設定"
 
 #. Message shown after trying to clear preferences without admin permissions.
-#: routes/preferences.py:65
+#: routes/preferences.py:74
 msgid "You don't have permission to clear preferences"
 msgstr "您沒有權限清除偏好設定"
 
@@ -1365,7 +1365,7 @@ msgstr "首頁"
 
 #. Navigation link for the queue page.
 #. Title text for the queue settings section of preferences
-#: templates/base.html:263 templates/files.html:134 templates/info.html:364
+#: templates/base.html:263 templates/files.html:134 templates/info.html:378
 #: templates/queue.html:481 templates/search.html:929
 #: templates/search_result.html:44 templates/search_result.html:60
 msgid "Queue"
@@ -1733,7 +1733,7 @@ msgid "Handy URL QR code to share with a pal:"
 msgstr "方便分享給朋友的網址 QR 碼："
 
 #. Title of the admin section.
-#: templates/info.html:187 templates/info.html:540
+#: templates/info.html:187 templates/info.html:554
 msgid "Admin"
 msgstr ""
 
@@ -1821,160 +1821,174 @@ msgstr ""
 msgid "Normalize audio volume"
 msgstr "標準化音訊音量"
 
+#. Numberbox label for the loudness that Normalize audio volume aims for, in
+#. LUFS (a unit of perceived loudness; closer to 0 is louder)
+#: templates/info.html:300
+msgid ""
+"Normalized loudness in LUFS (higher = louder; raise for quiet TVs, max "
+"-20)"
+msgstr ""
+
 #. Label for audio device selection dropdown
-#: templates/info.html:305
+#: templates/info.html:312
 msgid "Audio output device (requires restart)"
 msgstr ""
 
-#: templates/info.html:314
+#: templates/info.html:321
 msgid "Requires restart to take effect"
 msgstr ""
 
 #. Title text for the display settings section of preferences
-#: templates/info.html:323
+#: templates/info.html:330
 msgid "Display"
 msgstr ""
 
 #. Checkbox label which enable/disables notifications on the splash screen
-#: templates/info.html:329
+#: templates/info.html:336
 msgid "Hide notifications"
 msgstr "隱藏通知"
 
 #. Checkbox label which enable/disables the digital clock overlay
-#: templates/info.html:335
+#: templates/info.html:342
 msgid "Hide clock"
 msgstr ""
 
 #. Checkbox label which enable/disables the URL display
-#: templates/info.html:341
+#: templates/info.html:348
 msgid "Hide the URL and QR code"
 msgstr "隱藏網址和 QR 碼"
 
 #. Checkbox label which enable/disables the now playing and up next overlays
-#: templates/info.html:347
+#: templates/info.html:354
 msgid "Hide now playing and up next overlays"
 msgstr ""
 
 #. Numberbox label for the overlay size multiplier
-#: templates/info.html:354
+#: templates/info.html:361
 msgid "Overlay size, including QR code (1.0 = default, 2.0 = double)"
 msgstr ""
 
-#. Numberbox label for setting the delay before playing the next song
-#: templates/info.html:371
-msgid "The delay in seconds before starting the next song"
-msgstr "開始下一首歌曲前的延遲時間（秒）"
+#. Numberbox label for how far the TV overlays sit from the screen edges, in
+#. pixels
+#: templates/info.html:368
+msgid "Overlay margin from screen edge (px)"
+msgstr ""
+
+#. Numberbox label for the countdown the TV shows before the next song starts
+#: templates/info.html:385
+msgid "Countdown before the next song (seconds)"
+msgstr ""
 
 #. Checkbox label which enable/disables fair queue (round-robin) mode
-#: templates/info.html:377
+#: templates/info.html:391
 msgid "Enable fair queue (round-robin mode ensures users take turns)"
 msgstr ""
 
 #. Numberbox label for limitting the number of songs for each player
-#: templates/info.html:384
+#: templates/info.html:398
 msgid "Limit of songs an individual user can add to the queue (0 = unlimited)"
 msgstr "個別使用者可以添加到播放列表的歌曲數量限制（0 = 無限制）"
 
 #. Title text for the advanced settings section of preferences
 #. Checkbox label which enables more options when searching.
-#: templates/info.html:394 templates/search.html:1640
+#: templates/info.html:408 templates/search.html:1640
 msgid "Advanced"
 msgstr "進階"
 
 #. Checkbox label which enable/disables high quality video downloads
-#: templates/info.html:400
+#: templates/info.html:414
 msgid "Download high quality videos"
 msgstr "下載高品質影片"
 
 #. Label for the blocked processing words preference. Comma-separated list.
-#: templates/info.html:413
+#: templates/info.html:427
 msgid ""
 "Skip processing for titles containing these words (comma-separated, blank"
 " = none)"
 msgstr ""
 
 #. Label for language selection dropdown
-#: templates/info.html:427
+#: templates/info.html:441
 msgid "Preferred language (requires restart)"
 msgstr "首選語言（需要重啟"
 
 #. Text for the link where the user can clear all user preferences
-#: templates/info.html:433
+#: templates/info.html:447
 msgid "Clear preferences"
 msgstr "清除偏好設定"
 
 #. Title of the system data section.
-#: templates/info.html:440
+#: templates/info.html:454
 #,
 msgid "System Data"
 msgstr "系統統計"
 
 #. Header of the information section about the computer running Pikaraoke.
-#: templates/info.html:445
+#: templates/info.html:459
 msgid "System Info"
 msgstr "系統資訊"
 
 #. The hardware platform
-#: templates/info.html:451
+#: templates/info.html:465
 msgid "Platform:"
 msgstr "平台："
 
 #. The os version
-#: templates/info.html:453
+#: templates/info.html:467
 msgid "OS Version:"
 msgstr "作業系統版本："
 
 #. The version of the program "Youtube-dl".
-#: templates/info.html:455
+#: templates/info.html:469
 msgid "Youtube-dl (yt-dlp) version:"
 msgstr "Youtube-dl (yt-dlp) 版本："
 
 #. The version of the program "ffmpeg".
-#: templates/info.html:457
+#: templates/info.html:471
 msgid "FFmpeg version:"
 msgstr "FFmpeg 版本："
 
 #. The version of Pikaraoke running right now.
-#: templates/info.html:459
+#: templates/info.html:473
 msgid "Pikaraoke version:"
 msgstr "卡拉OK派版本："
 
 #. Header of the information section about the System stats.
-#: templates/info.html:465
+#: templates/info.html:479
 msgid "System stats"
 msgstr "系統統計"
 
 #. The CPU usage of the computer running Pikaraoke.
-#: templates/info.html:471
+#: templates/info.html:485
 msgid "CPU:"
 msgstr ""
 
-#: templates/info.html:471 templates/info.html:473 templates/info.html:475
+#: templates/info.html:485 templates/info.html:487 templates/info.html:489
 msgid "Loading..."
 msgstr ""
 
 #. The disk usage of the computer running Pikaraoke. Used by downloaded songs.
-#: templates/info.html:473
+#: templates/info.html:487
 msgid "Disk Usage:"
 msgstr ""
 
 #. The memory (RAM) usage of the computer running Pikaraoke.
-#: templates/info.html:475
+#: templates/info.html:489
 msgid "Memory:"
 msgstr ""
 
 #. Title of the updates section.
-#: templates/info.html:482
+#: templates/info.html:496
 msgid "Updates"
 msgstr "更新"
 
 #. Label for the YT-DLP update on the updates section
-#: templates/info.html:487
+#: templates/info.html:501
 msgid "YT-DLP update"
 msgstr ""
 
 #. Text explaining why you might want to update youtube-dl.
-#: templates/info.html:492
+#: templates/info.html:506
 #, python-format
 msgid ""
 "\n"
@@ -1988,13 +2002,13 @@ msgstr ""
 
 #. Text for the link which will try and update youtube-dl on the machine
 #. running Pikaraoke.
-#: templates/info.html:498
+#: templates/info.html:512
 msgid "Update youtube-dl"
 msgstr "更新 youtube-dl"
 
 #. Help text which explains why updating youtube-dl can fail. The log is a file
 #. on the machine running Pikaraoke.
-#: templates/info.html:502
+#: templates/info.html:516
 #,
 msgid ""
 "* This update link above may fail if you don't have proper file "
@@ -2005,19 +2019,19 @@ msgstr ""
 "    檢查卡拉OK派日誌以查看錯誤。"
 
 #. Title of the updates section.
-#: templates/info.html:514
+#: templates/info.html:528
 msgid "Other"
 msgstr "其他"
 
 #. Title for section containing a few other options on the Info page.
 #. Text for button
-#: templates/info.html:519 templates/info.html:531
+#: templates/info.html:533 templates/info.html:545
 msgid "Expand Raspberry Pi filesystem"
 msgstr "擴展樹莓派檔案系統"
 
 #. Explainitory text which explains why you might want to expand the
 #. filesystem.
-#: templates/info.html:524
+#: templates/info.html:538
 #,
 msgid ""
 "If you just installed the pre-built pikaraoke pi image and your SD card "
@@ -2031,23 +2045,23 @@ msgstr ""
 "    這將重新啟動系統。"
 
 #. Message for the log out user from admin mode button.
-#: templates/info.html:546
+#: templates/info.html:560
 msgid "Click here to logout from admin mode."
 msgstr ""
 
 #. Link which will log out the user from admin mode.
-#: templates/info.html:548
+#: templates/info.html:562
 msgid "Log out"
 msgstr ""
 
 #. Title of the section on shutting down / turning off the machine running
 #. Pikaraoke.
-#: templates/info.html:555
+#: templates/info.html:569
 msgid "Shutdown"
 msgstr "關機"
 
 #. Explainitory text which explains why to use the shutdown link.
-#: templates/info.html:562
+#: templates/info.html:576
 msgid ""
 "Don't just pull the plug! Always shut down your server properly to avoid "
 "data corruption."
@@ -2055,17 +2069,17 @@ msgstr "不要直接拔掉電源！始終正確關閉您的伺服器，以避免
 
 #. Text for button which turns off Pikaraoke for everyone using it at your
 #. house.
-#: templates/info.html:569
+#: templates/info.html:583
 msgid "Quit Pikaraoke"
 msgstr "退出卡拉OK派"
 
 #. Text for button which reboots the machine running Pikaraoke.
-#: templates/info.html:572
+#: templates/info.html:586
 msgid "Reboot System"
 msgstr "重新啟動系統"
 
 #. Text for button which turn soff the machine running Pikaraoke.
-#: templates/info.html:575
+#: templates/info.html:589
 msgid "Shutdown System"
 msgstr "關閉系統"
 
@@ -2791,7 +2805,7 @@ msgid "Lyrics file"
 msgstr ""
 
 #: templates/processing.html:279
-#, fuzzy, python-format
+#, fuzzy
 msgid "Download failed: dismiss"
 msgstr "下載：%s"
 
@@ -4337,4 +4351,7 @@ msgstr "重新開始歌曲"
 
 #~ msgid "This song couldn't be prepared. The host can retry it."
 #~ msgstr ""
+
+#~ msgid "The delay in seconds before starting the next song"
+#~ msgstr "開始下一首歌曲前的延遲時間（秒）"
 

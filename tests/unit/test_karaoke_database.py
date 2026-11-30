@@ -198,29 +198,12 @@ class TestUnicodeFilenames:
 
 
 class TestPipelineColumns:
-    """Tests for set/get_loudnorm_offset and set/get_pipeline_state."""
+    """Tests for set/get_pipeline_state."""
 
-    def test_set_and_get_loudnorm_offset(self, db):
-        db.insert_songs([_song("/songs/t.mp4")])
-        db.set_loudnorm_offset("/songs/t.mp4", -3.5)
-        assert db.get_loudnorm_offset("/songs/t.mp4") == pytest.approx(-3.5)
-
-    def test_get_loudnorm_offset_none_when_unset(self, db):
-        db.insert_songs([_song("/songs/t.mp4")])
-        assert db.get_loudnorm_offset("/songs/t.mp4") is None
-
-    def test_get_loudnorm_offset_none_for_missing_song(self, db):
-        assert db.get_loudnorm_offset("/songs/nonexistent.mp4") is None
-
-    def test_loudnorm_offset_persists_after_reopen(self, tmp_path):
-        path = str(tmp_path / "reopen.db")
-        db1 = KaraokeDatabase(path)
-        db1.insert_songs([_song("/songs/t.mp4")])
-        db1.set_loudnorm_offset("/songs/t.mp4", -1.25)
-        db1.close()
-        db2 = KaraokeDatabase(path)
-        assert db2.get_loudnorm_offset("/songs/t.mp4") == pytest.approx(-1.25)
-        db2.close()
+    def test_a_fresh_database_keeps_the_unused_loudnorm_column(self, db):
+        # Branches that share this database still read it; dropping it breaks them.
+        cols = {row[1] for row in db._conn.execute("PRAGMA table_info(songs)")}
+        assert "loudnorm_offset_db" in cols
 
     def test_set_and_get_pipeline_state(self, db):
         db.insert_songs([_song("/songs/t.mp4")])
@@ -325,7 +308,6 @@ class TestV2Migration:
         self._make_v1_db(db_path)
         db = KaraokeDatabase(db_path)
         assert db.get_pipeline_state("/songs/old.mp4") == "skipped"
-        assert db.get_loudnorm_offset("/songs/old.mp4") is None
         db.close()
 
     def test_migration_bumps_user_version(self, tmp_path):
@@ -346,3 +328,18 @@ class TestV2Migration:
         db2 = KaraokeDatabase(db_path)
         assert db2.get_pipeline_state("/songs/old.mp4") == "skipped"
         db2.close()
+
+    def test_a_v3_database_without_the_loudnorm_column_gets_it_back(self, tmp_path):
+        """An earlier backing_loudness build dropped the column and wrote version 3."""
+        db_path = str(tmp_path / "v3.db")
+        self._make_v1_db(db_path)
+        conn = sqlite3.connect(db_path)
+        conn.execute("ALTER TABLE songs ADD COLUMN pipeline_state TEXT NOT NULL DEFAULT 'ready'")
+        conn.execute("PRAGMA user_version = 3")
+        conn.commit()
+        conn.close()
+        db = KaraokeDatabase(db_path)
+        cols = {row[1] for row in db._conn.execute("PRAGMA table_info(songs)")}
+        assert "loudnorm_offset_db" in cols
+        assert db.get_pipeline_state("/songs/old.mp4") == "ready"
+        db.close()

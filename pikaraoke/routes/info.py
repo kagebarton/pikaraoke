@@ -14,6 +14,7 @@ from pikaraoke.lib.current_app import (
     is_admin,
 )
 from pikaraoke.lib.get_platform import get_platform
+from pikaraoke.lib.stem_loudness import LOUDNESS_TARGET_RANGE
 
 _ = flask_babel.gettext
 
@@ -75,6 +76,8 @@ def info():
         overlay_margin=k.preferences.get_or_default("overlay_margin"),
         song_countdown=k.song_countdown,
         normalize_audio=k.normalize_audio,
+        loudness_target=k.preferences.get_or_default("loudness_target"),
+        loudness_target_range=LOUDNESS_TARGET_RANGE,
         high_quality=k.high_quality,
         subtitle_delay=k.preferences.get_or_default("subtitle_delay"),
         subtitle_scale=k.preferences.get_or_default("subtitle_scale"),

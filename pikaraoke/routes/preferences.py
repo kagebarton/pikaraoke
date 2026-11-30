@@ -44,6 +44,8 @@ def change_preferences(query):
                 k.playback_controller.refresh_overlays()
             if preference == "audio_delay":
                 k.mpv_controller.set_audio_delay(float(val))
+            if preference in ("loudness_target", "normalize_audio"):
+                k.playback_controller.refresh_normalization()
             if preference in ("subtitle_scale", "subtitle_pos_offset"):
                 k.playback_controller.set_subtitle_style(
                     float(k.preferences.get_or_default("subtitle_scale")),
@@ -63,6 +65,7 @@ def clear_preferences():
     if is_admin():
         success, message = k.preferences.reset_all()
         if success:
+            k.playback_controller.refresh_normalization()
             k.update_now_playing_socket()
             broadcast_event("preferences_reset", PreferenceManager.DEFAULTS)
         flash(message, "is-success" if success else "is-danger")

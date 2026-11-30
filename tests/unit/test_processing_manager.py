@@ -20,6 +20,7 @@ from pikaraoke.lib.library_regen import (
 )
 from pikaraoke.lib.pipeline_tracker import PipelineTracker
 from pikaraoke.lib.processing_manager import (
+    HELD_ERROR,
     PreparePtyStage,
     ProcessingManager,
     _ActiveJob,
@@ -124,6 +125,32 @@ class TestStart:
             assert mgr.pending_jobs == []
         finally:
             mgr.stop()
+
+    @patch("pikaraoke.lib.processing_manager.is_windows", return_value=True)
+    @patch("pikaraoke.lib.processing_manager.get_temp_directory", return_value="/tmp/pk")
+    @patch("pikaraoke.lib.processing_manager.ProcessTerminal")
+    @patch("pikaraoke.lib.processing_manager.WhisperWorker")
+    @patch("pikaraoke.lib.processing_manager.StemWorker")
+    @patch("pikaraoke.lib.processing_manager.PipelineOrchestrator")
+    def test_a_download_measures_its_stems_right_after_transcoding(
+        self,
+        mock_orch_cls,
+        mock_sw_cls,
+        mock_ww_cls,
+        mock_pt_cls,
+        mock_gtd,
+        mock_iw,
+        events,
+        preferences,
+    ):
+        mgr = ProcessingManager(events=events, preferences=preferences)
+        mgr.start()
+        try:
+            kinds = [type(stage).__name__ for stage in mock_orch_cls.call_args.args[0]]
+        finally:
+            mgr.stop()
+
+        assert kinds[kinds.index("FFmpegTranscodeStage") + 1] == "StemLoudnessStage"
 
     @patch("pikaraoke.lib.processing_manager.is_windows", return_value=True)
     @patch("pikaraoke.lib.processing_manager.get_temp_directory", return_value="/tmp/pk")
@@ -480,7 +507,7 @@ class TestProcessSongSuccess:
 
     def test_success_emits_processing_complete(self, events, preferences, mock_orchestrator):
         ctx = MagicMock(spec=StageContext)
-        ctx.artifacts = {"loudnorm_target_offset": "-3.2", "lyric_method": "genius+walk"}
+        ctx.artifacts = {"lyric_method": "genius+walk"}
         mock_orchestrator.join.return_value = ctx
 
         sm = MagicMock()
@@ -498,7 +525,7 @@ class TestProcessSongSuccess:
 
     def test_success_sets_pipeline_state_ready(self, events, preferences, mock_orchestrator):
         ctx = MagicMock(spec=StageContext)
-        ctx.artifacts = {"loudnorm_target_offset": "-3.2"}
+        ctx.artifacts = {}
         mock_orchestrator.join.return_value = ctx
 
         sm = MagicMock()
@@ -507,36 +534,6 @@ class TestProcessSongSuccess:
         mgr._orchestrator = mock_orchestrator
         mgr._process_song("/songs/Song---abc123.mp4")
 
-        sm.set_pipeline_state.assert_called_once_with("/songs/Song---abc123.mp4", "ready")
-
-    def test_success_persists_loudnorm_offset(self, events, preferences, mock_orchestrator):
-        ctx = MagicMock(spec=StageContext)
-        ctx.artifacts = {"loudnorm_target_offset": "-3.2"}
-        mock_orchestrator.join.return_value = ctx
-
-        sm = MagicMock()
-        sm.get_pipeline_state.return_value = "pending"
-        mgr = ProcessingManager(events=events, preferences=preferences, song_manager=sm)
-        mgr._orchestrator = mock_orchestrator
-        mgr._process_song("/songs/Song---abc123.mp4")
-
-        sm.set_loudnorm_offset.assert_called_once_with("/songs/Song---abc123.mp4", -3.2)
-
-    def test_success_without_loudnorm_offset_skips_set_loudnorm(
-        self, events, preferences, mock_orchestrator
-    ):
-        """When loudnorm_target_offset is absent, set_loudnorm_offset must not be called."""
-        ctx = MagicMock(spec=StageContext)
-        ctx.artifacts = {}  # no offset key
-        mock_orchestrator.join.return_value = ctx
-
-        sm = MagicMock()
-        sm.get_pipeline_state.return_value = "pending"
-        mgr = ProcessingManager(events=events, preferences=preferences, song_manager=sm)
-        mgr._orchestrator = mock_orchestrator
-        mgr._process_song("/songs/Song---abc123.mp4")
-
-        sm.set_loudnorm_offset.assert_not_called()
         sm.set_pipeline_state.assert_called_once_with("/songs/Song---abc123.mp4", "ready")
 
     def test_success_sets_active_job(self, events, preferences, mock_orchestrator):
@@ -986,6 +983,53 @@ class TestSongDeletedDropsRegenJobs:
         assert manager.pending_jobs == ["/songs/Song---abc123.mp4"]
 
 
+class TestHold:
+    """A rename, delete or loudness measurement keeps jobs off a song's files."""
+
+    SONG = "/songs/Song---abc123.mp4"
+
+    def test_a_free_song_is_held_until_the_block_ends(self, manager):
+        with manager.hold(self.SONG) as held:
+            assert held
+            with manager.hold(self.SONG) as again:
+                assert not again  # one holder at a time
+        with manager.hold(self.SONG) as held:
+            assert held
+
+    def test_a_song_waiting_in_either_lane_is_not_held(self, manager, tmp_path):
+        manager.enqueue(self.SONG)
+        regen = _regen_job(tmp_path)
+        manager.enqueue_regen(regen)
+
+        for song in (self.SONG, str(regen.song.song_path)):
+            with manager.hold(song) as held:
+                assert not held
+
+    def test_the_running_song_is_not_held(self, manager):
+        manager._active = _ActiveJob(song_path=self.SONG, cancel_token=None)
+        with manager.hold(self.SONG) as held:
+            assert not held
+
+    def test_a_download_queued_during_a_hold_is_refused_and_its_row_failed(self, manager, events):
+        errors = []
+        events.on("processing_error", errors.append)
+        with manager.hold(self.SONG) as held:
+            assert held
+            assert not manager.enqueue(self.SONG)
+        assert manager.pending_jobs == []
+        assert manager._pending_queue.empty()
+        assert errors == [{"song_path": self.SONG, "error": HELD_ERROR}]
+        assert manager.enqueue(self.SONG)  # free again once the hold ends
+
+    def test_a_regen_queued_during_a_hold_is_refused(self, manager, tmp_path):
+        regen = _regen_job(tmp_path)
+        song = str(regen.song.song_path)
+        with manager.hold(song):
+            assert not manager.enqueue_regen(regen)
+        assert manager.pending_jobs == [] and manager._regen_jobs == []
+        assert manager.enqueue_regen(regen)
+
+
 class TestProcessRegen:
     def _run(self, events, preferences, orchestrator, tmp_path, regen, song_manager=None):
         mgr = _runnable_manager(events, preferences, orchestrator, tmp_path, song_manager)
@@ -1042,7 +1086,7 @@ class TestProcessRegen:
         regen = _regen_job(tmp_path)
         path = str(regen.song.song_path)
         ctx = MagicMock(spec=StageContext)
-        ctx.artifacts = {"loudnorm_target_offset": "-2.5", "lyric_method": "genius+joint"}
+        ctx.artifacts = {"lyric_method": "genius+joint"}
         mock_orchestrator.join.return_value = ctx
         finish = MagicMock()
         monkeypatch.setattr(pm, "finish_regen_job", finish)
@@ -1053,7 +1097,6 @@ class TestProcessRegen:
         self._run(events, preferences, mock_orchestrator, tmp_path, regen, sm)
 
         sm.set_pipeline_state.assert_called_once_with(path, "ready")
-        sm.set_loudnorm_offset.assert_called_once_with(path, -2.5)
         finish.assert_called_once_with(regen.song.song_path, "genius+joint")
         assert done == [{"song_path": path, "lyric_method": "genius+joint"}]
 

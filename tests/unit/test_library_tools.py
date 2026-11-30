@@ -8,13 +8,14 @@ fake over a dict of songs, and LRCLIB's network calls are patched.
 
 import json
 import os
+import shutil
 import subprocess
 import threading
 from datetime import timedelta
 from functools import partial
 from pathlib import Path
 from types import SimpleNamespace
-from unittest.mock import MagicMock
+from unittest.mock import MagicMock, patch
 
 import pytest
 import srt
@@ -56,6 +57,8 @@ from pikaraoke.lib.library_tools import (
     checked_custom_sheet,
     custom_sheet_lines,
 )
+from pikaraoke.lib.preference_manager import PreferenceManager
+from pikaraoke.lib.processing_manager import ProcessingManager
 from pikaraoke.lib.song_list import SongList
 from pikaraoke.lib.song_manager import SongManager
 from pikaraoke.lib.srt_cues import cue_spans_from_srt, cues_to_srt
@@ -71,6 +74,7 @@ from pikaraoke.lib.srt_slice_fit import (
     fit_slice,
     heard_streams,
 )
+from pikaraoke.lib.stem_loudness import StemLoudness, stem_paths
 from pikaraoke.lib.word_edit import WordsCleaned, WordSheet
 from tests.unit.movie_slices import (
     CLIP_S,
@@ -86,6 +90,7 @@ from tests.unit.movie_slices import (
 )
 
 GENIUS = {"id": 7, "title": "Song", "artist": "Artist"}
+TINY_STEM = Path(__file__).parent / "data" / "stem_loudness" / "tiny.m4a"
 
 
 def make_video(folder: Path, stem: str) -> Path:
@@ -140,8 +145,20 @@ def write_lrc_sheet(folder: Path, stem: str, text: str = MOVIE_SRT) -> Path:
     return sheet
 
 
-def make_tools(folder: Path, songs: list[str], *, active=None, pending=(), genius=None, state=None):
-    """A LibraryTools over ``folder`` whose library holds ``songs``, and its processing mock."""
+def make_tools(
+    folder: Path,
+    songs: list[str],
+    *,
+    active=None,
+    pending=(),
+    genius=None,
+    state=None,
+    manager: ProcessingManager | None = None,
+):
+    """A LibraryTools over ``folder`` whose library holds ``songs``, and its processing mock.
+
+    ``manager``, when given, lends the mock its real ``hold``.
+    """
     library = SongList()
     library.update(songs)
     song_manager = MagicMock()
@@ -152,6 +169,8 @@ def make_tools(folder: Path, songs: list[str], *, active=None, pending=(), geniu
     processing.pending_jobs = list(pending)
     processing.enqueue_regen.return_value = True
     processing.is_blocked.return_value = False
+    if manager is not None:
+        processing.hold = manager.hold
     downloads = MagicMock()
     downloads.pending_downloads = []
     downloads.active_url = None
@@ -242,6 +261,61 @@ class TestIsBusy:
         tools, _ = make_tools(tmp_path, [], pending=["a.mp4"])
         assert tools.is_busy("a.mp4")
         assert not tools.is_busy("b.mp4")
+
+
+class TestLoudnessSweepHold:
+    """The sweep holds a song while it rewrites the backing stem; that is not "busy"."""
+
+    @staticmethod
+    def song_with_stems(folder: Path) -> str:
+        song = make_video(folder, "A---aaaaaaaaaaa")
+        for stem in stem_paths(song):
+            stem.parent.mkdir(exist_ok=True)
+            shutil.copy(TINY_STEM, stem)
+        return str(song)
+
+    @staticmethod
+    def run_sweep(tools: LibraryTools) -> None:
+        assert tools.start_loudness_sweep()
+        for thread in threading.enumerate():
+            if thread.name == "loudness-sweep":
+                thread.join(5)
+
+    @staticmethod
+    def manager(tmp_path) -> ProcessingManager:
+        return ProcessingManager(
+            events=EventSystem(), preferences=PreferenceManager(str(tmp_path / "config.ini"))
+        )
+
+    def test_a_measured_song_is_held_from_a_rename_but_not_busy(self, tmp_path):
+        """Busy means a pipeline job: the queue would wait for its end event, which never comes."""
+        song = self.song_with_stems(tmp_path)
+        manager = self.manager(tmp_path)
+        tools, _ = make_tools(tmp_path, [song], manager=manager)
+        seen = []
+
+        def measure(*_):
+            with manager.hold(song) as rename_held:
+                seen.append((tools.is_busy(song), rename_held))
+            return StemLoudness(-18.0, -15.6, -1.4)
+
+        with patch("pikaraoke.lib.loudness_sweep.measure", side_effect=measure):
+            self.run_sweep(tools)
+
+        assert seen == [(False, False)]
+        with manager.hold(song) as held:
+            assert held
+
+    def test_the_sweep_leaves_a_song_a_job_has(self, tmp_path):
+        song = self.song_with_stems(tmp_path)
+        manager = self.manager(tmp_path)
+        manager.enqueue(song)
+        tools, _ = make_tools(tmp_path, [song], manager=manager)
+
+        with patch("pikaraoke.lib.loudness_sweep.measure") as measure:
+            self.run_sweep(tools)
+
+        measure.assert_not_called()
 
 
 class TestAttentionRows:

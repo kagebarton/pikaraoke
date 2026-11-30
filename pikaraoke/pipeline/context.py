@@ -25,7 +25,7 @@ class Phase(enum.Enum):
     """Cancellation grain — one per stage or per model-call within a stage."""
 
     EXTRACT = "extract"  # ffmpeg_extract stage
-    LOUDNORM = "loudnorm"  # loudnorm_analyze stage
+    LOUDNESS = "loudness"  # stem_loudness stage
     STEM_SEPARATION = "stem_separation"  # stem_separation stage (per-chunk)
     TRANSCODE = "transcode"  # ffmpeg_transcode stage (both stems)
     ALIGN = "align"  # lyric_align: align + refine in one worker call

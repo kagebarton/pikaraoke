@@ -96,7 +96,10 @@ def retry_song():
             jsonify({"success": False, "error": _("This song is already waiting or running.")}),
             400,
         )
-    k.processing_manager.enqueue(song)
+    if not k.processing_manager.enqueue(song):
+        # MSG: Error when a rename, delete or loudness measurement has the song's files.
+        error = _("This song's files are in use right now. Try again in a moment.")
+        return jsonify({"success": False, "error": error}), 400
     return jsonify({"success": True})
 
 

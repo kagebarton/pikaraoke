@@ -3,7 +3,7 @@
 Delegates all execution to ``pikaraoke.pipeline.PipelineOrchestrator`` and
 keeps the same public API that ``PipelineTracker`` and ``karaoke.py`` depend
 on.  The old 3-step inline pipeline (extract → stem → transcode) is replaced
-by a 5-stage pipeline (extract → loudnorm → stem → transcode → lyric_align)
+by a staged pipeline (extract → stem → transcode → loudness → lyric_align)
 with phase-targeted cancellation.
 """
 
@@ -18,7 +18,8 @@ import tempfile
 import threading
 import time
 from collections import Counter
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -44,7 +45,7 @@ from pikaraoke.pipeline.orchestrator import PipelineOrchestrator
 from pikaraoke.pipeline.stages.base import BaseStage
 from pikaraoke.pipeline.stages.ffmpeg_extract import FFmpegExtractStage
 from pikaraoke.pipeline.stages.ffmpeg_transcode import FFmpegTranscodeStage
-from pikaraoke.pipeline.stages.loudnorm_analyze import LoudnormAnalyzeStage
+from pikaraoke.pipeline.stages.loudness_measure import StemLoudnessStage
 from pikaraoke.pipeline.stages.lyric_align import LyricAlignStage
 from pikaraoke.pipeline.stages.lyrics_fetch import LyricsFetchStage
 from pikaraoke.pipeline.stages.stem_separation import StemSeparationStage
@@ -52,6 +53,9 @@ from pikaraoke.pipeline.workers.stem_worker import StemWorker
 from pikaraoke.pipeline.workers.whisper_worker import WhisperWorker
 
 logger = logging.getLogger(__name__)
+
+# processing_error text for a song whose rename, delete or loudness measurement was under way.
+HELD_ERROR = "Its files were in use (rename, delete or loudness measurement); retry it."
 
 
 # ---------------------------------------------------------------------------
@@ -190,7 +194,7 @@ class ProcessingManager:
     """Orchestrates pipeline processing with surgical cancellation.
 
     Runs a real-thread orchestrator loop that delegates each song through
-    the 5-stage pipeline (extract → loudnorm → stem → transcode → lyric_align)
+    the staged pipeline (extract → stem → transcode → loudness → lyric_align)
     via ``PipelineOrchestrator``.  ``cancel_active()`` targets the current
     activity scope (FFmpeg Popen or model worker) via
     ``CancelToken.cancel()``, so the model stays loaded unless cancel lands
@@ -238,6 +242,8 @@ class ProcessingManager:
         self._cancelled_paths: Counter[str] = Counter()
         self._active: _ActiveJob | None = None
         self._state_lock = threading.Lock()
+        # Songs whose files a rename, delete or loudness measurement is using (see hold).
+        self._held: set[str] = set()
 
         self._orchestrator_thread: threading.Thread | None = None
         self._stop_event = threading.Event()
@@ -298,9 +304,9 @@ class ProcessingManager:
             PreparePtyStage(self._pty_slave_fd),
             LyricsFetchStage(self._genius, self._config),
             FFmpegExtractStage(self._config),
-            LoudnormAnalyzeStage(self._config),
             StemSeparationStage(self._stem_worker),
             FFmpegTranscodeStage(self._config),
+            StemLoudnessStage(self._config),
             # The download lane times a song for the first time; no regen path arms this.
             LyricAlignStage(
                 self._whisper_worker,
@@ -357,26 +363,38 @@ class ProcessingManager:
         blocked = [w.strip().lower() for w in blocked_str.split(",") if w.strip()]
         return any(w in name for w in blocked)
 
-    def enqueue(self, song_path: str) -> None:
-        """Add a song to the processing queue."""
+    def enqueue(self, song_path: str) -> bool:
+        """Add a song to the processing queue.
+
+        Returns False, queueing nothing, when the song is held (see hold), and
+        then fails its row with ``processing_error`` so the admin can retry it.
+        A blocked title counts as handled (True): it is marked skipped.
+        """
         if self.is_blocked(song_path):
             logger.info(f"Skipping pipeline (title matches blocked word): {Path(song_path).name}")
             if self._song_manager is not None:
                 self._song_manager.set_pipeline_state(song_path, "skipped")
             self._events.emit("processing_skipped", song_path)
-            return
+            return True
 
         with self._state_lock:
-            self.pending_jobs.append(song_path)
+            held = song_path in self._held
+            if not held:
+                self.pending_jobs.append(song_path)
+        if held:
+            logging.warning(f"Not queued, its files are in use: {Path(song_path).name}")
+            self._events.emit("processing_error", {"song_path": song_path, "error": HELD_ERROR})
+            return False
         try:
             self._pending_queue.put(song_path)
         except Exception:
             with self._state_lock:
                 self.pending_jobs.remove(song_path)
             logging.warning(f"Failed to enqueue: {Path(song_path).name}")
-            return
+            return False
         logging.info(f"Queued for pipeline: {Path(song_path).name}")
         self._events.emit("processing_queued", song_path)
+        return True
 
     def _library_spelling(self, path: Path) -> str:
         """``path`` spelled the way the song manager spells it.
@@ -399,12 +417,11 @@ class ProcessingManager:
         """Queue a regen job behind the download lane.
 
         Returns False, queueing nothing, when the song is already running or
-        waiting in either lane.
+        waiting in either lane, or is held (see hold).
         """
         song_path = self._library_spelling(regen.song.song_path)
         with self._state_lock:
-            running = self._active is not None and self._active.song_path == song_path
-            if running or song_path in self.pending_jobs:
+            if self._is_taken(song_path):
                 return False
             self._regen_jobs.append((song_path, regen))
             self.pending_jobs.append(song_path)
@@ -474,6 +491,31 @@ class ProcessingManager:
                 return
             logging.info(f"Cancelling active job: {Path(song_path).name}")
             self._orchestrator.cancel_active()
+
+    def _is_taken(self, song_path: str) -> bool:
+        """Whether a job has the song (running or waiting) or it is held; caller holds the lock."""
+        active = self._active is not None and self._active.song_path == song_path
+        return active or song_path in self.pending_jobs or song_path in self._held
+
+    @contextmanager
+    def hold(self, song_path: str) -> Iterator[bool]:
+        """Keep jobs off a song's files while work outside the pipeline changes them.
+
+        Yields False, holding nothing, when a job has the song (running or
+        waiting) or something else holds it. Checked under the lock every
+        enqueue takes, so a job and a hold never share a song: the hold refuses
+        a song a job has, and both enqueues refuse a held song.
+        """
+        with self._state_lock:
+            held = not self._is_taken(song_path)
+            if held:
+                self._held.add(song_path)
+        try:
+            yield held
+        finally:
+            if held:
+                with self._state_lock:
+                    self._held.discard(song_path)
 
     def get_active_job(self) -> str | None:
         """Return the path of the currently active processing job, or None."""
@@ -702,14 +744,7 @@ class ProcessingManager:
             self._report_cancelled(song_path)
             return False
 
-        # Persist loudnorm offset and ready state
-        offset = ctx.artifacts.get("loudnorm_target_offset")
         if self._song_manager is not None:
-            if offset is not None:
-                try:
-                    self._song_manager.set_loudnorm_offset(song_path, float(offset))
-                except Exception as e:
-                    logging.warning(f"Failed to persist loudnorm offset for {song_path}: {e}")
             self._song_manager.set_pipeline_state(song_path, "ready")
 
         if regen is not None:
