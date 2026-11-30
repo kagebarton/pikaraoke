@@ -42,6 +42,12 @@
         // Initialize queue management handlers
         initQueueHandlers();
 
+        // Shared CSS lives in custom.css, so every inline style in the head is the first page's
+        // own. Mark them as injectInlineStyles marks its own, so the next move removes them.
+        document.head.querySelectorAll('style').forEach(style => {
+            style.setAttribute('data-page-style', 'true');
+        });
+
         // Mark initial page load
         if (window.history.state === null) {
             window.history.replaceState({ path: currentPath }, '', currentPath);
@@ -558,7 +564,10 @@
     }
 
     /**
-     * Load external resources (CSS and JS files) from the new page
+     * Load external resources (CSS and JS files) from the new page.
+     * Stylesheets stay loaded once fetched: removing them on the next move would fetch them
+     * again and flash the page. That is safe only while a page stylesheet's selectors match
+     * its own pages' markup alone; a rule written for every page belongs in custom.css.
      * @param {NodeList} stylesheets - Link elements for stylesheets
      * @param {NodeList} scripts - Script elements
      * @returns {Promise} Resolves when all resources are loaded
@@ -661,12 +670,12 @@
     }
 
     /**
-     * Inject inline styles from the new page
+     * Replace the old page's inline styles with the new page's
      * @param {NodeList} styles - Style elements to inject
      */
     function injectInlineStyles(styles) {
-        // Remove previously injected page-specific styles
-        document.querySelectorAll('style[data-spa-injected]').forEach(style => {
+        // Remove the old page's styles: the ones injected here, and the first page's, marked in init
+        document.querySelectorAll('style[data-page-style]').forEach(style => {
             style.remove();
         });
 
@@ -675,7 +684,7 @@
             if (styleElement.textContent) {
                 const newStyle = document.createElement('style');
                 newStyle.textContent = styleElement.textContent;
-                newStyle.setAttribute('data-spa-injected', 'true');
+                newStyle.setAttribute('data-page-style', 'true');
                 document.head.appendChild(newStyle);
             }
         });
