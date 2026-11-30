@@ -787,6 +787,116 @@ move. Marker kept, page errors none.
 
 Not checked here: the phone check of the title gap on Browse after a tap from Home (Phase 7).
 
+### Phase 6 (2026-11-30, Sonnet; code `474a80d4`)
+
+Tests: none (CSS only), as specced. Pre-commit on the four files: every hook that covers them
+skipped ("no files to check"; none covers CSS or templates), the generic ones passed. Full suite,
+run once after the code commit (`pytest -q`, this worktree at `474a80d4`, conda `pik`): 5246 passed in 97.33 s, no failures, none skipped or deselected by flags (output in the scratchpad's `full_suite.out`).
+
+Changes: `bulma-dark.css` FORMS fills `.input`, `.textarea` and `.select select` with
+`--dark-bg-secondary` and writes in `--dark-text-primary`; `.modal-card-body` fields take
+`--dark-bg-primary`; the three coloured states keep only their 2 px border. `search.html` lost its
+dark-field rule (fill, text colour, 6 px radius); its height, padding and flex rules stay.
+
+Differences from the spec text:
+
+- Disabled: no rule added. The one `card.find('input').prop('disabled', ...)` in
+  `song_repair.html` (line 213) reaches only the radio inputs of the source cards (`.rp-src input`,
+  `type="radio"`), which carry no `.input`. Grep over `templates/` for an `.input`, `.textarea` or
+  `.select select` with `disabled` or `readonly`, in markup or in a `.prop('disabled', ...)` call
+  on one: none (the `disabled` hits are all buttons, radios or the edit-words/repair textareas
+  that style themselves).
+- Two page rules held copies of what the theme now gives, so their copies were deleted: Queue's
+  `.qp-howmany .input` (fill `--dark-bg-secondary`, text colour, 6 px radius) and Processing's
+  `.pr-box .input` (text colour, 6 px radius). Processing keeps its `--dark-bg-primary` fill, one
+  step darker than its `.pr-box` card (`--dark-bg-secondary`); Search's
+  `#advanced-settings #direct-download-url` keeps its `--dark-bg-primary` fill for the same
+  reason (the inset is `--dark-bg-secondary`). Bulma's computed radius on a field is 6 px at 412
+  and at 360 wide, so the radius copies went with the rest. Not in the spec's file list; found by
+  grepping `templates/` and `static/` for `.input`, `.textarea` and `select select` rules.
+- Search's lyrics dialog is not a `.modal-card-body`: its fields sit on `.modal-content`
+  (rgb(52, 60, 61), the card colour), so they take the default step-darker fill. Only the join and
+  settings form is in a `.modal-card-body`.
+
+ui-check: two instances, `admin_password = pw`, `FAKE_JOB_S=600`, phone context (`is_mobile`,
+`has_touch`, scale 2), admin and guest joined through `POST /singer` (admin with `admin=pw`), 412
+x 915 and 360 x 915 (the script's second viewport kept the height; the spec's 360 x 640 was not
+used). New tree: this worktree with the edits (committed afterwards as `474a80d4`), port 5763. Old
+tree for the comparison: `git archive 53b1a7f1`, port 5764. Scripts, outputs and screenshots in
+`/tmp/claude-1000/-home-ken-pikaraoke/2ecb942c-7ce5-41f4-961a-8cd632dab68e/scratchpad/`: `check_phase6.py`,
+`p6_new_412.out`, `p6_old_412.out`, `p6_new_360.out`, `shots/` (`new_412_*.png`, `old_412_*.png`,
+plus `new_412_info_prefs.png` and `new_412_processing_tools.png` from `shot_info.py`),
+`dbg_pr.py`. Page errors: none on either tree. App log of the new tree: no traceback, no 500.
+
+Reached by script, not by taps: Processing's field is on the Library tools tab (clicked); Info's
+cards were expanded (`.collapsible-header.is-collapsed` clicked); the Search dialog's lyric
+sections were un-hidden and its `.modal` given `is-active`, with two options put in the list; the
+Advanced box was opened by checking `#show-advanced`. Injected, because the VM's library offers
+none: the pick-pass page lists no songs (0 rows), so an `<input class="input" type="search">` was
+put in a `.pp-search` div; the batch-rename page lists no rows (0), so a
+`<input class="input new-name">` in a `table.songs-table` stood in, its state classes set by
+script with a 500 ms wait for the border transition; no page uses `.textarea`, so one was added to
+Info as a probe. Focus was by `page.focus`; a field not visible reads as unfocused, so Processing
+and Info were read after the reveals above.
+
+Computed style per field, new tree, 412 wide. Fill and text are the same at rest and focused on
+every row; border colour at rest, then focused (all 1 px, radius 6 px unless noted):
+
+| Field | fill | text | border rest | border focused |
+| ----- | ---- | ---- | ----------- | -------------- |
+| Join form, then settings form `#singer-name` (`.modal-card-body`) | rgb(31, 36, 36) | rgb(255, 255, 255) | rgb(94, 109, 111) | rgb(26, 188, 156) |
+| Queue `#randomNumberInput` (admin) | rgb(40, 47, 47) | rgb(255, 255, 255) | rgb(94, 109, 111) | rgb(26, 188, 156) |
+| Processing `#pr-playlist-url` | rgb(31, 36, 36) | rgb(255, 255, 255) | rgb(94, 109, 111) | rgb(26, 188, 156) |
+| Search `#search-input` | rgb(40, 47, 47) | rgb(255, 255, 255) | rgb(94, 109, 111) | rgb(26, 188, 156) |
+| Search Advanced `#direct-download-url` | rgb(31, 36, 36) | rgb(255, 255, 255) | rgb(94, 109, 111) | rgb(26, 188, 156) |
+| Search dialog `#lyrics-custom-input` | rgb(40, 47, 47) | rgb(255, 255, 255) | rgb(94, 109, 111) | rgb(26, 188, 156) |
+| Search dialog list `#lyrics-dropdown` (select) | rgb(40, 47, 47) | rgb(255, 255, 255) | rgb(94, 109, 111) | rgb(26, 188, 156) |
+| Info `#pref-volume`, `#pref-genius-token`, `#pref-temp-dir`, `#pref-blocked-processing-words` | rgb(40, 47, 47) | rgb(255, 255, 255) | rgb(94, 109, 111) | rgb(26, 188, 156) |
+| Info selects `#pref-audio-device`, `#pref-language` | rgb(40, 47, 47) | rgb(255, 255, 255) | rgb(94, 109, 111) | rgb(26, 188, 156) |
+| Info guest login `input[name=admin_password]` | rgb(40, 47, 47) | rgb(255, 255, 255) | rgb(94, 109, 111) | rgb(26, 188, 156) |
+| Info probe `.textarea` (injected) | rgb(40, 47, 47) | rgb(255, 255, 255) | rgb(94, 109, 111) | rgb(26, 188, 156) |
+| Edit `#new_file_name` | rgb(40, 47, 47) | rgb(255, 255, 255) | rgb(94, 109, 111) | rgb(26, 188, 156) |
+| Playlist `#pl-url` | rgb(40, 47, 47) | rgb(255, 255, 255) | rgb(94, 109, 111) | rgb(26, 188, 156) |
+| Pick page `.pp-search .input` (injected) | rgb(40, 47, 47) | rgb(255, 255, 255) | rgb(94, 109, 111) | rgb(26, 188, 156) |
+| Repair `#genius-q`, `#lt-q`, `#lrclib-q` | rgb(40, 47, 47) | rgb(255, 255, 255) | rgb(94, 109, 111) | rgb(26, 188, 156) |
+
+Batch-rename field (injected `.input.new-name`), read 500 ms after each class change, 2 px border
+on the three states, fill rgb(40, 47, 47) and text rgb(255, 255, 255) in all four:
+
+| State | border rest | border focused |
+| ----- | ----------- | -------------- |
+| none | rgb(94, 109, 111), 1 px | rgb(26, 188, 156), 1 px |
+| `is-success` | rgb(43, 167, 111) | rgb(43, 167, 111) |
+| `is-warning` | rgb(241, 183, 14) | rgb(241, 183, 14) |
+| `is-danger` | rgb(231, 76, 60) | rgb(231, 76, 60) |
+
+Old tree, same fields: fill rgb(255, 255, 255) and text rgb(40, 47, 47) on every row above except
+Queue, Processing and Search, which were already as the new tree reads them (rest and focused,
+including the dialog list). Old batch-rename fills and texts: none white / rgb(40, 47, 47);
+`is-success` rgb(222, 255, 240) / rgb(3, 85, 48); `is-warning` rgb(255, 243, 216) / rgb(103, 73, 5);
+`is-danger` rgb(255, 213, 222) / rgb(77, 2, 18); borders as the new tree.
+
+Geometry, old against new at 412: height, width, left padding, border width and radius on all 53
+rest and focused readings are equal, including Search's four fields, Queue's field and Processing's
+(the three whose rules were trimmed). New tree 360 against 412: the same except widths; every
+fill, text and border colour equal.
+
+Placeholder, `::placeholder` read with a temporary `placeholder` attribute on fields that have
+none: rgba(235, 236, 240, 0.3) on every `.input`, on both trees (Bulma's). Only Processing's field
+has a real placeholder in the markup. Blended on the new fills: rgb(92, 96, 97) on
+rgb(31, 36, 36), contrast 2.47; rgb(99, 104, 105) on rgb(40, 47, 47), contrast 2.40. The same
+colour on the old white fill: contrast 1.05. White text on the same two fills: 15.72 and 13.66.
+Info's `.textarea` probe reads rgb(187, 187, 187) from Info's own `textarea::placeholder` rule. A
+`select` has no placeholder.
+
+Screenshots looked at (new tree, 412): `new_412_join.png`, `new_412_search_dialog.png`,
+`new_412_info_admin.png` (scrolled to the bottom, no fields in view), `new_412_info_prefs.png`,
+`new_412_processing_tools.png`; the others are saved, not opened.
+
+Not checked here: the phone check of one admin page with a field (Phase 7); the pick-pass
+page's picker and the batch-rename page's real rows (the VM has none: the pick page and
+batch-rename page read through injected markup, as above).
+
 ## Plan log
 
 | Date       | Commit     | Step                                                                  |
@@ -804,3 +914,4 @@ Not checked here: the phone check of the title gap on Browse after a tap from Ho
 | 2026-11-30 | `ac3d972c` | Ken ruled option 1: a 30vh parent keeps strips under the bar on short pages. |
 | 2026-11-30 | `2af877d1` | Phase 4 (items 3, 5): tap highlight off with a pressed tint; link colours skip `.button`. |
 | 2026-11-30 | `dabf032e` | Phase 5 (item 6): base.html's shared CSS moves to custom.css; the SPA marks and drops the first page's styles. |
+| 2026-11-30 | `474a80d4` | Phase 6 (item 7): every text field is dark on every page; state colours show as the border. |
