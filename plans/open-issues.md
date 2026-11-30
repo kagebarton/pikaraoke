@@ -1725,7 +1725,7 @@ six open-issues commits as `17af9173`..`5fe32977`; 5243 passed). Retired as
   2026-11-25 on the inter-song screen), its tests, and the canvas boards, which draw five.
   Asked for by Ken 2026-11-29 at the start of Phase 6. Not ruled; not seen on the TV.
 
-## Backing loudness (branch `backing_loudness`)
+## Backing loudness (on `archive/backing_loudness`)
 
 - **A loudness-target change as a song starts can leave the old level playing.**
   `PlaybackController.refresh_normalization` reads the playing song and calls
