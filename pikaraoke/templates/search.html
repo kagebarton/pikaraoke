@@ -1614,7 +1614,7 @@ $(document).on("click.search", ".search_result_items_select", function () {
 <h1>{% block title %}{% trans %}Search{% endtrans %}{% endblock %}</h1>
 {% endblock %} {% block content %}
 
-<div>
+<div class="pin-parent">
 	{# Only the search box and its button pin; Clear, Advanced and the list scroll under them. #}
 	<div class="pin-top">
 		<form id="search-form" action="{{ url_for('search.search') }}" method="get">

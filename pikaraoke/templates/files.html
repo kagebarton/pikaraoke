@@ -93,7 +93,7 @@
 </a>
 {% endif %}
 
-<div id="browse-page">
+<div id="browse-page" class="pin-parent">
   <div class="pin-top">
     <div class="bp-toggle" role="group">
       <a href="{{ url_for('files.browse', by='artist', letter=letter_param) }}"{% if by == 'artist' %} aria-current="true"{% endif %}>{# MSG: Browse sort toggle: list by the artist's name. #}{% trans %}By artist{% endtrans %}</a>
