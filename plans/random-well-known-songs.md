@@ -24,10 +24,23 @@ library and queues every pick as "Randomizer".
    No age enters the score now, so no upload date or fetch date is stored.
 3. *Superseded 2026-11-30 by 1.* Videos younger than a year counted as a year old. There is no
    floor now: a video that is new when its count is read scores low, and stays low.
-4. **Eligible = in the top third of the library by view count AND at or above a minimum view
-   count (`MIN_VIEWS`).** The minimum is set by Ken from the real ranked list at the end of
-   Phase 1 (see the STOP there), not guessed up front. Ken's number and whether the top-third
-   cut stays are still to be written here.
+4. **Eligible = a view count at or above the admin's random-songs setting on the Info page,
+   and not a foreign-language song.** Ken, 2026-11-30, from the ranked table in the Results
+   log. The setting is a dropdown with three choices: 100M views (the default), 300M and 1B.
+   Today they leave 108, 74 and 28 songs eligible. 1B is the songs the whole world knows (last
+   in Queen - Don't Stop Me Now, 1.02B; first out Jessie J - Flashlight, 872M); 300M adds the
+   big 2000s pop and Disney classics (last in Backstreet Boys - Quit Playing Games, 304M; first
+   out NSYNC - It's Gonna Be Me, 276M); 100M adds the hits a notch down (last in YOLO, 100.5M;
+   first out Backstreet Boys - All I Have To Give, 99.9M). The setting is read at each press,
+   so a change applies at the next press. Foreign-language songs are never picked, whatever
+   the setting: not every guest can sing them, never mind know them. A song counts as
+   foreign-language when the title part of its file name (after the first " - ", or the whole
+   name when there is none) contains Chinese, Japanese or Korean characters; the artist part is
+   not checked, so BTS - Butter and Jung Kook's songs, sung in English, stay. Today that drops
+   the 17 Chinese-language songs. Songs in a Latin-script language (Spanish, French) are not
+   caught; there are none today. The top-third cut is dropped: it ranked a song against the
+   rest of the library, so a song moved in or out as the library grew, and at 207 songs its
+   line (334M, rank 69) sat above every choice but 1B, so it was the real rule.
 5. **Songs with no score are never picked.** That covers songs with no YouTube ID (42 of 249
    today: imports and movie splits), lookups that failed, and songs not yet filled.
 6. **Users: the guests who joined this run, dealt evenly.** Shuffle the guests, then deal round
@@ -95,11 +108,36 @@ parse (`NA`). No proxy, the same as search and `lookup_video`.
 
 ### Score and pick (`lib/popularity.py`, new)
 
-- `WELL_KNOWN_SHARE = 1 / 3`, `MIN_VIEWS = <Ken, end of Phase 1>`.
-- `well_known(paths: Iterable[str], popularity: dict[str, int]) -> list[str]`: take the given
-  library paths that have a view count, rank them by it, keep the top
-  `ceil(n * WELL_KNOWN_SHARE)`, then drop any below `MIN_VIEWS`. Paths not in `paths` (deleted
-  files whose rows linger) are ignored.
+- `well_known(paths: Iterable[str], popularity: dict[str, int], min_views: int) -> list[str]`:
+  the given library paths whose view count is at least `min_views` and that are not
+  foreign-language (ruling 4). Paths with no view count, and paths not in `paths` (deleted
+  files whose rows linger), are left out.
+- `is_foreign_language(path: str) -> bool`: take
+  `SongManager.filename_from_path(path, tidy=False)` (the file name without the extension and
+  the ID), keep the part after the first `" - "` (the whole name when there is none), and
+  return whether it matches `genius_query.CJK` (kana, Han and Hangul). Reuse that pattern; do
+  not write a second one. Checked against the 207 filled songs: it catches exactly the 17
+  Chinese-language songs, and the artist-only Hangul in `BTS 방탄소년단 - Butter` and the three
+  `Jung Kook 정국 - ...` songs does not trip it.
+
+### Setting (`lib/preference_manager.py`, Info page)
+
+- `PreferenceManager.DEFAULTS` gains `"random_min_views": 100_000_000`. As for every default,
+  `apply_all` puts it on the `Karaoke` instance and `set` keeps `k.random_min_views` in step
+  (an `int` through `_convert_value`). The `/change_preferences` route takes any key, so it
+  needs no change.
+- `routes/info.py` passes `random_min_views=k.random_min_views` to the template.
+- `templates/info.html`: a `<select>` built like `pref-audio-device`
+  (`class="user-preference-input"`, `data-pref="random_min_views"`, `data-start-value`), placed
+  in the queue group right after the per-guest song limit. Options, values in views:
+  - `100000000`: "Well known songs (100M+ views)"
+  - `300000000`: "Very well known songs (300M+ views)"
+  - `1000000000`: "The biggest songs only (1B+ views)"
+
+  Label: "Random songs come from". Every string gets `{% trans %}` and a `{# MSG: #}` comment
+  like its neighbours; the catalogs are not regenerated here (the next catalog regen picks the
+  strings up).
+- A value outside the three (a hand-edited `config.ini`) still works as a floor; no check.
 
 ### Fill (`lib/popularity.py`, `PopularityFiller`)
 
@@ -126,7 +164,8 @@ hears the warm start's `sync_finished`; call `self.popularity.start()` right aft
 - `QueueManager.__init__`: replace `get_available_songs` with
   `get_well_known_songs: Callable[[], list[str]] | None` and add
   `get_guests: Callable[[], list[str]] | None`. In `karaoke.py`:
-  `get_well_known_songs=lambda: well_known(self.song_manager.songs, self.db.get_popularity())`,
+  `get_well_known_songs=lambda: well_known(self.song_manager.songs, self.db.get_popularity(),
+  self.random_min_views)` (read at each press, so a changed setting applies at the next one),
   `get_guests=lambda: self.singers.names()` (late-bound; `singers` is built next).
 - `queue_add_random(amount)`:
   1. `guests = self._get_guests()` **before** taking the queue lock (lock order: registry, then
@@ -154,6 +193,11 @@ hears the warm start's `sync_finished`; call `self.popularity.start()` right aft
    dealt songs. The registry is the only guest list there is; the admin removes the song.
 6. A path renamed while waiting in the fill queue updates no row; the song is filled at the
    next startup.
+7. A foreign-language song in a Latin-script language (Spanish, French) is not caught by the
+   title test and can be picked. There are none in the library today.
+8. At the 1B setting the pool is small (28 songs today), so the same songs come round from one
+   party to the next. That is what the strictest choice is for, and the pool grows with the
+   library.
 
 ## Phases
 
@@ -191,26 +235,49 @@ Log each commit as a row in the Results log.
 **STOP at the end of Phase 1.** Ken reads the ranked table and sets `MIN_VIEWS`: the view
 count below which songs are no longer ones "almost everyone has heard". He also says whether
 the top-third cut is still wanted once the floor is in. Write his ruling into Rulings before
-Phase 2.
+Phase 2. **Done 2026-11-30: ruling 4 (a three-way Info page setting, no top-third cut).**
 
-### Phase 2: pick well-known songs and deal them (1 commit)
+### Phase 2: pick well-known songs and deal them (2 commits)
 
-`feat(queue): random songs are well-known ones dealt to the guests`: `well_known`,
-`SingerRegistry.names`, the `QueueManager` change, the `karaoke.py` wiring,
-`MockKaraoke` updated to the new callbacks. Replace the tests at
-`test_karaoke_queue.py:146` and `test_karaoke_delegation.py:40`. Tests:
+1. `feat(queue): random songs are well-known ones dealt to the guests`: `well_known`,
+   `is_foreign_language`, the `random_min_views` default, `SingerRegistry.names`, the
+   `QueueManager` change, the `karaoke.py` wiring, `MockKaraoke` updated to the new callbacks.
+   Replace the tests at `test_karaoke_queue.py:146` and `test_karaoke_delegation.py:40`.
+2. `feat(info): admin picks how well known random songs must be`: the Info page dropdown
+   (`routes/info.py`, `templates/info.html`). Test: the Info page renders with the saved
+   choice selected.
 
-- `well_known`: top third uses `ceil`; songs below the floor are dropped even inside the top
-  third; songs without data and paths outside the library are ignored.
+Tests for 1:
+
+- `well_known`: a song exactly at `min_views` is kept and one just below is dropped; songs
+  without a view count and paths outside the library are left out; a foreign-language song
+  above the floor is dropped.
+- `is_foreign_language`: Chinese characters in the title part are caught (`Beyond - 海闊天空
+  (...)`, and `富士山下` with no `" - "`); Hangul only in the artist part is not
+  (`BTS 방탄소년단 - Butter`); a plain English name is not.
+- The floor follows the setting: with a real `PreferenceManager`, `set("random_min_views",
+  "1000000000")` and the next `queue_add_random` picks only songs at or above it.
 - `names()`: lists joined guests, with the new spelling after a rename.
 - `queue_add_random`: picks only well-known songs; skips queued ones; three guests and amount
   3 give one each; amount 4 gives nobody a second song before all have one; a guest at the
   limit is skipped; all at the limit gives "Randomizer"; no guests gives "Randomizer"; no
   `notification` event is emitted; fewer eligible songs than asked returns `False`.
 
-Then, on this box with the app running from the worktree: join two guests from two browser
-sessions, press the button for 3, and record in the Results log who got which song and where
-the fair queue put them.
+Then, on this box with the app running from the worktree (on a scratch `HOME` holding a copy of
+the database, as in Phase 1 step 3, never Ken's own `~/.pikaraoke`): join two guests from two
+browser sessions, press the button for 3, and record in the Results log who got which song and
+where the fair queue put them. Then set the Info page dropdown to 1B, reload the page to check
+it kept the choice, press for 3 again, and record that every pick is at 1B views or more.
+
+**Review: one `/code-review` over both phases, after Phase 2** (Ken, 2026-11-30), range
+`e30c8173..<Phase 2 HEAD>`, before any landing. Phase 1 is not reviewed on its own. It still
+needs a review: its two commits add a schema migration on the database every branch shares (the
+rewritten migration has only run in tests; the fill run used the first draft) and a background
+worker thread fed by events. The fill run proved only the happy path. The review should cover
+what the run never hit: a failed lookup, a rename while a path waits in the queue, one path
+queued twice from two events, shutdown with paths queued, and a real v2 database migrated by
+the shipped code. Phase 2 touches shared state too (registry, then queue lock). The executor
+does not run the review: it stops after the Results log rows, and Ken runs it.
 
 ## Results log
 
@@ -221,6 +288,8 @@ the fair queue put them.
 | 2 | `5b7dae19` | `feat(library): fill view counts in the background` | `PopularityFiller` and its wiring in `karaoke.py`. Rewritten with 1 (was `b3fea932`). Full suite 5264 passed. Two small choices beyond the spec text: the worker logs `Popularity fill: queue empty` when the queue drains (step 3 needs a line to wait on), and it sleeps only after a real lookup, not after a path skipped for having no ID (no request was made). |
 | 3 | - | Fill run on this box | Detail below. Run on the first-draft code, which also stored the upload and fetch dates; the view counts it stored are the ones ruling 1 uses, so no rerun. **STOP: Ken sets `MIN_VIEWS`.** |
 | - | - | Ruling 1 changed | Ken, 2026-11-30: straight view count instead of views per day, to lean toward classics. Code commits 1 and 2 rewritten to drop the upload and fetch dates; plan Rulings, Design and Phase 2 updated. Ranked table by view count below the views-per-day one. |
+| - | - | Ruling 4 set | Ken, 2026-11-30: the floor is an Info page setting (100M default, 300M, 1B); foreign-language songs (CJK in the title part of the file name) are never picked; the top-third cut is dropped. Design (Score and pick, new Setting section, Deal wiring), Accepted edges 7-8 and Phase 2 (now 2 commits) updated. |
+| - | - | Review deferred | Ken, 2026-11-30: Phase 1's pending `/code-review` (`e30c8173..5b7dae19`) folds into one review of both phases after Phase 2. Reasons and what it must cover: end of Phase 2. |
 
 ### Step 0: probe (2026-11-30, yt-dlp 2026.11.23, `curl_cffi` impersonation on)
 
