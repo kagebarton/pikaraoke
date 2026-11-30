@@ -1,4 +1,4 @@
-"""Backing-stem loudness: measured once, stored in the stem's own tags, turned into a gain at play time.
+"""Backing-stem loudness: measured once, kept in the stem's tags, turned into a gain at play time.
 
 Songs play as a stem remix (guide vocal on top of the backing). The gain puts the
 *backing* at the target loudness, so every song's accompaniment sounds equally loud
@@ -54,6 +54,14 @@ class StemLoudness:
     backing_lufs: float  # integrated loudness of the backing stem
     mix50_lufs: float  # vocal x MIX_REFERENCE_VOCAL + backing
     mix_peak_dbtp: float  # true peak of vocal x1.0 + backing
+
+
+def stem_paths(song: Path) -> tuple[Path, Path]:
+    """The (vocal, nonvocal) stem files of ``song``, whether or not they exist."""
+    return (
+        song.parent / "vocal" / f"{song.stem}---vocal.m4a",
+        song.parent / "nonvocal" / f"{song.stem}---nonvocal.m4a",
+    )
 
 
 def gain_db(values: StemLoudness, target: float) -> float:

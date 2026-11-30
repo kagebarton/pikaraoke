@@ -44,6 +44,7 @@ from pikaraoke.pipeline.orchestrator import PipelineOrchestrator
 from pikaraoke.pipeline.stages.base import BaseStage
 from pikaraoke.pipeline.stages.ffmpeg_extract import FFmpegExtractStage
 from pikaraoke.pipeline.stages.ffmpeg_transcode import FFmpegTranscodeStage
+from pikaraoke.pipeline.stages.loudness_measure import StemLoudnessStage
 from pikaraoke.pipeline.stages.loudnorm_analyze import LoudnormAnalyzeStage
 from pikaraoke.pipeline.stages.lyric_align import LyricAlignStage
 from pikaraoke.pipeline.stages.lyrics_fetch import LyricsFetchStage
@@ -301,6 +302,7 @@ class ProcessingManager:
             LoudnormAnalyzeStage(self._config),
             StemSeparationStage(self._stem_worker),
             FFmpegTranscodeStage(self._config),
+            StemLoudnessStage(self._config),
             # The download lane times a song for the first time; no regen path arms this.
             LyricAlignStage(
                 self._whisper_worker,

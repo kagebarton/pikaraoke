@@ -20,69 +20,11 @@ from pikaraoke.lib.stem_loudness import (
     write_tag,
 )
 
-FIXTURE = Path(__file__).parent / "data" / "stem_loudness" / "tiny.m4a"
-
-# ffmpeg lists the three summaries in an order of its own choosing; this is what it printed.
-SUMMARIES = """\
-[ebur128@mix100 @ 0x557f4bbc4400] Summary:
-
-  Integrated loudness:
-    I:         -11.9 LUFS
-    Threshold: -22.2 LUFS
-
-  Loudness range:
-    LRA:         7.9 LU
-    Threshold: -32.2 LUFS
-    LRA low:   -17.5 LUFS
-    LRA high:   -9.5 LUFS
-
-  True peak:
-    Peak:       -1.4 dBFS
-[ebur128@mix50 @ 0x557f4bbc4080] Summary:
-
-  Integrated loudness:
-    I:         -15.6 LUFS
-    Threshold: -25.7 LUFS
-
-  Loudness range:
-    LRA:         7.0 LU
-    Threshold: -35.8 LUFS
-    LRA low:   -20.0 LUFS
-    LRA high:  -13.0 LUFS
-[ebur128@backing @ 0x557f4bbc3ac0] Summary:
-
-  Integrated loudness:
-    I:         -18.0 LUFS
-    Threshold: -28.1 LUFS
-
-  Loudness range:
-    LRA:         6.8 LU
-    Threshold: -38.1 LUFS
-    LRA low:   -21.9 LUFS
-    LRA high:  -15.2 LUFS
-"""
-
-# Digital silence: ffmpeg floors the loudness at -70 and reports an infinite-low peak.
-SILENT_SUMMARIES = """\
-[ebur128@mix100 @ 0x622c24222500] Summary:
-
-  Integrated loudness:
-    I:         -70.0 LUFS
-    Threshold:   0.0 LUFS
-
-  True peak:
-    Peak:       -inf dBFS
-[ebur128@mix50 @ 0x622c24222180] Summary:
-
-  Integrated loudness:
-    I:         -70.0 LUFS
-    Threshold:   0.0 LUFS
-[ebur128@backing @ 0x622c24221bc0] Summary:
-
-  Integrated loudness:
-    I:         -70.0 LUFS
-    Threshold:   0.0 LUFS
-"""
+DATA = Path(__file__).parent / "data" / "stem_loudness"
+# What ffmpeg printed for a real song (the summaries come in an order of its own choosing), and
+# for digital silence: loudness floored at -70 and an infinite-low true peak.
+SUMMARIES = (DATA / "ffmpeg_summaries.txt").read_text()
+SILENT_SUMMARIES = (DATA / "ffmpeg_summaries_silent.txt").read_text()
 
 MEASURED = StemLoudness(backing_lufs=-18.0, mix50_lufs=-15.6, mix_peak_dbtp=-1.4)
 
@@ -93,7 +35,7 @@ class TestGainDb:
         assert gain_db(values, -24.0) == pytest.approx(-4.0)
 
     def test_ballad_cap_wins_for_a_sparse_backing(self):
-        # Backing alone would need +6 dB, but the 50% mix would land 3 dB over target+2.
+        # +6 dB would put the 50% mix at -20, 2 dB past the cap (target + 2 = -22).
         values = StemLoudness(backing_lufs=-30.0, mix50_lufs=-26.0, mix_peak_dbtp=-20.0)
         assert gain_db(values, -24.0) == pytest.approx(-24.0 + 2.0 + 26.0)  # +4.0
 
@@ -187,7 +129,7 @@ class TestTags:
     @pytest.fixture
     def stem(self, tmp_path) -> Path:
         copy = tmp_path / "Song---abcdefghijk---nonvocal.m4a"
-        shutil.copy(FIXTURE, copy)
+        shutil.copy(DATA / "tiny.m4a", copy)
         return copy
 
     def test_untagged_stem_reads_as_unmeasured(self, stem):
