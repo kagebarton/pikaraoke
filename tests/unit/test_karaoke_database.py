@@ -134,6 +134,109 @@ class TestUpdatePaths:
         assert paths == {"/new/a.mp4", "/new/b.mp4"}
 
 
+class TestPopularity:
+    def test_set_get_round_trip(self, db):
+        db.insert_songs([_song("/songs/a---aaaaaaaaaaa.mp4", youtube_id="aaaaaaaaaaa")])
+        db.set_popularity("/songs/a---aaaaaaaaaaa.mp4", 83_030_612)
+        assert db.get_popularity() == {"/songs/a---aaaaaaaaaaa.mp4": 83_030_612}
+
+    def test_get_skips_songs_without_a_count(self, db):
+        db.insert_songs([_song("/songs/a.mp4", youtube_id="aaaaaaaaaaa")])
+        assert db.get_popularity() == {}
+
+    def test_missing_lists_songs_with_an_id_and_no_count(self, db):
+        db.insert_songs(
+            [
+                _song("/songs/open.mp4", youtube_id="aaaaaaaaaaa"),
+                _song("/songs/filled.mp4", youtube_id="bbbbbbbbbbb"),
+                _song("/songs/no-id.mp4"),
+            ]
+        )
+        db.set_popularity("/songs/filled.mp4", 5)
+        assert db.get_paths_missing_popularity() == ["/songs/open.mp4"]
+
+    def test_update_path_carries_the_count(self, db):
+        db.insert_songs([_song("/songs/old.mp4", youtube_id="aaaaaaaaaaa")])
+        db.set_popularity("/songs/old.mp4", 7)
+        db.update_path("/songs/old.mp4", "/songs/new.mp4")
+        assert db.get_popularity() == {"/songs/new.mp4": 7}
+        assert db.get_paths_missing_popularity() == []
+
+
+class TestViewCountColumn:
+    """A database without view_count gains it and keeps its rows."""
+
+    def _make_v2_db(self, db_path: str) -> None:
+        """A database as the v2 code left it: the pipeline columns, no view_count."""
+        conn = sqlite3.connect(db_path)
+        conn.executescript(
+            """
+            CREATE TABLE songs (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                file_path TEXT UNIQUE NOT NULL,
+                youtube_id TEXT,
+                format TEXT NOT NULL,
+                artist TEXT,
+                title TEXT,
+                variant TEXT,
+                year INTEGER,
+                genre TEXT,
+                metadata_status TEXT DEFAULT 'pending',
+                enrichment_attempts INTEGER DEFAULT 0,
+                last_enrichment_attempt TEXT,
+                loudnorm_offset_db REAL,
+                pipeline_state TEXT NOT NULL DEFAULT 'skipped',
+                created_at TEXT DEFAULT CURRENT_TIMESTAMP,
+                updated_at TEXT DEFAULT CURRENT_TIMESTAMP
+            );
+            CREATE TABLE metadata (key TEXT PRIMARY KEY, value TEXT);
+            """
+        )
+        conn.execute(
+            "INSERT INTO songs (file_path, youtube_id, format, pipeline_state) "
+            "VALUES ('/songs/old.mp4', 'aaaaaaaaaaa', 'mp4', 'ready')"
+        )
+        conn.execute("PRAGMA user_version = 2")
+        conn.commit()
+        conn.close()
+
+    def test_migration_adds_the_column_and_keeps_rows(self, tmp_path):
+        db_path = str(tmp_path / "v2.db")
+        self._make_v2_db(db_path)
+        db = KaraokeDatabase(db_path)
+        cols = {row[1] for row in db._conn.execute("PRAGMA table_info(songs)")}
+        assert "view_count" in cols
+        assert db.get_all_song_paths() == ["/songs/old.mp4"]
+        assert db.get_pipeline_state("/songs/old.mp4") == "ready"
+        assert db.get_paths_missing_popularity() == ["/songs/old.mp4"]
+        db.close()
+
+    def test_a_v3_database_without_the_column_gets_it(self, tmp_path):
+        """A database another branch moved to version 3 still gains the column."""
+        db_path = str(tmp_path / "v3.db")
+        self._make_v2_db(db_path)
+        conn = sqlite3.connect(db_path)
+        conn.execute("PRAGMA user_version = 3")
+        conn.commit()
+        conn.close()
+        db = KaraokeDatabase(db_path)
+        cols = {row[1] for row in db._conn.execute("PRAGMA table_info(songs)")}
+        assert "view_count" in cols
+        db.close()
+
+    def test_fresh_database_has_the_column(self, db):
+        cols = {row[1] for row in db._conn.execute("PRAGMA table_info(songs)")}
+        assert "view_count" in cols
+
+    def test_migration_is_idempotent(self, tmp_path):
+        db_path = str(tmp_path / "v2.db")
+        self._make_v2_db(db_path)
+        KaraokeDatabase(db_path).close()
+        db = KaraokeDatabase(db_path)
+        assert db.get_all_song_paths() == ["/songs/old.mp4"]
+        db.close()
+
+
 class TestMetadata:
     def test_get_returns_none_when_unset(self, db):
         assert db.get_metadata("nonexistent") is None

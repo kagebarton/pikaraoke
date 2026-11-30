@@ -447,6 +447,46 @@ def _parse_lookup_print(stdout: bytes) -> tuple[str | None, float | None]:
     return stream_url, duration_s
 
 
+def fetch_popularity(video_id: str) -> int | None:
+    """A video's view count, from one metadata-only yt-dlp call.
+
+    None, with a warning in the log, when yt-dlp fails, times out, can't be run, or prints
+    ``NA`` (a deleted or private video exits 0 and prints ``NA``).
+    No proxy, the same as search and :func:`lookup_video`.
+    """
+    video_url = f"https://www.youtube.com/watch?v={video_id}"
+    cmd = (
+        yt_dlp_cmd
+        + [
+            "--skip-download",
+            "--ignore-no-formats-error",
+            "--no-warnings",
+            "--print",
+            "%(view_count)s",
+        ]
+        + _impersonate_args()
+        + [video_url]
+    )
+    try:
+        result = subprocess.run(cmd, capture_output=True, timeout=30)
+    except subprocess.TimeoutExpired:
+        logging.warning(f"yt-dlp popularity lookup timed out for {video_id}")
+        return None
+    except OSError as e:
+        logging.warning(f"Could not run yt-dlp for the popularity of {video_id}: {e}")
+        return None
+    if result.returncode != 0:
+        stderr = result.stderr.decode("utf-8", "ignore").strip()
+        logging.warning(f"yt-dlp popularity lookup failed for {video_id}: {stderr}")
+        return None
+    printed = result.stdout.decode("utf-8", "ignore").strip()
+    try:
+        return int(printed)
+    except ValueError:  # "NA"
+        logging.warning(f"No view count for {video_id}: {printed!r}")
+        return None
+
+
 # Canonical name for the selected real-ASR track. The ``.en.asr.json3`` suffix
 # is distinct from ``.en.srt`` / ``.srt`` so SRT discovery never mistakes it for
 # a manual caption.
