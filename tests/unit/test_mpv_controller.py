@@ -280,9 +280,10 @@ def test_build_filter_single_stem_no_normalization():
     assert MpvController.build_filter(1.0) == f"[aid1]rubberband@rb=pitch=1.0:{_RB_FULLMIX}[ao]"
 
 
-def test_build_filter_single_stem_applies_normalization_volume():
+def test_build_filter_single_stem_ignores_normalization():
+    """Only the stem remix is normalized; a song without stems plays as it is."""
     f = MpvController.build_filter(1.0, normalization_db=-3.5)
-    assert f == f"[aid1]rubberband@rb=pitch=1.0:{_RB_FULLMIX}[pre];[pre]volume=-3.5dB[ao]"
+    assert f == f"[aid1]rubberband@rb=pitch=1.0:{_RB_FULLMIX}[ao]"
 
 
 def test_build_filter_dual_stem_graph():

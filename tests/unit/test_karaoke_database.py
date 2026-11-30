@@ -38,7 +38,7 @@ class TestInit:
 
     def test_user_version(self, db):
         ver = db._conn.execute("PRAGMA user_version").fetchone()[0]
-        assert ver == 2
+        assert ver == 3
 
     def test_songs_table_exists(self, db):
         tables = {
@@ -198,29 +198,7 @@ class TestUnicodeFilenames:
 
 
 class TestPipelineColumns:
-    """Tests for set/get_loudnorm_offset and set/get_pipeline_state."""
-
-    def test_set_and_get_loudnorm_offset(self, db):
-        db.insert_songs([_song("/songs/t.mp4")])
-        db.set_loudnorm_offset("/songs/t.mp4", -3.5)
-        assert db.get_loudnorm_offset("/songs/t.mp4") == pytest.approx(-3.5)
-
-    def test_get_loudnorm_offset_none_when_unset(self, db):
-        db.insert_songs([_song("/songs/t.mp4")])
-        assert db.get_loudnorm_offset("/songs/t.mp4") is None
-
-    def test_get_loudnorm_offset_none_for_missing_song(self, db):
-        assert db.get_loudnorm_offset("/songs/nonexistent.mp4") is None
-
-    def test_loudnorm_offset_persists_after_reopen(self, tmp_path):
-        path = str(tmp_path / "reopen.db")
-        db1 = KaraokeDatabase(path)
-        db1.insert_songs([_song("/songs/t.mp4")])
-        db1.set_loudnorm_offset("/songs/t.mp4", -1.25)
-        db1.close()
-        db2 = KaraokeDatabase(path)
-        assert db2.get_loudnorm_offset("/songs/t.mp4") == pytest.approx(-1.25)
-        db2.close()
+    """Tests for set/get_pipeline_state."""
 
     def test_set_and_get_pipeline_state(self, db):
         db.insert_songs([_song("/songs/t.mp4")])
@@ -269,7 +247,7 @@ class TestV2Migration:
     """Verify the v1 → v2 migration path is correct and idempotent."""
 
     def _make_v1_db(self, db_path: str) -> None:
-        """Create a v1 database: full v1 column set, no loudnorm_offset_db or pipeline_state."""
+        """Create a v1 database: full v1 column set, no pipeline_state."""
         conn = sqlite3.connect(db_path)
         conn.executescript(
             """
@@ -316,7 +294,6 @@ class TestV2Migration:
         self._make_v1_db(db_path)
         db = KaraokeDatabase(db_path)
         cols = {row[1] for row in db._conn.execute("PRAGMA table_info(songs)")}
-        assert "loudnorm_offset_db" in cols
         assert "pipeline_state" in cols
         db.close()
 
@@ -325,7 +302,6 @@ class TestV2Migration:
         self._make_v1_db(db_path)
         db = KaraokeDatabase(db_path)
         assert db.get_pipeline_state("/songs/old.mp4") == "skipped"
-        assert db.get_loudnorm_offset("/songs/old.mp4") is None
         db.close()
 
     def test_migration_bumps_user_version(self, tmp_path):
@@ -333,7 +309,7 @@ class TestV2Migration:
         self._make_v1_db(db_path)
         db = KaraokeDatabase(db_path)
         ver = db._conn.execute("PRAGMA user_version").fetchone()[0]
-        assert ver == 2
+        assert ver == 3
         db.close()
 
     def test_migration_is_idempotent(self, tmp_path):
@@ -346,3 +322,76 @@ class TestV2Migration:
         db2 = KaraokeDatabase(db_path)
         assert db2.get_pipeline_state("/songs/old.mp4") == "skipped"
         db2.close()
+
+
+class TestV3Migration:
+    """The stored loudnorm offset is gone: loudness lives in the backing stem's tags."""
+
+    @staticmethod
+    def _make_v2_db(db_path: str) -> None:
+        """A v2 database as shipped: pipeline_state and the loudnorm_offset_db column."""
+        conn = sqlite3.connect(db_path)
+        conn.executescript(
+            """
+            CREATE TABLE songs (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                file_path TEXT UNIQUE NOT NULL,
+                youtube_id TEXT,
+                format TEXT NOT NULL,
+                artist TEXT,
+                title TEXT,
+                variant TEXT,
+                year INTEGER,
+                genre TEXT,
+                metadata_status TEXT DEFAULT 'pending',
+                enrichment_attempts INTEGER DEFAULT 0,
+                last_enrichment_attempt TEXT,
+                loudnorm_offset_db REAL,
+                pipeline_state TEXT NOT NULL DEFAULT 'skipped',
+                created_at TEXT DEFAULT CURRENT_TIMESTAMP,
+                updated_at TEXT DEFAULT CURRENT_TIMESTAMP
+            );
+            CREATE INDEX idx_artist ON songs(artist);
+            CREATE TABLE metadata (key TEXT PRIMARY KEY, value TEXT);
+            """
+        )
+        conn.execute(
+            "INSERT INTO songs (file_path, format, loudnorm_offset_db, pipeline_state)"
+            " VALUES ('/songs/shipped.mp4', 'mp4', -2.39, 'ready')"
+        )
+        conn.execute("PRAGMA user_version = 2")
+        conn.commit()
+        conn.close()
+
+    @staticmethod
+    def _columns(db: KaraokeDatabase) -> set[str]:
+        return {row[1] for row in db._conn.execute("PRAGMA table_info(songs)")}
+
+    def test_the_column_is_dropped_and_the_rows_kept(self, tmp_path):
+        db_path = str(tmp_path / "v2.db")
+        self._make_v2_db(db_path)
+
+        db = KaraokeDatabase(db_path)
+
+        assert "loudnorm_offset_db" not in self._columns(db)
+        assert db.get_all_song_paths() == ["/songs/shipped.mp4"]
+        assert db.get_pipeline_state("/songs/shipped.mp4") == "ready"
+        assert db._conn.execute("PRAGMA user_version").fetchone()[0] == 3
+        db.close()
+
+    def test_a_fresh_database_never_has_the_column(self, tmp_path):
+        db = KaraokeDatabase(str(tmp_path / "fresh.db"))
+
+        assert "loudnorm_offset_db" not in self._columns(db)
+        assert db._conn.execute("PRAGMA user_version").fetchone()[0] == 3
+        db.close()
+
+    def test_reopening_a_migrated_database_is_a_no_op(self, tmp_path):
+        db_path = str(tmp_path / "v2.db")
+        self._make_v2_db(db_path)
+        KaraokeDatabase(db_path).close()
+
+        db = KaraokeDatabase(db_path)
+
+        assert db.get_pipeline_state("/songs/shipped.mp4") == "ready"
+        db.close()

@@ -185,11 +185,11 @@ class TestPhaseCallback:
         phases = []
         stages = [
             RecordingStage("s0", [], hook=_emit_phase(Phase.EXTRACT)),
-            RecordingStage("s1", [], hook=_emit_phase(Phase.LOUDNORM)),
+            RecordingStage("s1", [], hook=_emit_phase(Phase.LOUDNESS)),
         ]
         orch = _make_orch(stages, on_stage_change=phases.append)
         orch.run(song)
-        assert phases == ["extract", "loudnorm"]
+        assert phases == ["extract", "loudness"]
 
     def test_no_callback_is_safe(self, song):
         # A stage that opens an activity must not crash when on_stage_change

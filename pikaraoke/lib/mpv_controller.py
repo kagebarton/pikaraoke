@@ -773,10 +773,13 @@ class MpvController:
     ) -> str:
         """Build the lavfi-complex string for single-stem or dual-stem playback.
 
-        Single-stem: [aid1] -> rubberband(_RB_FULLMIX) -> volume(norm) -> [ao]
+        Single-stem: [aid1] -> rubberband(_RB_FULLMIX) -> [ao]
         Dual-stem:   [aid2] -> volume(vocal) -> rubberband(_RB_VOCAL) -> [vocal];
                      [aid3] -> volume(1.0) -> rubberband(_RB_NONVOCAL) -> [nonvocal];
                      amix -> volume(norm) -> [ao]
+
+        ``normalization_db`` is the stem remix's gain (see stem_loudness.gain_db); a
+        song without stems plays un-normalized.
 
         Vocal volume is baked into the graph; set_vocal_volume() rebuilds it on
         change. There is no live ZMQ channel, so the graph stays portable to
@@ -801,13 +804,6 @@ class MpvController:
                 f"{amix_out}"
             )
 
-        # Single-stem branch
-        if normalization_db is not None:
-            norm_str = f"{normalization_db}dB"
-            return (
-                f"[aid1]rubberband@rb=pitch={pitch}:{_RB_FULLMIX}"
-                f"[pre];[pre]volume={norm_str}[ao]"
-            )
         return f"[aid1]rubberband@rb=pitch={pitch}:{_RB_FULLMIX}[ao]"
 
     # ── Volume (Audio Server Abstraction) ──────────────────────────────────────

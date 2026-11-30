@@ -3,7 +3,7 @@
 Delegates all execution to ``pikaraoke.pipeline.PipelineOrchestrator`` and
 keeps the same public API that ``PipelineTracker`` and ``karaoke.py`` depend
 on.  The old 3-step inline pipeline (extract → stem → transcode) is replaced
-by a 5-stage pipeline (extract → loudnorm → stem → transcode → lyric_align)
+by a staged pipeline (extract → stem → transcode → loudness → lyric_align)
 with phase-targeted cancellation.
 """
 
@@ -45,7 +45,6 @@ from pikaraoke.pipeline.stages.base import BaseStage
 from pikaraoke.pipeline.stages.ffmpeg_extract import FFmpegExtractStage
 from pikaraoke.pipeline.stages.ffmpeg_transcode import FFmpegTranscodeStage
 from pikaraoke.pipeline.stages.loudness_measure import StemLoudnessStage
-from pikaraoke.pipeline.stages.loudnorm_analyze import LoudnormAnalyzeStage
 from pikaraoke.pipeline.stages.lyric_align import LyricAlignStage
 from pikaraoke.pipeline.stages.lyrics_fetch import LyricsFetchStage
 from pikaraoke.pipeline.stages.stem_separation import StemSeparationStage
@@ -191,7 +190,7 @@ class ProcessingManager:
     """Orchestrates pipeline processing with surgical cancellation.
 
     Runs a real-thread orchestrator loop that delegates each song through
-    the 5-stage pipeline (extract → loudnorm → stem → transcode → lyric_align)
+    the staged pipeline (extract → stem → transcode → loudness → lyric_align)
     via ``PipelineOrchestrator``.  ``cancel_active()`` targets the current
     activity scope (FFmpeg Popen or model worker) via
     ``CancelToken.cancel()``, so the model stays loaded unless cancel lands
@@ -299,7 +298,6 @@ class ProcessingManager:
             PreparePtyStage(self._pty_slave_fd),
             LyricsFetchStage(self._genius, self._config),
             FFmpegExtractStage(self._config),
-            LoudnormAnalyzeStage(self._config),
             StemSeparationStage(self._stem_worker),
             FFmpegTranscodeStage(self._config),
             StemLoudnessStage(self._config),
@@ -704,14 +702,7 @@ class ProcessingManager:
             self._report_cancelled(song_path)
             return False
 
-        # Persist loudnorm offset and ready state
-        offset = ctx.artifacts.get("loudnorm_target_offset")
         if self._song_manager is not None:
-            if offset is not None:
-                try:
-                    self._song_manager.set_loudnorm_offset(song_path, float(offset))
-                except Exception as e:
-                    logging.warning(f"Failed to persist loudnorm offset for {song_path}: {e}")
             self._song_manager.set_pipeline_state(song_path, "ready")
 
         if regen is not None:

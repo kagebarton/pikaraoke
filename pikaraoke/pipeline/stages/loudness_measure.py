@@ -38,7 +38,7 @@ class StemLoudnessStage(BaseStage):
         cmd = measure_command(vocal, nonvocal, self._config.ffmpeg_threads)
         logger.info(f"[{self.name}] Measuring loudness of: {nonvocal.name}")
         try:
-            stderr = run_ffmpeg(cmd, ctx, Phase.LOUDNORM, capture_stderr=True)
+            stderr = run_ffmpeg(cmd, ctx, Phase.LOUDNESS, capture_stderr=True)
             write_tag(nonvocal, parse_summaries(stderr))
         except (RuntimeError, OSError) as exc:  # not PipelineCancelled: a cancel must propagate
             logger.warning(f"[{self.name}] Left {nonvocal.name} unmeasured for the sweep: {exc}")

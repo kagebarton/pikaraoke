@@ -506,7 +506,7 @@ class TestProcessSongSuccess:
 
     def test_success_emits_processing_complete(self, events, preferences, mock_orchestrator):
         ctx = MagicMock(spec=StageContext)
-        ctx.artifacts = {"loudnorm_target_offset": "-3.2", "lyric_method": "genius+walk"}
+        ctx.artifacts = {"lyric_method": "genius+walk"}
         mock_orchestrator.join.return_value = ctx
 
         sm = MagicMock()
@@ -524,7 +524,7 @@ class TestProcessSongSuccess:
 
     def test_success_sets_pipeline_state_ready(self, events, preferences, mock_orchestrator):
         ctx = MagicMock(spec=StageContext)
-        ctx.artifacts = {"loudnorm_target_offset": "-3.2"}
+        ctx.artifacts = {}
         mock_orchestrator.join.return_value = ctx
 
         sm = MagicMock()
@@ -533,36 +533,6 @@ class TestProcessSongSuccess:
         mgr._orchestrator = mock_orchestrator
         mgr._process_song("/songs/Song---abc123.mp4")
 
-        sm.set_pipeline_state.assert_called_once_with("/songs/Song---abc123.mp4", "ready")
-
-    def test_success_persists_loudnorm_offset(self, events, preferences, mock_orchestrator):
-        ctx = MagicMock(spec=StageContext)
-        ctx.artifacts = {"loudnorm_target_offset": "-3.2"}
-        mock_orchestrator.join.return_value = ctx
-
-        sm = MagicMock()
-        sm.get_pipeline_state.return_value = "pending"
-        mgr = ProcessingManager(events=events, preferences=preferences, song_manager=sm)
-        mgr._orchestrator = mock_orchestrator
-        mgr._process_song("/songs/Song---abc123.mp4")
-
-        sm.set_loudnorm_offset.assert_called_once_with("/songs/Song---abc123.mp4", -3.2)
-
-    def test_success_without_loudnorm_offset_skips_set_loudnorm(
-        self, events, preferences, mock_orchestrator
-    ):
-        """When loudnorm_target_offset is absent, set_loudnorm_offset must not be called."""
-        ctx = MagicMock(spec=StageContext)
-        ctx.artifacts = {}  # no offset key
-        mock_orchestrator.join.return_value = ctx
-
-        sm = MagicMock()
-        sm.get_pipeline_state.return_value = "pending"
-        mgr = ProcessingManager(events=events, preferences=preferences, song_manager=sm)
-        mgr._orchestrator = mock_orchestrator
-        mgr._process_song("/songs/Song---abc123.mp4")
-
-        sm.set_loudnorm_offset.assert_not_called()
         sm.set_pipeline_state.assert_called_once_with("/songs/Song---abc123.mp4", "ready")
 
     def test_success_sets_active_job(self, events, preferences, mock_orchestrator):
@@ -1068,7 +1038,7 @@ class TestProcessRegen:
         regen = _regen_job(tmp_path)
         path = str(regen.song.song_path)
         ctx = MagicMock(spec=StageContext)
-        ctx.artifacts = {"loudnorm_target_offset": "-2.5", "lyric_method": "genius+joint"}
+        ctx.artifacts = {"lyric_method": "genius+joint"}
         mock_orchestrator.join.return_value = ctx
         finish = MagicMock()
         monkeypatch.setattr(pm, "finish_regen_job", finish)
@@ -1079,7 +1049,6 @@ class TestProcessRegen:
         self._run(events, preferences, mock_orchestrator, tmp_path, regen, sm)
 
         sm.set_pipeline_state.assert_called_once_with(path, "ready")
-        sm.set_loudnorm_offset.assert_called_once_with(path, -2.5)
         finish.assert_called_once_with(regen.song.song_path, "genius+joint")
         assert done == [{"song_path": path, "lyric_method": "genius+joint"}]
 

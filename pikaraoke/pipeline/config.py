@@ -181,11 +181,6 @@ class PipelineConfig:
     # --- Intermediate files directory ---
     intermediate_dir: str = ""  # Empty = system temp dir; adapter resolves via get_temp_directory()
 
-    # --- Loudnorm targets ---
-    loudnorm_target_i: float = -24.0  # Target integrated loudness (LUFS)
-    loudnorm_target_tp: float = -2.0  # Target true peak (dBTP)
-    loudnorm_target_lra: float = 7.0  # Target loudness range (LU)
-
     # --- Whisper alignment options ---
     whisper: WhisperModelConfig = field(default_factory=WhisperModelConfig)
 

@@ -56,9 +56,7 @@ from pikaraoke.pipeline.stages.ffmpeg_transcode import (  # noqa: E402
     FFmpegTranscodeStage,
 )
 from pikaraoke.pipeline.stages.load_vocal import LoadVocalFromM4aStage  # noqa: E402
-from pikaraoke.pipeline.stages.loudnorm_analyze import (  # noqa: E402
-    LoudnormAnalyzeStage,
-)
+from pikaraoke.pipeline.stages.loudness_measure import StemLoudnessStage  # noqa: E402
 from pikaraoke.pipeline.stages.lyric_align import LyricAlignStage  # noqa: E402
 from pikaraoke.pipeline.stages.stem_separation import StemSeparationStage  # noqa: E402
 from pikaraoke.pipeline.workers.stem_worker import StemWorker  # noqa: E402
@@ -309,9 +307,9 @@ def build_stages_for(missing: set[str], whisper, config: PipelineConfig, stem_wo
     stages = []
     if needs_stems:
         stages.append(FFmpegExtractStage(config))
-        stages.append(LoudnormAnalyzeStage(config))
         stages.append(StemSeparationStage(stem_worker))
         stages.append(FFmpegTranscodeStage(config))
+        stages.append(StemLoudnessStage(config))
     elif needs_lyric:
         stages.append(LoadVocalFromM4aStage())
     if needs_lyric:
