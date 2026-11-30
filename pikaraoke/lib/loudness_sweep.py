@@ -53,7 +53,11 @@ class LoudnessSweep:
             try:
                 while self._again.is_set():
                     self._again.clear()
-                    self._log(self.sweep())
+                    try:
+                        self._log(self.sweep())
+                    # The thread's boundary: log it, and still sweep again if a start() asked.
+                    except Exception:  # pylint: disable=broad-exception-caught
+                        logger.exception("Loudness sweep stopped early")
             finally:
                 self._running.release()
             # A start() between the last check and the release found the lock still taken.

@@ -11,12 +11,14 @@ The three measurements describe the stem *pair*, so they live on the backing fil
 stored, not the gain, so changing the target never re-measures.
 """
 
+import glob
 import logging
 import os
 import re
 import shutil
 import subprocess
 import tempfile
+import time
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -35,6 +37,8 @@ LOUDNESS_TARGET_RANGE = (-30.0, -20.0)
 MIX_REFERENCE_VOCAL = 0.5
 # A single-thread decode of a long song takes seconds; past this the drive has stalled.
 MEASURE_TIMEOUT_S = 300
+# A tag write's copy older than this was left by a write that never finished (a kill, a power cut).
+STALE_COPY_S = 3600
 
 _TAG_PREFIX = "----:com.pikaraoke:"
 _BACKING_TAG = f"{_TAG_PREFIX}backing_lufs"
@@ -183,11 +187,13 @@ def write_tag(nonvocal: Path, values: StemLoudness) -> None:
     The tags go on a copy that then replaces the original, so a crash keeps the
     old stem. The copy sits beside the stem, not in ``get_temp_directory()``,
     because ``os.replace`` cannot cross filesystems (a library on another drive).
-    Its name is unique, so two writers (the app and a script) never share it.
+    Its name is unique, so two writers (the app and a script) never share it,
+    and a stale one an earlier write left behind is removed first.
 
     Raises:
         OSError, MutagenError: the copy could not be made, tagged or moved into place.
     """
+    _remove_stale_copies(nonvocal)
     fd, name = tempfile.mkstemp(prefix=f".{nonvocal.name}.", suffix=".tagging", dir=nonvocal.parent)
     os.close(fd)
     copy = Path(name)
@@ -206,3 +212,19 @@ def write_tag(nonvocal: Path, values: StemLoudness) -> None:
         os.replace(copy, nonvocal)
     finally:
         copy.unlink(missing_ok=True)  # gone already after a successful replace
+
+
+def _remove_stale_copies(nonvocal: Path) -> None:
+    """Delete copies of ``nonvocal`` that interrupted tag writes left beside it.
+
+    Age goes by ctime: ``copy2`` gives the copy the stem's old mtime, but its
+    creation (Windows) or last metadata change (Linux) is the write's own.
+    """
+    pattern = glob.escape(f".{nonvocal.name}.") + "*.tagging"
+    for copy in nonvocal.parent.glob(pattern):
+        try:
+            if time.time() - copy.stat().st_ctime > STALE_COPY_S:
+                copy.unlink()
+                logger.info(f"Removed a stale tagging copy: {copy.name}")
+        except OSError as exc:  # gone already, or another writer's
+            logger.warning(f"Cannot remove {copy.name}: {exc}")
