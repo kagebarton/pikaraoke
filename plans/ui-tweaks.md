@@ -393,6 +393,64 @@ Nav bar boxes on Queue (left, top, width, height in px):
 | 360 x 640 | guest  | 5, 5, 350, 52  | 15, 5, 44, 52 | 24, 19, 24, 24 | 224, 5, 85, 52 | 309, 11, 40, 40 | 30 / relative |
 | 360 x 640 | admin  | 5, 5, 350, 52  | 15, 5, 44, 52 | 24, 19, 24, 24 | 235, 5, 74, 52 | 309, 11, 40, 40 | 30 / relative |
 
+### Phase 1 (2026-11-30, Sonnet; code `9f437935`)
+
+Tests: `tests/unit/test_home_page.py` + `tests/unit/test_singer_page.py`, 13 passed. Pre-commit
+clean on the five files. Not run: the full suite (Phase 6).
+
+ui-check: instance on port 5671 from this worktree (`FAKE_JOB_S=5`, `admin_password = pw`),
+412 x 915 phone context (`is_mobile`, `has_touch`, scale 2). Three guests joined through
+`POST /singer` ("Singer", "Other", "Admin" with the `admin=pw` cookie); "Singer" queued the song
+that played. The admin paused and resumed through `/pause` with the `admin=pw` cookie.
+Scripts and raw output: `/tmp/claude-1000/-home-ken-pikaraoke/52552acf-2a19-401a-a1cb-d49c743d234c/scratchpad/`
+(`check_bars.py` and `check_bars.out`, `check_empty.py` and `check_empty.out`, `check_restart.py`
+and `check_restart.out`).
+
+One song playing; the same reading for all three viewers (singer, other guest, admin) on every
+path. Home: `#np-bars`, 40 x 23, no class. Queue: `.qp-now-bars` inside the Now card, 32 x 18.
+
+| State                    | Home full load | Home after SPA move | Queue after SPA move |
+| ------------------------ | -------------- | ------------------- | -------------------- |
+| playing                  | gif            | gif                 | gif                  |
+| paused by admin          | png            | png                 | png                  |
+| resumed by admin         | gif            | gif                 | gif                  |
+
+Live push, "Other" guest's page left open (no reload):
+
+| Page  | Playing | After admin pause | After admin resume |
+| ----- | ------- | ----------------- | ------------------ |
+| Home  | gif     | png               | gif                |
+| Queue | gif     | png               | gif                |
+
+Nothing playing (queue cleared, song skipped, 3 s of no `now_playing`), three fresh guests
+("Singer2", "Other2", "Admin2"): Home `#np-bars` hidden (0 x 0, `src` still the gif) on a full
+load and after an SPA move; Queue has no Now card. Live, "Live" on Home: hidden before a song,
+visible 40 x 23 gif once it played, Queue's card present (gif) while it played and gone 2.5 s
+after `/skip`, Home hidden again after. Page errors, all pages: none.
+
+First run of the nothing-playing step raced the next song's countdown: after the skips
+`now_playing` was empty on the server, then song 2 started between the singer's and the admin's
+readings (admin: visible, Queue gif). Redone above with the queue cleared first.
+
+Gif across a redraw (Chrome headless, element screenshots; frame = md5 prefix of the shot).
+Headless paints the animation only when a screenshot forces a frame, so canvas sampling saw one
+frame in 575 samples and was dropped. The probe redrew at 14 random points in the gif's 1 s loop
+(10 frames of 100 ms), by `window.queuePage_render()` on Queue and `showPaused(false)` on Home
+(which sets `src` to the URL it already has):
+
+| Page  | Frames seen before the redraw | Distinct frames right after | Right after equals before |
+| ----- | ----------------------------- | --------------------------- | ------------------------- |
+| Queue | 5                             | 1 (`1eee50`)                | 1 of 14                   |
+| Home  | 6                             | 1 (`f7555c`)                | 3 of 14                   |
+
+A real second enqueue while a song played (Queue page open, 9 s watched): one `MutationObserver`
+record on `#queue-now`, at page ms 11610, against an enqueue sent just after page ms 11572.
+What pushes `now_playing` (grep, then the function names read): `update_now_playing_socket()` from
+`transpose_current`, `volume_change`, `set_subtitle_delay`, `set_vocal_volume`, `set_sub_mode`,
+`restart`, `reset_now_playing` and the preferences reset; `now_playing_update` events at
+`playback_controller.py` 376, 492, 509, 519, 531 (functions not read); a connect
+(`socket_events.py` 24). How often they fire during a song was not measured.
+
 ## Plan log
 
 | Date       | Commit     | Step                                                                  |
@@ -403,3 +461,4 @@ Nav bar boxes on Queue (left, top, width, height in px):
 | 2026-11-23 | `d0b13a34` | Ken: the (i) sits near the bar's right edge.                          |
 | 2026-11-30 | `754da251` | Ken: adds items 5-7 from open issues; no "in queue" marker.           |
 | 2026-11-30 | -          | Phase 0: rebased onto `dev` `1507d29f`; bars checked; spec written.   |
+| 2026-11-30 | `9f437935` | Phase 1 (item 1): bars for every viewer on Home and on Queue's card.  |
