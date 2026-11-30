@@ -713,7 +713,7 @@ Record: `plans/queue-hold.md` on tag `archive/queue_hold`, the manual checks row
   (`b29f83e2`, with `test_processing_page.py`'s `get()` changed to match; from
   `archive/processing_phone`).
 
-- **The first page's own styles stay on every page tapped to after it.** On an SPA move,
+- ~~**The first page's own styles stay on every page tapped to after it.** On an SPA move,
   `injectInlineStyles` (`static/spa-navigation.js`) removes only the `<style>` elements it
   added (`data-spa-injected`). The page-level styles that came with the full load (its
   `{% block styles %}`) are never removed, so they apply to every page reached by tapping
@@ -723,7 +723,10 @@ Record: `plans/queue-hold.md` on tag `archive/queue_hold`, the manual checks row
   loaded first leaks the same way. A fix must keep `base.html`'s shared `<style>` in place;
   not designed. Found 2026-11-24 in the `browse_phone` Phase 1 ui-check (`title_gap`);
   record: `plans/browse-phone.md` Results log on tag `archive/browse_phone`, the judge row.
-  Not ruled.
+  Not ruled.~~
+  Fixed 2026-11-30, on `dev` as `0de7f1cc`: `base.html`'s shared CSS moved to `custom.css`, and
+  the SPA marks the first page's head styles at init and drops them on the first tap away.
+  Record: `plans/ui-tweaks.md` on tag `archive/ui_tweaks`, Phase 5.
 
 - **On an SPA move the new page shows before its own styles arrive.** `navigateTo`
   (`static/spa-navigation.js`) swaps in the new page's markup first, then waits for
@@ -732,7 +735,7 @@ Record: `plans/queue-hold.md` on tag `archive/queue_hold`, the manual checks row
   styles, so on a slow phone's first tap the page jumps once the styles land. Moving the
   style steps ahead of the swap is not two lines: `loadExternalResources` also loads the
   page's scripts, which must not run before the new markup is in. Found 2026-11-30 in the
-  `ui_tweaks` review (`1507d29f..474a80d4`); pre-existing. Not ruled.
+  `ui_tweaks` review (`1507d29f..474a80d4`, on tag `archive/ui_tweaks`); pre-existing. Not ruled.
 
 - **The song edit, rename and delete routes redirect to any `referrer`.** `routes/files.py`
   sends the browser to the request's `referrer` after the edit page, a rename and a delete,
@@ -984,7 +987,7 @@ Buttons, every page (Ken, 2026-11-18, drawn on the canvas; owner `singer_default
 
 The "Small gaps inside the v2 group" above were ruled 2026-11-18 (S1-S4 in `plans/queue-phone.md`).
 
-- **The brief flash after a tap is square, not rounded like the button.** Found by Ken on a
+- ~~**The brief flash after a tap is square, not rounded like the button.** Found by Ken on a
   phone during `now_playing_remote` Phase 2, 2026-11-23, on Now Playing's transport and
   stepper buttons (12 and 14 px corners). Not reproduced on a desktop. Probable cause, not
   confirmed: nothing in the repo sets `-webkit-tap-highlight-color`, so the phone browser
@@ -992,8 +995,11 @@ The "Small gaps inside the v2 group" above were ruled 2026-11-18 (S1-S4 in `plan
   rectangle. If so it hits every button on every page, not just Now Playing, so fix it once
   for all: transparent tap highlight in the shared stylesheet, plus a pressed look
   (`:active` tint) so a tap still shows. Confirm on Ken's phone (Chrome, Android). Ruled
-  2026-11-23: app-wide, not on `now_playing_remote`.
-- **Bring the yellow Now Playing animation back, and use it on Queue; pause stops it.**
+  2026-11-23: app-wide, not on `now_playing_remote`.~~
+  Fixed 2026-11-30, on `dev` as `5878b8d3`: the tap highlight is transparent app-wide and a tap
+  shows an `:active` tint instead. The square flash's cause was never seen in a desktop browser
+  (only Chrome on Android shows it). Record: `plans/ui-tweaks.md` on tag `archive/ui_tweaks`, Phase 4.
+- ~~**Bring the yellow Now Playing animation back, and use it on Queue; pause stops it.**
   Proposed by Ken 2026-11-23 after his `queue_phone` Phase 4 phone check. The rebuilt
   Now Playing screen (`now_playing_remote`) no longer shows the animated bars
   (`static/images/now-playing.gif`, still frame `now-playing.png` while paused; today only
@@ -1003,8 +1009,17 @@ The "Small gaps inside the v2 group" above were ruled 2026-11-18 (S1-S4 in `plan
   (3) pausing a song freezes it, so a pause gives visible feedback on both screens. One
   shared helper that picks gif or png from `is_paused` would serve both; Queue's `np`
   already carries `is_paused`. Not started: Queue landed on `dev` with the still bars.
-  Check the 60 px slot: the gif is 376 x 217, so about 32 px wide fits.
-- **Keep the top blue nav bar on screen while scrolling, on every page.** Proposed by Ken
+  Check the 60 px slot: the gif is 376 x 217, so about 32 px wide fits.~~
+  Fixed 2026-11-30, on `dev` as `265606dd`, `48fe3f36`: Now Playing and Queue's Now card show
+  the bars to every viewer, the still frame while paused, and Home's gif no longer restarts on
+  a push that leaves the song's state as it was. Queue's own restart is the next entry.
+  Record: `plans/ui-tweaks.md` on tag `archive/ui_tweaks`, Phase 1.
+- **Queue's now-playing bars restart from frame 0 whenever Queue redraws.** Any queue or
+  now-playing push rebuilds the Now card, so the gif starts over; Home's was fixed. Re-inserting
+  the same `<img>` does not help (measured); the fix would patch the card in place. Ken ruled
+  2026-11-30: leave it unless easy. Found in the `ui_tweaks` Phase 1 check; record: `plans/ui-tweaks.md`
+  on tag `archive/ui_tweaks`. Ruled: leave.
+- ~~**Keep the top blue nav bar on screen while scrolling, on every page.** Proposed by Ken
   2026-11-23 (`queue_phone` Phase 4), to match the BRB bar that stays at the bottom of
   Queue. `base.html` owns the navbar for all pages, so it is one change there (Bulma's
   `is-fixed-top` or `position: sticky; top: 0` on `.navbar`, with the burger menu open
@@ -1014,15 +1029,22 @@ The "Small gaps inside the v2 group" above were ruled 2026-11-18 (S1-S4 in `plan
   `dev`; named `.bp-pin` in `files.html` until 2026-11-27) is `position: sticky; top: 0`: a
   navbar kept on screen must push the pin's `top` down to the navbar's height, or the strip
   slides under it (Opus, 2026-11-24, `browse_phone` Phase 1 judge read). Browse and Search
-  share that one `.pin-top` since 2026-11-27, so one `top` serves both.
-- **One dark field style for every page.** `bulma-dark.css`'s `.input` stays white, so the
+  share that one `.pin-top` since 2026-11-27, so one `top` serves both.~~
+  Fixed 2026-11-30, on `dev` as `f5e9bbc7`, `e73e7d10`, `ba91de5c`, `358997c5`: the bar sticks
+  at its resting 5 px (`--page-gap`) on every page and `.pin-top` reads the same variable, so
+  Browse's and Search's strip sits under it. The phone page's spare scroll (`120vh`, from
+  upstream 2021) is gone with it. Record: `plans/ui-tweaks.md` on tag `archive/ui_tweaks`, Phases 3 and 7.
+- ~~**One dark field style for every page.** `bulma-dark.css`'s `.input` stays white, so the
   admin pages (edit, info, batch rename) and Processing's playlist box still show white
   fields on the dark theme. Search keeps its own dark-field rule (`search_phone` A8:
   `#search-input`, `#direct-download-url`, `#lyrics-custom-input` and the lyrics list, in
   `search.html`) because making the shared `.input` dark would restyle those pages at
   once. Moving the rule into the theme means checking each of them. Not ruled. Record:
-  "Not doing" in `plans/search-phone.md` on tag `archive/search_phone`.
-- **Browse's Queue button label turns light blue after a tap and can't be read on the
+  "Not doing" in `plans/search-phone.md` on tag `archive/search_phone`.~~
+  Fixed 2026-11-30, on `dev` as `b2f4c016`: the theme's inputs, textareas and selects are dark
+  on every page, and batch rename's green, amber and red states show as the border. Search's,
+  Queue's and Processing's copies of the fill are gone. Record: `plans/ui-tweaks.md` on tag `archive/ui_tweaks`, Phase 6.
+- ~~**Browse's Queue button label turns light blue after a tap and can't be read on the
   green.** Reported by Ken 2026-11-29 during the `tv_screens` Phase 6 session (the toast the
   tap raises is fine). The Queue slot is an `<a class="button is-success ...">` (`files.html`,
   `a.add-song-link`). Likely cause, read from the stylesheets and not yet seen in a browser:
@@ -1035,7 +1057,10 @@ The "Small gaps inside the v2 group" above were ruled 2026-11-18 (S1-S4 in `plan
   Info page's `is-primary` links, Processing's "Continue" and "Pick lyrics" links, and the
   Cancel links on the playlist, edit-words and repair pages. Fix shape: keep link colours off buttons (`a:not(.button)` and
   `a:not(.button):hover` in `bulma-dark.css`), then tap a Queue button on a phone to check.
-  Not ruled.
+  Not ruled.~~
+  Fixed 2026-11-30, on `dev` as `5878b8d3`: link colours skip buttons with
+  `a:where(:not(.button))`; the `a:not(.button)` named above was measured and turns the nav
+  teal. Record: `plans/ui-tweaks.md` on tag `archive/ui_tweaks`, Phase 4.
 
 ## Processing page: review findings (on `dev`)
 
