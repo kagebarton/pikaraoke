@@ -609,6 +609,14 @@ Batch rename, 360 x 640 admin, after the edit: no `#alpha-bar`; the bar at 5-57 
 0-52 at 128 (the end); no page errors. Console errors elsewhere: none, except the guest's Info page
 (two 403s, "Failed to fetch system stats"), as logged in Phase 2.
 
+Follow-up (Ken ruled option 1, same day; code below): `.pin-parent { min-height: 30vh }` under
+`max-width: 1088px` in `phone-rows.css`, on Search's content div, `#pr-root` and `#browse-page`.
+Same probes rerun on the empty pages (`check_sticky3.py`, `check_sticky5.py`, port 5698): Search,
+no results, 412 / 360: pin top 52 at scrollY 100, 150 and the end (183 / 128), input 64-108, element
+at the input is the input. Processing, no jobs: pin top 52 at 100, 150 and the end, toggle 64-112,
+element at it is the pin. Tests (`test_files_routes`, `test_singer_page`, `test_home_page`) and
+pre-commit clean on the four files (53 passed).
+
 ## Plan log
 
 | Date       | Commit     | Step                                                                  |
@@ -623,3 +631,4 @@ Batch rename, 360 x 640 admin, after the edit: no `#alpha-bar`; the bar at 5-57 
 | 2026-11-30 | `384211e7` | Home's bars no longer restart on a push; Queue's restart left as is. |
 | 2026-11-30 | `4df6beda` | Phase 2 (item 4): the (i) replaces the burger menu in the nav bar.    |
 | 2026-11-30 | `570c7a51` | Phase 3 (item 2): the nav bar sticks on every page; dead letter-bar CSS gone. |
+| 2026-11-30 | `ac3d972c` | Ken ruled option 1: a 30vh parent keeps strips under the bar on short pages. |
