@@ -519,6 +519,96 @@ Differences from the spec text: the old label's trailing `&nbsp;&nbsp;` (the men
 not carried over; no rule zeroes the `.navbar-item > i` 2 px right margin on `#info`, so the icon
 sits 11 px from the edge, not 10.
 
+### Phase 3 (2026-11-30, Sonnet; code `570c7a51`)
+
+Tests: `tests/unit/test_singer_page.py` + `tests/unit/test_home_page.py` (the two that render
+`base.html`), 13 passed; the phase has no test of its own (CSS only). Pre-commit clean on the three
+files. Not run: the full suite (Phase 6).
+
+Differences from the spec text: the batch-rename page's `#alpha-bar` was deleted, not moved. The
+live page (`/batch-song-renamer`, admin cookie, 360 x 640) has no `#alpha-bar` element; its HTML
+holds "alpha" twice, both the two CSS rules (lines 167 and 189 before the edit), and the
+`get-all-songs/1` fragment holds none. The markup was never in that template (`git log
+-S'id="alpha-bar"'` over it finds no commit; the rules arrived with upstream `405dc4fe`, and the
+element lived in `files.html` until `df3febaf` removed it). `.mobile-hide`, whose only rule sat in
+the same 500 px block, is used nowhere else in `pikaraoke/` (grep). Both rules and the block are
+gone; `phone-rows.css` and `base.html` are as specced.
+
+ui-check: instance on port 5697 from this worktree (`FAKE_JOB_S=600`, `admin_password = pw`), phone
+context (`is_mobile`, `has_touch`, scale 2), 412 x 915 and 360 x 640, joined through `POST
+/singer`, the admin with the `admin=pw` cookie. 30 copies of one library song were added to the
+instance's library (`Filler Artist NN`) so Browse and Processing have rows, and 12 songs were
+queued for processing (jobs wait, 600 s each). Queue: the guest had four songs queued. Scripts,
+output and screenshots: `/tmp/claude-1000/-home-ken-pikaraoke/525571b7-eb9b-488d-a7d1-337e940ee7eb/scratchpad/`
+(`check_sticky.py`/`.out`, `check_sticky2.py`/`.out`, `check_sticky3.py`/`.out`,
+`check_sticky4.py`/`.out`, `check_sticky5.py`/`.out` (port 5698, no jobs), `sticky_*.png`). The
+first script's BRB reading was wrong (it tested `offsetParent` on a fixed element); the Queue rows
+below are from the second script. Page scroll width equals the window width in every reading of
+the first two scripts (the later three did not read it).
+
+The bar, every page, both viewports, full load: at scrollY 0 it is at 5-57 px (top, bottom); at
+scrollY 150 and at the page's end it is at 0-52 px. Computed `position: sticky`, `top: 0px`,
+z-index 30 in every reading, and the element at the bar's centre is inside `.navbar` in every
+reading. Scroll range on pages with short content (Home, Queue, Search, Info): 183 px at 412 x 915
+and 128 px at 360 x 640 (the phone `min-height: 120vh`); Browse 1200 / 1475 (30 filler rows),
+Processing 232 / 507 (12 jobs), Queue 428 / 703 (16 queued songs).
+
+The pinned strip (`.pin-top`, computed `top: 52px` on all three pages), its top against the bar's
+bottom (52 px):
+
+| Page (viewport)               | scrollY 0 (bar 57) | scrollY 150       | scrollY 400     | page's end        |
+| ----------------------------- | ------------------ | ----------------- | --------------- | ----------------- |
+| Browse (412)                  | 130                | 52                | 52              | 52 (at 1200)      |
+| Browse (360)                  | 130                | 52                | 52              | 52 (at 1475)      |
+| Processing, 12 jobs (412)     | 130                | 52                | 52 (232 max)    | 52 (at 232)       |
+| Processing, 12 jobs (360)     | 130                | 52                | 52              | 52 (at 507)       |
+| Search, 25 synthetic rows (412) | 130              | 52                | 52              | 52 (at 972)       |
+| Search, 25 synthetic rows (360) | 130              | 52                | 52              | 52 (at 1247)      |
+| Browse letter with 2 songs (412 / 360) | 130       | -                 | -               | 52 / 52 (at 183 / 128) |
+
+The synthetic Search rows are 25 `li.sr-row` of 64 px appended to the pin's parent from the script
+(live search needs the network). The element just below the bar is inside `.pin-top` in every
+stuck reading.
+
+Pages whose pinned strip has a short parent (the strip sticks only inside its parent's box), pin
+top and the element at the strip's centre, 412 x 915 / 360 x 640:
+
+| Page, no rows                  | scrollY (412) | pin top (412) | box hidden at centre (412) | scrollY (360) | pin top (360) | box hidden at centre (360) |
+| ------------------------------ | ------------- | ------------- | -------------------------- | ------------- | ------------- | -------------------------- |
+| Search, no results (input 44 px)  | 100        | 52            | no                         | 100           | 52            | no                         |
+| Search, no results             | 150           | 24            | no                         | 128 (max)     | 46            | no                         |
+| Search, no results             | 183 (max)     | -9            | yes: navbar (input 3-47)   | -             | -             | -                          |
+| Processing, no jobs (toggle 48 px) | 100       | 52            | no                         | 100           | 52            | no                         |
+| Processing, no jobs            | 150           | 4             | yes: navbar (toggle 16-64) | 128 (max)     | 26            | no (toggle 38-86)          |
+| Processing, no jobs            | 183 (max)     | -29           | yes: navbar (toggle -17-31) | -            | -             | -                          |
+
+Browse with a 2-song letter does not do this (pin 52 at the page's end, both viewports).
+
+Queue, the guest has songs queued (BRB visible): 412 x 915: BRB top 826, room between the bar's
+bottom and the BRB bar 769 px at scrollY 0 (bar 57) and 774 px scrolled (bar 52). 360 x 640: BRB
+top 551, room 494 px at scrollY 0 and 499 px scrolled. Screenshots `sticky_360_queue_brb.png`,
+`sticky_412_browse_400.png`.
+
+Overlays, Processing (admin), scrolled to 300 (412 x 915 / 360 x 640):
+
+| Overlay                                  | 412 x 915                                           | 360 x 640                                          |
+| ---------------------------------------- | --------------------------------------------------- | -------------------------------------------------- |
+| Name pill tapped: settings form, z-index | 40; card 173.5-741.5; element at the bar's centre and at (20, 20) is inside `#singer-modal` | 40; card 36-604; element at the bar's centre and at (20, 20) is inside `#singer-modal` |
+| Info-tip note forced open over the bar   | note at 20, 20 (300 x 147), z-index 40; element at (60, 30) is the note | same |
+| `showNotification('toast probe')`        | display block, 818-886, 29 px above the window's bottom; element at its centre is the toast | 543-611, 29 px above the bottom; same |
+
+The tip was forced: the Library tools tab (3 visible tips; the Jobs tab has none) with one note's
+`is-open` class set and its `left` and `top` written, not placed by `info-tip.js`.
+
+SPA moves from a scrolled page, 412 x 915 guest, a `window.__marker` set on the first load: Browse
+(scrollY 400) to Search, Queue, Home, Browse, Info, each tapped from the end of the page just left
+(400 or 183). After each: the marker is still set, scrollY 0, bar at top 5, computed `sticky`;
+scrolled to 150 again: bar at 0-52 each time, Browse's pin at 52.
+
+Batch rename, 360 x 640 admin, after the edit: no `#alpha-bar`; the bar at 5-57 at scrollY 0 and
+0-52 at 128 (the end); no page errors. Console errors elsewhere: none, except the guest's Info page
+(two 403s, "Failed to fetch system stats"), as logged in Phase 2.
+
 ## Plan log
 
 | Date       | Commit     | Step                                                                  |
@@ -532,3 +622,4 @@ sits 11 px from the edge, not 10.
 | 2026-11-30 | `9f437935` | Phase 1 (item 1): bars for every viewer on Home and on Queue's card.  |
 | 2026-11-30 | `384211e7` | Home's bars no longer restart on a push; Queue's restart left as is. |
 | 2026-11-30 | `4df6beda` | Phase 2 (item 4): the (i) replaces the burger menu in the nav bar.    |
+| 2026-11-30 | `570c7a51` | Phase 3 (item 2): the nav bar sticks on every page; dead letter-bar CSS gone. |
