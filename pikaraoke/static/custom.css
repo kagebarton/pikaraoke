@@ -218,6 +218,11 @@ html {
     max-width: 12rem;
   }
 }
+/* How far the phone page scrolls past its content (the media block below, phone-rows.css's
+   .pin-parent). */
+:root {
+  --phone-overscroll: 20vh;
+}
 .base-notification {
   position: fixed;
   width: 500px;
@@ -239,13 +244,15 @@ tr:nth-child(even) {
     padding-right: 9px;
   }
   .base-notification {
-    position: fixed;
     width: 100%;
     bottom: 5px;
     left: 0px;
     margin-left: 0px;
   }
-  body {
-    min-height: 120vh;
+  /* The phone page scrolls past its content, so the end of a list can be pulled up from under the
+     thumb. On the container, not the body: the nav bar sticks only inside its parent, so the
+     parent must cover the whole scroll or the bar rides up at the end on a short page. */
+  .container {
+    min-height: calc(100vh + var(--phone-overscroll));
   }
 }

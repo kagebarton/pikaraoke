@@ -107,9 +107,13 @@ def test_the_name_and_the_info_link_sit_in_the_bar_with_no_menu(app):
 def test_every_page_defines_the_pick_of_the_now_playing_bars(app):
     html = app.test_client().get("/page").get_data(as_text=True)
 
-    [pick] = re.findall(r"function nowPlayingBarsSrc\(paused\) \{(.*?)\n    \}", html, re.DOTALL)
-    assert "images/now-playing.png" in pick
-    assert "images/now-playing.gif" in pick
+    paused, playing = re.search(
+        r"function nowPlayingBarsSrc\(paused\) \{\s*return paused\s*\?(.*?):(.*?);\s*\}",
+        html,
+        re.DOTALL,
+    ).groups()
+    assert "images/now-playing.png" in paused
+    assert "images/now-playing.gif" in playing
 
 
 def test_the_join_line_draws_the_settings_icon(app):

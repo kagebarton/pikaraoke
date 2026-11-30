@@ -29,6 +29,9 @@
   .pr-strip.is-green { background: var(--dark-success); }
   .pr-strip.is-blue { background: var(--dark-info); }
   .pr-row, .pr-tool { border: 1px solid transparent; cursor: pointer; }
+  /* The rows are divs, outside custom.css's pressed look for links and buttons: the line a tap
+     opens shows it. */
+  .pr-line:has(.pr-chev):active, .pr-tool-line:active { filter: brightness(1.2); }
   .pr-row.is-open, .pr-tool.is-open { background-color: var(--dark-bg-secondary); border-color: var(--dark-border); border-radius: 8px; }
   .pr-row.is-open .pr-strip { margin: 6px 0; }
   .pr-body { flex: 1; min-width: 0; display: flex; flex-direction: column; }
