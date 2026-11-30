@@ -4,7 +4,8 @@ Model: Claude Sonnet 5.5 (executor, Phases 1-2). Author: Claude Opus 5.5, 2026-1
 
 **Status: spec written 2026-11-29, prototype measured (below); raw-library leg added
 2026-11-30 (Decision 6). Phases 1-2 executed 2026-11-30 (Sonnet): code commits `7ee7ca83`,
-`904998bb`, `6df9be65`, open-issues `38a123e3`. Next: the review checkpoint, then Ken
+`904998bb`, `6df9be65`, open-issues `38a123e3`. Review ran; its fixes are in (Results row 4).
+Next: re-run the gate on the fixed code, Opus judges the change against row 3, then Ken
 cherry-picks to `dev`.**
 
 ## Goal
@@ -83,13 +84,18 @@ In `parse_title`, after NFKC and the bracket drop:
   with or without spaces, plus ` // `, plus a colon that follows a non-space and is
   followed by a space (`Hunters: Golden`, `Beat Saber: I Just Can't Wait`). A time like
   `3:16` does not split.
-- **Quotes**: unchanged, found on the raw segments.
+- **Quotes**: found on the raw segments; when no segment holds one, on the whole
+  bracket-stripped title, so a quote holding a separator (`"Hamilton: My Shot"`) is read
+  whole (review fix, 2026-11-30).
 - **Segment path only**, before `_normalize`, repeated until nothing changes:
-  1. cut `FEAT` to the segment's end (`ft. X`, `feat. X`, `featuring X`, `w/ X`);
+  1. cut `FEAT` to the segment's end (`ft. X`, `feat. X`, `featuring X`, `w/ X`), but
+     not one that opens the segment (`Ft. Lauderdale`; review fix);
   2. `strip_junk_tail` (genius's rule: trailing junk words go when at least one is strong
      or is `scene` / `clip`; a segment that is only junk stays as it is);
   3. drop a trailing 19xx/20xx year that follows other text (`Bohemian Rhapsody 1981`).
-     A segment that is only a year stays (`Prince - 1999`).
+     A segment that is only a year stays (`Prince - 1999`), and so does a year after only
+     junk words (`Remastered 2009`, `Full HD 2019`), which cut would give unrelated songs a
+     shared part (review fix).
 
 Prototype (scratch; the code may be restructured freely while the rules hold):
 
@@ -377,3 +383,4 @@ is multi-file and touches the Genius fixtures' module, so it is due before landi
 | 1 | 2026-11-29 | Opus 5.5 | Spec and prototype measurement (above). |
 | 2 | 2026-11-30 | Opus 5.5 | Decision 6: raw-library leg added to the gate; prototype measured on it (titles with a match 214 to 224, pairs +86 / -12; 79/7 gained correct/wrong, 3/9 lost correct/wrong; all wrong gains and losses from the partner-set threshold). |
 | 3 | 2026-11-30 | Sonnet 5.5 | Phases 1-2 executed. Commits: `7ee7ca83` (rename `strip_junk_tail`), `904998bb` (separators, 5 tests), `6df9be65` (segment cleanup, 10 tests), `38a123e3` (open-issues entry). Full suite 5258 passed; `test_song_match` + `test_search_routes` + `test_library_tools` 537 passed (522 before + 15 new, none edited); pre-commit clean on the changed files. Measured by `measure.py` (scratchpad, not in the repo) against `1507d29f` on this VM: library `/home/ken/shared-drives/D:/Shared/pikaraoke-songs`, 249 songs; the fixtures hold 283 distinct titles in `gate_g` + `unseen` (the Goal's 273 differs) and 294 distinct IDs. Search side: titles with a library match 111 to 120, matches lost 0, matches gained 10 pairs over 9 titles (the table's seven rows: Aladdin & Jasmine 2 songs, Bohemian Rhapsody 1981, KPop Demon Hunters Golden, All Of Me, Jung Kook Seven, Suit & Tie 3 titles, Threw It on the Ground). Library vs library: 0 changes, whether the index is rebuilt without the song or one index drops the song from the result. Raw leg: videos with a match 214 to 224, pairs gained 86, lost 12; the 98-line sorted diff equals the block above line for line (`diff` of the plan's lines 182-279 against the script's output, trailing spaces stripped: identical). |
+| 4 | 2026-11-30 | Opus 5.5 | `/code-review` of `1507d29f..6df9be65` (correctness, simplicity, robustness). Findings: junk+year segment cut to a bare junk word (`Remastered 2009` -> part `remastered`, unrelated remasters match); quote holding a new separator lost (`"Hamilton: My Shot"`); Live and Let Die test cannot fail (NOISE already drops `live`); leading `Ft.` cut (`Ft. Lauderdale`); genius_query docstring silent on song_match; names ending in a year/junk cut short; colon split makes film names parts. Fixed: `02b55728` (year kept after junk only, leading credit kept, test swapped to `Clean Bandit`), `361a6e24` (whole-title quote fallback), `f6ca7a1d` (docstring). The last two findings logged in `plans/open-issues.md` (`c7ec1bd1`). New tests fail on `6df9be65` (3) except the Clean Bandit guard, which fails only on a mid-segment cut. `test_song_match` + `test_search_routes` + `test_library_tools` + `test_genius_query` 584 passed. Rules above amended. Gate not yet re-run. |
