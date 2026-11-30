@@ -695,6 +695,98 @@ Differences from the spec text:
 Not checked here: item 3's cause (the headless browser paints no tap highlight), the held look on
 a real tap, and whether text-only taps read too faint: Phase 7, Ken's phone.
 
+### Phase 5 (2026-11-30, Sonnet; code `dabf032e`)
+
+Tests: `tests/unit/test_singer_page.py` + `tests/unit/test_home_page.py`, 14 passed (new:
+`test_the_bare_page_holds_no_inline_style`, asserts `<style` is absent from the bare `/page`).
+Pre-commit clean on the four files. Not run: the full suite (Phase 6); `node` is not installed
+here, so no JS syntax check beyond the pages loading.
+
+Differences from the spec text: the moved block is dedented by 2 spaces at the end of
+`custom.css` (that file's rules start at column 0; the text is otherwise as it was, checked
+against `git show HEAD:...base.html` with `str.endswith`). The Jinja comment in `base.html` reads
+"Shared CSS lives in custom.css; an inline style here would be dropped on the first tap to
+another page." Grep for other `<style>` creators (`createElement('style')`, `insertRule`,
+`adoptedStyleSheets`) over `templates/` and `static/*.js`: only `injectInlineStyles`. Grep, before
+the move, for selectors the block sets (`.navbar`, `.singer-pill`, `#info`, `.singer-name`,
+`.sliders-icon`, `.base-notification`, `tr:nth-child(even)`, `body`) in `static/*.css` and the
+templates: only `bulma-dark.css` (loads before `custom.css`), `phone-rows.css:217` (reads
+`--bulma-navbar-height`, sets nothing on them), and `batch-song-renamer.html`'s
+`.songs-table tr` (see the last table below).
+
+ui-check: two instances, `admin_password = pw`, `FAKE_JOB_S=600`, phone context (`is_mobile`,
+`has_touch`, scale 2, 412 x 915 unless said), admin cookie, joined through `POST /singer`. New
+tree: this worktree with the Phase 5 edits (committed afterwards as `dabf032e`), port 5741. Old tree for the
+comparison: `git archive fdc9aa6e`, port 5742. Scripts and output in
+`/tmp/claude-1000/-home-ken-pikaraoke/c42617a2-36a6-4588-b20e-765ac649e292/scratchpad/`:
+`p5common.py`, `check_matrix.py`, `matrix_new.out`, `matrix_old.out`, `check_gap.py`,
+`gap_5741.out`, `gap_5742.out`, `check_computed.py`, `computed_5741.json`, `computed_5742.json`,
+`check_tr.py`, `check_tr2.py`, `tr2_5741.out`, `tr2_5742.out`, `check_shared_after_move.py`,
+`shared_after_move.out`.
+
+Head `<style>` texts after a tap on the nav link (touch tap, a `window.__marker` set on the first
+load and still set after, so every move is an SPA move), against the same page's head `<style>`
+texts on a full load (compared as an ordered list and as a multiset):
+
+| Tree | Rows | Equal to the full load | Differ |
+| ---- | ---- | ---------------------- | ------ |
+| New  | 30 single moves (each of Home, Queue, Search, Browse, Processing, Info full-loaded, then a tap to each other page) | 25 | 5 |
+| New  | 11 rows in 5 chains (Home, Queue, Browse; Search, Processing, Home; Info, Browse, Search; Processing, Info, Queue; Browse, Home, Info, Home) | 9 | 2 |
+| Old  | the same 30 | 0 | 30 |
+| Old  | the same 11 | 0 | 11 |
+
+New tree, the 7 that differ: every one is a move to Info (5 single, 2 in chains). Info's
+`<style>` (`.user-preference-container { display: flex; ...`) sits inside `{% block content %}`,
+so on a full load it is in the body, 0 head styles; after the move the head also holds a copy of
+it (1 head style). It is marked `data-page-style`; the next move (to Home, Queue, Browse, Search or
+Processing) leaves exactly the target page's head set. Head styles after every move: 1, marked 1;
+on a full load: 1 on each of Home, Queue, Search, Browse and Processing, 0 on Info, none marked
+(the first page's styles are marked by `init`: 1 marked on each of those five). Page errors: none
+in any row. Old tree: the extra style in every row is the shared block (re-injected; also still
+there from the first load) plus, when the first page was not Info, that page's own styles (Home's
+`:root` block, Search's, Browse's, Processing's).
+
+The original symptom, `.box header.title` computed `margin-bottom` and the gap from the title's
+bottom to `.box .content`'s top (px), after a tap from a full-loaded Home and after a reload of the
+same page; Home's `--time-text-size` read on `:root`. Identical at 412 x 915 and 360 x 640:
+
+| Tree | Page   | After a tap from Home: margin / gap / `--time-text-size` | Reloaded: margin / gap / `--time-text-size` |
+| ---- | ------ | ------------------------------------------------------- | -------------------------------------------- |
+| Old  | Browse | 8px / -4 / 1.25rem                                      | 24px / 12 / unset                            |
+| Old  | Queue  | 8px / 8 / 1.25rem                                       | 24px / 24 / unset                            |
+| New  | Browse | 24px / 12 / unset                                       | 24px / 12 / unset                            |
+| New  | Queue  | 24px / 24 / unset                                       | 24px / 24 / unset                            |
+
+Computed styles of the moved block's elements, full load, every property of each element (`html`,
+`body`, `.navbar`, `.navbar-brand`, `#home` and its `i` and `span`, `#queue`, `#info` and its `i`
+and `span`, `#current-user`, `.singer-pill-outline`, `.singer-name`, `.sliders-icon`,
+`#notification-alt`, `.help .sliders-icon`, `.navbar-brand > .navbar-item`; the admin name
+"SameName"), all six pages at 412 x 915 and at 1280 x 800: 216 element readings compared old
+against new, 0 differing properties. `tr:nth-child(even)` was absent on all 12 page readings (no
+table on those pages in the VM).
+
+Rows of a table, the two rules of equal weight (the page's `.songs-table tr` at 768 px and under,
+the shared `tr:nth-child(even)`), batch-rename page full-loaded (it lists no rows in the VM's
+library, so a 4-row `table.songs-table` was added to `.box .content` by script; a tap on a link
+added by script to that page from Queue did a full load on both trees, so there is no SPA reading
+for it). Row backgrounds, rows 1-4, `background-color | display`, identical on both trees:
+
+| Viewport  | Rows 1-4                                                                 |
+| --------- | ------------------------------------------------------------------------ |
+| 412 x 915 | rgb(36, 36, 36) \| grid, the same four times                              |
+| 1280 x 800 | rgba(0, 0, 0, 0), rgb(50, 55, 55), rgba(0, 0, 0, 0), rgb(50, 55, 55), all `table-row` |
+
+The same table added to Info at 412 x 915 (no page rule): the same four values as 1280 x 800.
+
+The shared rules after SPA moves, new tree, Home full-loaded then a tap to Queue, Search, Browse,
+Processing, Info, Home in turn: `.navbar` computed `position: sticky; top: 0px`, `#info` `min-width:
+44px`, `#current-user` margin-left non-zero, `body` `min-height: 1098px`, `#notification-alt`
+`position: fixed`, `.navbar-brand > .navbar-item > span` `display: none`, the same after every
+move and on the full load; `showNotification('probe', ...)` gave `display: block` after every
+move. Marker kept, page errors none.
+
+Not checked here: the phone check of the title gap on Browse after a tap from Home (Phase 7).
+
 ## Plan log
 
 | Date       | Commit     | Step                                                                  |
@@ -711,3 +803,4 @@ a real tap, and whether text-only taps read too faint: Phase 7, Ken's phone.
 | 2026-11-30 | `570c7a51` | Phase 3 (item 2): the nav bar sticks on every page; dead letter-bar CSS gone. |
 | 2026-11-30 | `ac3d972c` | Ken ruled option 1: a 30vh parent keeps strips under the bar on short pages. |
 | 2026-11-30 | `2af877d1` | Phase 4 (items 3, 5): tap highlight off with a pressed tint; link colours skip `.button`. |
+| 2026-11-30 | `dabf032e` | Phase 5 (item 6): base.html's shared CSS moves to custom.css; the SPA marks and drops the first page's styles. |
