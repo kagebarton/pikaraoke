@@ -20,6 +20,7 @@ from pikaraoke.lib.library_regen import (
 )
 from pikaraoke.lib.pipeline_tracker import PipelineTracker
 from pikaraoke.lib.processing_manager import (
+    HELD_ERROR,
     PreparePtyStage,
     ProcessingManager,
     _ActiveJob,
@@ -1009,29 +1010,24 @@ class TestHold:
         with manager.hold(self.SONG) as held:
             assert not held
 
-    def test_a_job_queued_during_a_hold_starts_after_it(
-        self, events, preferences, mock_orchestrator, tmp_path
-    ):
-        mgr = _runnable_manager(events, preferences, mock_orchestrator, tmp_path)
-        order = []
-        holding, done = threading.Event(), threading.Event()
-
-        def run_job():
-            holding.wait(5)
-            mgr._run_job(self.SONG, lambda: order.append("job"))
-            done.set()
-
-        job = threading.Thread(target=run_job, daemon=True)
-        job.start()
-        with mgr.hold(self.SONG) as held:
+    def test_a_download_queued_during_a_hold_is_refused_and_its_row_failed(self, manager, events):
+        errors = []
+        events.on("processing_error", errors.append)
+        with manager.hold(self.SONG) as held:
             assert held
-            holding.set()
-            assert not done.wait(0.2)  # the job waits on the hold
-            order.append("hold")
-        assert done.wait(5)
-        job.join(5)
+            assert not manager.enqueue(self.SONG)
+        assert manager.pending_jobs == []
+        assert manager._pending_queue.empty()
+        assert errors == [{"song_path": self.SONG, "error": HELD_ERROR}]
+        assert manager.enqueue(self.SONG)  # free again once the hold ends
 
-        assert order == ["hold", "job"]
+    def test_a_regen_queued_during_a_hold_is_refused(self, manager, tmp_path):
+        regen = _regen_job(tmp_path)
+        song = str(regen.song.song_path)
+        with manager.hold(song):
+            assert not manager.enqueue_regen(regen)
+        assert manager.pending_jobs == [] and manager._regen_jobs == []
+        assert manager.enqueue_regen(regen)
 
 
 class TestProcessRegen:

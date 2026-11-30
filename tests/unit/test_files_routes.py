@@ -617,9 +617,9 @@ def _refused_hold(_song):
 def _busy_karaoke(reason):
     """An admin's karaoke that reports SONGS[0] busy for ``reason``."""
     k = _admin_karaoke()
-    if reason == "held":
+    if reason in ("held", "is_busy"):  # the real hold refuses a song a job has
         k.processing_manager.hold = _refused_hold
-    else:
+    if reason != "held":
         getattr(k.library_tools, reason).return_value = True
     return k
 
@@ -636,6 +636,20 @@ def test_delete_refuses_a_song_still_processing(mock_get, _admin, client, reason
     ((category, message),) = _flashes(client)
     assert category == "is-danger"
     assert SONGS[0] in message
+
+
+@pytest.mark.parametrize("reason", ["is_busy", "held"])
+@patch("pikaraoke.routes.files._", new=lambda text: text)
+@patch("pikaraoke.routes.files.is_admin", return_value=True)
+@patch("pikaraoke.routes.files.get_karaoke_instance")
+def test_a_refused_hold_says_why(mock_get, _admin, client, reason):
+    """A job's song reads as processing; one the sweep (or another change) has, as in use."""
+    mock_get.return_value = _busy_karaoke(reason)
+
+    client.get("/files/delete", query_string={"song": SONGS[0]})
+
+    ((_category, message),) = _flashes(client)
+    assert ("processing" in message, "in use" in message) == (reason == "is_busy", reason == "held")
 
 
 @pytest.mark.parametrize("reason", BUSY_REASONS)

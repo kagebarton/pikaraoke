@@ -54,6 +54,9 @@ from pikaraoke.pipeline.workers.whisper_worker import WhisperWorker
 
 logger = logging.getLogger(__name__)
 
+# processing_error text for a song whose rename, delete or loudness measurement was under way.
+HELD_ERROR = "Its files were in use (rename, delete or loudness measurement); retry it."
+
 
 # ---------------------------------------------------------------------------
 # _PtyHandler — routes Python log records to the PTY processing terminal
@@ -241,7 +244,6 @@ class ProcessingManager:
         self._state_lock = threading.Lock()
         # Songs whose files a rename, delete or loudness measurement is using (see hold).
         self._held: set[str] = set()
-        self._hold_released = threading.Condition(self._state_lock)
 
         self._orchestrator_thread: threading.Thread | None = None
         self._stop_event = threading.Event()
@@ -361,26 +363,38 @@ class ProcessingManager:
         blocked = [w.strip().lower() for w in blocked_str.split(",") if w.strip()]
         return any(w in name for w in blocked)
 
-    def enqueue(self, song_path: str) -> None:
-        """Add a song to the processing queue."""
+    def enqueue(self, song_path: str) -> bool:
+        """Add a song to the processing queue.
+
+        Returns False, queueing nothing, when the song is held (see hold), and
+        then fails its row with ``processing_error`` so the admin can retry it.
+        A blocked title counts as handled (True): it is marked skipped.
+        """
         if self.is_blocked(song_path):
             logger.info(f"Skipping pipeline (title matches blocked word): {Path(song_path).name}")
             if self._song_manager is not None:
                 self._song_manager.set_pipeline_state(song_path, "skipped")
             self._events.emit("processing_skipped", song_path)
-            return
+            return True
 
         with self._state_lock:
-            self.pending_jobs.append(song_path)
+            held = song_path in self._held
+            if not held:
+                self.pending_jobs.append(song_path)
+        if held:
+            logging.warning(f"Not queued, its files are in use: {Path(song_path).name}")
+            self._events.emit("processing_error", {"song_path": song_path, "error": HELD_ERROR})
+            return False
         try:
             self._pending_queue.put(song_path)
         except Exception:
             with self._state_lock:
                 self.pending_jobs.remove(song_path)
             logging.warning(f"Failed to enqueue: {Path(song_path).name}")
-            return
+            return False
         logging.info(f"Queued for pipeline: {Path(song_path).name}")
         self._events.emit("processing_queued", song_path)
+        return True
 
     def _library_spelling(self, path: Path) -> str:
         """``path`` spelled the way the song manager spells it.
@@ -403,12 +417,11 @@ class ProcessingManager:
         """Queue a regen job behind the download lane.
 
         Returns False, queueing nothing, when the song is already running or
-        waiting in either lane.
+        waiting in either lane, or is held (see hold).
         """
         song_path = self._library_spelling(regen.song.song_path)
         with self._state_lock:
-            running = self._active is not None and self._active.song_path == song_path
-            if running or song_path in self.pending_jobs:
+            if self._is_taken(song_path):
                 return False
             self._regen_jobs.append((song_path, regen))
             self.pending_jobs.append(song_path)
@@ -479,27 +492,30 @@ class ProcessingManager:
             logging.info(f"Cancelling active job: {Path(song_path).name}")
             self._orchestrator.cancel_active()
 
+    def _is_taken(self, song_path: str) -> bool:
+        """Whether a job has the song (running or waiting) or it is held; caller holds the lock."""
+        active = self._active is not None and self._active.song_path == song_path
+        return active or song_path in self.pending_jobs or song_path in self._held
+
     @contextmanager
     def hold(self, song_path: str) -> Iterator[bool]:
         """Keep jobs off a song's files while work outside the pipeline changes them.
 
         Yields False, holding nothing, when a job has the song (running or
         waiting) or something else holds it. Checked under the lock every
-        enqueue takes: a job queued before the hold is refused here, and one
-        queued after it waits for the release before it starts (see _run_job).
+        enqueue takes, so a job and a hold never share a song: the hold refuses
+        a song a job has, and both enqueues refuse a held song.
         """
         with self._state_lock:
-            active = self._active is not None and self._active.song_path == song_path
-            held = not (active or song_path in self.pending_jobs or song_path in self._held)
+            held = not self._is_taken(song_path)
             if held:
                 self._held.add(song_path)
         try:
             yield held
         finally:
             if held:
-                with self._hold_released:
+                with self._state_lock:
                     self._held.discard(song_path)
-                    self._hold_released.notify_all()
 
     def get_active_job(self) -> str | None:
         """Return the path of the currently active processing job, or None."""
@@ -597,11 +613,8 @@ class ProcessingManager:
         so an error anywhere in setting up or running a job fails that job
         instead of ending the loop. An error while reporting it (the ``failed``
         write, an event handler) still escapes. ``regen`` is None for a download.
-        A job whose song is held (see hold) starts once the hold ends.
         """
         try:
-            with self._hold_released:
-                self._hold_released.wait_for(lambda: song_path not in self._held)
             process()
         except Exception as e:
             self._report_failure(song_path, e, regen)
