@@ -214,18 +214,9 @@
    modals (z 40). It sticks just below the nav bar, which is itself pinned (custom.css). */
 .pin-top {
 	position: sticky;
-	top: var(--bulma-navbar-height);
+	top: calc(var(--page-gap) + var(--bulma-navbar-height));
 	z-index: 10;
 	margin: -12px -20px 0;
 	padding: 12px 0 16px;
 	background: var(--dark-bg-tertiary);
-}
-
-/* A strip sticks only inside its parent, so on a short page (no results, no jobs) it would ride
-   up with the page and slip behind the nav bar. A parent 10vh taller than the page's scroll past
-   its content (custom.css's --phone-overscroll) keeps the strip pinned to the end. */
-@media screen and (max-width: 1088px) {
-	.pin-parent {
-		min-height: calc(var(--phone-overscroll) + 10vh);
-	}
 }
