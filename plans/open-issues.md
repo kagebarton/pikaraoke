@@ -603,7 +603,7 @@ measurements: `plans/search-official-captions.md` on the tag.
   checks once. Narrow window; not ruled. Found in the Phase 2 `/code-review` (finding 3),
   Results log in `plans/search-phone.md` on tag `archive/search_phone`.
 - **Similar-song flag: titles it still cannot match** (branch `similar_song_cleanup`, measured
-  2026-11-30). The flag now cleans titles the way Genius matching does; four kinds stay out of
+  2026-11-30). The flag now cleans titles the way Genius matching does; six kinds stay out of
   its reach. None blocks anything, since the flag only adds a note.
   - **CJK song names.** The comparison folds to ASCII, so `Beyond - 海闊天空 (Boundless Oceans,
     Vast Skies)` keeps only `beyond`: the CJK title vanishes and the English one sits in a
@@ -618,9 +618,18 @@ measurements: `plans/search-official-captions.md` on the tag.
     leg gave 7 wrong matches), and a song with three versions by different singers goes common
     and stops matching (`Remember Me` from Coco; the same leg lost 12 pairs, 3 of them
     real matches). The cleanup only exposes both by parsing more titles correctly.
+  - **A colon turns a film or show name into a part of its own.** `John Williams - Star Wars:
+    Main Title` and `... Star Wars: Imperial March` both get the part `star wars`, and with only
+    the two in the library it is not common, so each flags the other; `Mission: Impossible
+    Theme` gives `mission`. The partner-set threshold above, reached by more titles since the
+    colon split.
+  - **A song name that really ends in a year or junk word is cut short.** The tail rules cannot
+    tell `Pulp - Disco 2000` or `Make a Scene` from noise, so they give `disco` and `make`, and
+    `Happy Anniversary` gives `happy`, which matches Pharrell's `Happy`. A minimum length for
+    what is left would narrow it.
 
   Record: "Out of scope" and "Raw-library leg" in `plans/similar-song-cleanup.md` on branch
-  `similar_song_cleanup`. Not ruled.
+  `similar_song_cleanup`; the last two from its `/code-review` (Results log). Not ruled.
 
 ## Movie splits (on `dev`)
 
