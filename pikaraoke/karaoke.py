@@ -31,6 +31,7 @@ from pikaraoke.lib.mpv_controller import MpvController
 from pikaraoke.lib.network import get_ip
 from pikaraoke.lib.pipeline_tracker import PipelineTracker
 from pikaraoke.lib.playback_controller import PlaybackController
+from pikaraoke.lib.popularity import PopularityFiller
 from pikaraoke.lib.preference_manager import PreferenceManager
 from pikaraoke.lib.processing_manager import ProcessingManager
 from pikaraoke.lib.queue_hold import QueueHold
@@ -70,6 +71,7 @@ class Karaoke:
     pipeline_tracker: PipelineTracker
     library_tools: LibraryTools
     queue_hold: QueueHold
+    popularity: PopularityFiller
 
     now_playing_notification: str | None = None
     _volume: float  # backing field; access via .volume property
@@ -320,6 +322,8 @@ class Karaoke:
         # held queue item have their song path when LibraryTools emits
         # processing_queued, needs_pick or processing_skipped.
         self.events.on("song_downloaded", self.library_tools.on_song_downloaded)
+        # Before the library startup block, so it hears the warm start's sync_finished.
+        self.popularity = PopularityFiller(self.db, self.events)
 
         # Wire the overlay state provider so the overlay thread can render the TV screens
         if self.mpv_controller.is_running:
@@ -338,6 +342,7 @@ class Karaoke:
             logging.info("No existing database found, scanning song directory")
             result = self._scanner.scan(self.download_path)
             self._apply_scan_result(result)
+        self.popularity.start()
 
     def _build_queue_view(self) -> QueueView:
         """The queue as the TV's screen between songs shows it, read in one go under the lock."""
