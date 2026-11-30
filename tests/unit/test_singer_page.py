@@ -88,6 +88,14 @@ def test_the_page_opens_on_its_doctype(app):
     assert html.startswith("<!DOCTYPE html>")
 
 
+def test_the_bare_page_holds_no_inline_style(app):
+    # Shared CSS lives in custom.css: an inline style here would be the first page's own, and the
+    # first tap to another page would drop it.
+    html = app.test_client().get("/page").get_data(as_text=True)
+
+    assert "<style" not in html
+
+
 def test_the_name_and_the_info_link_sit_in_the_bar_with_no_menu(app):
     html = app.test_client().get("/page").get_data(as_text=True)
 
