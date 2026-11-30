@@ -68,14 +68,16 @@ class KaraokeDatabase:
 
     def _create_schema(self) -> None:
         self._conn.executescript(_SCHEMA)
-        cur_version = self._conn.execute("PRAGMA user_version").fetchone()[0]
-        if cur_version < 2:
-            self._migrate_v2_pipeline_columns()
+        self._add_missing_columns()
         with self._conn:
             self._conn.execute("PRAGMA user_version = 2")
 
-    def _migrate_v2_pipeline_columns(self) -> None:
-        """Add the loudnorm_offset_db and pipeline_state columns (idempotent).
+    def _add_missing_columns(self) -> None:
+        """Add the loudnorm_offset_db and pipeline_state columns where missing.
+
+        Checked on every start, whatever user_version says: a database an
+        earlier backing_loudness build moved to v3 lost loudnorm_offset_db, and
+        other branches sharing it still read that column.
 
         Defaults: pipeline_state='skipped' so pre-upgrade rows back-migrate
         without triggering a reprocess backlog. The new-song insert path

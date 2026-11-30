@@ -328,3 +328,18 @@ class TestV2Migration:
         db2 = KaraokeDatabase(db_path)
         assert db2.get_pipeline_state("/songs/old.mp4") == "skipped"
         db2.close()
+
+    def test_a_v3_database_without_the_loudnorm_column_gets_it_back(self, tmp_path):
+        """An earlier backing_loudness build dropped the column and wrote version 3."""
+        db_path = str(tmp_path / "v3.db")
+        self._make_v1_db(db_path)
+        conn = sqlite3.connect(db_path)
+        conn.execute("ALTER TABLE songs ADD COLUMN pipeline_state TEXT NOT NULL DEFAULT 'ready'")
+        conn.execute("PRAGMA user_version = 3")
+        conn.commit()
+        conn.close()
+        db = KaraokeDatabase(db_path)
+        cols = {row[1] for row in db._conn.execute("PRAGMA table_info(songs)")}
+        assert "loudnorm_offset_db" in cols
+        assert db.get_pipeline_state("/songs/old.mp4") == "ready"
+        db.close()
