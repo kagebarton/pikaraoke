@@ -29,6 +29,7 @@ def _make_tracker():
     mock_dm = MagicMock()
     mock_dm.active_url = None
     mock_pm = MagicMock()
+    mock_pm.enqueue.return_value = True
     mock_pm.get_active_job.return_value = None
     mock_pm.get_active_phase.return_value = None
     mock_pm.pending_jobs = []
@@ -1046,6 +1047,14 @@ class TestRetry:
         tracker._processing_manager.enqueue.assert_not_called()
         tracker._processing_manager.enqueue_regen.assert_not_called()
 
+    def test_a_retry_the_manager_refuses_reports_false(self):
+        """A rename, delete or loudness measurement has the song's files."""
+        tracker = _make_tracker()
+        item = _finished(tracker, "process", "error")
+        tracker._processing_manager.enqueue.return_value = False
+
+        assert tracker.retry(item.id) is False
+
     def test_a_regen_the_manager_refuses_reports_false(self):
         tracker = _make_tracker()
         item, _ = _queue_regen(tracker)
@@ -1093,6 +1102,7 @@ class TestAStatusReadBeforeTheQueue:
             tracker.get_status()
             manager.pending_jobs.append(path)
             tracker._events.emit("processing_queued", path)
+            return True
 
         manager.enqueue.side_effect = enqueue
 
@@ -1818,6 +1828,21 @@ class TestRetrySongRoute:
 
         assert response.status_code == 400
         karaoke.processing_manager.enqueue.assert_not_called()
+
+    @patch(f"{ROUTE_PREFIX}._", side_effect=lambda x: x)
+    @patch(f"{ROUTE_PREFIX}.is_admin", return_value=True)
+    @patch(f"{ROUTE_PREFIX}.get_karaoke_instance")
+    def test_a_song_whose_files_are_in_use_is_refused(
+        self, mock_get_instance, mock_is_admin, mock_gettext, client, library_env
+    ):
+        karaoke, paths = library_env
+        mock_get_instance.return_value = karaoke
+        karaoke.processing_manager.enqueue.return_value = False
+
+        response = client.post("/processing/song/retry", json={"song": paths[0]})
+
+        assert response.status_code == 400
+        assert "in use" in json.loads(response.data)["error"]
 
 
 class TestRenameUser:

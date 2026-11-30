@@ -172,9 +172,9 @@ def _refused_hold(_song):
 @patch("pikaraoke.routes.batch_song_renamer.get_karaoke_instance")
 def test_rename_refuses_a_song_still_processing(mock_get, _admin, client, reason):
     mock_get.return_value = k = _admin_karaoke()
-    if reason == "held":  # the loudness sweep has the song's files
+    if reason in ("held", "is_busy"):  # the real hold refuses a song a job has
         k.processing_manager.hold = _refused_hold
-    else:
+    if reason != "held":  # "held" alone: the loudness sweep has the song's files
         getattr(k.library_tools, reason).return_value = True
 
     result = _rename(client, "Better")

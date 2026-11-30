@@ -402,7 +402,8 @@ class PipelineTracker:
         A ``regen`` item queues its job again as a new row; any other item
         goes back to ``waiting`` with its error cleared and is queued for
         processing. False when the item isn't a failed one with a song path,
-        or the song is already queued.
+        or the song is already queued or its files are in use (the item fails
+        again, saying so).
         """
         with self._lock:
             item = self._find_item(item_id)
@@ -419,9 +420,9 @@ class PipelineTracker:
         # Outside the lock: queueing emits events that this tracker handles.
         if regen_job is not None:
             return self._processing_manager.enqueue_regen(regen_job)
-        self._processing_manager.enqueue(song_path)
+        queued = self._processing_manager.enqueue(song_path)
         self._notify_change()
-        return True
+        return queued
 
     def rename_user(self, old: str, new: str) -> None:
         """Move every row of ``old`` to ``new``, so its rows show the new name."""
