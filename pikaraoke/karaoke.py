@@ -345,7 +345,11 @@ class Karaoke:
             return queue_view(self.queue_manager.queue, upcoming[0] if upcoming else None)
 
     def _apply_scan_result(self, result: ScanResult) -> None:
-        """Update SongList and emit notifications after a scan."""
+        """Update SongList, emit notifications and start the loudness sweep after a scan.
+
+        Both the cold start scan and the background sync end here, so the sweep
+        cannot be skipped by whichever path a start takes.
+        """
         if result.added or result.moved or result.deleted:
             self.song_manager.songs.update(self.db.get_all_song_paths())
             parts = [
@@ -374,6 +378,7 @@ class Karaoke:
             return
 
         logging.info(f"Scan complete: {result}")
+        self.library_tools.start_loudness_sweep()
 
     def sync_library(self) -> bool:
         """Trigger a background library scan.
@@ -393,7 +398,6 @@ class Karaoke:
             logging.info(f"Background library scan starting: {self.download_path}")
             result = self._scanner.scan(self.download_path)
             self._apply_scan_result(result)
-            self.library_tools.start_loudness_sweep()
         finally:
             self._sync_lock.release()
             self.events.emit("sync_finished")
