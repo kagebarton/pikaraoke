@@ -602,6 +602,25 @@ measurements: `plans/search-official-captions.md` on the tag.
   run reads it. Fix: `/download` deletes the choice when it answers `in_library`, or one route
   checks once. Narrow window; not ruled. Found in the Phase 2 `/code-review` (finding 3),
   Results log in `plans/search-phone.md` on tag `archive/search_phone`.
+- **Similar-song flag: titles it still cannot match** (branch `similar_song_cleanup`, measured
+  2026-11-30). The flag now cleans titles the way Genius matching does; four kinds stay out of
+  its reach. None blocks anything, since the flag only adds a note.
+  - **CJK song names.** The comparison folds to ASCII, so `Beyond - 海闊天空 (Boundless Oceans,
+    Vast Skies)` keeps only `beyond`: the CJK title vanishes and the English one sits in a
+    dropped bracket. Such songs never match by song name.
+  - **The `•` separator** (`Eminem - Lose Yourself • LIVE • The 92nd Academy Awards`) is not
+    split on. Genius does not split on it either.
+  - **Hashtags and handles stay as parts** (`@disneykids`). Harmless: they become common parts
+    and are ignored. `test_yt_dlp_underscore_separator` pins it.
+  - **The partner-set threshold on a small or raw library.** A part is common once it sits
+    beside three different sets of other parts. So a film with only two songs in the library
+    stays distinctive and matches its other songs (`Wicked` and `Lion King` in the raw-library
+    leg gave 7 wrong matches), and a song with three versions by different singers goes common
+    and stops matching (`Remember Me` from Coco; the same leg lost 12 pairs, 3 of them
+    real matches). The cleanup only exposes both by parsing more titles correctly.
+
+  Record: "Out of scope" and "Raw-library leg" in `plans/similar-song-cleanup.md` on branch
+  `similar_song_cleanup`. Not ruled.
 
 ## Movie splits (on `dev`)
 
