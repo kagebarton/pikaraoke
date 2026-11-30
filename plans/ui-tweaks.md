@@ -1,13 +1,13 @@
 # UI tweaks
 
-Model: Claude Opus 5.5 (plan). Executor not yet named.
+Model: Claude Opus 5.5 (plan and Phase 0 spec). Executor: Claude Sonnet 5.5 (Phases 1-6).
 
-Branch `ui_tweaks` off `dev` at `c9c3b010`, worktree `.claude/worktrees/ui_tweaks`. A home for
-small phone-UI changes found after the v2 revamp. **Starts after the other UI revamps land**
-(`browse_phone`, `processing_phone`, and the Search restyle on `search_official_captions`):
-rebase onto `dev` first, since `base.html` and the shared row stylesheet will have moved.
+Branch `ui_tweaks`, worktree `.claude/worktrees/ui_tweaks`. A home for small phone-UI changes
+found after the v2 revamp. The revamps it waited on (`browse_phone`, `processing_phone`,
+`search_phone`) have landed; Phase 0 rebased the branch onto `dev` at `1507d29f` (2026-11-30).
 
-High-level only. Each item gets its detail (files, tests, phone checks) when the branch starts.
+Scope below is the summary. The Build spec holds each item's files, tests and checks; where the
+two differ, the Build spec wins.
 
 Visual reference: the canvas https://claude.ai/artifact/RLxbcwiEeprw1MfaspcMkL (private to Ken),
 boards "Now Playing: current singer", "Now Playing: admin" and the four "Queue" boards, mocked
@@ -19,7 +19,10 @@ up 2026-11-23. Where this file and the canvas differ, this file wins.
    "Bring the yellow Now Playing animation back, and use it on Queue; pause stops it."
 
    - Now Playing: the animated bars (`static/images/now-playing.gif`) beside the heading, about
-     40 px wide, as Home had them.
+     40 px wide, as Home had them. Phase 0 found them still there, gif while playing and still
+     frame while paused, but only for the admin and the singer whose song is playing: the image
+     sits in the admin/singer controls (`control-box`). Ruled (Ken, 2026-11-30): every viewer
+     sees them while a song plays.
    - Queue: the same bars replace the five still grey bars (`BARS` in `queue.html`) on the Now
      card, about 32 px wide above the "Now" label, in the 60 px slot as landed (`.qp-now-slot`).
      The canvas draws that slot at 52 px; the build is right.
@@ -30,9 +33,12 @@ up 2026-11-23. Where this file and the canvas differ, this file wins.
 2. **The top nav bar stays on screen while scrolling, on every page.** Open-issues entry "Keep
    the top blue nav bar on screen while scrolling, on every page."
 
-   - One change in `base.html`, which owns the navbar for every page.
-   - Check: the SPA page swap keeps it; on Queue, the nav bar plus the fixed BRB bar leave enough room for the list on a phone;
-     `.base-notification` and the mobile `body { min-height: 120vh }` still behave.
+   - One change in `base.html`, which owns the navbar for every page, plus the pinned strips
+     that must sit under it: `.pin-top` (Browse, Search and Processing) and the batch-rename
+     page's letter bar.
+   - Check: the SPA page swap keeps it; on Queue, the nav bar plus the fixed BRB bar leave
+     enough room for the list on a phone; `.base-notification` and the mobile
+     `body { min-height: 120vh }` still behave.
 
 3. **A tap's flash takes the button's rounded shape, on every page.** Open-issues entry "The
    brief flash after a tap is square, not rounded like the button." Added by Ken 2026-11-23.
@@ -51,8 +57,8 @@ up 2026-11-23. Where this file and the canvas differ, this file wins.
    - The (i) (`icon-info-circled-1`, as the menu uses today) takes the burger's place at the
      right end of the bar, after the name pill, pushed into the bar's right padding so its
      icon sits near the edge and the rest of the bar keeps the room (Ken, 2026-11-23). Its tap
-     area stays 44 px. Not a gear: beside the sliders pill it would
-     read as a second settings button.
+     area stays 44 px. Not a gear: beside the sliders pill it would read as a second settings
+     button.
    - Delete what the burger needed: the `.navbar-menu` block, the burger markup, the
      burger's open/close code and its two close calls in `spa-navigation.js`, and the phone
      dropdown CSS in `base.html`. The nav highlight for `/info` keeps working through `#info`.
@@ -62,12 +68,13 @@ up 2026-11-23. Where this file and the canvas differ, this file wins.
    "Browse's Queue button label turns light blue after a tap and can't be read on the green."
    Added by Ken 2026-11-30.
 
-   - Probable cause, read from the stylesheets and not yet seen in a browser: `bulma-dark.css`
-     colours every `a` and `a:hover` with the link teal, `a:hover` beats `.button`'s own
-     colour on an anchor, and a phone keeps `:hover` on the tapped element. So Browse's
-     green Queue (`a.add-song-link`) shows aqua on green after a tap.
-   - Fix once in `bulma-dark.css`: the link colours skip buttons (`a:not(.button)`,
-     `a:not(.button):hover`).
+   - Cause, confirmed in Phase 0: `bulma-dark.css` colours every `a:hover` with the link aqua,
+     that rule outranks Bulma's single-class `.button` text colour on an anchor, and a phone
+     keeps `:hover` on the tapped element. So Browse's green Queue (`a.add-song-link`) shows
+     aqua on green after a tap.
+   - Fix once in `bulma-dark.css`: the link colours skip buttons, written with `:where()` so the
+     rules keep their old weight (`a:where(:not(.button))`). Not `a:not(.button)`: Phase 0
+     measured that it turns the nav icons and the name pill teal.
    - Every anchor button is affected, not just Browse: Queue's "Add random songs" and "Clear
      the whole queue", the Info page's `is-primary` links, Processing's "Continue" and "Pick
      lyrics", the Cancel links on the playlist, edit-words and repair pages. Check them all.
@@ -81,9 +88,9 @@ up 2026-11-23. Where this file and the canvas differ, this file wins.
      elements it added; the first full-loaded page's `{% block styles %}` stays until a
      reload. Seen: Home's title margin makes the gap under the title 8 px on Browse and Queue
      after a tap from Home, 24 px on a reload.
-   - The fix is not designed yet. It must leave `base.html`'s shared `<style>` in place, and
-     must handle every page as the first one loaded. Design it at the start of its phase,
-     before code.
+   - Ruled (Ken, 2026-11-30): `base.html`'s shared CSS moves into `custom.css`, so every inline
+     style in the head is the page's own; the SPA marks the first page's styles at start-up the
+     way it marks the ones it injects, and the next move removes them.
    - Shares `spa-navigation.js` with item 4, so it runs after it.
 
 7. **One dark field style for every page.** Open-issues entry "One dark field style for every
@@ -92,36 +99,307 @@ up 2026-11-23. Where this file and the canvas differ, this file wins.
    - `bulma-dark.css`'s `.input` and `.textarea` stay white, so the admin edit, info and
      batch-rename pages and Processing's playlist box show white fields on the dark theme.
      Search has its own dark-field rule (`search_phone` A8, in `search.html`).
-   - Move that rule into the theme for `.input` and `.textarea`, then delete what Search's
-     copy duplicates (its lyrics list may need to stay).
+   - Move that rule into the theme for `.input`, `.textarea` and `.select select`, then delete
+     what Search's copy duplicates.
+   - Ruled (Ken, 2026-11-30): the batch-rename page's green, amber and red field states keep
+     the dark fill and show their colour as the border.
    - Check each page with a field, with focus, error and disabled states: the admin pages
      above, Processing's playlist box, Search, and the guest join and edit forms.
 
 Ruled out (2026-11-23): putting the bars in the nav bar so they show on every page. The admin's
 phone nav is already full, and every page would have to track pause state.
 
-## Phases
+## Phase 0 findings (2026-11-30, Opus)
 
-0. Rebase onto `dev`; re-read the open-issues entries and the canvas boards.
-1. Bars (item 1), with tests for the gif/png pick.
-2. Burger to (i) (item 4).
-3. Sticky nav bar (item 2).
-4. Tap flash (item 3) and link colour on buttons (item 5): both are touch-screen looks of a
-   tap, checked in one pass.
-5. Page styles on SPA moves (item 6): design first, then code.
-6. Dark fields (item 7).
-7. Ken's phone check (Chrome, Android): all seven on Now Playing, Queue, and one other page,
-   including the stepper buttons where the square flash was first seen, the (i) as guest
-   and as admin, a Queue tap on Browse, the title gap on Browse after a tap from Home, and
-   one admin page with a field.
-8. Land on `dev` per CLAUDE.md; drop the shipped entries from `plans/open-issues.md`; retire
-   the branch as `archive/ui_tweaks`.
+Read on the VM with the ui-check skill (port 5653, admin password set, one song playing),
+scripts and screenshots in that session's scratchpad. Raw numbers in the Results log.
+
+- **Bars on Now Playing.** Already animated while playing and still while paused, on a full
+  load and after an SPA move, for the admin and the current singer. Another guest never sees
+  them: the image carries `control-box`, which `handleNowPlaying` shows only to those two. It
+  has been so since the page overhaul (`eaa6e871`), not lost in the rebuild. Queue's Now card
+  still draws the grey SVG.
+- **Item 5 cause.** Forcing `:hover` on Browse's Queue button turns its label from the dark
+  green-on-green to aqua. Rewriting the theme's link rules as `a:not(.button)` fixes it but
+  turns the nav icons and the name pill teal at rest; `a:where(:not(.button))` fixes it and
+  leaves the nav as built.
+- **Nav bar.** 52 px tall, 5 px below the top (the container's padding), `position: relative`
+  with Bulma's z-index 30. The burger is 40 x 40 and ends 6 px short of the bar's right edge;
+  the Home icon sits 19 px in from the left edge. Bulma sets `--bulma-navbar-height` (3.25 rem)
+  on `:root`, so other rules can read it.
+- **Item 6 mechanics.** `base.html`'s `<style>` sits between `</head>` and `<body>`, so the
+  parser puts it at the end of the head, after the page's own styles. Each SPA move copies it
+  in again with the new page's styles. Page stylesheets (`<link>`) are fetched once and never
+  removed; their selectors only match their own pages' markup today, so that leaks nothing.
+  The SPA script starts on DOM ready, when every head style already exists.
+- **More to pin under the bar.** The batch-rename page's letter bar is sticky at 3 px on a
+  desktop and fixed at 15 px down the right edge on a phone (z-index 20); a pinned nav bar
+  would cover its first letters.
+- **Field surfaces.** Page fields sit on the `#343c3d` card; Search's dialog is on the same
+  colour. Bulma's dialog body (`.modal-card-body`, the join/settings form on every page) is
+  `#282f2f`, the colour a dark field would take, so a field there would show only as its
+  border.
+
+## Build spec
+
+Written 2026-11-30 by Opus for Sonnet. One phase per session; stop after each phase's relay so
+Ken can `/compact` or `/clear`.
+
+### How to work
+
+- Each phase is one code commit (code and its tests together), then a plan-only commit with
+  the plan-log row and the phase's Results-log entries. Keep the two apart: landing copies only
+  the code commits.
+- Before each code commit: run the test files you touched
+  (`/home/ken/miniconda3/envs/pik/bin/python -m pytest tests/unit/<file>.py`), run
+  `pre-commit run --config code_quality/.pre-commit-config.yaml --files <files>`, and read
+  `git diff --cached` against this spec. Run the full suite once, at the end of Phase 6, and
+  log the count.
+- ui-check (the local skill): launch from this worktree
+  (`launch.sh <port> <scratchpad> /home/ken/pikaraoke/.claude/worktrees/ui_tweaks`) on an
+  unusual port you have checked is free. Before the first launch put
+  `[USERPREFERENCES]` / `admin_password = pw` in `<scratchpad>/home<port>/config.ini`, so a
+  guest and the admin differ (no password makes everyone the admin). Join each page through
+  `POST /singer` and set the `user` and `singer_token` cookies from its reply; the admin also
+  gets `admin=pw`. Processing retry is admin-only: send it with the `admin=pw` cookie. Use a
+  phone context (`is_mobile`, `has_touch`, 412 x 915 and 360 x 640). Relaunch after any commit
+  that changes a template or route.
+- A tap's sticky `:hover` and `:active` don't reproduce under emulated taps: force them through
+  CDP (`DOM.enable`, `CSS.enable`, `CSS.forcePseudoState`) and read computed styles.
+- Results log: raw numbers and paths only, no verdicts. Opus or Ken judges.
+- No new translatable strings are expected. If one appears, regenerate the catalogs with
+  `scripts/compile_translations.py` in its own commit, never `pybabel compile`.
+
+### Phase 1: bars (item 1)
+
+Files: `templates/base.html`, `templates/home.html`, `templates/queue.html`,
+`tests/unit/test_home_page.py`, `tests/unit/test_singer_page.py`.
+
+- `base.html` head script: a function declaration (the head script re-runs on every SPA move,
+  like `setGuestCookie`) `nowPlayingBarsSrc(paused)` that returns the `url_for` of
+  `images/now-playing.png` when `paused`, else `images/now-playing.gif`.
+- `home.html`: the heading's image drops `playing_gif` and `control-box` and becomes
+  `id="np-bars"`, `alt=""`, `width="40"`, hidden at first. `handleNowPlaying` shows it while
+  `np.now_playing` is set and hides it otherwise. `showPaused` sets its `src` from the helper in
+  place of its if/else. The tap's optimistic `showPaused(!_paused)` path stays.
+- `queue.html`: delete `BARS`; `generateNowCard` draws
+  `<img class="qp-now-bars" src="..." width="32" alt="">` from `nowPlayingBarsSrc(np.is_paused)`
+  above the "Now" label. Queue already redraws when the now-playing reply changes, pause
+  included.
+- Tests: a guest's Home page carries `id="np-bars"` without `control-box`
+  (`test_home_page.py`); every page defines `nowPlayingBarsSrc` naming both images
+  (`test_singer_page.py`, its bare `/page`). The pick itself is JavaScript with no runner here,
+  so the ui-check below is its test.
+- ui-check: three viewers (the singer whose song plays, another guest, the admin). For each,
+  Home on a full load and after an SPA move, and Queue's Now card: playing, then paused by the
+  admin (`/pause` with the admin cookie), then resumed, then nothing playing. Log visibility
+  and `src` per viewer and state. Also: queue a second song while the first plays and watch
+  whether Queue's gif visibly restarts on the redraw (log what you see).
+- Phone check (Phase 7): a guest who isn't singing sees the bars move on Now Playing and Queue,
+  and freeze when another phone pauses.
+
+### Phase 2: the (i) replaces the burger (item 4)
+
+Files: `templates/base.html`, `static/spa-navigation.js`, `static/custom.css`,
+`static/bulma-dark.css`, `tests/unit/test_singer_page.py`.
+
+- Markup, after `#current-user` inside `#brand`:
+  `<a id="info" class="navbar-item" href="{{ url_for('info.info') }}">` with
+  `<i class="icon icon-info-circled-1" title="Info"></i>` and `<span>Pikaraoke</span>`. The
+  label shows at desktop width like the other nav labels and hides below 1088 px through the
+  existing rule.
+- CSS in `base.html`'s `<style>`: `#info` centres its icon in a `min-width: 44px` box and has
+  no right margin, so its tap area reaches the bar's right edge and the icon lands about 10 px
+  from it (the canvas pulls it 10 px into the bar's padding; the live bar has none on the right,
+  where the burger kept a 6 px margin). When the pill is hidden (a phone not joined yet, seen
+  behind the join form), `.singer-pill.is-hidden + #info` takes `margin-left: auto`.
+- Delete: the burger markup and its comment; the `.navbar-menu` `#menu` block; in `base.html`'s
+  CSS, `.singer-pill:not(.is-hidden) + .navbar-burger`, the desktop `.navbar-menu` rule and the
+  phone `.navbar-menu.is-active` rule; the head script's "Navbar burger menu is handled by
+  spa-navigation.js" line; `#menu` in `custom.css`; `.navbar-burger` and the max-width-1023
+  `.navbar-menu` rule in `bulma-dark.css`; `initHamburgerMenu` (and its call and comment in
+  `init`), `closeBurgerMenu` and its two calls (`navigateTo`, the `#current-user` click with its
+  comment) in `spa-navigation.js`.
+- Reword what named the burger or the menu: the `.singer-pill` comments and the desktop media
+  comment. The desktop `.navbar-brand { flex-grow: 1 }` rule stays: the brand must fill the bar
+  for the pill's auto margin to park the pill and the (i) at the right end.
+- Tests: rewrite `test_the_name_sits_in_the_bar_outside_the_burger_menu` as `id="brand"`, then
+  `id="current-user"`, then `id="info"`, with no `navbar-burger` and no `navbar-menu`; update
+  the module docstring.
+- ui-check at 412 x 915 and 360 x 640, guest and admin (the admin has the Processing icon),
+  each with a 30-character name: the (i)'s box (44 px wide, right edge against the bar's), the
+  pill's width and ellipsis, nothing wrapping or overflowing the bar. A tap on the (i) moves to
+  `/info` by SPA and marks `#info` active; the guest sees the login, the admin the settings.
+- Phone check (Phase 7): the (i) as guest and as admin.
+
+### Phase 3: sticky nav bar (item 2)
+
+Files: `templates/base.html`, `static/phone-rows.css`, `templates/batch-song-renamer.html`.
+
+- `base.html`'s `<style>`: `.navbar { position: sticky; top: 0; }`. Bulma's z-index 30 stays:
+  above `.pin-top` and Queue's BRB bar (10) and the notifications (20), below modals and
+  info-tip notes (40).
+- `phone-rows.css`: `.pin-top { top: var(--bulma-navbar-height); }`, which serves Browse, Search
+  and Processing; reword its comment.
+- `batch-song-renamer.html` `#alpha-bar`: the desktop sticky `top: 3px` and the phone fixed
+  `top: 15px` move below the bar (`var(--bulma-navbar-height)` plus the old gap), and the phone
+  `height: 95vh` shrinks by the bar's height so Z still shows. That page is a full load
+  (excluded from SPA).
+- Unchanged: `.base-notification`, the phone `body { min-height: 120vh }`, the SPA move's
+  scroll to the top.
+- Tests: none (CSS only).
+- ui-check at 412 x 915 and 360 x 640: Home, Queue (the guest has a song queued, so BRB shows),
+  Search, Browse, Processing (admin) and Info scrolled to the bottom: the bar's top and bottom.
+  On Browse, Search and Processing, the pin's top against the bar's bottom while both are
+  stuck. Queue at 360 x 640: the height between the bar and the BRB bar. The join/settings form
+  and an info tip near the top: both above the bar. A toast still shows at the bottom. An SPA
+  move from a scrolled page: lands at the top with the bar in place. Batch rename at 360 wide:
+  A and Z both visible, no letter under the bar.
+- Phone check (Phase 7): rows scrolling under the bar's rounded top corners; if Ken minds,
+  squaring the corners while stuck is a follow-up, not designed here.
+
+### Phase 4: tap flash (item 3) and link colour on buttons (item 5)
+
+Files: `static/custom.css`, `static/bulma-dark.css`.
+
+- Tap flash, `custom.css`: `html { -webkit-tap-highlight-color: transparent; }` (inherited, so
+  every element on every page). A pressed look for everything tappable that Bulma doesn't
+  already shade: `:is(a, button, [role="button"]):not(.button):not(:disabled):active` gets
+  `filter: brightness(1.2)`. Bulma's `.button` already lightens while pressed on the dark theme
+  (its dark scheme's active delta is +10% lightness), so it is left out. A filter makes the
+  pressed element the box its fixed children position against; nothing fixed sits inside a link
+  or button today (an info tip's note is its button's sibling).
+- Link colour, `bulma-dark.css`: `a` becomes `a:where(:not(.button))` and `a:hover` becomes
+  `a:where(:not(.button)):hover`. `:where()` adds no weight, so every rule that beat the bare
+  `a` still does.
+- Tests: none (CSS only).
+- ui-check. Forced `:hover`: each anchor button's label keeps its resting colour: Browse's
+  Queue (`a.add-song-link`), Queue's "Add random songs" and "Clear the whole queue", the Info
+  page's `is-primary` and `is-danger is-outlined` links, the edit page's `is-light` link,
+  Processing's `#pr-run-continue` and its two `pr-btn` links, the Cancel links on the playlist,
+  edit-words and repair pages. Unchanged: nav icons white at rest and teal on hover, the pill
+  white, the (i) as the nav icons. Forced `:active`: a transport button, a stepper button, a nav
+  icon and a queue row button get the filter; a Bulma `.button` doesn't. Computed
+  `-webkit-tap-highlight-color` on a button: `rgba(0, 0, 0, 0)`.
+- Phone check (Phase 7): tap and hold a stepper button, a transport button, a nav icon and a
+  Bulma button: no square flash, a lighter look while held (if text-only taps read too faint,
+  say so). Tap Browse's Queue: its label stays dark on the green. The headless browser paints
+  no tap highlight, so only the phone confirms item 3's cause.
+
+### Phase 5: page styles on SPA moves (item 6)
+
+Files: `templates/base.html`, `static/custom.css`, `static/spa-navigation.js`,
+`tests/unit/test_singer_page.py`.
+
+- Move `base.html`'s whole `<style>` block (between `</head>` and `<body>`) to the end of
+  `custom.css` as it stands, comments included. Where it was, leave a one-line Jinja comment:
+  shared CSS lives in `custom.css`; an inline style here would be dropped on the first tap to
+  another page.
+- Order: those rules now load before the page's own styles instead of after. Phase 0 found no
+  page style, nor `info-tip.css` or `stepper.css` (which load after `custom.css`), setting
+  their selectors, so nothing should change; grep again for the rules Phases 2 and 3 added.
+- `spa-navigation.js`: in `init`, mark every `<style>` in `document.head` as the page's, with the
+  attribute `injectInlineStyles` puts on what it adds. Rename that attribute from
+  `data-spa-injected` to `data-page-style`, since it now covers the first page's too.
+  `injectInlineStyles` otherwise stays: remove the marked ones, add the new page's.
+- Stylesheets stay loaded once fetched (removing them would fetch again and flash on every
+  move). Say so in the comment above `loadExternalResources`, with the rule that keeps it safe:
+  a page stylesheet's selectors match only its own pages' markup.
+- Tests: the bare `/page` in `test_singer_page.py` renders no `<style>`.
+- ui-check: each of Home, Queue, Search, Browse, Processing (admin) and Info as the full-loaded
+  first page, then an SPA move to each of the others; after each move, the head's `<style>`
+  texts against the set that page has on a full load (log any difference). And the original
+  symptom: the gap under the title on Browse and on Queue after a tap from a full-loaded Home,
+  against the same pages reloaded.
+- Phone check (Phase 7): the title gap on Browse after a tap from Home.
+
+### Phase 6: dark fields (item 7)
+
+Files: `static/bulma-dark.css`, `templates/search.html`; the pages below are checked, and
+edited only if one needs it.
+
+- `bulma-dark.css` FORMS: `.input`, `.textarea` and `.select select` fill with
+  `var(--dark-bg-secondary)` and write in `var(--dark-text-primary)`; the border, hover and
+  focus rules stay. A field is one step darker than what it sits on, so inside
+  `.modal-card-body` (itself `--dark-bg-secondary`) the three take `var(--dark-bg-primary)`.
+- The coloured states (`.input.is-success`, `.is-warning`, `.is-danger`) drop their pale
+  `background` and dark `color` and keep the 2 px border in their colour.
+- Disabled: if any `.input`, `.textarea` or `.select select` can be disabled (look at
+  `song_repair.html`'s `card.find('input').prop('disabled', ...)`), it takes the disabled look
+  ruled for buttons: no fill, `var(--dark-border-faded)` border, `var(--dark-text-muted)` text.
+  If none can, add no rule.
+- `search.html`: drop the fill and text colour from its dark-field rule (`#search-input`,
+  `#direct-download-url`, `#lyrics-custom-input`, `#lyrics-select-wrap select`), and its 6 px
+  radius if Bulma's computed radius is already 6 px; its height, padding and flex rules stay.
+  The lyrics list is a `.select select`, so the theme covers it.
+- Placeholder text must stay readable on the dark fill; log its computed colour.
+- Not in scope: the edit-words (`.ew-box`) and repair (`.rp-text`) textareas, which style
+  themselves without `.textarea`.
+- Tests: none (CSS only).
+- ui-check at 412 wide, a screenshot per page and each field's computed fill, text and border,
+  at rest and focused: the join/settings form, Queue's "How many" (admin), Processing's
+  playlist box, Search (the box, Advanced's link field, the dialog's typed search and list),
+  Info (the preferences, both selects, the login field), the edit page, batch rename (each
+  colour state, set by script if typing won't trigger it), the playlist page, the pick-pass
+  page and the repair page.
+- Then the full suite, and the review checkpoint below.
+- Phone check (Phase 7): one admin page with a field.
+
+### Phase 7: Ken's phone check (Chrome, Android)
+
+All seven on Now Playing, Queue and one other page: the stepper buttons where the square flash
+was first seen, the (i) as guest and as admin, a Queue tap on Browse, the title gap on Browse
+after a tap from Home, one admin page with a field, and the bars as a guest who isn't singing.
+Before it, `/code-review` of the Phases 1-6 code commits (Ken runs it).
+
+### Phase 8: land
+
+Land on `dev` per CLAUDE.md (code commits only, in order). Drop the six shipped entries from
+`plans/open-issues.md`. Retire the branch as `archive/ui_tweaks`.
+
+## Results log
+
+### Phase 0 (2026-11-30, Opus)
+
+Bars on Now Playing, one song playing, singer "Singer", 412 x 915 phone context:
+
+| Viewer      | Path        | Visible | Size    | src (playing) | src (paused) | src (resumed) |
+| ----------- | ----------- | ------- | ------- | ------------- | ------------ | ------------- |
+| singer      | SPA to Home | yes     | 40 x 23 | gif           | -            | -             |
+| singer      | full load   | yes     | 40 x 23 | gif           | png          | gif           |
+| other guest | SPA to Home | no      | 0 x 0   | gif           | -            | -             |
+| other guest | full load   | no      | 0 x 0   | gif           | png          | gif           |
+| admin       | SPA to Home | yes     | 40 x 23 | gif           | -            | -             |
+| admin       | full load   | yes     | 40 x 23 | gif           | png          | gif           |
+
+Pause and resume were read on the full-loaded pages. Paused tag shown to all three while paused. Queue's Now card slot: the SVG (`<svg width="26"
+height="18" ...`). No page errors.
+
+Link colour on Browse (computed `color`, at rest / forced `:hover`):
+
+| Element             | As built                   | `a:not(.button)`          | `a:where(:not(.button))` |
+| ------------------- | -------------------------- | ------------------------- | ------------------------ |
+| `a.add-song-link`   | rgb(8,33,18) / rgb(29,210,175) | rgb(8,33,18) / rgb(8,33,18) | rgb(8,33,18) / rgb(8,33,18) |
+| `a#queue` nav icon  | rgb(255,255,255) / rgb(26,188,156) | rgb(26,188,156) / rgb(29,210,175) | rgb(255,255,255) / rgb(26,188,156) |
+| `a#current-user`    | rgb(255,255,255) / rgb(255,255,255) | rgb(26,188,156) / rgb(29,210,175) | rgb(255,255,255) / rgb(255,255,255) |
+| `a#info` (menu)     | rgb(255,255,255) / rgb(26,188,156) | rgb(26,188,156) / rgb(29,210,175) | rgb(255,255,255) / rgb(26,188,156) |
+
+Nav bar boxes on Queue (left, top, width, height in px):
+
+| Viewport  | Viewer | Bar            | Home item     | Home icon      | Pill          | Burger         | z / position |
+| --------- | ------ | -------------- | ------------- | -------------- | ------------- | -------------- | ------------ |
+| 412 x 915 | guest  | 5, 5, 402, 52  | 15, 5, 44, 52 | 24, 19, 24, 24 | 276, 5, 85, 52 | 361, 11, 40, 40 | 30 / relative |
+| 412 x 915 | admin  | 5, 5, 402, 52  | 15, 5, 44, 52 | 24, 19, 24, 24 | 276, 5, 85, 52 | 361, 11, 40, 40 | 30 / relative |
+| 360 x 640 | guest  | 5, 5, 350, 52  | 15, 5, 44, 52 | 24, 19, 24, 24 | 224, 5, 85, 52 | 309, 11, 40, 40 | 30 / relative |
+| 360 x 640 | admin  | 5, 5, 350, 52  | 15, 5, 44, 52 | 24, 19, 24, 24 | 235, 5, 74, 52 | 309, 11, 40, 40 | 30 / relative |
 
 ## Plan log
 
-| Date       | Commit     | Step                                                          |
-| ---------- | ---------- | ------------------------------------------------------------- |
-| 2026-11-23 | `31f0adc1` | Plan recorded; waiting on the revamps.                        |
-| 2026-11-23 | `29014e7f` | Ken: keep the gif's yellow, add the tap flash; slot is 60 px. |
-| 2026-11-23 | -          | Ken: burger menu becomes an (i) icon to the Info page.        |
-| 2026-11-30 | -          | Ken: adds items 5-7 from open issues; no "in queue" marker.   |
+| Date       | Commit     | Step                                                                  |
+| ---------- | ---------- | --------------------------------------------------------------------- |
+| 2026-11-23 | `573802ac` | Plan recorded; waiting on the revamps.                                |
+| 2026-11-23 | `25aeda8f` | Ken: keep the gif's yellow, add the tap flash; slot is 60 px.         |
+| 2026-11-23 | `50bdab19` | Ken: burger menu becomes an (i) icon to the Info page.                |
+| 2026-11-23 | `d0b13a34` | Ken: the (i) sits near the bar's right edge.                          |
+| 2026-11-30 | `754da251` | Ken: adds items 5-7 from open issues; no "in queue" marker.           |
+| 2026-11-30 | -          | Phase 0: rebased onto `dev` `1507d29f`; bars checked; spec written.   |
