@@ -266,6 +266,55 @@ class TestSeparators:
         assert "bible 3 16" in parse_title("Bible 3:16 - Song Name").parts
 
 
+class TestSegmentCleanup:
+    """Trailing credit, junk words and year are cut as genius_query cuts them."""
+
+    @pytest.mark.parametrize(
+        ("title", "library_title"),
+        [
+            (
+                "Mark Ronson - Uptown Funk (Official Video) ft. Bruno Mars",
+                "Mark Ronson - Uptown Funk",
+            ),
+            (
+                "Justin Timberlake - Suit & Tie (Live on SNL) ft. JAY Z",
+                "Justin Timberlake - Suit & Tie (feat. JAY-Z)",
+            ),
+            (
+                "Ariana Grande - Almost Is Never Enough",
+                "Ariana Grande - Almost Is Never Enough (Official Video) ft. Nathan Sykes",
+            ),
+            (
+                "Mamma Mia! (2008) - Dancing Queen Scene (3/10) | Movieclips",
+                "Mamma Mia! (2008) - Dancing Queen",
+            ),
+            (
+                "A Star is Born - Shallow Sing-Along (Lady Gaga & Bradley Cooper) | Netflix",
+                "Lady Gaga & Bradley Cooper - Shallow (A Star Is Born, 2018)",
+            ),
+            (
+                "Queen - Bohemian Rhapsody 1981 Live Video Full HD",
+                "Queen - Bohemian Rhapsody",
+            ),
+            # The year hides the junk word from the strip, so the strip runs again after it.
+            ("The Beatles - Hey Jude Remastered 2009", "The Beatles - Hey Jude"),
+        ],
+    )
+    def test_cleaned_title_finds_the_library_copy(self, title, library_title):
+        assert found(title, library_title) == [library_title]
+
+    def test_a_segment_that_is_only_a_year_stays(self):
+        assert "1999" in parse_title("Prince - 1999").parts
+
+    def test_junk_words_inside_a_title_stay(self):
+        assert "and let die" in parse_title("Wings - Live and Let Die").parts
+
+    def test_quote_is_read_before_the_junk_strip_eats_its_closing_mark(self):
+        assert found("BTS 'Butter (Hotter Remix)' Official MV", "BTS 방탄소년단 - Butter") == [
+            "BTS 방탄소년단 - Butter"
+        ]
+
+
 class TestParseTitle:
     def test_brackets_and_separators(self):
         parsed = parse_title("Josh Gad - In Summer (From 'Frozen') [HD]")
