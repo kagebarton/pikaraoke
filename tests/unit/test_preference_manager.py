@@ -266,6 +266,7 @@ def test_preference_manager_defaults_exist():
         "song_countdown",
         "volume",
         "normalize_audio",
+        "loudness_target",
         "hide_now_playing_overlay",
         "overlay_scale",
         "overlay_margin",
@@ -310,6 +311,7 @@ def test_preference_manager_defaults_types():
     assert isinstance(defaults["volume"], float)
     assert isinstance(defaults["vocal_volume"], float)
     assert isinstance(defaults["overlay_scale"], float)
+    assert isinstance(defaults["loudness_target"], float)
 
     # String preferences
     assert isinstance(defaults["temp_dir"], str)

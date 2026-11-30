@@ -28,6 +28,8 @@ logger = logging.getLogger(__name__)
 BALLAD_HEADROOM_DB = 2.0
 # The plain limit: the remix at full vocal must stay under this true peak.
 PEAK_CEILING_DBTP = -1.0
+# The target's range in LUFS. Above -20 the peak limit leaves too many songs short.
+LOUDNESS_TARGET_RANGE = (-30.0, -20.0)
 # Vocal level baked into the stored mix50_lufs. Changing it means re-measuring every stem.
 MIX_REFERENCE_VOCAL = 0.5
 

@@ -29,6 +29,7 @@ class PreferenceManager:
         "song_countdown": 8,
         "volume": 0.85,
         "normalize_audio": False,
+        "loudness_target": -24.0,
         "hide_now_playing_overlay": False,
         "overlay_scale": 1.0,
         "overlay_margin": 16,

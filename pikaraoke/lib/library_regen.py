@@ -49,7 +49,6 @@ from pikaraoke.pipeline.stages.ffmpeg_extract import FFmpegExtractStage
 from pikaraoke.pipeline.stages.ffmpeg_transcode import FFmpegTranscodeStage
 from pikaraoke.pipeline.stages.load_vocal import LoadVocalFromM4aStage
 from pikaraoke.pipeline.stages.loudness_measure import StemLoudnessStage
-from pikaraoke.pipeline.stages.loudnorm_analyze import LoudnormAnalyzeStage
 from pikaraoke.pipeline.stages.lyric_align import LyricAlignStage
 from pikaraoke.pipeline.stages.lyrics_fetch import LyricsFetchStage
 from pikaraoke.pipeline.stages.stem_separation import StemSeparationStage
@@ -766,7 +765,6 @@ def build_stages(
         # Fresh stems: drop any stale de-reverb cache derived from an old vocal.
         _dereverb_cache(song).unlink(missing_ok=True)
         stages.append(FFmpegExtractStage(config))
-        stages.append(LoudnormAnalyzeStage(config))
         stages.append(StemSeparationStage(stem_worker))
         stages.append(FFmpegTranscodeStage(config))
     stages.append(StemLoudnessStage(config))

@@ -1,6 +1,7 @@
 """Unit tests for playback_controller module."""
 
-import sqlite3
+import shutil
+from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
 
@@ -14,9 +15,12 @@ from pikaraoke.lib.playback_controller import (
     initial_sub_mode,
 )
 from pikaraoke.lib.preference_manager import PreferenceManager
+from pikaraoke.lib.stem_loudness import StemLoudness, gain_db, stem_paths, write_tag
 from pikaraoke.lib.tv.queue_view import NextSong, QueueView
 from pikaraoke.lib.tv.state import NowSong
 from pikaraoke.lib.tv.timeline import TvTimeline
+
+TINY_STEM = Path(__file__).parent / "data" / "stem_loudness" / "tiny.m4a"
 
 
 @pytest.fixture
@@ -681,113 +685,85 @@ class TestPlaybackControllerNewMethods:
         mock_mpv.set_subtitle_delay.assert_called_once_with(1.5)
 
 
-class TestPlaybackControllerLoudnorm:
-    """Tests for loudnorm offset wiring from DB to MPV playback."""
+class TestPlaybackControllerNormalization:
+    """The remix gain comes from the loudness tags on the song's backing stem."""
 
-    @patch("pikaraoke.lib.playback_controller.os.path.isfile", return_value=True)
-    def test_loudnorm_offset_forwarded_when_normalize_enabled(
-        self, mock_isfile, test_prefs, mock_mpv
-    ):
-        """When normalize_audio is enabled and get_loudnorm_offset returns a value,
-        it should be forwarded as normalization_db to mpv.play()."""
-        events = EventSystem()
-        filename_fn = lambda x, remove_youtube_id=True: "Test Song"
-        get_offset = MagicMock(return_value=-4.2)
+    MEASURED = StemLoudness(backing_lufs=-18.0, mix50_lufs=-15.6, mix_peak_dbtp=-1.4)
 
-        test_prefs.set("normalize_audio", True)
+    @staticmethod
+    def make_song(folder, *, stems=True, values=None) -> str:
+        song = folder / "Test Song---abcdefghijk.mp4"
+        song.touch()
+        if stems:
+            for stem in stem_paths(song):
+                stem.parent.mkdir(exist_ok=True)
+                shutil.copy(TINY_STEM, stem)
+            if values is not None:
+                write_tag(stem_paths(song)[1], values)
+        return str(song)
 
+    @staticmethod
+    def played_gain(test_prefs, mock_mpv, song: str):
         pc = PlaybackController(
-            test_prefs, events, filename_fn, mock_mpv, get_loudnorm_offset=get_offset
+            test_prefs, EventSystem(), lambda x, remove_youtube_id=True: "Test Song", mock_mpv
         )
         mock_mpv.duration = 180
+        assert pc.play_file(song, "TestUser", 0, 0.4, "karaoke").success is True
+        return mock_mpv.play.call_args[1]["normalization_db"]
 
-        result = pc.play_file("/songs/test.mp4", "TestUser", 0, 0.4, "karaoke")
+    def test_the_gain_is_forwarded_when_normalize_is_on(self, tmp_path, test_prefs, mock_mpv):
+        test_prefs.set("normalize_audio", True)
+        song = self.make_song(tmp_path, values=self.MEASURED)
 
-        assert result.success is True
-        get_offset.assert_called_once_with("/songs/test.mp4")
-        mock_mpv.play.assert_called_once()
-        call_kwargs = mock_mpv.play.call_args[1]
-        assert call_kwargs["normalization_db"] == -4.2
+        gain = self.played_gain(test_prefs, mock_mpv, song)
 
-    @patch("pikaraoke.lib.playback_controller.os.path.isfile", return_value=True)
-    def test_loudnorm_offset_not_fetched_when_normalize_disabled(
-        self, mock_isfile, test_prefs, mock_mpv
+        assert gain == pytest.approx(gain_db(self.MEASURED, -24.0))
+        assert gain == pytest.approx(-6.4)
+
+    def test_the_target_preference_moves_the_gain(self, tmp_path, test_prefs, mock_mpv):
+        test_prefs.set("normalize_audio", True)
+        test_prefs.set("loudness_target", -20.0)
+        song = self.make_song(tmp_path, values=self.MEASURED)
+
+        assert self.played_gain(test_prefs, mock_mpv, song) == pytest.approx(-2.4)
+
+    @pytest.mark.parametrize(
+        ("saved", "used"),
+        [(-5.0, -20.0), (-60.0, -30.0), ("", -24.0)],
+        ids=["high", "low", "blank"],
+    )
+    def test_a_target_outside_the_range_is_held_to_it(
+        self, tmp_path, test_prefs, mock_mpv, saved, used
     ):
-        """When normalize_audio is disabled, get_loudnorm_offset should not be called
-        and normalization_db should be None."""
-        events = EventSystem()
-        filename_fn = lambda x, remove_youtube_id=True: "Test Song"
-        get_offset = MagicMock(return_value=-4.2)
+        test_prefs.set("normalize_audio", True)
+        test_prefs.set("loudness_target", saved)
+        song = self.make_song(tmp_path, values=self.MEASURED)
 
+        gain = self.played_gain(test_prefs, mock_mpv, song)
+
+        assert gain == pytest.approx(gain_db(self.MEASURED, used))
+
+    def test_nothing_is_read_when_normalize_is_off(self, tmp_path, test_prefs, mock_mpv):
         test_prefs.set("normalize_audio", False)
+        song = self.make_song(tmp_path, values=self.MEASURED)
 
-        pc = PlaybackController(
-            test_prefs, events, filename_fn, mock_mpv, get_loudnorm_offset=get_offset
-        )
-        mock_mpv.duration = 180
+        with patch.object(pc_module, "read_tag") as read_tag:
+            gain = self.played_gain(test_prefs, mock_mpv, song)
 
-        result = pc.play_file("/songs/test.mp4", "TestUser", 0, 0.4, "karaoke")
+        assert gain is None
+        read_tag.assert_not_called()
 
-        assert result.success is True
-        get_offset.assert_not_called()
-        mock_mpv.play.assert_called_once()
-        call_kwargs = mock_mpv.play.call_args[1]
-        assert call_kwargs["normalization_db"] is None
-
-    @patch("pikaraoke.lib.playback_controller.os.path.isfile", return_value=True)
-    def test_loudnorm_offset_none_when_db_returns_none(self, mock_isfile, test_prefs, mock_mpv):
-        """When get_loudnorm_offset returns None (song not processed yet),
-        normalization_db should be None (no volume filter applied)."""
-        events = EventSystem()
-        filename_fn = lambda x, remove_youtube_id=True: "Test Song"
-        get_offset = MagicMock(return_value=None)
-
+    def test_a_song_not_measured_yet_plays_as_it_is(self, tmp_path, test_prefs, mock_mpv):
         test_prefs.set("normalize_audio", True)
+        song = self.make_song(tmp_path)  # stems, but no tag yet
 
-        pc = PlaybackController(
-            test_prefs, events, filename_fn, mock_mpv, get_loudnorm_offset=get_offset
-        )
-        mock_mpv.duration = 180
+        assert self.played_gain(test_prefs, mock_mpv, song) is None
 
-        result = pc.play_file("/songs/test.mp4", "TestUser", 0, 0.4, "karaoke")
-
-        assert result.success is True
-        get_offset.assert_called_once_with("/songs/test.mp4")
-        mock_mpv.play.assert_called_once()
-        call_kwargs = mock_mpv.play.call_args[1]
-        assert call_kwargs["normalization_db"] is None
-
-    @patch("pikaraoke.lib.playback_controller.os.path.isfile", return_value=True)
-    def test_loudnorm_offset_falls_back_on_db_exception(self, mock_isfile, test_prefs, mock_mpv):
-        """When get_loudnorm_offset raises an exception (e.g. DB closed),
-        playback should still succeed with normalization_db=None."""
-        events = EventSystem()
-        filename_fn = lambda x, remove_youtube_id=True: "Test Song"
-        get_offset = MagicMock(side_effect=sqlite3.OperationalError("database is closed"))
-
+    def test_a_song_without_stems_plays_un_normalized(self, tmp_path, test_prefs, mock_mpv):
         test_prefs.set("normalize_audio", True)
+        song = self.make_song(tmp_path, stems=False)
 
-        pc = PlaybackController(
-            test_prefs, events, filename_fn, mock_mpv, get_loudnorm_offset=get_offset
-        )
-        mock_mpv.duration = 180
-
-        result = pc.play_file("/songs/test.mp4", "TestUser", 0, 0.4, "karaoke")
-
-        assert result.success is True
-        get_offset.assert_called_once_with("/songs/test.mp4")
-        mock_mpv.play.assert_called_once()
-        call_kwargs = mock_mpv.play.call_args[1]
-        assert call_kwargs["normalization_db"] is None
-
-    def test_default_get_loudnorm_offset_returns_none(self, test_prefs, mock_mpv):
-        """Without injecting get_loudnorm_offset, the default lambda returns None."""
-        events = EventSystem()
-        filename_fn = lambda x, remove_youtube_id=True: x
-
-        pc = PlaybackController(test_prefs, events, filename_fn, mock_mpv)
-
-        assert pc.get_loudnorm_offset("/any/path.mp4") is None
+        assert self.played_gain(test_prefs, mock_mpv, song) is None
 
 
 class TestBuildOverlayState:

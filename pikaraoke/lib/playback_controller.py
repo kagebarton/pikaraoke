@@ -8,6 +8,7 @@ import threading
 import time
 from dataclasses import dataclass
 from datetime import datetime
+from pathlib import Path
 from typing import TYPE_CHECKING, Callable
 
 from flask_babel import _
@@ -15,6 +16,7 @@ from flask_babel import _
 from pikaraoke.lib.events import EventSystem
 from pikaraoke.lib.preference_manager import PreferenceManager
 from pikaraoke.lib.song_manager import split_title
+from pikaraoke.lib.stem_loudness import LOUDNESS_TARGET_RANGE, gain_db, read_tag
 from pikaraoke.lib.tv.layer import BLACK_STEPS, STEP_S
 from pikaraoke.lib.tv.queue_view import QueueView
 from pikaraoke.lib.tv.state import NowSong, OverlayState, ScreenMode
@@ -82,7 +84,6 @@ class PlaybackController:
         events: EventSystem,
         filename_from_path: Callable[[str, bool], str],
         mpv: MpvController,
-        get_loudnorm_offset: Callable[[str], float | None] = lambda path: None,
     ) -> None:
         """Initialize the playback controller.
 
@@ -91,13 +92,11 @@ class PlaybackController:
             events: EventSystem instance for event emission.
             filename_from_path: Function to extract display name from path.
             mpv: MpvController instance for MPV IPC.
-            get_loudnorm_offset: Function to fetch loudnorm offset from DB.
         """
         self.preferences = preferences
         self.events = events
         self.filename_from_path = filename_from_path
         self.mpv = mpv
-        self.get_loudnorm_offset = get_loudnorm_offset
         self._playback_lock = threading.Lock()
         self.timeline = TvTimeline()
         # Injected by Karaoke after queue_manager is available
@@ -145,16 +144,9 @@ class PlaybackController:
         has_srt = subs["srt"] is not None and os.path.exists(subs["srt"])
         start_sub_mode = initial_sub_mode(sub_mode, has_ass, has_srt)
 
-        # Get normalization_db from song database (if normalize_audio enabled)
-        normalization_db = None
-        if self.preferences.get_or_default("normalize_audio"):
-            try:
-                normalization_db = self.get_loudnorm_offset(file_path)
-            except Exception:
-                logging.warning(f"Failed to fetch loudnorm offset for {file_path}", exc_info=True)
-
         # Find dual-stem companion files (vocal + nonvocal)
         vocal_path, nonvocal_path = self._find_companions(file_path)
+        normalization_db = self._normalization_db(nonvocal_path)
 
         with self._playback_lock:
             # 1. Set all PC state that doesn't depend on mpv.play having run
@@ -207,6 +199,20 @@ class PlaybackController:
 
         logging.debug("MPV playback started")
         return PlaybackResult(success=True)
+
+    def _normalization_db(self, nonvocal_path: str | None) -> float | None:
+        """The remix gain for a song's stems, or None.
+
+        None when normalization is off, the song has no stems, or its backing stem has
+        not been measured yet (the library sweep tags it; it plays as it is until then).
+        """
+        if nonvocal_path is None or not self.preferences.get_or_default("normalize_audio"):
+            return None
+        values = read_tag(Path(nonvocal_path))
+        if values is None:
+            return None
+        target = self.preferences.get_number("loudness_target", *LOUDNESS_TARGET_RANGE)
+        return gain_db(values, target)
 
     def _find_subtitles(self, file_path: str) -> dict[str, str | None]:
         """Find companion subtitle files for a media file.

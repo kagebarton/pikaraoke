@@ -251,7 +251,7 @@ var T = {
   done: {{ _('Done') | tojson }},
   phases: {
     extract: {{ _('extracting') | tojson }},
-    loudnorm: {{ _('analyzing') | tojson }},
+    loudness: {{ _('analyzing') | tojson }},
     stem_separation: {{ _('separating vocals') | tojson }},
     transcode: {{ _('transcoding') | tojson }},
     align: {{ _('aligning lyrics') | tojson }},
@@ -314,7 +314,7 @@ var T = {
 
 // Which of the three steps (Download 0, Vocals 1, Lyrics 2) each pipeline phase belongs to.
 var STEP_OF = {
-  extract: 1, loudnorm: 1, stem_separation: 1, transcode: 1,
+  extract: 1, loudness: 1, stem_separation: 1, transcode: 1,
   align: 2, transcribe: 2, dereverb: 2
 };
 

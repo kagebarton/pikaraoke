@@ -42,7 +42,7 @@ class TestStemLoudnessStage:
         run = run_stage(ctx, return_value=SUMMARIES)
 
         run.assert_called_once()
-        assert run.call_args.args[2] is Phase.LOUDNORM
+        assert run.call_args.args[2] is Phase.LOUDNESS
         assert run.call_args.kwargs == {"capture_stderr": True}
         assert read_tag(stem_paths(ctx.song_path)[1]) == MEASURED
 
@@ -78,4 +78,4 @@ class TestStemLoudnessStage:
 
     def test_a_cancel_is_not_swallowed(self, ctx):
         with pytest.raises(PipelineCancelled):
-            run_stage(ctx, side_effect=PipelineCancelled(Phase.LOUDNORM))
+            run_stage(ctx, side_effect=PipelineCancelled(Phase.LOUDNESS))
