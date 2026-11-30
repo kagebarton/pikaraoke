@@ -128,10 +128,12 @@ def parse_title(title: str) -> TitleParts:
     lone closing ``'``.
     """
     # NFKC first, so fullwidth separators ("｜", "－", "：") split like their ASCII forms.
-    segments = _SEPARATOR.split(_BRACKETED.sub(" ", unicodedata.normalize("NFKC", title)))
-    quoted = [
-        _normalize("".join(match)) for segment in segments for match in _QUOTED.findall(segment)
-    ]
+    text = _BRACKETED.sub(" ", unicodedata.normalize("NFKC", title))
+    segments = _SEPARATOR.split(text)
+    # Per segment, so a closing apostrophe further on cannot stretch a quote over a separator.
+    # A quote that holds a separator ("Hamilton: My Shot") is whole only in the full text.
+    matches = [match for segment in segments for match in _QUOTED.findall(segment)]
+    quoted = [_normalize("".join(match)) for match in matches or _QUOTED.findall(text)]
     if kept := frozenset(quote for quote in quoted if len(quote) >= MIN_PART_LENGTH):
         return TitleParts(kept, frozenset(), lead="")
     normalized = [_normalize(_clean_segment(segment)) for segment in segments]
