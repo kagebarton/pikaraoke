@@ -617,6 +617,84 @@ at the input is the input. Processing, no jobs: pin top 52 at 100, 150 and the e
 element at it is the pin. Tests (`test_files_routes`, `test_singer_page`, `test_home_page`) and
 pre-commit clean on the four files (53 passed).
 
+### Phase 4 (2026-11-30, Sonnet; code `2af877d1`)
+
+Tests: none (CSS only), as specced. Pre-commit on the two files: every hook skipped ("no files to
+check"; none covers CSS), so only "No Commit to master" ran. Not run: the full suite (Phase 6).
+
+ui-check: two instances, `admin_password = pw`, `FAKE_JOB_S=600`, phone context (`is_mobile`,
+`has_touch`, scale 2), 412 x 915 and 360 x 640, a guest and an admin joined through `POST
+/singer` (the admin with the `admin=pw` cookie), the guest with two songs queued. New tree: this
+worktree at `2af877d1`, port 5731. Old tree for the comparison: `git archive 68bc3548`, port 5732.
+`:hover` and `:active` forced through CDP (`CSS.forcePseudoState`), computed styles read 700 ms
+later (the theme's `a` rule has `transition: all 200ms`; a first run read straight after forcing
+and caught the start of the transition, its numbers are discarded). Scripts and output in
+`/tmp/claude-1000/-home-ken-pikaraoke/1d8d14c8-258f-4307-9078-480a7919e6ca/scratchpad/`:
+`check_phase4.py`, `phase4_new.out`, `phase4_old.out`, `check_stepper.py`, `check_pr.py`,
+`check_transition.py`. No page errors on the new tree at either viewport.
+
+Forced `:hover`, label colour (rest, then hover on the old tree, then hover on the new tree), 412
+x 915. The new tree's 360 x 640 reading is identical, line for line. The old tree's 360 x 640 run
+stopped at its last reading (CDP lost the node when the Queue redrew); its hover rows had printed
+and equal the 412 x 915 ones.
+
+| Anchor button                                       | rest              | hover, old        | hover, new        |
+| --------------------------------------------------- | ----------------- | ----------------- | ----------------- |
+| Browse Queue (`a.add-song-link`)                    | rgb(8, 33, 18)    | rgb(29, 210, 175) | rgb(8, 33, 18)    |
+| Queue "Add random songs" (`a.add-random`)           | rgb(8, 33, 18)    | rgb(29, 210, 175) | rgb(8, 33, 18)    |
+| Queue "Clear the whole queue" (`a.qp-clear`)        | rgb(241, 122, 107) | rgb(29, 210, 175) | rgb(241, 122, 107) |
+| Info `is-primary` x5 (Update youtube-dl, Log out, Quit, Reboot, Shutdown) | rgb(255, 255, 255) | rgb(29, 210, 175) | rgb(255, 255, 255) |
+| Info "Clear preferences" (`is-danger is-outlined`)  | rgb(231, 76, 60)  | rgb(231, 76, 60)  | rgb(231, 76, 60)  |
+| Edit page Cancel (`is-light`)                       | rgb(46, 51, 61)   | rgb(29, 210, 175) | rgb(46, 51, 61)   |
+| Processing Continue (`#pr-run-continue`, banner unhidden) | rgb(255, 255, 255) | rgb(29, 210, 175) | rgb(255, 255, 255) |
+| Processing "Pick lyrics" (`pr-btn`, injected)       | rgb(255, 255, 255) | rgb(29, 210, 175) | rgb(255, 255, 255) |
+| Processing "Song Info" (`pr-btn is-outline`, injected) | rgb(219, 222, 224) | rgb(219, 222, 224) | rgb(219, 222, 224) |
+| Playlist page Cancel (`button no-spa`)              | rgb(236, 238, 239) | rgb(29, 210, 175) | rgb(236, 238, 239) |
+| Repair page Cancel (`button no-spa`)                | rgb(236, 238, 239) | rgb(29, 210, 175) | rgb(236, 238, 239) |
+| Edit-words page Cancel (`button no-spa`, injected)  | rgb(236, 238, 239) | rgb(29, 210, 175) | rgb(236, 238, 239) |
+
+Injected means the anchor was not on the page in the VM, so its markup (class list as in the
+template or in `processing.html`'s row script) was added to the page and read there: Processing's
+two row links (no job offers them here) and the edit-words Cancel (the song is not cue-timed, so
+the route redirects to Song Info). The Continue banner was unhidden by removing `is-hidden`.
+
+Nav, forced `:hover`, rest then hover, identical on both trees: Home, Queue and (i) icons white
+then rgb(26, 188, 156); the name pill (`a.singer-pill`) white then white.
+
+Forced `:active`, filter and background (rest, then pressed), new tree, 412 x 915 (360 x 640
+identical). The old tree's filter is `none` on every row; its computed
+`-webkit-tap-highlight-color` is rgba(51, 181, 229, 0.4), the new tree's rgba(0, 0, 0, 0) on every
+element read.
+
+| Element                                              | filter                 | background            |
+| ---------------------------------------------------- | ---------------------- | --------------------- |
+| Home transport `#pause-resume` (box unhidden)        | none -> brightness(1.2) | rgb(67, 77, 78), same |
+| Home `.stepper-btn` (first match: disabled, no song) | none -> none           | transparent, same     |
+| Guest form `.stepper-btn` (enabled)                  | none -> brightness(1.2) | rgb(67, 77, 78), same |
+| Nav icon `a#queue`                                   | none -> brightness(1.2) | rgba(20, 22, 26, 0) -> rgb(42, 46, 55) |
+| Name pill `a.singer-pill`                            | none -> brightness(1.2) | transparent, same     |
+| Queue modal close (`button.delete`, no `.button`)    | none -> brightness(1.2) | rgba(0, 0, 0, 0.5), same |
+| Queue row gear (`button.button.sr-gear`)             | none -> none           | rgb(67, 77, 78) -> rgb(91, 104, 105) |
+| Queue now-card gear (`.button.now-playing-options-btn`) | none -> none        | rgb(67, 77, 78) -> rgb(91, 104, 105) |
+| Queue own-row remove (`button.button.sr-del`, guest) | none -> none           | rgb(67, 77, 78) -> rgb(91, 104, 105) |
+| Queue Add random (`a.button.add-random`)             | none -> none           | rgb(46, 204, 113) -> rgb(84, 217, 140) |
+| Browse Queue (`a.button.add-song-link`)              | none -> none           | rgb(46, 204, 113) -> rgb(84, 217, 140) |
+
+Differences from the spec text:
+
+- The spec expects "a queue row button" to get the filter. Every button in a queue row, the Now
+  card's gear and the row remove button carry Bulma's `.button` (`generateQueueRow`,
+  `generateNowCard`), so the `:not(.button)` rule leaves them out; they show Bulma's pressed
+  background (table above), same as on the old tree. The Queue control read for the filter is the
+  modal's close button. The first Home `.stepper-btn` is disabled while no song plays, which the
+  rule excludes by design; the enabled one was read in the guest form.
+- `a:where(:not(.button))` also takes the theme's `transition: all 200ms ease` off anchor buttons.
+  Their computed `transition` is the same on both trees: `background-color 0.294s, border-color
+  0.294s, box-shadow 0.294s, color 0.294s` (Bulma's); the nav icon `a#home`, 0.2s on both.
+
+Not checked here: item 3's cause (the headless browser paints no tap highlight), the held look on
+a real tap, and whether text-only taps read too faint: Phase 7, Ken's phone.
+
 ## Plan log
 
 | Date       | Commit     | Step                                                                  |
@@ -632,3 +710,4 @@ pre-commit clean on the four files (53 passed).
 | 2026-11-30 | `4df6beda` | Phase 2 (item 4): the (i) replaces the burger menu in the nav bar.    |
 | 2026-11-30 | `570c7a51` | Phase 3 (item 2): the nav bar sticks on every page; dead letter-bar CSS gone. |
 | 2026-11-30 | `ac3d972c` | Ken ruled option 1: a 30vh parent keeps strips under the bar on short pages. |
+| 2026-11-30 | `2af877d1` | Phase 4 (items 3, 5): tap highlight off with a pressed tint; link colours skip `.button`. |
