@@ -143,7 +143,9 @@ function showPaused(paused) {
   var button = $("#pause-resume");
   button.text(button.data(paused ? "labelResume" : "labelPause")).toggleClass("is-selected", paused);
   $("#paused-tag").toggle(paused);
-  $("#np-bars").attr("src", nowPlayingBarsSrc(paused));
+  // Setting the same src again restarts the gif, and every now-playing push lands here
+  var bars = $("#np-bars"), src = nowPlayingBarsSrc(paused);
+  if (bars.attr("src") !== src) bars.attr("src", src);
 }
 
 // Subtitle mode toggle
