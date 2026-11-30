@@ -104,6 +104,13 @@ class TestMeasure:
             with pytest.raises(MeasureError, match="Invalid data"):
                 measure(Path("v.m4a"), Path("n.m4a"))
 
+    def test_a_stalled_ffmpeg_raises_after_the_time_limit(self):
+        stalled = subprocess.TimeoutExpired("ffmpeg", stem_loudness.MEASURE_TIMEOUT_S)
+        with patch.object(stem_loudness.subprocess, "run", side_effect=stalled) as run:
+            with pytest.raises(MeasureError, match="took over"):
+                measure(Path("v.m4a"), Path("n.m4a"))
+        assert run.call_args.kwargs["timeout"] == stem_loudness.MEASURE_TIMEOUT_S
+
     @pytest.mark.skipif(shutil.which("ffmpeg") is None, reason="needs ffmpeg")
     def test_real_ffmpeg_graph_measures_a_synthetic_pair(self, tmp_path):
         """The one place the filter graph itself runs: two sines at known levels."""
@@ -149,6 +156,21 @@ class TestTags:
         write_tag(stem, MEASURED)
         assert MP4(stem).info.length == pytest.approx(length)
         assert [p.name for p in stem.parent.iterdir()] == [stem.name]
+
+    def test_two_writers_never_share_a_temp_file(self, stem):
+        copies = []
+        real_copy = stem_loudness.shutil.copy2
+
+        def copy2(src, dst):
+            copies.append(Path(dst))
+            return real_copy(src, dst)
+
+        with patch.object(stem_loudness.shutil, "copy2", side_effect=copy2):
+            write_tag(stem, MEASURED)
+            write_tag(stem, MEASURED)
+
+        assert len(set(copies)) == 2
+        assert all(c.parent == stem.parent and c.name.endswith(".tagging") for c in copies)
 
     def test_retagging_replaces_the_old_values(self, stem):
         write_tag(stem, MEASURED)

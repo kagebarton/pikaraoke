@@ -16,6 +16,7 @@ import os
 import re
 import shutil
 import subprocess
+import tempfile
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -32,6 +33,8 @@ PEAK_CEILING_DBTP = -1.0
 LOUDNESS_TARGET_RANGE = (-30.0, -20.0)
 # Vocal level baked into the stored mix50_lufs. Changing it means re-measuring every stem.
 MIX_REFERENCE_VOCAL = 0.5
+# A single-thread decode of a long song takes seconds; past this the drive has stalled.
+MEASURE_TIMEOUT_S = 300
 
 _TAG_PREFIX = "----:com.pikaraoke:"
 _BACKING_TAG = f"{_TAG_PREFIX}backing_lufs"
@@ -136,11 +139,18 @@ def measure(vocal: Path, nonvocal: Path) -> StemLoudness:
     """Measure a stem pair (single thread, so a library sweep leaves the CPU to playback).
 
     Raises:
-        MeasureError: ffmpeg failed or its output has no summary.
+        MeasureError: ffmpeg failed, timed out, or its output has no summary.
     """
-    done = subprocess.run(
-        measure_command(vocal, nonvocal), capture_output=True, text=True, check=False
-    )
+    try:
+        done = subprocess.run(
+            measure_command(vocal, nonvocal),
+            capture_output=True,
+            text=True,
+            check=False,
+            timeout=MEASURE_TIMEOUT_S,
+        )
+    except subprocess.TimeoutExpired as exc:
+        raise MeasureError(f"ffmpeg took over {MEASURE_TIMEOUT_S} s") from exc
     if done.returncode != 0:
         raise MeasureError(f"ffmpeg exited {done.returncode}: {done.stderr[-300:]}")
     return parse_summaries(done.stderr)
@@ -173,8 +183,14 @@ def write_tag(nonvocal: Path, values: StemLoudness) -> None:
     The tags go on a copy that then replaces the original, so a crash keeps the
     old stem. The copy sits beside the stem, not in ``get_temp_directory()``,
     because ``os.replace`` cannot cross filesystems (a library on another drive).
+    Its name is unique, so two writers (the app and a script) never share it.
+
+    Raises:
+        OSError, MutagenError: the copy could not be made, tagged or moved into place.
     """
-    copy = nonvocal.with_name(f".{nonvocal.name}.tagging")
+    fd, name = tempfile.mkstemp(prefix=f".{nonvocal.name}.", suffix=".tagging", dir=nonvocal.parent)
+    os.close(fd)
+    copy = Path(name)
     try:
         shutil.copy2(nonvocal, copy)
         mp4 = MP4(copy)

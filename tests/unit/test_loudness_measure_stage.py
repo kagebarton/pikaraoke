@@ -70,6 +70,15 @@ class TestStemLoudnessStage:
         assert read_tag(stem_paths(ctx.song_path)[1]) is None
         assert "unmeasured" in caplog.text
 
+    def test_a_stem_mutagen_cannot_read_is_left_for_the_sweep(self, ctx, caplog):
+        nonvocal = stem_paths(ctx.song_path)[1]
+        nonvocal.write_bytes(b"not an mp4")
+
+        run_stage(ctx, return_value=SUMMARIES)
+
+        assert nonvocal.read_bytes() == b"not an mp4"
+        assert "unmeasured" in caplog.text
+
     def test_unreadable_summaries_leave_the_stem_untagged(self, ctx, caplog):
         run_stage(ctx, return_value="ffmpeg printed nothing useful")
 

@@ -8,6 +8,8 @@ fail processing over a loudness reading.
 
 import logging
 
+from mutagen import MutagenError
+
 from pikaraoke.lib.stem_loudness import (
     measure_command,
     parse_summaries,
@@ -40,5 +42,6 @@ class StemLoudnessStage(BaseStage):
         try:
             stderr = run_ffmpeg(cmd, ctx, Phase.LOUDNESS, capture_stderr=True)
             write_tag(nonvocal, parse_summaries(stderr))
-        except (RuntimeError, OSError) as exc:  # not PipelineCancelled: a cancel must propagate
+        # Not PipelineCancelled: a cancel must propagate.
+        except (RuntimeError, OSError, MutagenError) as exc:
             logger.warning(f"[{self.name}] Left {nonvocal.name} unmeasured for the sweep: {exc}")
