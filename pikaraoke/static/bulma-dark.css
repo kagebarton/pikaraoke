@@ -193,10 +193,18 @@ hr {
 .textarea,
 .select select {
 	/* transition: all 200ms ease; */
-	background-color: #fff;
+	background-color: var(--dark-bg-secondary);
 	border-color: var(--dark-border);
 	/* border-width: 2px; */
-	color: var(--dark-bg-secondary);
+	color: var(--dark-text-primary);
+}
+
+/* A field is one step darker than what it sits on. The dialog body (the join and settings form)
+   is already --dark-bg-secondary. */
+.modal-card-body .input,
+.modal-card-body .textarea,
+.modal-card-body .select select {
+	background-color: var(--dark-bg-primary);
 }
 
 .input:hover,
@@ -229,21 +237,16 @@ hr {
 	min-height: 20px;
 }
 
+/* A coloured state keeps the dark fill and shows its colour as the border. */
 .input.is-success {
-	background: #defff0;
-	color: #035530;
 	border: 2px solid #2ba76f;
 }
 
 .input.is-warning {
-	background: #fff3d8;
-	color: #674905;
 	border: 2px solid var(--dark-warning);
 }
 
 .input.is-danger {
-	background: #ffd5de;
-	color: #4d0212;
 	border: 2px solid var(--dark-danger);
 }
 
