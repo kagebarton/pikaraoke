@@ -9,6 +9,10 @@ queries asked, the order of the hits and the preselect. The regexes below may be
 every fixture row still holds; the word lists may be extended with one new fixture title that
 shows why. Changing a structural rule (the ladder, the order, when to preselect) is a judgement
 call, read on titles collected after the change.
+
+``song_match`` (the similar-song flag) reuses ``FEAT``, ``JUNK``, ``TRAILING_YEAR`` (group 1 is
+the text kept) and ``strip_junk_tail``, so ``test_song_match.py`` must pass after any change to
+them or to the word lists.
 """
 
 import re
