@@ -94,6 +94,14 @@ def test_the_name_sits_in_the_bar_outside_the_burger_menu(app):
     assert html.index('id="brand"') < html.index('id="current-user"') < html.index('id="menu"')
 
 
+def test_every_page_defines_the_pick_of_the_now_playing_bars(app):
+    html = app.test_client().get("/page").get_data(as_text=True)
+
+    [pick] = re.findall(r"function nowPlayingBarsSrc\(paused\) \{(.*?)\n    \}", html, re.DOTALL)
+    assert "images/now-playing.png" in pick
+    assert "images/now-playing.gif" in pick
+
+
 def test_the_join_line_draws_the_settings_icon(app):
     html = app.test_client().get("/page").get_data(as_text=True)
 

@@ -33,6 +33,13 @@
     function setGuestCookie(name, value) {
       Cookies.set(name, value, { expires: 3650, path: '/' });
     }
+    // The yellow bars on Now Playing and Queue: the moving gif while the song plays, its still
+    // frame while paused. One pick for both pages, so they cannot disagree.
+    function nowPlayingBarsSrc(paused) {
+      return paused
+        ? "{{ url_for('static', filename='images/now-playing.png') }}"
+        : "{{ url_for('static', filename='images/now-playing.gif') }}";
+    }
     // The add, delete and pause routes post the cookie's name, so keep it the registry's
     // spelling, even after a save whose reply never reached this phone. Called now, because
     // page scripts read the cookie as they load, and by spa-navigation.js's name click with the
