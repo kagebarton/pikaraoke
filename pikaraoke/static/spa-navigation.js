@@ -36,14 +36,17 @@
         // Handle browser back/forward buttons
         window.addEventListener('popstate', handlePopState);
 
-        // Ensure hamburger menu works across all pages
-        initHamburgerMenu();
-
         // Initialize the guest form's handlers
         initSingerForm();
 
         // Initialize queue management handlers
         initQueueHandlers();
+
+        // Shared CSS lives in custom.css, so every inline style in the head is the first page's
+        // own. Mark them as injectInlineStyles marks its own, so the next move removes them.
+        document.head.querySelectorAll('style').forEach(style => {
+            style.setAttribute('data-page-style', 'true');
+        });
 
         // Mark initial page load
         if (window.history.state === null) {
@@ -52,28 +55,6 @@
 
         isInitialized = true;
         console.log('SPA Navigation initialized');
-    }
-
-    /**
-     * Initialize hamburger menu with event delegation
-     * This ensures it works reliably across all page transitions
-     */
-    function initHamburgerMenu() {
-        // Remove any existing handlers first to avoid duplicates
-        $(document).off('click', '.navbar-burger');
-
-        // Bind with event delegation
-        $(document).on('click', '.navbar-burger', function(e) {
-            e.preventDefault();
-            e.stopPropagation();
-            $('.navbar-burger').toggleClass('is-active');
-            $('.navbar-menu').toggleClass('is-active');
-        });
-    }
-
-    function closeBurgerMenu() {
-        $('.navbar-burger').removeClass('is-active');
-        $('.navbar-menu').removeClass('is-active');
     }
 
     /**
@@ -229,8 +210,6 @@
 
         $(document).on('click.singer', '#current-user', function(e) {
             e.preventDefault();
-            // Don't leave the burger menu open behind the form
-            closeBurgerMenu();
             // Remove focus from the link to prevent CSS focus styling (black background)
             $(this).blur();
             // A second tap while the load is out would open the form twice
@@ -456,7 +435,6 @@
 
         isNavigating = true;
 
-        closeBurgerMenu();
         dropSingerStateLoad();
 
         try {
@@ -586,7 +564,10 @@
     }
 
     /**
-     * Load external resources (CSS and JS files) from the new page
+     * Load external resources (CSS and JS files) from the new page.
+     * Stylesheets stay loaded once fetched: removing them on the next move would fetch them
+     * again and flash the page. That is safe only while a page stylesheet's selectors match
+     * its own pages' markup alone; a rule written for every page belongs in custom.css.
      * @param {NodeList} stylesheets - Link elements for stylesheets
      * @param {NodeList} scripts - Script elements
      * @returns {Promise} Resolves when all resources are loaded
@@ -689,12 +670,12 @@
     }
 
     /**
-     * Inject inline styles from the new page
+     * Replace the old page's inline styles with the new page's
      * @param {NodeList} styles - Style elements to inject
      */
     function injectInlineStyles(styles) {
-        // Remove previously injected page-specific styles
-        document.querySelectorAll('style[data-spa-injected]').forEach(style => {
+        // Remove the old page's styles: the ones injected here, and the first page's, marked in init
+        document.querySelectorAll('style[data-page-style]').forEach(style => {
             style.remove();
         });
 
@@ -703,7 +684,7 @@
             if (styleElement.textContent) {
                 const newStyle = document.createElement('style');
                 newStyle.textContent = styleElement.textContent;
-                newStyle.setAttribute('data-spa-injected', 'true');
+                newStyle.setAttribute('data-page-style', 'true');
                 document.head.appendChild(newStyle);
             }
         });

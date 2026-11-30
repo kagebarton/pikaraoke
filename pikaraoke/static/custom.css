@@ -20,9 +20,6 @@
 #brand {
   margin-left: 0;
 }
-#menu {
-  margin-right: 0;
-}
 
 .pagination {
   margin-bottom: 7px;
@@ -137,4 +134,129 @@ body.hide-cursor * {
 @keyframes highlight-fade {
   0% { background-color: #3273dc; }
   100% { background-color: transparent; }
+}
+
+/* A tap shows the browser's own square highlight over a rounded button; replace it with a
+   pressed look that follows the element's shape. Bulma's .button already lightens when pressed. */
+html {
+  -webkit-tap-highlight-color: transparent;
+}
+:is(a, button, [role="button"]):not(.button):not(:disabled):active {
+  filter: brightness(1.2);
+}
+
+/* The gap round the page's content, and so above the bar at rest (base.html's .container). */
+:root {
+  --page-gap: 5px;
+}
+/* The bar stays on screen while the page scrolls, where it sits at rest, so a scroll doesn't
+   move it. Bulma's z-index 30 keeps it above the pinned strips (.pin-top, Queue's BRB bar: 10)
+   and the notifications (20), below modals and info-tip notes (40). Whatever pins under it
+   takes its top from --bulma-navbar-height plus the gap. */
+.navbar {
+  position: sticky;
+  top: var(--page-gap);
+}
+/* The gap above the stuck bar is page colour, so rows scrolling past don't show in it. */
+.navbar::before {
+  content: "";
+  position: absolute;
+  top: calc(-1 * var(--page-gap));
+  left: 0;
+  right: 0;
+  height: var(--page-gap);
+  background: var(--dark-bg-primary);
+}
+.navbar-item > i {
+  margin-right: 2px;
+}
+/* The guest's name: a thin outlined pill in the navbar. Not a .navbar-item, so Bulma's hover
+   colour and the link colour stay off it. */
+.singer-pill,
+.singer-pill:hover {
+  color: var(--dark-text-primary);
+}
+/* The link fills the bar's height, so a tap just above or below the outline still opens the
+   form; the outline is drawn on the span inside it. min-width: 0 down the chain lets a long
+   name give way to the icons and the (i) instead of pushing them off. margin-left: auto
+   puts the pill at the right end at every width, beside the (i). */
+.singer-pill {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  margin-left: auto;
+  padding: 0 2px;
+}
+/* The (i) ends the bar: a 44 px tap area flush with the bar's right edge, its icon centred in
+   it. Not joined, the pill is hidden and the (i) takes the pill's push to the right. */
+#info {
+  justify-content: center;
+  min-width: 44px;
+}
+.singer-pill.is-hidden + #info {
+  margin-left: auto;
+}
+.singer-pill-outline {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  padding: 3px 7px;
+  border: 1px solid rgba(255, 255, 255, 0.6);
+  border-radius: 999px;
+  font-size: 0.9rem;
+}
+.singer-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.sliders-icon {
+  flex: none;
+  width: 1.2em;
+  height: 1.2em;
+}
+.help .sliders-icon {
+  vertical-align: -0.3em;
+}
+/* At desktop width the brand grows to fill the bar, so the pill's auto margin parks the name
+   and the (i) at the right end. The brand is let shrink to keep the bar inside its container
+   with a long name. */
+@media screen and (min-width: 1024px) {
+  .navbar-brand {
+    flex-grow: 1;
+    flex-shrink: 1;
+    min-width: 0;
+  }
+  .singer-name {
+    max-width: 12rem;
+  }
+}
+.base-notification {
+  position: fixed;
+  width: 500px;
+  bottom: 5px;
+  left: 50%;
+  margin-left: -250px;
+  z-index: 20;
+}
+tr:nth-child(even) {
+  background-color: rgb(50, 55, 55);
+}
+@media screen and (max-width: 1088px) {
+  .navbar-brand > .navbar-item > span {
+    display: none;
+  }
+  /* Narrower than Bulma's 12px, to leave room for the name */
+  .navbar-brand > .navbar-item {
+    padding-left: 9px;
+    padding-right: 9px;
+  }
+  .base-notification {
+    width: 100%;
+    bottom: 5px;
+    left: 0px;
+    margin-left: 0px;
+  }
 }
