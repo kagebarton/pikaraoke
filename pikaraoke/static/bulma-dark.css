@@ -106,12 +106,12 @@ strong {
 	color: var(--dark-text-secondary);
 }
 
-a {
+a:where(:not(.button)) {
 	color: var(--dark-link);
 	transition: all 200ms ease;
 }
 
-a:hover {
+a:where(:not(.button)):hover {
 	color: var(--dark-link-hover);
 }
 
