@@ -1,5 +1,6 @@
 """Tests for pikaraoke.lib.stem_loudness: gain math, ebur128 parsing, tag storage."""
 
+import os
 import shutil
 import subprocess
 from pathlib import Path
@@ -171,6 +172,27 @@ class TestTags:
 
         assert len(set(copies)) == 2
         assert all(c.parent == stem.parent and c.name.endswith(".tagging") for c in copies)
+
+    def test_a_stale_copy_is_removed_and_a_fresh_one_kept(self, stem):
+        stale = stem.parent / f".{stem.name}.old.tagging"
+        fresh = stem.parent / f".{stem.name}.new.tagging"
+        stale.write_bytes(b"left by a kill")
+        fresh.write_bytes(b"another writer's")
+        real_stat = Path.stat
+
+        def stat(path, *args, **kwargs):
+            result = real_stat(path, *args, **kwargs)
+            if path == stale:
+                return os.stat_result(
+                    result[:9] + (result.st_ctime - stem_loudness.STALE_COPY_S - 1,)
+                )
+            return result
+
+        with patch.object(Path, "stat", stat):
+            write_tag(stem, MEASURED)
+
+        assert not stale.exists() and fresh.exists()
+        assert read_tag(stem) == MEASURED
 
     def test_retagging_replaces_the_old_values(self, stem):
         write_tag(stem, MEASURED)

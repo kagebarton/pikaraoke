@@ -181,6 +181,34 @@ class TestStart:
         assert sweep.start()  # idle again
         self._wait_until_idle()
 
+    def test_a_sweep_that_raises_still_sweeps_again_when_asked(
+        self, tmp_path, fake_measure, caplog
+    ):
+        first = make_song(tmp_path, "A---aaaaaaaaaaa")
+        songs = [first]
+        sweep = make_sweep(songs)
+        measuring, release = threading.Event(), threading.Event()
+
+        def crash_then_measure(*_):
+            if fake_measure.call_count == 1:
+                measuring.set()
+                release.wait(5)
+                raise RuntimeError("not a failure _tag expects")
+            return MEASURED
+
+        fake_measure.side_effect = crash_then_measure
+
+        assert sweep.start()
+        assert measuring.wait(5)
+        added = make_song(tmp_path, "B---bbbbbbbbbbb")
+        songs.append(added)
+        assert not sweep.start()
+        release.set()
+        self._wait_until_idle()
+
+        assert tagged(first) and tagged(added)  # the re-run picked the first song up too
+        assert "Loudness sweep stopped early" in caplog.text
+
     @staticmethod
     def _wait_until_idle() -> None:
         for thread in threading.enumerate():
