@@ -243,6 +243,28 @@ class TestSeparators:
         title = f"Perfect {separator} Ed Sheeran"
         assert found(title, "Ed Sheeran - Perfect") == ["Ed Sheeran - Perfect"]
 
+    def test_box_drawing_bar_splits(self):
+        assert found(
+            "Aladdin & Jasmine 1992 │ A Whole New World", "Aladdin (2019) - A Whole New World"
+        ) == ["Aladdin (2019) - A Whole New World"]
+
+    def test_double_slash_splits(self):
+        assert found(
+            "Journey - Don't Stop Believin' // BASS COVER", "Journey - Don't Stop Believin'"
+        ) == ["Journey - Don't Stop Believin'"]
+
+    def test_a_run_of_bars_is_one_separator(self):
+        assert "im tired alfred" in parse_title("I'm Tired Alfred || Batman Tribute").parts
+
+    def test_colon_after_a_word_splits(self):
+        assert found(
+            "Beat Saber: I Just Can't Wait To Be King",
+            "The Lion King - I Just Can't Wait To Be King",
+        ) == ["The Lion King - I Just Can't Wait To Be King"]
+
+    def test_a_time_or_verse_does_not_split(self):
+        assert "bible 3 16" in parse_title("Bible 3:16 - Song Name").parts
+
 
 class TestParseTitle:
     def test_brackets_and_separators(self):
