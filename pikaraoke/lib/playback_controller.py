@@ -16,7 +16,12 @@ from flask_babel import _
 from pikaraoke.lib.events import EventSystem
 from pikaraoke.lib.preference_manager import PreferenceManager
 from pikaraoke.lib.song_manager import split_title
-from pikaraoke.lib.stem_loudness import LOUDNESS_TARGET_RANGE, gain_db, read_tag
+from pikaraoke.lib.stem_loudness import (
+    LOUDNESS_TARGET_RANGE,
+    gain_db,
+    read_tag,
+    stem_paths,
+)
 from pikaraoke.lib.tv.layer import BLACK_STEPS, STEP_S
 from pikaraoke.lib.tv.queue_view import QueueView
 from pikaraoke.lib.tv.state import NowSong, OverlayState, ScreenMode
@@ -257,13 +262,10 @@ class PlaybackController:
         Returns:
             Tuple of (vocal_path, nonvocal_path), or (None, None) if missing.
         """
-        base = os.path.splitext(os.path.basename(file_path))[0]
-        parent = os.path.dirname(file_path)
-        vocal = os.path.join(parent, "vocal", f"{base}---vocal.m4a")
-        nonvocal = os.path.join(parent, "nonvocal", f"{base}---nonvocal.m4a")
-        if os.path.exists(vocal) and os.path.exists(nonvocal):
+        vocal, nonvocal = stem_paths(Path(file_path))
+        if vocal.exists() and nonvocal.exists():
             logging.debug(f"Dual-stem companions found: {vocal}, {nonvocal}")
-            return (vocal, nonvocal)
+            return (str(vocal), str(nonvocal))
         return (None, None)
 
     def end_song(self, reason: str | None = None) -> None:
