@@ -5,8 +5,8 @@ Model: Claude Sonnet 5.5 (executor, Phases 1-2). Author: Claude Opus 5.5, 2026-1
 **Status: spec written 2026-11-29, prototype measured (below); raw-library leg added
 2026-11-30 (Decision 6). Phases 1-2 executed 2026-11-30 (Sonnet): code commits `7ee7ca83`,
 `904998bb`, `6df9be65`, open-issues `38a123e3`. Review ran; its fixes are in (Results row 4).
-Next: re-run the gate on the fixed code, Opus judges the change against row 3, then Ken
-cherry-picks to `dev`.**
+Gate re-run on the fixed code (row 5) and judged a pass by Opus (row 6). Next: land on `dev`
+by cherry-pick.**
 
 ## Goal
 
@@ -76,7 +76,7 @@ Out of scope, so Phase 2 proposes `plans/open-issues.md` entries for them:
   (`Remember Me` from Coco). The raw leg shows both; the cleanup only exposes them by
   parsing more titles correctly.
 
-## The rules (source of truth; the prototype below meets them)
+## The rules (source of truth)
 
 In `parse_title`, after NFKC and the bracket drop:
 
@@ -97,7 +97,8 @@ In `parse_title`, after NFKC and the bracket drop:
      junk words (`Remastered 2009`, `Full HD 2019`), which cut would give unrelated songs a
      shared part (review fix).
 
-Prototype (scratch; the code may be restructured freely while the rules hold):
+Prototype (scratch, from before the review: it lacks rule 1's leading-credit guard, rule 3's
+year-after-junk guard and the whole-title quote fallback; the code is the reference):
 
 ```python
 SEPARATOR = re.compile(r"\s[-|–—_:]+\s|\s*[│┃]\s*|\s//\s|(?<=\S):\s")
@@ -385,3 +386,4 @@ is multi-file and touches the Genius fixtures' module, so it is due before landi
 | 3 | 2026-11-30 | Sonnet 5.5 | Phases 1-2 executed. Commits: `7ee7ca83` (rename `strip_junk_tail`), `904998bb` (separators, 5 tests), `6df9be65` (segment cleanup, 10 tests), `38a123e3` (open-issues entry). Full suite 5258 passed; `test_song_match` + `test_search_routes` + `test_library_tools` 537 passed (522 before + 15 new, none edited); pre-commit clean on the changed files. Measured by `measure.py` (scratchpad, not in the repo) against `1507d29f` on this VM: library `/home/ken/shared-drives/D:/Shared/pikaraoke-songs`, 249 songs; the fixtures hold 283 distinct titles in `gate_g` + `unseen` (the Goal's 273 differs) and 294 distinct IDs. Search side: titles with a library match 111 to 120, matches lost 0, matches gained 10 pairs over 9 titles (the table's seven rows: Aladdin & Jasmine 2 songs, Bohemian Rhapsody 1981, KPop Demon Hunters Golden, All Of Me, Jung Kook Seven, Suit & Tie 3 titles, Threw It on the Ground). Library vs library: 0 changes, whether the index is rebuilt without the song or one index drops the song from the result. Raw leg: videos with a match 214 to 224, pairs gained 86, lost 12; the 98-line sorted diff equals the block above line for line (`diff` of the plan's lines 182-279 against the script's output, trailing spaces stripped: identical). |
 | 4 | 2026-11-30 | Opus 5.5 | `/code-review` of `1507d29f..6df9be65` (correctness, simplicity, robustness). Findings: junk+year segment cut to a bare junk word (`Remastered 2009` -> part `remastered`, unrelated remasters match); quote holding a new separator lost (`"Hamilton: My Shot"`); Live and Let Die test cannot fail (NOISE already drops `live`); leading `Ft.` cut (`Ft. Lauderdale`); genius_query docstring silent on song_match; names ending in a year/junk cut short; colon split makes film names parts. Fixed: `02b55728` (year kept after junk only, leading credit kept, test swapped to `Clean Bandit`), `361a6e24` (whole-title quote fallback), `f6ca7a1d` (docstring). The last two findings logged in `plans/open-issues.md` (`c7ec1bd1`). New tests fail on `6df9be65` (3) except the Clean Bandit guard, which fails only on a mid-segment cut. `test_song_match` + `test_search_routes` + `test_library_tools` + `test_genius_query` 584 passed. Rules above amended. Gate not yet re-run. |
 | 5 | 2026-11-30 | Sonnet 5.5 | Gate re-run on the review-fixed code: worktree clean at `9c733ba7`, code last changed at `f6ca7a1d`. Same `measure.py` (copied unchanged into a new scratchpad), same library (249 songs, `/home/ken/shared-drives/D:/Shared/pikaraoke-songs`), same fixtures (283 distinct titles, 294 distinct IDs). **Run A, "before" = `1507d29f`:** search side, titles with a library match 111 to 120, matches lost 0, matches gained 10 (the same 10 pairs over 9 titles as row 3); library vs library 0 changes, whether the index is rebuilt without the song or one index drops the song from the result; raw leg, videos with a match 214 to 224, pairs gained 86, lost 12, 98-line sorted diff in `raw_vs_dev.txt`; `diff` of this plan's lines 190-287 against it, trailing spaces stripped, whole and sorted: no differing lines. **Run B, "before" = `6df9be65`** (so the review fixes `02b55728`, `361a6e24`, `f6ca7a1d` alone): search side 120 to 120, lost 0, gained 0; library vs library 0 changes, both ways; raw leg 224 to 224, pairs gained 0, lost 0, `raw_vs_review.txt` holds no pair lines. Outputs are in the session scratchpad (`out_vs_dev.txt`, `out_vs_review.txt`, `raw_vs_dev.txt`, `raw_vs_review.txt`), not the repo. |
+| 6 | 2026-11-30 | Opus 5.5 | Judged row 5 against the Phase 2 Pass rule: Run A meets it (search gains are the table's, none lost; library vs library unchanged; raw-leg diff re-checked independently, identical to the block). Run B shows the review fixes move no fixture title, so only their unit tests cover them. Pass rule needs no change; rules heading and prototype note corrected. |
