@@ -725,6 +725,15 @@ Record: `plans/queue-hold.md` on tag `archive/queue_hold`, the manual checks row
   record: `plans/browse-phone.md` Results log on tag `archive/browse_phone`, the judge row.
   Not ruled.
 
+- **On an SPA move the new page shows before its own styles arrive.** `navigateTo`
+  (`static/spa-navigation.js`) swaps in the new page's markup first, then waits for
+  `loadExternalResources` (which can fetch a stylesheet such as `phone-rows.css`), and only
+  then injects the page's inline styles. Until then the new markup wears the old page's
+  styles, so on a slow phone's first tap the page jumps once the styles land. Moving the
+  style steps ahead of the swap is not two lines: `loadExternalResources` also loads the
+  page's scripts, which must not run before the new markup is in. Found 2026-11-30 in the
+  `ui_tweaks` review (`1507d29f..474a80d4`); pre-existing. Not ruled.
+
 - **The song edit, rename and delete routes redirect to any `referrer`.** `routes/files.py`
   sends the browser to the request's `referrer` after the edit page, a rename and a delete,
   including the refusal for a guest, without checking that it points inside the app:
