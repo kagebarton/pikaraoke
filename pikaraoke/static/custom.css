@@ -135,3 +135,12 @@ body.hide-cursor * {
   0% { background-color: #3273dc; }
   100% { background-color: transparent; }
 }
+
+/* A tap shows the browser's own square highlight over a rounded button; replace it with a
+   pressed look that follows the element's shape. Bulma's .button already lightens when pressed. */
+html {
+  -webkit-tap-highlight-color: transparent;
+}
+:is(a, button, [role="button"]):not(.button):not(:disabled):active {
+  filter: brightness(1.2);
+}
