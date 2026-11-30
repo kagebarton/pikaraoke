@@ -239,7 +239,7 @@ hr {
 
 /* A coloured state keeps the dark fill and shows its colour as the border. */
 .input.is-success {
-	border: 2px solid #2ba76f;
+	border: 2px solid var(--dark-success);
 }
 
 .input.is-warning {
@@ -362,21 +362,14 @@ hr {
 	border-radius: 0.4em;
 }
 
-.navbar-item,
-.navbar-link {
+.navbar-item {
 	color: var(--dark-text-primary);
 }
 
 .navbar-item:hover,
-.navbar-item.is-active,
-.navbar-link:hover {
+.navbar-item.is-active {
 	background-color: transparent;
 	color: var(--dark-link);
-}
-
-.navbar-dropdown {
-	background-color: var(--dark-primary);
-	border: 1px solid rgba(0, 0, 0, 0.2);
 }
 
 /* ===================================
