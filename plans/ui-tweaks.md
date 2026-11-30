@@ -352,6 +352,21 @@ was first seen, the (i) as guest and as admin, a Queue tap on Browse, the title 
 after a tap from Home, one admin page with a field, and the bars as a guest who isn't singing.
 Before it, `/code-review` of the Phases 1-6 code commits (Ken runs it).
 
+### Phase 7 follow-up: a still bar and no spare scroll (Ken, 2026-11-30)
+
+Ken's phone checks passed (desktop Firefox in mobile mode; the square-flash cause of item 3 is
+not checkable there). Two changes, ruled by Ken after them; they supersede Phase 3's `top: 0`
+and the phone page's scroll past its content:
+
+- The nav bar sticks at its resting offset, not at the screen's top edge, so a scroll doesn't move
+  it. The offset is one variable, `--page-gap` (5 px, the container's padding), which the bar's
+  `top` and `.pin-top`'s `top` read. The gap above the stuck bar is page colour (a `::before`),
+  because rows otherwise show in it.
+- The phone page's extra scroll is gone. `body { min-height: 120vh }` came from upstream's
+  2021 "More tweaks to search bar" commit with no comment; Phase 3 moved it to the container as
+  `100vh + --phone-overscroll`. Deleted with it: `--phone-overscroll`, the container's
+  `min-height` and `.pin-parent`'s (the class too). A page that fits the screen no longer scrolls.
+
 ### Phase 8: land
 
 Land on `dev` per CLAUDE.md (code commits only, in order). Drop the six shipped entries from
@@ -897,6 +912,53 @@ Not checked here: the phone check of one admin page with a field (Phase 7); the 
 page's picker and the batch-rename page's real rows (the VM has none: the pick page and
 batch-rename page read through injected markup, as above).
 
+### Phase 7 follow-up (2026-11-30, Sonnet; code `d2b2e43d`)
+
+Tests: none added (CSS and template only). Full suite at `d2b2e43d`'s tree, `pytest -q`, conda
+`pik`: 5246 passed in 93.32 s. Pre-commit on the six files: generic hooks passed, none covers CSS
+or templates.
+
+ui-check, this worktree on port 5683 (`admin_password = pw`, 66 songs: Browse B 30 rows, P 25, M
+8, Z 3; Processing 25 jobs; Search live, 30 results), phone context (`is_mobile`, `has_touch`),
+guest and admin joined through `POST /singer`. Scripts and outputs in
+`/tmp/claude-1000/-home-ken-pikaraoke/cbc272fc-469c-4414-b0a8-c0d4145291ec/scratchpad/`:
+`measure.py`, `measure_before.out`, `measure_after.out`, `shot_top.py`, `regress.py`,
+`queue_guest.py`, `shots/`. Page errors: none.
+
+Bar top (px) at scroll 0 / 40, before and after; strip top at the end of the scroll after:
+
+| Viewport  | Bar before | Bar after | Strip top at end, after (Browse B, M, Z; Processing; Search) |
+| --------- | ---------- | --------- | ------------------------------------------------------------ |
+| 412 x 915 | 5 / 0      | 5 / 5     | 57 (B); 130 (M, Z: no scroll); 57; 57                         |
+| 360 x 640 | 5 / 0      | 5 / 5     | 57 (B, M); 130 (Z: no scroll); 57; 57                         |
+
+The bar's bottom is 57 px with it stuck. Before, the strip's top at the end was 52.
+
+Scroll left past the content (`scrollHeight - innerHeight`), before and after:
+
+| Viewport  | Home, Queue (no song), Browse M, Browse Z before | after            |
+| --------- | ------------------------------------------------ | ---------------- |
+| 412 x 915 | 183, 183, 183, 183                               | 0, 0, 0, 0       |
+| 360 x 640 | 128, 128, 155, 128                               | 0, 0, 155, 0     |
+
+Browse M at 360 x 640 has 155 px left after because its 8 rows are taller than the screen (page
+height 795). Also 0 on Home, Queue, Browse Z and M at 411 x 914 @2.625, 393 x 851 @2.75,
+390 x 844 @3 and 360 x 800 @3. Info, Browse B, Processing and Search scroll for their content
+as before (Info 1480 / 1861 px).
+
+Screenshots of the top 150 px of Browse B at scroll 300, 412 wide at 3x: with only `top: 5px` the
+previous row's green Queue button and title showed in the 5 px above the bar
+(`shots/browse_after_y300.png`); with the `::before` the band is page colour
+(`shots/browse_masked_y300.png`).
+
+Other readings: desktop 1280 x 800, Browse B: bar top 5 at rest and at scroll 400, strip top 57.
+SPA move from Browse at scroll 900 to Processing: scroll 0, bar top 5. Queue as a guest at
+360 x 640 with songs queued, scrolled to the end: last row bottom 507, BRB bar top 551, page
+height 1103. (The same at 412 x 915 had no BRB bar: the queue refused the songs a second guest
+sent, so that guest had none of its own.)
+
+Not checked here: the new bar on a real phone or in Firefox's mobile mode.
+
 ## Plan log
 
 | Date       | Commit     | Step                                                                  |
@@ -916,3 +978,4 @@ batch-rename page read through injected markup, as above).
 | 2026-11-30 | `dabf032e` | Phase 5 (item 6): base.html's shared CSS moves to custom.css; the SPA marks and drops the first page's styles. |
 | 2026-11-30 | `474a80d4` | Phase 6 (item 7): every text field is dark on every page; state colours show as the border. |
 | 2026-11-30 | `22312a84` | Review fixes: the bar's parent covers the scroll (rode up 15 px on Home at 820x1180); overscroll one variable; Processing rows pressed look; dead navbar CSS. SPA style order logged on `dev` `4ec96066`. |
+| 2026-11-30 | `d2b2e43d` | Ken: the bar stays where it sits at rest (`--page-gap`), the phone page's extra scroll is gone. |
