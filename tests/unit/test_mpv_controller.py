@@ -261,6 +261,27 @@ def test_set_vocal_volume_rebuilds_filter_for_dual_stem(controller):
     assert "azmq" not in controller._player.lavfi_complex
 
 
+def test_set_normalization_rebuilds_the_dual_stem_graph_with_the_new_gain(controller):
+    controller._dual_stem = True
+    controller.set_normalization(-6.4)
+    assert controller._current_normalization_db == -6.4
+    assert controller._player.lavfi_complex.endswith("[mixed]volume=-6.4dB[ao]")
+
+    controller.set_normalization(None)  # switched off mid-song
+    assert "volume=-6.4dB" not in controller._player.lavfi_complex
+    assert controller._player.lavfi_complex.endswith(
+        "[vocal][nonvocal]amix=inputs=2:normalize=0[ao]"
+    )
+
+
+def test_set_normalization_leaves_a_single_stem_graph_alone(controller):
+    controller._dual_stem = False
+    controller._player.lavfi_complex = "untouched"
+    controller.set_normalization(-6.4)
+    assert controller._current_normalization_db == -6.4  # kept for the next song's graph
+    assert controller._player.lavfi_complex == "untouched"
+
+
 # ── osd_size property ──────────────────────────────────────────────────────────
 
 

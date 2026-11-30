@@ -295,6 +295,13 @@
 					</div>
 
 					<div class="user-preference-container is-align-items-center">
+						<input id="pref-loudness-target" class="user-preference-input input" type="number" step="1" min="{{ loudness_target_range[0]|int }}" max="{{ loudness_target_range[1]|int }}" data-pref="loudness_target" data-start-value="{{ loudness_target }}" value="{{ loudness_target }}" />
+						<label class="label" for="pref-loudness-target">
+							{# MSG: Numberbox label for the loudness that Normalize audio volume aims for, in LUFS (a unit of perceived loudness; closer to 0 is louder) #} {% trans %}Normalized loudness in LUFS (higher = louder; raise for quiet TVs, max -20){% endtrans %}
+						</label>
+					</div>
+
+					<div class="user-preference-container is-align-items-center">
 						<div class="select">
 							<select id="pref-audio-device" class="user-preference-input" data-pref="audio_device" data-start-value="{{ audio_device }}">
 								{% for dev in audio_devices %}

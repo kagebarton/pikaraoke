@@ -93,6 +93,41 @@ class TestChangePreferencesRefreshesTheTv:
         route_mocks["karaoke"].playback_controller.refresh_overlays.assert_not_called()
 
 
+class TestChangePreferencesRefreshesNormalization:
+    """The song playing now takes the new gain at once, for the target and for the switch."""
+
+    @pytest.mark.parametrize(
+        ("pref", "val"), [("loudness_target", "-20"), ("normalize_audio", "True")]
+    )
+    def test_the_playing_song_gets_the_new_gain(self, client, route_mocks, pref, val):
+        route_mocks["karaoke"].preferences.set.return_value = (True, "Success")
+
+        client.get(f"/change_preferences?pref={pref}&val={val}")
+
+        route_mocks["karaoke"].playback_controller.refresh_normalization.assert_called_once_with()
+
+    def test_other_settings_do_not(self, client, route_mocks):
+        route_mocks["karaoke"].preferences.set.return_value = (True, "Success")
+
+        client.get("/change_preferences?pref=volume&val=0.5")
+
+        route_mocks["karaoke"].playback_controller.refresh_normalization.assert_not_called()
+
+    def test_a_failed_save_does_not(self, client, route_mocks):
+        route_mocks["karaoke"].preferences.set.return_value = (False, "Error")
+
+        client.get("/change_preferences?pref=loudness_target&val=-20")
+
+        route_mocks["karaoke"].playback_controller.refresh_normalization.assert_not_called()
+
+    def test_a_reset_puts_the_default_gain_back(self, client, route_mocks):
+        route_mocks["karaoke"].preferences.reset_all.return_value = (True, "Success")
+
+        client.get("/clear_preferences", follow_redirects=False)
+
+        route_mocks["karaoke"].playback_controller.refresh_normalization.assert_called_once_with()
+
+
 class TestClearPreferencesBroadcast:
     """Tests that clear_preferences broadcasts Socket.IO events."""
 
