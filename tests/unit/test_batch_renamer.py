@@ -1,5 +1,6 @@
 """Unit tests for batch_song_renamer route-level logic."""
 
+from contextlib import contextmanager
 from unittest.mock import MagicMock, patch
 
 import pytest
@@ -161,12 +162,20 @@ def test_a_failed_rename_is_reported_not_raised(mock_get, _admin, client):
     assert "locked" in result["message"]
 
 
-@pytest.mark.parametrize("reason", ["is_busy", "is_waiting_for_pick"])
+@contextmanager
+def _refused_hold(_song):
+    yield False
+
+
+@pytest.mark.parametrize("reason", ["is_busy", "is_waiting_for_pick", "held"])
 @patch("pikaraoke.routes.batch_song_renamer.is_admin", return_value=True)
 @patch("pikaraoke.routes.batch_song_renamer.get_karaoke_instance")
 def test_rename_refuses_a_song_still_processing(mock_get, _admin, client, reason):
     mock_get.return_value = k = _admin_karaoke()
-    getattr(k.library_tools, reason).return_value = True
+    if reason == "held":  # the loudness sweep has the song's files
+        k.processing_manager.hold = _refused_hold
+    else:
+        getattr(k.library_tools, reason).return_value = True
 
     result = _rename(client, "Better")
 

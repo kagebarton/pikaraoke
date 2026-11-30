@@ -2,6 +2,7 @@
 
 import shutil
 import threading
+from contextlib import contextmanager
 from pathlib import Path
 from unittest.mock import patch
 
@@ -29,8 +30,27 @@ def tagged(song: str) -> bool:
     return read_tag(stem_paths(Path(song))[1]) is not None
 
 
-def make_sweep(songs, *, processing=()) -> LoudnessSweep:
-    return LoudnessSweep(lambda: songs, lambda song: song in processing)
+class FakeHold:
+    """Stands in for ProcessingManager.hold: refuses the songs a job has."""
+
+    def __init__(self, busy=()) -> None:
+        self.busy = set(busy)
+        self.holding: str | None = None
+
+    @contextmanager
+    def __call__(self, song: str):
+        if song in self.busy:
+            yield False
+            return
+        self.holding = song
+        try:
+            yield True
+        finally:
+            self.holding = None
+
+
+def make_sweep(songs, *, busy=(), hold: FakeHold | None = None) -> LoudnessSweep:
+    return LoudnessSweep(lambda: songs, hold or FakeHold(busy))
 
 
 @pytest.fixture(autouse=True)
@@ -64,32 +84,28 @@ class TestSweep:
         busy = make_song(tmp_path, "A---aaaaaaaaaaa")
         free = make_song(tmp_path, "B---bbbbbbbbbbb")
 
-        outcomes = make_sweep([busy, free], processing=[busy]).sweep()
+        outcomes = make_sweep([busy, free], busy=[busy]).sweep()
 
         assert (tagged(busy), tagged(free)) == (False, True)
         assert outcomes == {"busy": 1, "tagged": 1}
         assert make_sweep([busy]).sweep() == {"tagged": 1}
 
-    def test_a_song_is_reported_busy_only_while_it_is_measured(self, tmp_path, fake_measure):
+    def test_the_song_is_held_while_it_is_measured_and_tagged(self, tmp_path, fake_measure):
         song = make_song(tmp_path, "A---aaaaaaaaaaa")
-        sweep = make_sweep([song])
+        hold = FakeHold()
         seen = []
-        fake_measure.side_effect = lambda *_: seen.append(sweep.is_measuring(song)) or MEASURED
+        fake_measure.side_effect = lambda *_: seen.append(hold.holding) or MEASURED
+        real_write = loudness_sweep.write_tag
 
-        sweep.sweep()
+        def write_tag(*args):
+            seen.append(hold.holding)
+            real_write(*args)
 
-        assert seen == [True]
-        assert not sweep.is_measuring(song)
+        with patch.object(loudness_sweep, "write_tag", side_effect=write_tag):
+            make_sweep([song], hold=hold).sweep()
 
-    def test_the_claim_is_made_before_the_job_check(self, tmp_path):
-        """A job that starts after the claim sees it; one that started before is seen here."""
-        song = make_song(tmp_path, "A---aaaaaaaaaaa")
-        claimed = []
-        sweep = LoudnessSweep(lambda: [song], lambda s: claimed.append(sweep.is_measuring(s)))
-
-        sweep.sweep()
-
-        assert claimed == [True]
+        assert seen == [song, song]
+        assert hold.holding is None
 
     @pytest.mark.parametrize(
         "failure", [MeasureError("no summary"), PermissionError("in use")], ids=["ffmpeg", "mpv"]
@@ -101,15 +117,26 @@ class TestSweep:
             tmp_path, "B---bbbbbbbbbbb"
         )
         fake_measure.side_effect = [failure, MEASURED]
+        hold = FakeHold()
 
-        sweep = make_sweep([first, second])
-
-        outcomes = sweep.sweep()
+        outcomes = make_sweep([first, second], hold=hold).sweep()
 
         assert (tagged(first), tagged(second)) == (False, True)
         assert outcomes == {"failed": 1, "tagged": 1}
         assert "A---aaaaaaaaaaa.mp4" in caplog.text
-        assert not sweep.is_measuring(first)
+        assert hold.holding is None
+
+    def test_a_stem_mutagen_cannot_read_fails_that_song_only(self, tmp_path, caplog):
+        broken = make_song(tmp_path, "A---aaaaaaaaaaa")
+        stem_paths(Path(broken))[1].write_bytes(b"not an mp4")
+        fine = make_song(tmp_path, "B---bbbbbbbbbbb")
+
+        outcomes = make_sweep([broken, fine]).sweep()
+
+        assert outcomes == {"failed": 1, "tagged": 1}
+        assert tagged(fine)
+        assert stem_paths(Path(broken))[1].read_bytes() == b"not an mp4"
+        assert not list(tmp_path.glob("nonvocal/*.tagging"))
 
     def test_a_replace_refused_by_windows_leaves_the_stem_as_it_was(self, tmp_path):
         song = make_song(tmp_path, "A---aaaaaaaaaaa")
@@ -134,19 +161,23 @@ class TestStart:
         assert tagged(song)
         assert "1 tagged, 0 failed, 0 busy" in caplog.text
 
-    def test_a_second_sweep_does_not_start_while_one_runs(self, tmp_path, fake_measure):
-        song = make_song(tmp_path, "A---aaaaaaaaaaa")
-        sweep = make_sweep([song])
+    def test_a_start_during_a_sweep_sweeps_once_more_after_it(self, tmp_path, fake_measure):
+        first = make_song(tmp_path, "A---aaaaaaaaaaa")
+        songs = [first]
+        sweep = make_sweep(songs)
         measuring, release = threading.Event(), threading.Event()
         fake_measure.side_effect = lambda *_: (measuring.set(), release.wait(5), MEASURED)[2]
 
         assert sweep.start()
         assert measuring.wait(5)
+        added = make_song(tmp_path, "B---bbbbbbbbbbb")  # a scan found it mid-sweep
+        songs.append(added)
         assert not sweep.start()
         release.set()
         self._wait_until_idle()
 
-        assert fake_measure.call_count == 1
+        assert tagged(first) and tagged(added)
+        assert fake_measure.call_count == 2
         assert sweep.start()  # idle again
         self._wait_until_idle()
 

@@ -5,6 +5,8 @@ from __future__ import annotations
 import logging
 import os
 import string
+from collections.abc import Iterator
+from contextlib import contextmanager
 
 import flask_babel
 from flask import flash, make_response, redirect, render_template, request, url_for
@@ -45,13 +47,31 @@ def song_busy_message(k, song_path: str) -> str | None:
     """
     tools = k.library_tools
     if tools.is_busy(song_path) or tools.is_waiting_for_pick(song_path):
-        # MSG: Message shown after trying to rename or delete a song that is still processing.
-        return (
-            _("Error: Can't change this song while it is processing or waiting for a lyrics pick")
-            + ": "
-            + song_path
-        )
+        return _busy_text(song_path)
     return None
+
+
+def _busy_text(song_path: str) -> str:
+    # MSG: Message shown after trying to rename or delete a song that is still processing.
+    return (
+        _("Error: Can't change this song while it is processing or waiting for a lyrics pick")
+        + ": "
+        + song_path
+    )
+
+
+@contextmanager
+def song_held_for_change(k, song_path: str) -> Iterator[str | None]:
+    """Hold a song's files while a rename or delete runs; yields why it can't, or None.
+
+    The hold keeps the loudness sweep and any job queued meanwhile off the files
+    until the change is done (``ProcessingManager.hold``).
+    """
+    if busy := song_busy_message(k, song_path):
+        yield busy
+        return
+    with k.processing_manager.hold(song_path) as held:
+        yield None if held else _busy_text(song_path)
 
 
 # The strip's entries in order: "#" takes digits and other scripts (see browse_letter).
@@ -172,22 +192,28 @@ def delete_file(query):
             + song_path,
             "is-danger",
         )
-    elif busy := song_busy_message(k, song_path):
-        flash(busy, "is-danger")
     else:
-        try:
-            k.song_manager.delete(song_path)
-        except OSError as e:
-            logging.error(f"Error deleting file: {e}")
-            # MSG: Message shown when a song could not be deleted. Followed by the path and the reason
-            flash(_("Error deleting file: '%s', %s") % (song_path, e), "is-danger")
-        else:
-            # MSG: Message shown after deleting a song. Followed by the song path
-            flash(
-                _("Song deleted: %s") % k.song_manager.filename_from_path(song_path),
-                "is-warning",
-            )
+        with song_held_for_change(k, song_path) as busy:
+            if busy:
+                flash(busy, "is-danger")
+            else:
+                _delete_song(k, song_path)
     return redirect(referrer)
+
+
+def _delete_song(k, song_path: str) -> None:
+    try:
+        k.song_manager.delete(song_path)
+    except OSError as e:
+        logging.error(f"Error deleting file: {e}")
+        # MSG: Message shown when a song could not be deleted. Followed by the path and the reason
+        flash(_("Error deleting file: '%s', %s") % (song_path, e), "is-danger")
+    else:
+        # MSG: Message shown after deleting a song. Followed by the song path
+        flash(
+            _("Song deleted: %s") % k.song_manager.filename_from_path(song_path),
+            "is-warning",
+        )
 
 
 @files_bp.route("/files/edit", methods=["GET"])
@@ -242,31 +268,37 @@ def rename_file(form):
             _("Error: Can't edit this song because it is in the current queue: ") + old_name,
             "is-danger",
         )
-    elif busy := song_busy_message(k, old_name):
-        flash(busy, "is-danger")
     else:
-        try:
-            k.song_manager.rename(old_name, new_name_full)
-        except ValueError:
-            # MSG: Message shown after trying to rename a song to a blank name.
-            flash(_("Error: The new name can't be empty"), "is-danger")
-        except FileExistsError:
-            flash(
-                # MSG: Message shown after trying to rename a file to a name that already exists.
-                _("Error renaming file: '%s' to '%s', Filename already exists")
-                % (old_name, new_name_full + os.path.splitext(old_name)[1]),
-                "is-danger",
-            )
-        except OSError as e:
-            logging.error(f"Error renaming file: {e}")
-            flash(
-                _("Error renaming file: '%s' to '%s', %s") % (old_name, new_name_full, e),
-                "is-danger",
-            )
-        else:
-            flash(
-                # MSG: Message shown after renaming a file.
-                _("Renamed file: %s to %s") % (old_name, new_name_full),
-                "is-warning",
-            )
+        with song_held_for_change(k, old_name) as busy:
+            if busy:
+                flash(busy, "is-danger")
+            else:
+                _rename_song(k, old_name, new_name_full)
     return redirect(referrer)
+
+
+def _rename_song(k, old_name: str, new_name_full: str) -> None:
+    try:
+        k.song_manager.rename(old_name, new_name_full)
+    except ValueError:
+        # MSG: Message shown after trying to rename a song to a blank name.
+        flash(_("Error: The new name can't be empty"), "is-danger")
+    except FileExistsError:
+        flash(
+            # MSG: Message shown after trying to rename a file to a name that already exists.
+            _("Error renaming file: '%s' to '%s', Filename already exists")
+            % (old_name, new_name_full + os.path.splitext(old_name)[1]),
+            "is-danger",
+        )
+    except OSError as e:
+        logging.error(f"Error renaming file: {e}")
+        flash(
+            _("Error renaming file: '%s' to '%s', %s") % (old_name, new_name_full, e),
+            "is-danger",
+        )
+    else:
+        flash(
+            # MSG: Message shown after renaming a file.
+            _("Renamed file: %s to %s") % (old_name, new_name_full),
+            "is-warning",
+        )

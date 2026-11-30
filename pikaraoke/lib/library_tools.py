@@ -416,7 +416,7 @@ class LibraryTools:
         self._checker: threading.Thread | None = None
         # Video ids queued from a playlist, until their download lands.
         self._playlist_ids: set[str] = set()
-        self._loudness_sweep = LoudnessSweep(lambda: song_manager.songs, self._in_pipeline)
+        self._loudness_sweep = LoudnessSweep(lambda: song_manager.songs, processing_manager.hold)
         state = self._read_state()
         self._run = self._load_run(state)
         self._needs_pick = self._load_needs_pick(state)
@@ -456,10 +456,7 @@ class LibraryTools:
         return sorted(rows, key=lambda row: self._song_manager.filename_from_path(row[0]).lower())
 
     def is_busy(self, song_path: str) -> bool:
-        """Whether a download, regen or loudness measurement of this song is running or waiting."""
-        return self._in_pipeline(song_path) or self._loudness_sweep.is_measuring(song_path)
-
-    def _in_pipeline(self, song_path: str) -> bool:
+        """Whether a download or a regen of this song is running or waiting."""
         return (
             self._processing.get_active_job() == song_path
             or song_path in self._processing.pending_jobs

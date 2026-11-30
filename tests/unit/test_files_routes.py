@@ -6,6 +6,7 @@ and the admin's menu from what the route hands it.
 """
 
 import os
+from contextlib import contextmanager
 from html.parser import HTMLParser
 from unittest.mock import MagicMock, patch
 from urllib.parse import quote
@@ -604,16 +605,26 @@ def test_delete_that_fails_flashes_an_error_not_success(mock_get, _admin, client
 
 
 BUSY_REASONS = ["is_busy", "is_waiting_for_pick"]
+# A rename or delete also needs the song's hold (the loudness sweep may have it).
+CHANGE_BUSY_REASONS = [*BUSY_REASONS, "held"]
+
+
+@contextmanager
+def _refused_hold(_song):
+    yield False
 
 
 def _busy_karaoke(reason):
-    """An admin's karaoke whose library tools report SONGS[0] busy for ``reason``."""
+    """An admin's karaoke that reports SONGS[0] busy for ``reason``."""
     k = _admin_karaoke()
-    getattr(k.library_tools, reason).return_value = True
+    if reason == "held":
+        k.processing_manager.hold = _refused_hold
+    else:
+        getattr(k.library_tools, reason).return_value = True
     return k
 
 
-@pytest.mark.parametrize("reason", BUSY_REASONS)
+@pytest.mark.parametrize("reason", CHANGE_BUSY_REASONS)
 @patch("pikaraoke.routes.files.is_admin", return_value=True)
 @patch("pikaraoke.routes.files.get_karaoke_instance")
 def test_delete_refuses_a_song_still_processing(mock_get, _admin, client, reason):
@@ -640,7 +651,7 @@ def test_edit_page_refuses_a_song_still_processing(mock_get, _site, _admin, clie
     assert _flashes(client)[0][0] == "is-danger"
 
 
-@pytest.mark.parametrize("reason", BUSY_REASONS)
+@pytest.mark.parametrize("reason", CHANGE_BUSY_REASONS)
 @patch("pikaraoke.routes.files.is_admin", return_value=True)
 @patch("pikaraoke.routes.files.get_karaoke_instance")
 def test_rename_refuses_a_song_still_processing(mock_get, _admin, client, reason):
