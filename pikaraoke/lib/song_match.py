@@ -20,7 +20,10 @@ MIN_PART_LENGTH = 4
 COMMON_PART_COUNT = 3
 
 _BRACKETED = re.compile(r"\([^)]*\)|\[[^\]]*\]")
-_SEPARATOR = re.compile(r"\s[-|–—_:]\s")
+# A run of dash-like marks between spaces ("||", "--"), a box-drawing bar NFKC leaves alone, " // ",
+# and a colon glued to the word before it ("Hunters: Golden"). A time or verse ("3:16") has no
+# space after its colon, so it stays whole.
+_SEPARATOR = re.compile(r"\s[-|–—_:]+\s|\s*[│┃]\s*|\s//\s|(?<=\S):\s")
 # A quote opens after a non-word character, closes with its own kind of mark before one, and
 # runs to the last closer, so the apostrophes of "Don't Stop Believin'" and "Rockin' Robin" do
 # not end it early.
