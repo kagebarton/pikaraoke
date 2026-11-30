@@ -1725,6 +1725,18 @@ six open-issues commits as `17af9173`..`5fe32977`; 5243 passed). Retired as
   2026-11-25 on the inter-song screen), its tests, and the canvas boards, which draw five.
   Asked for by Ken 2026-11-29 at the start of Phase 6. Not ruled; not seen on the TV.
 
+## Backing loudness (branch `backing_loudness`)
+
+- **A loudness-target change as a song starts can leave the old level playing.**
+  `PlaybackController.refresh_normalization` reads the playing song and calls
+  `set_normalization` outside `_playback_lock`, while `play_file` works out the gain before
+  taking the lock and `mpv.play` stores it later. A change that lands in between is
+  overwritten by the old gain until the setting is touched again; one that lands before
+  `now_playing_filename` moves applies the previous song's gain. Fix shape: compute and
+  apply under `_playback_lock`, or have `play_file` read the target under it. Found in the
+  `/code-review` of `e5bbe368^..66ffb706`, 2026-11-30 (finding 7); record: Results log in
+  `plans/backing-loudness.md` on the branch. Not ruled.
+
 ## Test suite (Windows box)
 
 - Three known failures: `test_pipeline_stem_worker.py` (two
