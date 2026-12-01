@@ -127,6 +127,7 @@ class QueueManager:
         log_action: bool = True,
         waiting: str | None = None,
         title: str | None = None,
+        held_random: bool = False,
     ) -> list[bool | str]:
         """Add a song to the queue. Returns [success, message].
 
@@ -134,6 +135,7 @@ class QueueManager:
         ("download", "processing" or "pick"; QueueHold also sets "failed" on a song
         whose processing failed); see QueueHold. `title` overrides the title
         derived from the path, for a held song whose path is still a URL.
+        `held_random` adds a random pick paused and marked, until start_random releases it.
         """
         title = title or self._resolve_title(song_path)
 
@@ -156,9 +158,11 @@ class QueueManager:
             "user": user,
             "file": song_path,
             "title": title,
-            "paused": False,
+            "paused": held_random,
             "waiting": waiting,
         }
+        if held_random:
+            queue_item["held_random"] = True
         if add_to_front:
             # MSG: Message shown after the song is added to the top of the queue
             self._events.emit(
@@ -232,8 +236,26 @@ class QueueManager:
                 (g for g in itertools.islice(rotation, len(guests)) if not self.is_user_limited(g)),
                 "Randomizer",
             )
-            self.enqueue(song, user, log_action=False)
+            self.enqueue(song, user, log_action=False, held_random=True)
         return len(selected)
+
+    @_locked
+    def start_random(self) -> int:
+        """Release the random picks still waiting paused; returns how many.
+
+        Only picks nobody has toggled by hand: a hand toggle drops the mark, so a song
+        paused for any other reason stays paused.
+        """
+        released = 0
+        for item in self.queue:
+            if item.pop("held_random", False):
+                item["paused"] = False
+                released += 1
+        if released:
+            logging.info(f"Started {released} random songs")
+            self._events.emit("queue_update")
+            self._events.emit("now_playing_update")
+        return released
 
     def queue_clear(self) -> None:
         """Clear all songs from the queue and skip current song."""
@@ -362,6 +384,7 @@ class QueueManager:
             return False
         item = self.queue[index]
         item["paused"] = not item.get("paused", False)
+        item.pop("held_random", None)
         state = "paused" if item["paused"] else "unpaused"
         logging.info(f"Song {state}: {song_path}")
         self._events.emit("queue_update")
@@ -385,6 +408,7 @@ class QueueManager:
         new_state = not all(item.get("paused", False) for item in counted)
         for item in user_items:
             item["paused"] = new_state
+            item.pop("held_random", None)
         logging.info(f"All songs for {user} {'paused' if new_state else 'unpaused'}")
         # MSG: Shown when a user pauses/unpauses all their queued songs
         msg = _("%s paused their songs") % user if new_state else _("%s is back") % user

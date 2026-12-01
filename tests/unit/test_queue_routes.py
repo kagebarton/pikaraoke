@@ -416,6 +416,50 @@ class TestUserQueueEndpoints:
         assert qm.queue[0]["paused"] is False
 
 
+class TestStartRandomRoute:
+    """POST /queue/random/start releases the waiting random songs, for the admin only."""
+
+    @pytest.fixture
+    def env(self, tmp_path):
+        qm = QueueManager(
+            preferences=PreferenceManager(config_file_path=str(tmp_path / "config.ini")),
+            events=EventSystem(),
+            get_well_known_songs=lambda: ["/songs/a---aaa.mp4", "/songs/b---bbb.mp4"],
+            get_guests=lambda: ["Alice"],
+        )
+        qm.queue_add_random(2)
+        karaoke = MagicMock()
+        karaoke.queue_manager = qm
+        return qm, karaoke
+
+    @patch("pikaraoke.routes.queue.is_admin", return_value=False)
+    @patch("pikaraoke.routes.queue.get_karaoke_instance")
+    def test_a_guest_cannot_start_the_songs(self, mock_get_instance, mock_is_admin, client, env):
+        qm, karaoke = env
+        mock_get_instance.return_value = karaoke
+
+        response = client.post("/queue/random/start")
+
+        assert response.status_code == 403
+        assert json.loads(response.data)["success"] is False
+        assert all(item["paused"] for item in qm.queue)
+
+    @patch("pikaraoke.routes.queue.is_admin", return_value=True)
+    @patch("pikaraoke.routes.queue.get_karaoke_instance")
+    def test_the_admin_gets_the_count_and_a_second_press_finds_none(
+        self, mock_get_instance, mock_is_admin, client, env
+    ):
+        qm, karaoke = env
+        mock_get_instance.return_value = karaoke
+
+        first = client.post("/queue/random/start")
+        second = client.post("/queue/random/start")
+
+        assert json.loads(first.data) == {"success": True, "count": 2}
+        assert json.loads(second.data) == {"success": False, "count": 0}
+        assert not any(item["paused"] for item in qm.queue)
+
+
 class TestEnqueuePipelineGate:
     """Server-side gate: a 'failed' song, or a 'pending' one nothing will finish, is rejected at
     /enqueue; a 'pending' song still processing or waiting for a pick takes a held slot."""
