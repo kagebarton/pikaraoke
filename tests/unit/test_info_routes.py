@@ -97,6 +97,7 @@ def _mock_karaoke():
     k.normalize_audio = True
     k.high_quality = False
     k.limit_user_songs_by = 0
+    k.random_min_views = 100_000_000
     k.enable_fair_queue = True
     k.temp_dir = "/tmp/pik"
     k.preferences.get_or_default.side_effect = lambda key, *a: _PREF_DEFAULTS[key]
@@ -147,3 +148,24 @@ def test_info_overlay_inputs_carry_the_ranges_the_tv_clamps_to(
     assert re.search(
         r'min="0" max="40" data-pref="overlay_margin" data-start-value="16" value="16"', body
     )
+
+
+@pytest.mark.parametrize("saved", [100_000_000, 300_000_000, 1_000_000_000])
+@patch("pikaraoke.routes.info.get_platform", return_value="linux")
+@patch("pikaraoke.routes.admin.is_admin", return_value=True)
+@patch("pikaraoke.routes.info.get_admin_password", return_value="secret")
+@patch("pikaraoke.routes.info.get_site_name", return_value="PiKaraoke")
+@patch("pikaraoke.routes.info.get_karaoke_instance")
+def test_info_random_songs_dropdown_shows_the_saved_choice(
+    mock_get, _site, _pw, _admin, _plat, saved, client
+):
+    k = _mock_karaoke()
+    k.random_min_views = saved
+    mock_get.return_value = k
+
+    body = client.get("/info").get_data(as_text=True)
+
+    select = re.search(r'<select id="pref-random-min-views".*?</select>', body, re.S).group(0)
+    assert re.findall(r'<option value="(\d+)"', select) == ["100000000", "300000000", "1000000000"]
+    assert re.findall(r'<option value="(\d+)" selected', select) == [str(saved)]
+    assert f'data-start-value="{saved}"' in select
