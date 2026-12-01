@@ -1,5 +1,6 @@
 """Unit tests for the background popularity fill."""
 
+import sqlite3
 import threading
 import time
 
@@ -141,7 +142,56 @@ def test_a_failed_lookup_leaves_the_row_empty_for_the_next_try(db, events):
     fill.wait_for_sleeps(1)
 
     assert db.get_popularity() == {}
-    assert db.get_paths_missing_popularity() == [SONG_A]
+    assert db.get_songs_missing_popularity() == [(SONG_A, "aaaaaaaaaaa")]
+
+
+def test_a_failed_lookup_waits_for_the_next_startup_not_the_next_sync(db, events):
+    """A deleted video fails every time: each Sync Now would ask YouTube again for nothing."""
+    db.insert_songs([_song(SONG_A)])
+    fill = Fill(db, events, answers={"aaaaaaaaaaa": None})
+    fill.filler.start()
+    fill.wait_for_sleeps(1)
+
+    db.insert_songs([_song(SONG_B)])
+    events.emit("sync_finished")
+    fill.wait_for_sleeps(2)
+    assert fill.looked_up == ["aaaaaaaaaaa", "bbbbbbbbbbb"]
+
+    restarted = Fill(db, EventSystem())
+    restarted.filler.start()
+    restarted.wait_for_sleeps(1)
+    assert restarted.looked_up == ["aaaaaaaaaaa"]
+
+
+def test_an_error_while_filling_does_not_stop_later_lookups(db, events):
+    db.insert_songs([_song(SONG_A), _song(SONG_B)])
+    set_popularity = db.set_popularity
+
+    def disk_full_for_a(path, views):
+        if path == SONG_A:
+            raise sqlite3.OperationalError("database or disk is full")
+        set_popularity(path, views)
+
+    db.set_popularity = disk_full_for_a
+    fill = Fill(db, events)
+    fill.filler.start()
+    fill.wait_for_sleeps(2)
+
+    assert db.get_popularity() == {SONG_B: 1_000}
+
+
+def test_the_lookup_uses_the_id_the_database_holds(db, events):
+    """The database decides which songs have an ID, so the path is not read for one."""
+    song = _song(NO_ID)
+    song["youtube_id"] = "eeeeeeeeeee"
+    db.insert_songs([song])
+    fill = Fill(db, events)
+
+    fill.filler.start()
+    fill.wait_for_sleeps(1)
+
+    assert fill.looked_up == ["eeeeeeeeeee"]
+    assert db.get_popularity() == {NO_ID: 1_000}
 
 
 def test_a_song_with_no_id_is_skipped_without_a_lookup(db, events):
@@ -183,6 +233,9 @@ def test_a_title_in_chinese_japanese_or_korean_is_foreign_language(path):
     "path",
     [
         "/songs/BTS 방탄소년단 - Butter---ddddddddddd.mp4",  # only the artist is in Hangul
+        "/songs/BTS 방탄소년단 \u2013 Butter---ddddddddddd.mp4",  # en dash
+        "/songs/BTS 방탄소년단 \u2014 Butter---ddddddddddd.mp4",  # em dash
+        "/songs/BTS 방탄소년단 _ Butter---ddddddddddd.mp4",  # a "|" in the YouTube title
         "/songs/Jung Kook 정국 - Seven (feat. Latto)---ddddddddddd.mp4",
         "/songs/Queen - Bohemian Rhapsody---ddddddddddd.mp4",
     ],
