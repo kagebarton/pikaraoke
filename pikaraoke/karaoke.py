@@ -31,7 +31,7 @@ from pikaraoke.lib.mpv_controller import MpvController
 from pikaraoke.lib.network import get_ip
 from pikaraoke.lib.pipeline_tracker import PipelineTracker
 from pikaraoke.lib.playback_controller import PlaybackController
-from pikaraoke.lib.popularity import PopularityFiller
+from pikaraoke.lib.popularity import PopularityFiller, well_known
 from pikaraoke.lib.preference_manager import PreferenceManager
 from pikaraoke.lib.processing_manager import ProcessingManager
 from pikaraoke.lib.queue_hold import QueueHold
@@ -265,7 +265,11 @@ class Karaoke:
             events=self.events,
             get_now_playing_user=lambda: self.playback_controller.now_playing_user,
             filename_from_path=SongManager.filename_from_path,
-            get_available_songs=lambda: self.song_manager.songs,
+            # Read at each press, so a changed random-songs setting applies at the next one
+            get_well_known_songs=lambda: well_known(
+                self.song_manager.songs, self.db.get_popularity(), self.random_min_views
+            ),
+            get_guests=lambda: self.singers.names(),
         )
         self.singers = SingerRegistry(self.preferences, self.rename_singer)
 

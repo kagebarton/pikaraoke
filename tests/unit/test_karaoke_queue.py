@@ -1,6 +1,10 @@
 """Unit tests for Karaoke queue operations."""
 
+from collections import Counter
+
 import pytest
+
+from pikaraoke.lib.singers import SingerSettings
 
 
 class TestEnqueue:
@@ -176,6 +180,60 @@ class TestQueueAddRandom:
 
         assert result is False  # Returns False when ran out
         assert len(mock_karaoke_with_songs.queue_manager.queue) == 5  # Added all available
+
+    def test_only_well_known_songs_are_picked(self, mock_karaoke_with_songs):
+        """A song below the floor, with no view count, or in a foreign language is never picked."""
+        k = mock_karaoke_with_songs
+        below, uncounted, foreign = (
+            "/songs/Artist - Song One---abc123.mp4",
+            "/songs/Artist - Song Two---def456.mp4",
+            "/songs/Band - 海闊天空---xyz789.mp4",
+        )
+        k.song_manager.songs.add(foreign)
+        k.view_counts[foreign] = 2_000_000_000
+        k.view_counts[below] = 99_999_999
+        del k.view_counts[uncounted]
+
+        k.queue_manager.queue_add_random(10)
+
+        picked = {item["file"] for item in k.queue_manager.queue}
+        assert picked == {
+            "/songs/Artist - Song Three---ghi789.mp4",
+            "/songs/Another Artist - Track---jkl012.mp4",
+            "/songs/Band - Hit Song---mno345.mp4",
+        }
+
+    def test_the_floor_follows_the_setting_at_each_press(self, mock_karaoke_with_songs):
+        """Changing the Info page setting applies at the next press, no restart."""
+        k = mock_karaoke_with_songs
+
+        k.preferences.set("random_min_views", "1000000000")
+        k.queue_manager.queue_add_random(5)
+
+        assert {item["file"] for item in k.queue_manager.queue} == {
+            "/songs/Artist - Song One---abc123.mp4",
+            "/songs/Artist - Song Two---def456.mp4",
+        }  # the second is exactly at the floor
+
+    def test_the_songs_are_dealt_to_the_guests_who_joined(self, mock_karaoke_with_songs):
+        """Each joined guest gets a song before anyone gets a second one."""
+        k = mock_karaoke_with_songs
+        for name in ("Alice", "Bob"):
+            k.singers.save(None, name, SingerSettings(0, 0.4, "karaoke"))
+
+        k.queue_manager.queue_add_random(3)
+
+        users = [item["user"] for item in k.queue_manager.queue]
+        assert sorted(Counter(users).values()) == [1, 2]  # both guests, one with the extra song
+        assert set(users) == {"Alice", "Bob"}
+        assert users[0] != users[1]  # fair queue is on: each guest's first song comes first
+
+    def test_no_guests_gives_the_songs_to_the_randomizer(self, mock_karaoke_with_songs):
+        mock_karaoke_with_songs.queue_manager.queue_add_random(2)
+
+        assert {item["user"] for item in mock_karaoke_with_songs.queue_manager.queue} == {
+            "Randomizer"
+        }
 
 
 class TestQueueClear:

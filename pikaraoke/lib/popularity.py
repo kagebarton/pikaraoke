@@ -7,15 +7,42 @@ import os
 import queue
 import threading
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from typing import TYPE_CHECKING
 
+from pikaraoke.lib.genius_query import CJK
 from pikaraoke.lib.metadata_parser import extract_youtube_id
+from pikaraoke.lib.song_manager import SongManager
 from pikaraoke.lib.youtube_dl import fetch_popularity
 
 if TYPE_CHECKING:
     from pikaraoke.lib.events import EventSystem
     from pikaraoke.lib.karaoke_database import KaraokeDatabase
+
+
+def is_foreign_language(path: str) -> bool:
+    """Whether a song's title is in Chinese, Japanese or Korean.
+
+    Only the title part of the file name is read (after the first " - "), so an artist's
+    native-script name on an English song (BTS 방탄소년단 - Butter) does not count. A song in a
+    Latin-script language is not caught.
+    """
+    name = SongManager.filename_from_path(path, tidy=False)
+    title = name.partition(" - ")[2] or name
+    return CJK.search(title) is not None
+
+
+def well_known(paths: Iterable[str], popularity: dict[str, int], min_views: int) -> list[str]:
+    """The given library songs with at least `min_views` views that are not foreign-language.
+
+    A song with no view count is left out, so is a path not in `paths` (a deleted file whose
+    row lingers in `popularity`).
+    """
+    return [
+        path
+        for path in paths
+        if path in popularity and popularity[path] >= min_views and not is_foreign_language(path)
+    ]
 
 
 class PopularityFiller:

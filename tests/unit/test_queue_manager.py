@@ -30,6 +30,16 @@ def preferences(tmp_path):
     return PreferenceManager(config_file_path=str(tmp_path / "config.ini"))
 
 
+def random_queue(preferences, events, songs, guests):
+    """A QueueManager whose well-known library has `songs` songs and whose guests are `guests`."""
+    return QueueManager(
+        preferences=preferences,
+        events=events,
+        get_well_known_songs=lambda: [f"/songs/song{n}---{n:03d}.mp4" for n in range(songs)],
+        get_guests=lambda: list(guests),
+    )
+
+
 @pytest.fixture
 def queue_manager(preferences, events):
     """Create a QueueManager instance with real dependencies."""
@@ -38,7 +48,7 @@ def queue_manager(preferences, events):
         events=events,
         get_now_playing_user=lambda: None,
         filename_from_path=extract_title,
-        get_available_songs=lambda: [
+        get_well_known_songs=lambda: [
             "/songs/song1---abc.mp4",
             "/songs/song2---def.mp4",
             "/songs/song3---ghi.mp4",
@@ -85,7 +95,6 @@ class TestQueueManagerEnqueue:
             events=events,
             get_now_playing_user=lambda: None,
             filename_from_path=extract_title,
-            get_available_songs=lambda: [],
         )
 
         qm.enqueue("/songs/song1---abc.mp4", "LimitedUser")
@@ -133,7 +142,6 @@ class TestQueueManagerFairQueue:
             events=events,
             get_now_playing_user=lambda: None,
             filename_from_path=extract_title,
-            get_available_songs=lambda: [],
         )
 
         qm.enqueue("/songs/a1---aaa.mp4", "UserA")
@@ -151,7 +159,6 @@ class TestQueueManagerFairQueue:
             events=events,
             get_now_playing_user=lambda: None,
             filename_from_path=extract_title,
-            get_available_songs=lambda: [],
         )
 
         qm.enqueue("/songs/a1---aaa.mp4", "UserA")
@@ -766,7 +773,6 @@ class TestQueueManagerHeldItems:
             events=events,
             get_now_playing_user=lambda: None,
             filename_from_path=extract_title,
-            get_available_songs=lambda: [],
         )
 
     def test_every_new_item_has_waiting(self, queue_manager):
@@ -987,21 +993,97 @@ class TestQueueManagerRandom:
 
     def test_queue_add_random_with_insufficient_songs(self, preferences, events):
         """Adding more random songs than available should return False."""
-        qm = QueueManager(
-            preferences=preferences,
-            events=events,
-            get_now_playing_user=lambda: None,
-            filename_from_path=extract_title,
-            get_available_songs=lambda: [
-                "/songs/song1---abc.mp4",
-                "/songs/song2---def.mp4",
-            ],
-        )
+        qm = random_queue(preferences, events, songs=2, guests=[])
 
         result = qm.queue_add_random(5)
 
         assert result is False
         assert len(qm.queue) == 2
+
+    def test_no_guests_gives_every_song_to_the_randomizer(self, preferences, events):
+        qm = random_queue(preferences, events, songs=3, guests=[])
+
+        qm.queue_add_random(3)
+
+        assert [item["user"] for item in qm.queue] == ["Randomizer"] * 3
+
+    def test_three_guests_and_three_songs_give_one_each(self, preferences, events):
+        qm = random_queue(preferences, events, songs=3, guests=["Alice", "Bob", "Cy"])
+
+        qm.queue_add_random(3)
+
+        assert sorted(item["user"] for item in qm.queue) == ["Alice", "Bob", "Cy"]
+
+    def test_nobody_gets_a_second_song_before_everyone_has_one(self, preferences, events):
+        qm = random_queue(preferences, events, songs=4, guests=["Alice", "Bob", "Cy"])
+
+        qm.queue_add_random(4)
+
+        users = [item["user"] for item in qm.queue]  # fair queue is off: the order dealt
+        assert len(set(users[:3])) == 3
+        assert users[3] in users[:3]
+
+    def test_the_rotation_goes_on_after_a_guest_is_passed_over(self, preferences, events):
+        preferences.set("limit_user_songs_by", 1)
+        qm = random_queue(preferences, events, songs=3, guests=["Alice", "Bob", "Cy"])
+        qm.enqueue("/songs/own---own.mp4", "Alice")  # Alice is at the limit
+
+        qm.queue_add_random(3)
+
+        dealt = [item["user"] for item in qm.queue[1:]]
+        assert sorted(dealt) == ["Bob", "Cy", "Randomizer"]
+        assert dealt[2] == "Randomizer"  # Bob and Cy are at the limit by then
+
+    def test_every_guest_at_the_limit_sends_the_rest_to_the_randomizer(self, preferences, events):
+        preferences.set("limit_user_songs_by", 1)
+        qm = random_queue(preferences, events, songs=3, guests=["Alice", "Bob"])
+
+        result = qm.queue_add_random(3)
+
+        assert result is True  # the button still adds the number asked for
+        assert sorted(item["user"] for item in qm.queue) == ["Alice", "Bob", "Randomizer"]
+
+    def test_random_songs_post_no_notification(self, preferences, events):
+        notifications = []
+        events.on("notification", lambda *args: notifications.append(args))
+        qm = random_queue(preferences, events, songs=2, guests=["Alice"])
+
+        qm.queue_add_random(2)
+
+        assert len(qm.queue) == 2
+        assert notifications == []
+
+    def test_both_reads_come_with_the_queue_lock_free(self, preferences, events):
+        """The registry's lock comes before the queue's, so the guest read can't be under it."""
+        free = {}
+
+        def free_to_another_thread():
+            got = []
+
+            def probe():
+                if qm.lock.acquire(timeout=0.2):
+                    got.append(True)
+                    qm.lock.release()
+
+            thread = threading.Thread(target=probe)
+            thread.start()
+            thread.join()
+            return bool(got)
+
+        def read(name, value):
+            free[name] = free_to_another_thread()
+            return value
+
+        qm = QueueManager(
+            preferences=preferences,
+            events=events,
+            get_well_known_songs=lambda: read("songs", ["/songs/a---aaa.mp4"]),
+            get_guests=lambda: read("guests", ["Alice"]),
+        )
+
+        qm.queue_add_random(1)
+
+        assert free == {"songs": True, "guests": True}
 
 
 class TestQueueManagerHelpers:
@@ -1025,7 +1107,6 @@ class TestQueueManagerHelpers:
             events=events,
             get_now_playing_user=lambda: None,
             filename_from_path=extract_title,
-            get_available_songs=lambda: [],
         )
 
         assert qm.is_user_limited("Pikaraoke") is False
@@ -1039,7 +1120,6 @@ class TestQueueManagerHelpers:
             events=events,
             get_now_playing_user=lambda: None,
             filename_from_path=extract_title,
-            get_available_songs=lambda: [],
         )
 
         qm.enqueue("/songs/song1---abc.mp4", "LimitedUser")
@@ -1056,7 +1136,6 @@ class TestQueueManagerHelpers:
             events=events,
             get_now_playing_user=lambda: "LimitedUser",
             filename_from_path=extract_title,
-            get_available_songs=lambda: [],
         )
 
         qm.enqueue("/songs/song1---abc.mp4", "LimitedUser")
