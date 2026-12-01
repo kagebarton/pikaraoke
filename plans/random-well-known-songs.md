@@ -290,6 +290,9 @@ does not run the review: it stops after the Results log rows, and Ken runs it.
 | - | - | Ruling 1 changed | Ken, 2026-11-30: straight view count instead of views per day, to lean toward classics. Code commits 1 and 2 rewritten to drop the upload and fetch dates; plan Rulings, Design and Phase 2 updated. Ranked table by view count below the views-per-day one. |
 | - | - | Ruling 4 set | Ken, 2026-11-30: the floor is an Info page setting (100M default, 300M, 1B); foreign-language songs (CJK in the title part of the file name) are never picked; the top-third cut is dropped. Design (Score and pick, new Setting section, Deal wiring), Accepted edges 7-8 and Phase 2 (now 2 commits) updated. |
 | - | - | Review deferred | Ken, 2026-11-30: Phase 1's pending `/code-review` (`e30c8173..5b7dae19`) folds into one review of both phases after Phase 2. Reasons and what it must cover: end of Phase 2. |
+| 4 | `04e16b6f` | `feat(queue): random songs are well-known ones dealt to the guests` | `well_known`, `is_foreign_language`, the `random_min_views` default, `SingerRegistry.names`, the `QueueManager` deal, the `karaoke.py` wiring, `MockKaraoke`. Full suite 5290 passed, pre-commit clean. Choices beyond the spec text: (a) the well-known list is read before the queue lock as well as the guest list (the spec had only the guests first), and the lock then covers the whole deal; (b) the old log lines "No available songs!" and "All songs are already in queue!" became one, "No well-known songs left to add!"; (c) `well_known` tests `path in popularity`, so a floor of 0 (hand-edited config) does not let uncounted songs in; (d) `test_karaoke_delegation.py:40` was left as it was, not replaced: it still passes (empty library, returns a bool) and the new tests in `test_karaoke_queue.py` cover the same call; (e) the `get_available_songs=lambda: []` lines in `test_queue_manager.py` and `test_queue_routes.py` were deleted (the argument is optional). |
+| 5 | `05c52781` | `feat(info): admin picks how well known random songs must be` | Info page dropdown (`routes/info.py`, `templates/info.html`) and a render test with the saved choice selected, one case per option. Full suite 5293 passed, pre-commit clean. Catalogs not regenerated, as specified. |
+| 6 | - | Manual check on a scratch `HOME` | Detail below. |
 
 ### Step 0: probe (2026-11-30, yt-dlp 2026.11.23, `curl_cffi` impersonation on)
 
@@ -753,3 +756,63 @@ Same run, same counts. Last column is the song's rank in the views-per-day table
 | 205 | 32,816 | 2024-08-02 | The Philosopher Kings - Cry | 205 |
 | 206 | 29,195 | 2024-07-18 | The Philosopher Kings - Hurts To Love You | 206 |
 | 207 | 15,001 | 2024-07-18 | The Philosopher Kings - You Don't Love Me (Like You Used To Do) | 207 |
+
+### Phase 2 manual check (2026-12-01)
+
+How it ran: the worktree's app (`04e16b6f`..`05c52781`) through the `ui-check` `run_app.py` (fake processing
+jobs, headless mpv) on port 5741, `HOME` =
+`/tmp/claude-1000/-home-ken-pikaraoke/58852bcb-2193-4d00-8fc4-c5e3e6889556/scratchpad/rwk2/home5741`,
+`-d` on the real library (read-only use, nothing was queued for processing). No other pikaraoke instance was
+running; the listener's `/proc/<pid>/environ` showed the worktree `PYTHONPATH` and the scratch `HOME`.
+
+- **Database.** The Phase 1 filled copy no longer existed, so a fresh copy was taken with `sqlite3 .backup`
+  from `~/.pikaraoke/pikaraoke.db` opened `mode=ro` (it was `user_version` 2, 168 rows, no `view_count`
+  column). The first launch of the shipped code migrated it: `user_version` 3, and the sync brought it to 249
+  songs, 207 with a YouTube ID (the Phase 1 figures). That launch read 3 songs' counts live from YouTube; the
+  other 204 `view_count` values were written into the scratch copy from the "every filled song" table
+  above (matched by file name without the ID: 207 table rows, 204 matched, 0 left over), then the app was
+  relaunched. So the counts in this check are Phase 1's of 2026-11-30, not a fresh fill.
+- **Config.** A new `config.ini` in the scratch `HOME` (nothing copied from Ken's): `enable_fair_queue =
+  True`, `song_countdown = 99` (so no song started playing and the queue held still), no admin password (every
+  browser is admin), `limit_user_songs_by` left at its default of 0.
+- **Real files after the run.** `~/.pikaraoke/pikaraoke.db` still `user_version` 2, 168 rows, same modified
+  time (2026-11-30 13:07); only its `-shm` index file's timestamp moved, from the read-only open for the backup.
+  `~/.pikaraoke/config.ini` untouched. The log of the second launch (the first was overwritten by it) has no `ERROR`, no traceback and no `Popularity` line (no song was missing a count).
+- **Pool sizes** through `well_known` on this database, whole library: 108 eligible at 100M, 74 at 300M, 28 at
+  1B (ruling 4's figures); 17 counted songs are foreign-language.
+- **Guests.** Two browser contexts joined through `POST /singer` as `Alice` and `Bob`. Alice's context pressed
+  "Add random songs" on the Queue page (the page's own button, the amount box set to 3). Script:
+  `.../rwk2/check_random.py`; screenshots in the same folder: `queue_after_press1.png`,
+  `queue_after_press2.png`, `info_after_reload.png`, `info_dropdown.png`.
+
+Press 1: floor 100M (the default), queue empty before. Positions are the queue order the page showed.
+
+| Pos | User | Views | Title |
+| ---: | --- | ---: | --- |
+| 1 | Bob | 659,919,341 | Idina Menzel, Evan Rachel Wood - Show Yourself (From 'Frozen 2' Sing-Along) |
+| 2 | Alice | 330,596,721 | Ne-Yo - Because Of You |
+| 3 | Bob | 334,260,977 | The Little Mermaid (1989) - Part of Your World |
+
+Three songs, two guests: Bob got two and Alice one, and the fair queue put Bob's first song, then Alice's first,
+then Bob's second. Every pick is at 100M views or more.
+
+Info page: dropdown showed `100000000` on first load. Set to `1000000000` with the page's own save (waited
+2.5 s); `config.ini` then held `random_min_views = 1000000000`. After a full reload the dropdown showed
+`1000000000` again.
+
+Press 2: floor 1B, three songs already queued. Rows marked `*` are press 1's.
+
+| Pos | User | Views | Title |
+| ---: | --- | ---: | --- |
+| 1 * | Bob | 659,919,341 | Idina Menzel, Evan Rachel Wood - Show Yourself (From 'Frozen 2' Sing-Along) |
+| 2 * | Alice | 330,596,721 | Ne-Yo - Because Of You |
+| 3 * | Bob | 334,260,977 | The Little Mermaid (1989) - Part of Your World |
+| 4 | Alice | 2,965,231,910 | Adele - Rolling in the Deep |
+| 5 | Bob | 4,069,352,111 | Ed Sheeran - Thinking Out Loud |
+| 6 | Alice | 1,844,999,688 | Backstreet Boys - I Want It That Way |
+
+Three new songs, every one at 1B views or more (smallest 1,844,999,688). The page reported no console errors
+or uncaught exceptions during the whole run. App stopped afterwards (port 5741 free).
+
+Not exercised here, covered only by the unit tests: a guest at the song limit (the scratch limit was 0), and
+the "Ran out of songs!" flash.
