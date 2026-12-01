@@ -497,6 +497,8 @@ $(function() {
         <input id="randomNumberInput" class="input" pattern="\d*" maxlength="2" value="3" min="1" max="99" />
       </label>
     </div>
+    {# MSG: Admin button on the Queue page that lets the waiting random songs start playing #}
+    <a class="button is-info start-random" href="#">{% trans %}Start the random songs{% endtrans %}</a>
     <a class="button qp-clear confirm-clear" href="/queue/edit?action=clear">{% trans %}Clear the whole queue{% endtrans %}</a>
   </div>
   {% endif %}

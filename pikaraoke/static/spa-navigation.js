@@ -285,6 +285,7 @@
         $(document).off('click', '.up-button');
         $(document).off('click', '.down-button');
         $(document).off('click', '.add-random');
+        $(document).off('click', '.start-random');
 
         // Clear queue confirmation
         $(document).on('click', '.confirm-clear', function(e) {
@@ -376,6 +377,12 @@
             const baseUrl = '/queue/addrandom';
             $.get(`${baseUrl}/${amount}`);
         });
+
+        // Let the waiting random songs start; the queue page refreshes from queue_update
+        $(document).on('click', '.start-random', function(e) {
+            e.preventDefault();
+            $.post('/queue/random/start');
+        });
     }
 
     /**
@@ -412,7 +419,8 @@
             $link.hasClass('confirm-delete-file') ||  // Delete song file from library (has its own handler)
             $link.hasClass('up-button') ||       // Move song up button (has its own handler)
             $link.hasClass('down-button') ||     // Move song down button (has its own handler)
-            $link.hasClass('add-random')) {      // Add random songs button (has its own handler)
+            $link.hasClass('add-random') ||      // Add random songs button (has its own handler)
+            $link.hasClass('start-random')) {    // Start random songs button (has its own handler)
             return true;
         }
 
