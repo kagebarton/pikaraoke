@@ -33,6 +33,7 @@ class PreferenceManager:
         "overlay_scale": 1.0,
         "overlay_margin": 16,
         "limit_user_songs_by": 0,
+        "random_min_views": 100_000_000,
         "enable_fair_queue": False,
         "subtitle_delay": 0,
         "subtitle_scale": 1.0,

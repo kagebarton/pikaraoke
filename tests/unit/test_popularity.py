@@ -8,7 +8,7 @@ import pytest
 from pikaraoke.lib.events import EventSystem
 from pikaraoke.lib.karaoke_database import KaraokeDatabase
 from pikaraoke.lib.library_scanner import build_song_record
-from pikaraoke.lib.popularity import PopularityFiller
+from pikaraoke.lib.popularity import PopularityFiller, is_foreign_language, well_known
 
 SONG_A = "/songs/Alpha---aaaaaaaaaaa.mp4"
 SONG_B = "/songs/Bravo [bbbbbbbbbbb].mp4"
@@ -164,3 +164,51 @@ def test_every_lookup_is_followed_by_the_spacing_pause(db, events):
     fill.wait_for_sleeps(2)
 
     assert fill.slept == [2.5, 2.5]  # one after the failed lookup, one after the good one
+
+
+@pytest.mark.parametrize(
+    "path",
+    [
+        "/songs/Beyond - 海闊天空 (Official Music Video)---ddddddddddd.mp4",
+        "/songs/富士山下---ddddddddddd.mp4",  # no " - ": the whole name is the title
+        "/songs/YOASOBI - アイドル---ddddddddddd.mp4",
+        "/songs/BLACKPINK - 뚜두뚜두---ddddddddddd.mp4",
+    ],
+)
+def test_a_title_in_chinese_japanese_or_korean_is_foreign_language(path):
+    assert is_foreign_language(path)
+
+
+@pytest.mark.parametrize(
+    "path",
+    [
+        "/songs/BTS 방탄소년단 - Butter---ddddddddddd.mp4",  # only the artist is in Hangul
+        "/songs/Jung Kook 정국 - Seven (feat. Latto)---ddddddddddd.mp4",
+        "/songs/Queen - Bohemian Rhapsody---ddddddddddd.mp4",
+    ],
+)
+def test_an_english_title_is_not_foreign_language(path):
+    assert not is_foreign_language(path)
+
+
+def test_well_known_keeps_a_song_exactly_at_the_floor_and_drops_one_just_below():
+    popularity = {SONG_A: 100_000_000, SONG_B: 99_999_999}
+
+    assert well_known([SONG_A, SONG_B], popularity, 100_000_000) == [SONG_A]
+
+
+def test_well_known_leaves_out_songs_with_no_count_even_at_a_floor_of_zero():
+    assert well_known([SONG_A, NO_ID], {SONG_A: 5}, 0) == [SONG_A]
+
+
+def test_well_known_leaves_out_a_path_that_is_not_in_the_library():
+    """The database keeps the row of a file deleted by hand until the next sync."""
+    popularity = {SONG_A: 500_000_000, SONG_C: 500_000_000}
+
+    assert well_known([SONG_A], popularity, 100_000_000) == [SONG_A]
+
+
+def test_well_known_drops_a_foreign_language_song_above_the_floor():
+    chinese = "/songs/Beyond - 海闊天空---ddddddddddd.mp4"
+
+    assert well_known([SONG_A, chinese], {SONG_A: 200, chinese: 900}, 100) == [SONG_A]

@@ -123,6 +123,11 @@ class SingerRegistry:
             guest = self._guest_with_token(token)
             return (guest.name, guest.settings) if guest else None
 
+    def names(self) -> list[str]:
+        """The names of the guests who joined this run, as each now spells it."""
+        with self._lock:
+            return [guest.name for guest in self._guests.values()]
+
     def settings_for(self, name: str) -> SingerSettings:
         """The settings of the guest holding exactly this name, else the house defaults.
 

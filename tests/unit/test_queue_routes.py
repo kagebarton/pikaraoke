@@ -156,7 +156,6 @@ class TestQueueEditSocketUpdates:
             events=events,
             get_now_playing_user=lambda: None,
             filename_from_path=lambda path, *args: path.split("/")[-1],
-            get_available_songs=lambda: [],
         )
 
         queue_updates = []
@@ -314,7 +313,6 @@ class TestUserQueueEndpoints:
             events=events,
             get_now_playing_user=lambda: None,
             filename_from_path=lambda path, *args: path.split("/")[-1],
-            get_available_songs=lambda: [],
         )
 
         mock_karaoke = MagicMock()
