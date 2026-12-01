@@ -215,6 +215,20 @@ class TestQueueAddRandom:
             "/songs/Artist - Song Two---def456.mp4",
         }  # the second is exactly at the floor
 
+    @pytest.mark.parametrize("saved", ["", "100M"])
+    def test_a_floor_that_is_no_number_falls_back_to_the_default(
+        self, mock_karaoke_with_songs, saved
+    ):
+        """A cleared or hand-edited config value must not break the button."""
+        k = mock_karaoke_with_songs
+        k.view_counts["/songs/Artist - Song One---abc123.mp4"] = 99_999_999
+
+        k.preferences.set("random_min_views", saved)
+        k.queue_manager.queue_add_random(5)
+
+        picked = {item["file"] for item in k.queue_manager.queue}
+        assert picked and "/songs/Artist - Song One---abc123.mp4" not in picked
+
     def test_the_songs_are_dealt_to_the_guests_who_joined(self, mock_karaoke_with_songs):
         """Each joined guest gets a song before anyone gets a second one."""
         k = mock_karaoke_with_songs

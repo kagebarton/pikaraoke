@@ -121,9 +121,8 @@ class MockKaraoke:
         self.subtitle_delay = 0
         self.temp_dir = ""
         self.processing_manager = MagicMock()
-        # What the database's view counts hold, and the floor apply_all would put on Karaoke
+        # What the database's view counts hold
         self.view_counts: dict[str, int] = {}
-        self.random_min_views = PreferenceManager.DEFAULTS["random_min_views"]
 
         # Set preferences that differ from defaults
         self.preferences.set("enable_fair_queue", True)
@@ -144,7 +143,9 @@ class MockKaraoke:
             get_now_playing_user=lambda: self.playback_controller.now_playing_user,
             filename_from_path=SongManager.filename_from_path,
             get_well_known_songs=lambda: well_known(
-                self.song_manager.songs, self.view_counts, self.random_min_views
+                self.song_manager.songs,
+                self.view_counts,
+                self.preferences.get_number("random_min_views", 0, float("inf")),
             ),
             get_guests=lambda: self.singers.names(),
         )

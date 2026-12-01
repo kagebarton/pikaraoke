@@ -255,13 +255,14 @@ class KaraokeDatabase:
                 (view_count, file_path),
             )
 
-    def get_paths_missing_popularity(self) -> list[str]:
-        """Return the file_path of every song with a YouTube ID and no view count yet."""
+    def get_songs_missing_popularity(self) -> list[tuple[str, str]]:
+        """Return (file_path, youtube_id) of every song with a YouTube ID and no view count yet."""
         with self._lock:
             rows = self._conn.execute(
-                "SELECT file_path FROM songs WHERE youtube_id IS NOT NULL AND view_count IS NULL"
+                "SELECT file_path, youtube_id FROM songs "
+                "WHERE youtube_id IS NOT NULL AND view_count IS NULL"
             ).fetchall()
-        return [row[0] for row in rows]
+        return [(path, video_id) for path, video_id in rows]
 
     def get_popularity(self) -> dict[str, int]:
         """Return the view count of every song that has one, by file_path."""
