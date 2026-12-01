@@ -85,6 +85,7 @@ def info():
         audio_delay=k.preferences.get_or_default("audio_delay"),
         vocal_volume=int(k.preferences.get_or_default("vocal_volume") * 100),
         limit_user_songs_by=k.limit_user_songs_by,
+        random_min_views=k.random_min_views,
         enable_fair_queue=k.enable_fair_queue,
         languages=LANGUAGES,
         preferred_language=preferred_language,
