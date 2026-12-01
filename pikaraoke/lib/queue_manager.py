@@ -56,6 +56,8 @@ class QueueManager:
         self._filename_from_path = filename_from_path
         self._get_well_known_songs = get_well_known_songs
         self._get_guests = get_guests
+        # Bumped by each rename_user, so a deal can tell its guest list went stale
+        self._renames = 0
 
     def is_song_in_queue(self, song_path: str) -> bool:
         """Check if a song is already in the queue."""
@@ -197,43 +199,41 @@ class QueueManager:
             logging.error("No well-known songs callback provided!")
             return False
 
-        # Both reads come before the queue lock: the registry's lock comes first, and the
-        # song list reads the database
-        guests = self._get_guests() if self._get_guests else []
-        random.shuffle(guests)
-        well_known = self._get_well_known_songs()
+        while True:
+            renames_seen = self._renames
+            # Both reads come before the queue lock: the registry's lock comes first, and the
+            # song list reads the database
+            guests = self._get_guests() if self._get_guests else []
+            random.shuffle(guests)
+            well_known = self._get_well_known_songs()
+            with self.lock:
+                # A rename that moved the queue after the read would leave the dealt songs
+                # under a name nobody holds, so read again. One still to come moves them too.
+                if self._renames == renames_seen:
+                    added = self._deal(amount, guests, well_known)
+                    break
 
-        with self.lock:
-            queued_paths = {item["file"] for item in self.queue}
-            eligible_songs = [s for s in well_known if s not in queued_paths]
-
-            if not eligible_songs:
-                logging.warning("No well-known songs left to add!")
-                return False
-
-            # Sample up to 'amount' songs (or all eligible if fewer available)
-            sample_size = min(amount, len(eligible_songs))
-            selected = random.sample(eligible_songs, sample_size)
-
-            # The rotation keeps its place from song to song, so nobody gets a second song
-            # before everyone has one. A guest at the song limit is passed over.
-            rotation = itertools.cycle(guests)
-            for song in selected:
-                user = next(
-                    (
-                        g
-                        for g in itertools.islice(rotation, len(guests))
-                        if not self.is_user_limited(g)
-                    ),
-                    "Randomizer",
-                )
-                self.enqueue(song, user, log_action=False)
-
-        if sample_size < amount:
-            logging.warning("Ran out of songs! Only added %d" % sample_size)
+        if added < amount:
+            logging.warning(f"Ran out of well-known songs! Only added {added}")
             return False
-
         return True
+
+    def _deal(self, amount: int, guests: list[str], well_known: list[str]) -> int:
+        """Queue up to `amount` of the songs not yet queued; returns how many. Lock held."""
+        queued_paths = {item["file"] for item in self.queue}
+        eligible_songs = [s for s in well_known if s not in queued_paths]
+        selected = random.sample(eligible_songs, min(amount, len(eligible_songs)))
+
+        # The rotation keeps its place from song to song, so nobody gets a second song before
+        # everyone has one. A guest at the song limit is passed over.
+        rotation = itertools.cycle(guests)
+        for song in selected:
+            user = next(
+                (g for g in itertools.islice(rotation, len(guests)) if not self.is_user_limited(g)),
+                "Randomizer",
+            )
+            self.enqueue(song, user, log_action=False)
+        return len(selected)
 
     def queue_clear(self) -> None:
         """Clear all songs from the queue and skip current song."""
@@ -400,6 +400,7 @@ class QueueManager:
         Returns whether any moved. It tells nobody: the caller does, once every copy of the
         name has moved.
         """
+        self._renames += 1
         moved = [item for item in self.queue if item["user"] == old]
         for item in moved:
             item["user"] = new

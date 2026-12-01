@@ -242,6 +242,26 @@ class TestQueueAddRandom:
         assert set(users) == {"Alice", "Bob"}
         assert users[0] != users[1]  # fair queue is on: each guest's first song comes first
 
+    def test_a_rename_between_the_guest_read_and_the_deal_reads_the_guests_again(
+        self, mock_karaoke_with_songs
+    ):
+        """Songs dealt to the old name would belong to nobody, and to whoever takes it next."""
+        k = mock_karaoke_with_songs
+        reads = []
+
+        def guests_then_bob_renames():
+            reads.append(1)
+            if len(reads) == 1:
+                k.queue_manager.rename_user("Bob", "Robert")  # finishes before the deal
+                return ["Bob"]
+            return ["Robert"]
+
+        k.queue_manager._get_guests = guests_then_bob_renames
+        k.queue_manager.queue_add_random(2)
+
+        assert len(reads) == 2
+        assert [item["user"] for item in k.queue_manager.queue] == ["Robert", "Robert"]
+
     def test_no_guests_gives_the_songs_to_the_randomizer(self, mock_karaoke_with_songs):
         mock_karaoke_with_songs.queue_manager.queue_add_random(2)
 
