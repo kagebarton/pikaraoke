@@ -378,6 +378,8 @@ countdown starts.
 | 8 | `3194bd0c` | `fix(popularity): the fill survives errors and stops re-asking for dead videos` | `_run` logs and continues on any exception; failed paths kept in a per-run set that `_enqueue_missing` skips; `get_paths_missing_popularity` renamed `get_songs_missing_popularity`, returns `(file_path, youtube_id)`, and `song_downloaded` now re-runs that query instead of queueing its path; the spacing sleep moves to `_run`, after every queued song (all have an ID now). Separator regex `" [-–—_] "`: the library (VM DB, 168 songs) holds no `" \| "`, en or em dash, and one `" _ "` (yt-dlp `filename-sanitization` turns `\|` into `_`), so `\|` is not matched. 8 CJK names in that DB have no separator; all are Chinese songs, so reading the whole name is right for them. Floor read via `preferences.get_number("random_min_views", 0, inf)` in `karaoke.py` and `MockKaraoke`; `MockKaraoke.random_min_views` removed. |
 | 9 | `fc21e1b4` | `fix(queue): a random song never goes to a guest's old name` | `rename_user` bumps `_renames`; `queue_add_random` snapshots it before the guest read and re-reads if it changed by the time it holds the queue lock. Deal body extracted to `_deal`. Log lines "No well-known songs left to add!" and "Ran out of songs! Only added N" merged into "Ran out of well-known songs! Only added N"; `amount=0` still returns True. Full suite 5302 passed before the split into two commits; affected files 127 passed after; pre-commit clean. |
 | - | - | Phase 3 specced | Ken, 2026-12-01: rulings 11-13 (picks added paused so the TV's paused screen shows them; a Start button releases only the held picks; no bump to the top). Design (Reveal), Accepted edges 9-10 and Phase 3 (1 commit) added. Options weighed and passed over: a one-off longer countdown (a fixed timer cuts the laughing short or drags), a dedicated reveal screen listing every pick (most code; can be built later on the same Start button), an unpause-everything button (would release stepped-away guests' songs). |
+| 10 | `2fa20105` | `feat(queue): random songs wait paused until the admin starts them` | `held_random` mark in `enqueue` and `_deal`, `QueueManager.start_random`, the mark dropped by `toggle_pause_song` and `toggle_pause_user`, `POST /queue/random/start`, the "Start the random songs" button and its handler. 11 new tests (9 in `test_queue_manager.py`, 2 route tests in `test_queue_routes.py`). Full suite 5313 passed, pre-commit clean. Choices beyond the spec text: (a) the button sits on its own row in the admin footer, between the "Add random songs" row and "Clear the whole queue", not inside the `.qp-add` row that already holds the amount box; (b) the 403 body is `{"success": false, "error": "Unauthorized"}`, as `/queue/reorder` answers; (c) `start-random` is also listed in `shouldExcludeLink` next to `add-random` (the nav listener skips `href="#"` anyway; listed for the same reason `add-random` is); (d) `held_random` shows in the `/get_queue` JSON (the route copies every key). Self-Review only, as the plan says. |
+| 11 | - | Phase 3 manual check on a scratch `HOME` | Detail below. |
 
 ### Step 0: probe (2026-11-30, yt-dlp 2026.11.23, `curl_cffi` impersonation on)
 
@@ -901,3 +903,70 @@ or uncaught exceptions during the whole run. App stopped afterwards (port 5741 f
 
 Not exercised here, covered only by the unit tests: a guest at the song limit (the scratch limit was 0), and
 the "Ran out of songs!" flash.
+
+### Phase 3 manual check (2026-12-01)
+
+How it ran: the worktree's app at `2fa20105` through a copy of the `ui-check` `run_app.py` (same fake processing
+jobs) on port 5743, `HOME` =
+`/tmp/claude-1000/-home-ken-pikaraoke/cdb3c813-a1a3-4576-b321-eb147127dd3a/scratchpad/rwk3/home5743`, `-d` on the
+real library (read-only use; playing a song only reads from it). The copy, `rwk3/run_tv.py`, differs from
+`run_app.py` in one way: mpv gets a minimized 1920x1080 x11 window on the RDP desktop (`DISPLAY=:10.0`, no
+sound) and a thread that saves a window screenshot when a path is written to `rwk3/shot.req`, so the TV screen
+could be captured. No other pikaraoke instance was running; the listener's `/proc/<pid>/environ` showed the
+worktree `PYTHONPATH` and the scratch `HOME`.
+
+- **Database.** A `sqlite3 .backup` of the Phase 2 scratch DB (`rwk2/home5741`): `user_version` 3, 249 songs, 207
+  with a view count, the same counts as the Phase 2 check. Floor left at its default (100M).
+- **Config.** A new `config.ini` in the scratch `HOME`: `enable_fair_queue = True`, `song_countdown = 8`, no admin
+  password (every browser is admin), `limit_user_songs_by` at its default of 0.
+- **Real files after the run.** `~/.pikaraoke/pikaraoke.db` still `user_version` 2, 168 rows, modified
+  2026-11-30 13:07 (the same as before this session); `~/.pikaraoke/config.ini` untouched. After the stop, port
+  5743 was free and no app or terminal-reader process was left. The app log has one `ERROR` line,
+  `Failed to upgrade yt-dlp.` at startup, and no traceback; the page reported no console errors or uncaught
+  exceptions.
+- **Guests.** Two browser contexts joined through `POST /singer` as `Alice` and `Bob`. Alice's context added
+  `Rent (2005) - Seasons of Love` (a song with no YouTube ID, so a random press can never pick it) through
+  `POST /enqueue`, then paused her songs through `POST /queue/user/pause`. The press and the Start click are the
+  Queue page's own buttons (the amount box at 3). Script: `rwk3/check_reveal.py`; screenshots in the same folder:
+  `tv_idle.png` (before anything), `tv_paused.png`, `queue_after_press.png`, `tv_countdown.png`,
+  `queue_after_start.png`, `queue_playing.png`.
+
+Before the press: Alice's song, paused, no `held_random`; nothing playing.
+
+After the press (`now_playing` empty; Alice's own song and the three picks all `paused`):
+
+| Pos | User | paused | held_random | Title |
+| ---: | --- | --- | --- | --- |
+| 1 | Alice | True | False | Rent (2005) - Seasons of Love |
+| 2 | Bob | True | True | Ed Sheeran - Perfect |
+| 3 | Alice | True | True | Jessie J - Flashlight (from Pitch Perfect 2) |
+| 4 | Bob | True | True | YOLO (feat. Adam Levine & Kendrick Lamar) |
+
+The queue page (`queue_after_press.png`) shows all four rows marked "paused", with the "Add random songs" row, a
+blue "Start the random songs" button on its own row, and "Clear the whole queue" below it. The TV
+(`tv_paused.png`, taken right after the press) shows "Every song in the queue is paused." on the left and the
+IN THE QUEUE panel on the right, four rows numbered 1-4 with singer, song and artist, each marked "paused".
+
+Start (the page's button, no reload; poll every 0.1 s). The queue page showed the change at +0.1 s:
+
+| Pos | User | paused | held_random | Title |
+| ---: | --- | --- | --- | --- |
+| 1 | Alice | True | False | Rent (2005) - Seasons of Love |
+| 2 | Bob | False | False | Ed Sheeran - Perfect |
+| 3 | Alice | False | False | Jessie J - Flashlight (from Pitch Perfect 2) |
+| 4 | Bob | False | False | YOLO (feat. Adam Levine & Kendrick Lamar) |
+
+`queue_after_start.png` (the same page, never reloaded) shows row 1 still "paused" and rows 2-4 with plain
+numbers. The TV at +1.2 s (`tv_countdown.png`): UP NEXT, Bob, "Perfect", Ed Sheeran, a progress bar and "Starts
+in 0:08"; the right panel is headed AFTER THAT and lists Alice's paused song (1, "paused"), then 3 and 4. At +9.0 s
+`/now_playing` held `Ed Sheeran - Perfect` for Bob (the countdown was 8 s); the log has `Started 3 random songs`
+at 10:38:56 and `Popped song from queue: Ed Sheeran - Perfect` at 10:39:04. The queue then held Alice's paused
+song, then Alice's Flashlight and Bob's YOLO, both `paused` False.
+
+Also seen: in `queue_after_start.png` the "Start the random songs" label reads teal on the lighter blue (the
+button was just clicked, so it is likely the link hover or focus colour); in `queue_after_press.png` it reads dark
+on blue.
+
+Not exercised here, covered only by the unit tests: a press for more than 5 picks (the TV panel's "+ N more"; the
+test checks 7 picks give 5 rows), a press on a queue that already has playable songs (accepted edge 10), the 403
+for a non-admin, and a hand toggle on a pick from the phone page.
