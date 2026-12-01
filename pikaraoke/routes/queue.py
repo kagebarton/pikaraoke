@@ -96,6 +96,15 @@ def add_random(amount):
     return redirect(url_for("queue.queue"))
 
 
+@queue_bp.route("/queue/random/start", methods=["POST"])
+def start_random():
+    """Release the random songs still waiting paused (admin only)."""
+    if not is_admin():
+        return json.dumps({"success": False, "error": "Unauthorized"}), 403
+    count = get_karaoke_instance().queue_manager.start_random()
+    return json.dumps({"success": count > 0, "count": count})
+
+
 @queue_bp.route("/queue/reorder", methods=["POST"])
 @queue_bp.arguments(ReorderForm, location="form")
 def reorder(form):

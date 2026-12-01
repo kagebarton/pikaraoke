@@ -11,6 +11,7 @@ import pytest
 from pikaraoke.lib.events import EventSystem
 from pikaraoke.lib.preference_manager import PreferenceManager
 from pikaraoke.lib.queue_manager import QueueManager
+from pikaraoke.lib.tv.queue_view import ALL_PAUSED, ROWS_SHOWN, queue_view
 
 
 def extract_title(path: str, *args) -> str:
@@ -1084,6 +1085,106 @@ class TestQueueManagerRandom:
         qm.queue_add_random(1)
 
         assert free == {"songs": True, "guests": True}
+
+
+class TestQueueManagerRandomReveal:
+    """Random picks wait paused, marked, until start_random releases them."""
+
+    def test_every_pick_is_added_paused_and_marked_the_randomizers_too(self, preferences, events):
+        preferences.set("limit_user_songs_by", 1)
+        qm = random_queue(preferences, events, songs=3, guests=["Alice"])
+
+        qm.queue_add_random(3)
+
+        assert {item["user"] for item in qm.queue} == {"Alice", "Randomizer"}
+        assert all(item["paused"] is True and item["held_random"] is True for item in qm.queue)
+
+    def test_a_song_added_by_hand_is_not_marked(self, queue_manager):
+        queue_manager.enqueue("/songs/song1---abc.mp4", "User1")
+
+        assert "held_random" not in queue_manager.queue[0]
+
+    def test_start_random_releases_the_picks_and_drops_the_mark(self, preferences, events):
+        qm = random_queue(preferences, events, songs=2, guests=["Alice"])
+        qm.queue_add_random(2)
+
+        assert qm.start_random() == 2
+
+        assert all(item["paused"] is False and "held_random" not in item for item in qm.queue)
+
+    def test_a_song_paused_for_another_reason_stays_paused(self, preferences, events):
+        qm = random_queue(preferences, events, songs=2, guests=["Alice"])
+        qm.enqueue("/songs/own---own.mp4", "Alice")
+        qm.toggle_pause_song("/songs/own---own.mp4")
+        qm.queue_add_random(2)
+
+        assert qm.start_random() == 2
+
+        assert qm.queue[0]["file"] == "/songs/own---own.mp4"
+        assert qm.queue[0]["paused"] is True
+
+    def test_start_random_tells_the_pages_once_and_a_second_call_says_nothing(
+        self, preferences, events
+    ):
+        qm = random_queue(preferences, events, songs=2, guests=["Alice"])
+        qm.queue_add_random(2)
+        heard = []
+        events.on("queue_update", lambda: heard.append("queue_update"))
+        events.on("now_playing_update", lambda: heard.append("now_playing_update"))
+
+        qm.start_random()
+        assert heard == ["queue_update", "now_playing_update"]
+
+        heard.clear()
+        assert qm.start_random() == 0
+        assert heard == []
+
+    def test_pausing_a_pick_by_hand_takes_it_back(self, preferences, events):
+        """Unpaused and paused again by hand, the pick stays the way the toggles left it."""
+        qm = random_queue(preferences, events, songs=2, guests=["Alice"])
+        qm.queue_add_random(2)
+        song = qm.queue[0]["file"]
+        qm.toggle_pause_song(song)
+        qm.toggle_pause_song(song)
+
+        assert qm.start_random() == 1
+
+        assert qm.queue[0]["paused"] is True
+        assert "held_random" not in qm.queue[0]
+
+    def test_a_guest_stepping_away_takes_their_pick_back(self, preferences, events):
+        qm = random_queue(preferences, events, songs=2, guests=["Alice", "Bob"])
+        qm.queue_add_random(2)
+        qm.toggle_pause_user("Alice")  # all paused already: unpauses
+        qm.toggle_pause_user("Alice")  # steps away
+
+        assert qm.start_random() == 1
+
+        by_user = {item["user"]: item for item in qm.queue}
+        assert by_user["Alice"]["paused"] is True
+        assert by_user["Bob"]["paused"] is False
+
+    @pytest.mark.parametrize("picks,rows", [(3, 3), (7, ROWS_SHOWN)])
+    def test_the_tv_shows_the_picks_waiting_until_they_are_started(
+        self, preferences, events, picks, rows
+    ):
+        qm = random_queue(preferences, events, songs=picks, guests=["Alice", "Bob"])
+
+        def tv_view():
+            upcoming = qm.upcoming(1)
+            return queue_view(qm.queue, upcoming[0] if upcoming else None)
+
+        qm.queue_add_random(picks)
+
+        waiting = tv_view()
+        assert waiting.up_next is None
+        assert waiting.waiting == ALL_PAUSED
+        assert len(waiting.rows) == rows
+        assert {row.word for row in waiting.rows} == {"paused"}
+
+        qm.start_random()
+
+        assert tv_view().up_next is not None
 
 
 class TestQueueManagerHelpers:
