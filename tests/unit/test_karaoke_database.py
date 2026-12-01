@@ -153,14 +153,14 @@ class TestPopularity:
             ]
         )
         db.set_popularity("/songs/filled.mp4", 5)
-        assert db.get_paths_missing_popularity() == ["/songs/open.mp4"]
+        assert db.get_songs_missing_popularity() == [("/songs/open.mp4", "aaaaaaaaaaa")]
 
     def test_update_path_carries_the_count(self, db):
         db.insert_songs([_song("/songs/old.mp4", youtube_id="aaaaaaaaaaa")])
         db.set_popularity("/songs/old.mp4", 7)
         db.update_path("/songs/old.mp4", "/songs/new.mp4")
         assert db.get_popularity() == {"/songs/new.mp4": 7}
-        assert db.get_paths_missing_popularity() == []
+        assert db.get_songs_missing_popularity() == []
 
 
 class TestViewCountColumn:
@@ -208,7 +208,7 @@ class TestViewCountColumn:
         assert "view_count" in cols
         assert db.get_all_song_paths() == ["/songs/old.mp4"]
         assert db.get_pipeline_state("/songs/old.mp4") == "ready"
-        assert db.get_paths_missing_popularity() == ["/songs/old.mp4"]
+        assert db.get_songs_missing_popularity() == [("/songs/old.mp4", "aaaaaaaaaaa")]
         db.close()
 
     def test_a_v3_database_without_the_column_gets_it(self, tmp_path):

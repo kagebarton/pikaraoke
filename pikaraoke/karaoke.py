@@ -267,7 +267,9 @@ class Karaoke:
             filename_from_path=SongManager.filename_from_path,
             # Read at each press, so a changed random-songs setting applies at the next one
             get_well_known_songs=lambda: well_known(
-                self.song_manager.songs, self.db.get_popularity(), self.random_min_views
+                self.song_manager.songs,
+                self.db.get_popularity(),
+                self.preferences.get_number("random_min_views", 0, float("inf")),
             ),
             get_guests=lambda: self.singers.names(),
         )
