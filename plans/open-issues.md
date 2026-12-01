@@ -658,6 +658,11 @@ script's rules and workflow are in `scripts/movie_split.md`, and this entry is t
 - **Music-tag words match inside other words.** "beat", "playing" and "music" match anywhere,
   so "[ heartbeat ]", "[ kids playing ]" or "[ music box clicks ]" before a song can be read
   as its music start and pull in a silent stretch. The plan line's long lead shows it.
+- **The 1080p originals of the 720p re-encode are still on D:.** The 30 movie clips were
+  re-encoded to 720p on 2026-11-09 and swapped into the library; the 1080p originals (30 mp4
+  + 14 stems) sit in `D:\Shared\pikaraoke-1080p-originals\` and the encode tools in
+  `D:\Shared\pikaraoke-720p-staging\`. Delete both when Ken says. Only the originals
+  allow a redo of How It's Done's skipped 1.3 s start move (it needs a reprocess).
 - **`plan` spends about a minute of pure Python on a 20-song show.** The spoken-caption test
   runs a regex per cue for every candidate moment, and the quiet threshold is recomputed for
   every moment.
