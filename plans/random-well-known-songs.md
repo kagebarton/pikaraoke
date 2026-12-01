@@ -1,6 +1,7 @@
 # Random songs: well-known songs only, dealt to the guests
 
-Model: Claude Opus 5.5 (spec 2026-11-29). Executor: Claude Sonnet 5.5, Phases 1-2.
+Model: Claude Opus 5.5 (spec 2026-11-29, Phase 3 spec 2026-12-01). Executor: Claude Sonnet 5.5,
+Phases 1-3.
 
 Branch `random_well_known`, off `dev` at `1507d29f`. Worktree
 `.claude/worktrees/random_well_known`. Run the app from inside the worktree
@@ -55,6 +56,22 @@ library and queues every pick as "Randomizer".
 9. **No per-song TV notice** for random songs: they are queued with `log_action=False`. The
    admin's existing "Added N random tracks" / "Ran out of songs!" flash stays as it is.
 10. The button, its amount input and the route stay the same.
+
+### Phase 3 rulings (Ken, 2026-12-01)
+
+Purpose: the group wants to see the picks on the TV, and laugh at the mismatch between song
+and singer, before the singing starts. Today the first pick gets only the normal countdown.
+
+11. **Random picks are added paused.** With nothing else playable, the TV's between-songs screen
+    already shows "Every song in the queue is paused." with the IN THE QUEUE panel (singer and
+    song per row, each marked paused), and it holds there until the picks are released. The
+    reveal comes when the current song ends; nothing changes on the during-song screen. Ken
+    expects the feature to be used on an empty queue.
+12. **A Start button releases only the random picks still waiting.** Songs paused for any other
+    reason (a guest who stepped away) stay paused. Chosen over an "unpause everything" button,
+    which would push stepped-away guests' songs back into play.
+13. **The queue order does not change.** No bump to the top: the fair queue places each pick by
+    its guest's round, as in Phase 2. An admin who wants a clean round clears the queue first.
 
 ## The code today (read 2026-11-29 at `dev` `1507d29f`)
 
@@ -178,6 +195,39 @@ hears the warm start's `sync_finished`; call `self.popularity.start()` right aft
   4. Return `False` when fewer than `amount` were added (the route's "Ran out" flash), as today.
      Keep the existing log lines' meaning.
 
+### Reveal (Phase 3; read 2026-12-01 at `badef8aa`)
+
+The code today: `enqueue` builds the item dict with `"paused": False`; `is_playable` skips a
+paused item and `pop_next` gives a paused item no turn, so it keeps its place. `queue_view`
+(`lib/tv/queue_view.py`) sets `waiting = ALL_PAUSED` when nothing is playable and nothing is
+being made ready, and `inter_song_layers` then draws the waiting line plus the panel of the
+first `ROWS_SHOWN` (5) rows and "+ N more". `toggle_pause_song` and `toggle_pause_user` are the
+only other writers of `paused`. The admin footer of `templates/queue.html` holds "Add random
+songs", its amount box and "Clear the whole queue"; the click handler is in
+`static/spa-navigation.js` (`.add-random`). `GET /queue/addrandom/<amount>` checks
+`is_admin()`; `POST /queue/user/pause` is the JSON-returning pattern to copy.
+
+- **Mark.** `enqueue` gains `held_random: bool = False`. When true the item is built with
+  `"paused": True` and `"held_random": True`. `_deal` passes `held_random=True` for every pick,
+  "Randomizer" ones included. No other caller changes.
+- **Release.** `QueueManager.start_random() -> int`, `@_locked`: for every item with
+  `held_random`, set `paused` to False and delete the key; return how many. When the count is
+  above 0, emit `queue_update` and `now_playing_update` (as `toggle_pause_song` does); with 0,
+  emit nothing.
+- **A hand toggle takes the song back.** `toggle_pause_song` and `toggle_pause_user` delete
+  `held_random` from every item they flip. Once someone has paused or unpaused a pick by hand,
+  its state is their choice, so Start leaves it alone. (Without this, a guest who stepped away
+  after their pick was unpaused early would have it unpaused again by Start.)
+- **Route.** `POST /queue/random/start`, in `routes/queue.py` next to `add_random`: not admin
+  gives 403 with `{"success": false}`; otherwise `{"success": count > 0, "count": count}`.
+- **Button.** In the admin footer, beside "Add random songs":
+  `<a class="button is-info start-random" href="#">` labelled "Start the random songs", with
+  `{% trans %}` and a `{# MSG: #}` comment; catalogs not regenerated. Always shown (no state to
+  show or hide it by); a press with nothing held does nothing. Its handler in
+  `spa-navigation.js` posts to the route next to the `.add-random` handler; the queue page
+  refreshes from the `queue_update` event.
+- **No TV code changes.** The paused screen is the existing one.
+
 ### Accepted edges
 
 1. A deleted or private video is looked up again at every startup. There are a handful, at
@@ -198,6 +248,11 @@ hears the warm start's `sync_finished`; call `self.popularity.start()` right aft
 8. At the 1B setting the pool is small (28 songs today), so the same songs come round from one
    party to the next. That is what the strictest choice is for, and the pool grows with the
    library.
+9. (Phase 3) The TV panel shows 5 rows and "+ N more", so a press for more than 5 shows only the
+   first 5 picks on the TV. The phone's queue page lists them all.
+10. (Phase 3) Pressed on a queue that already has playable songs, those play first and the held
+    picks wait behind them in the TV panel; the reveal moment comes when the last of them ends,
+    or whenever the admin presses Start. Ruling 13: clear the queue first for a clean round.
 
 ## Phases
 
@@ -279,6 +334,32 @@ queued twice from two events, shutdown with paths queued, and a real v2 database
 the shipped code. Phase 2 touches shared state too (registry, then queue lock). The executor
 does not run the review: it stops after the Results log rows, and Ken runs it.
 
+### Phase 3: show the picks before they play (1 commit)
+
+1. `feat(queue): random songs wait paused until the admin starts them`: the `held_random`
+   mark in `enqueue` and `_deal`, `start_random`, the mark dropped by both toggles, the route,
+   the button and its handler.
+
+Tests:
+
+- A press queues every pick paused and marked, "Randomizer" picks included.
+- `start_random` unpauses the marked picks, drops the mark and returns the count; a song paused
+  before the press stays paused; a second call returns 0 and emits no event.
+- `toggle_pause_song` on a pick, and `toggle_pause_user` on a guest holding one, drop the mark:
+  after either, `start_random` leaves that song's `paused` as the toggle set it.
+- With a real `QueueManager`, after a press on an empty queue `queue_view` has no `up_next`,
+  `waiting == ALL_PAUSED` and one row per pick (up to 5); after `start_random` it has an
+  `up_next`.
+- Route: a non-admin gets 403 and nothing is released; an admin gets the count.
+
+Then, on this box (scratch `HOME`, as in Phase 2): join two guests, have one pause a song of
+their own, press for 3 on an empty queue, and record the queue page (every pick paused) and,
+if the `ui-check` harness can capture the mpv window, the TV screen. Press Start and record
+that the picks are unpaused, the guest's own paused song is still paused, and the first pick's
+countdown starts.
+
+**Review:** Self-Review covers it (one small commit over existing pause code).
+
 ## Results log
 
 | Step | Commit | What | Notes |
@@ -296,6 +377,7 @@ does not run the review: it stops after the Results log rows, and Ken runs it.
 | 7 | - | `/code-review e30c8173..633e02c7` (2026-12-01) | 7 findings, 2 Important, 5 Nit. Fixed: fill thread dies on an unexpected error (popularity.py:91); random song dealt to a renamed guest's old name (queue_manager.py:202); non-numeric `random_min_views` crashes the button (karaoke.py:271); CJK artist with no `" - "` drops an English song (popularity.py:31); failed lookups retried every sync against ruling 8 (popularity.py:87); two sources for a song's ID (popularity.py:102). Dropped: `fetch_popularity` lacks `_js_runtime_args()` (youtube_dl.py:467), ruled out by the step 0 probe. Reviewer's fix for the rename finding (re-read names after the deal, `rename_user`) rejected: the new name is unknown after the fact. |
 | 8 | `3194bd0c` | `fix(popularity): the fill survives errors and stops re-asking for dead videos` | `_run` logs and continues on any exception; failed paths kept in a per-run set that `_enqueue_missing` skips; `get_paths_missing_popularity` renamed `get_songs_missing_popularity`, returns `(file_path, youtube_id)`, and `song_downloaded` now re-runs that query instead of queueing its path; the spacing sleep moves to `_run`, after every queued song (all have an ID now). Separator regex `" [-–—_] "`: the library (VM DB, 168 songs) holds no `" \| "`, en or em dash, and one `" _ "` (yt-dlp `filename-sanitization` turns `\|` into `_`), so `\|` is not matched. 8 CJK names in that DB have no separator; all are Chinese songs, so reading the whole name is right for them. Floor read via `preferences.get_number("random_min_views", 0, inf)` in `karaoke.py` and `MockKaraoke`; `MockKaraoke.random_min_views` removed. |
 | 9 | `fc21e1b4` | `fix(queue): a random song never goes to a guest's old name` | `rename_user` bumps `_renames`; `queue_add_random` snapshots it before the guest read and re-reads if it changed by the time it holds the queue lock. Deal body extracted to `_deal`. Log lines "No well-known songs left to add!" and "Ran out of songs! Only added N" merged into "Ran out of well-known songs! Only added N"; `amount=0` still returns True. Full suite 5302 passed before the split into two commits; affected files 127 passed after; pre-commit clean. |
+| - | - | Phase 3 specced | Ken, 2026-12-01: rulings 11-13 (picks added paused so the TV's paused screen shows them; a Start button releases only the held picks; no bump to the top). Design (Reveal), Accepted edges 9-10 and Phase 3 (1 commit) added. Options weighed and passed over: a one-off longer countdown (a fixed timer cuts the laughing short or drags), a dedicated reveal screen listing every pick (most code; can be built later on the same Start button), an unpause-everything button (would release stepped-away guests' songs). |
 
 ### Step 0: probe (2026-11-30, yt-dlp 2026.11.23, `curl_cffi` impersonation on)
 
