@@ -398,6 +398,19 @@
 							{# MSG: Numberbox label for limitting the number of songs for each player #} {% trans %}Limit of songs an individual user can add to the queue (0 = unlimited){% endtrans %}
 						</label>
 					</div>
+
+					<div class="user-preference-container is-align-items-center">
+						<div class="select">
+							<select id="pref-random-min-views" class="user-preference-input" data-pref="random_min_views" data-start-value="{{ random_min_views }}">
+								<option value="100000000" {% if random_min_views == 100000000 %}selected{% endif %}>{# MSG: Choice in the random songs dropdown: songs with at least 100 million YouTube views #} {% trans %}Well known songs (100M+ views){% endtrans %}</option>
+								<option value="300000000" {% if random_min_views == 300000000 %}selected{% endif %}>{# MSG: Choice in the random songs dropdown: songs with at least 300 million YouTube views #} {% trans %}Very well known songs (300M+ views){% endtrans %}</option>
+								<option value="1000000000" {% if random_min_views == 1000000000 %}selected{% endif %}>{# MSG: Choice in the random songs dropdown: songs with at least 1 billion YouTube views #} {% trans %}The biggest songs only (1B+ views){% endtrans %}</option>
+							</select>
+						</div>
+						<label class="label" for="pref-random-min-views">
+							{# MSG: Label for the dropdown that sets how well known the admin's random songs must be #} {% trans %}Random songs come from{% endtrans %}
+						</label>
+					</div>
 				</div>
 			</div>
 
