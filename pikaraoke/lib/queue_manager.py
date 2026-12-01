@@ -7,6 +7,7 @@ and fair queue algorithm.
 from __future__ import annotations
 
 import functools
+import itertools
 import logging
 import random
 import threading
@@ -43,7 +44,8 @@ class QueueManager:
         events: EventSystem,
         get_now_playing_user: Callable[[], str | None] | None = None,
         filename_from_path: Callable[[str, bool], str] | None = None,
-        get_available_songs: Callable[[], Any] | None = None,
+        get_well_known_songs: Callable[[], list[str]] | None = None,
+        get_guests: Callable[[], list[str]] | None = None,
     ) -> None:
         self.queue: list[dict[str, Any]] = []
         # QueueHold changes held items from worker threads, so queue changes take this lock
@@ -52,7 +54,8 @@ class QueueManager:
         self._events = events
         self._get_now_playing_user = get_now_playing_user
         self._filename_from_path = filename_from_path
-        self._get_available_songs = get_available_songs
+        self._get_well_known_songs = get_well_known_songs
+        self._get_guests = get_guests
 
     def is_song_in_queue(self, song_path: str) -> bool:
         """Check if a song is already in the queue."""
@@ -183,33 +186,48 @@ class QueueManager:
         ]
 
     def queue_add_random(self, amount: int) -> bool:
-        """Add random songs to the queue. Returns False if ran out of songs."""
+        """Add well-known songs to the queue, dealt round robin to the guests.
+
+        Returns False if there were fewer songs than asked for. With no guests, or every guest at
+        the song limit, the rest go to the Randomizer.
+        """
         logging.info("Adding %d random songs to queue" % amount)
 
-        if not self._get_available_songs:
-            logging.error("No available songs callback provided!")
+        if not self._get_well_known_songs:
+            logging.error("No well-known songs callback provided!")
             return False
 
-        available_songs = self._get_available_songs()
+        # Both reads come before the queue lock: the registry's lock comes first, and the
+        # song list reads the database
+        guests = self._get_guests() if self._get_guests else []
+        random.shuffle(guests)
+        well_known = self._get_well_known_songs()
 
-        if not available_songs:
-            logging.warning("No available songs!")
-            return False
+        with self.lock:
+            queued_paths = {item["file"] for item in self.queue}
+            eligible_songs = [s for s in well_known if s not in queued_paths]
 
-        # Get songs not already in queue
-        queued_paths = {item["file"] for item in self.queue}
-        eligible_songs = [s for s in available_songs if s not in queued_paths]
+            if not eligible_songs:
+                logging.warning("No well-known songs left to add!")
+                return False
 
-        if not eligible_songs:
-            logging.warning("All songs are already in queue!")
-            return False
+            # Sample up to 'amount' songs (or all eligible if fewer available)
+            sample_size = min(amount, len(eligible_songs))
+            selected = random.sample(eligible_songs, sample_size)
 
-        # Sample up to 'amount' songs (or all eligible if fewer available)
-        sample_size = min(amount, len(eligible_songs))
-        selected = random.sample(eligible_songs, sample_size)
-
-        for song in selected:
-            self.enqueue(song, "Randomizer")
+            # The rotation keeps its place from song to song, so nobody gets a second song
+            # before everyone has one. A guest at the song limit is passed over.
+            rotation = itertools.cycle(guests)
+            for song in selected:
+                user = next(
+                    (
+                        g
+                        for g in itertools.islice(rotation, len(guests))
+                        if not self.is_user_limited(g)
+                    ),
+                    "Randomizer",
+                )
+                self.enqueue(song, user, log_action=False)
 
         if sample_size < amount:
             logging.warning("Ran out of songs! Only added %d" % sample_size)
