@@ -14,11 +14,11 @@ from pikaraoke.lib.tv.reels import (
 
 class TestStops:
     def test_the_reels_stop_evenly_and_the_last_at_the_end_of_the_reveal(self):
-        assert stop_times(3) == pytest.approx([5 / 3, 10 / 3, 5.0])
-        assert stop_times(2) == pytest.approx([2.5, 5.0])
+        assert stop_times(3) == pytest.approx([REVEAL_S / 3, REVEAL_S * 2 / 3, REVEAL_S])
+        assert stop_times(2) == pytest.approx([REVEAL_S / 2, REVEAL_S])
 
     def test_one_reel_stops_at_the_end(self):
-        assert stop_times(1) == [REVEAL_S] == [5.0]
+        assert stop_times(1) == [REVEAL_S]
 
     def test_no_reels_have_no_stops(self):
         assert stop_times(0) == []
@@ -28,13 +28,13 @@ class TestStops:
 
 
 class TestPosition:
-    @pytest.mark.parametrize("stop_s", [5 / 3, 2.5, 5.0])
+    @pytest.mark.parametrize("stop_s", [REVEAL_S / 3, REVEAL_S / 2, REVEAL_S])
     def test_it_starts_at_zero_stops_on_the_count_and_stays(self, stop_s):
         assert reel_position(0, stop_s) == 0
         assert reel_position(stop_s, stop_s) == spins(stop_s)
         assert reel_position(stop_s + 3, stop_s) == spins(stop_s)
 
-    @pytest.mark.parametrize("stop_s", [5 / 3, 2.5, 5.0])
+    @pytest.mark.parametrize("stop_s", [REVEAL_S / 3, REVEAL_S / 2, REVEAL_S])
     def test_it_never_goes_back_on_the_way_to_the_stop(self, stop_s):
         steps = int(stop_s / 0.05) + 2
         positions = [reel_position(n * 0.05, stop_s) for n in range(steps)]
@@ -43,8 +43,8 @@ class TestPosition:
         assert all(0 <= p <= spins(stop_s) for p in positions)
 
     def test_it_slows_down_as_it_nears_the_stop(self):
-        first = reel_position(0.5, 5.0) - reel_position(0.0, 5.0)
-        last = reel_position(5.0, 5.0) - reel_position(4.5, 5.0)
+        first = reel_position(0.5, REVEAL_S) - reel_position(0.0, REVEAL_S)
+        last = reel_position(REVEAL_S, REVEAL_S) - reel_position(REVEAL_S - 0.5, REVEAL_S)
 
         assert last < first
 
