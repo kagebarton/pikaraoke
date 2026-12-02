@@ -1187,6 +1187,66 @@ class TestQueueManagerRandomReveal:
         assert tv_view().up_next is not None
 
 
+class TestQueueManagerRandomPick:
+    """A random pick keeps its mark until it plays, and no song is dealt twice in a run."""
+
+    def test_every_pick_is_marked_the_randomizers_too_and_a_hand_added_song_is_not(
+        self, preferences, events
+    ):
+        preferences.set("limit_user_songs_by", 1)
+        qm = random_queue(preferences, events, songs=3, guests=["Alice"])
+        qm.enqueue("/songs/own---own.mp4", "Bob")
+
+        qm.queue_add_random(3)
+
+        picks = [item for item in qm.queue if item["file"] != "/songs/own---own.mp4"]
+        assert {item["user"] for item in picks} == {"Alice", "Randomizer"}
+        assert all(item["random_pick"] is True for item in picks)
+        assert "random_pick" not in next(i for i in qm.queue if i["user"] == "Bob")
+
+    def test_start_and_both_toggles_leave_the_mark_on(self, preferences, events):
+        qm = random_queue(preferences, events, songs=2, guests=["Alice", "Bob"])
+        qm.queue_add_random(2)
+        song = qm.queue[0]["file"]
+
+        qm.start_random()
+        qm.toggle_pause_song(song)
+        qm.toggle_pause_user(qm.queue[1]["user"])
+
+        assert all(item["random_pick"] is True for item in qm.queue)
+
+    @pytest.mark.parametrize("clear_between", [False, True])
+    def test_no_song_is_dealt_twice_even_after_the_queue_is_cleared(
+        self, preferences, events, clear_between
+    ):
+        qm = random_queue(preferences, events, songs=4, guests=["Alice"])
+        dealt = set()
+
+        for _press in range(2):
+            assert qm.queue_add_random(2) is True
+            now = {item["file"] for item in qm.queue}
+            assert len(now - dealt) == 2
+            dealt |= now
+            if clear_between:
+                qm.queue_clear()
+
+        assert len(dealt) == 4
+        size = len(qm.queue)
+        assert qm.queue_add_random(1) is False
+        assert len(qm.queue) == size
+
+    def test_a_pick_removed_from_the_queue_is_not_dealt_again(self, preferences, events):
+        qm = random_queue(preferences, events, songs=2, guests=["Alice"])
+        qm.queue_add_random(1)
+        gone = qm.queue[0]["file"]
+        qm.queue_edit(gone, "delete")
+
+        assert qm.queue_add_random(2) is False
+
+        assert [item["file"] for item in qm.queue] != [gone]
+        assert gone not in [item["file"] for item in qm.queue]
+
+
 class TestQueueManagerHelpers:
     """Test helper methods."""
 
