@@ -80,19 +80,30 @@ def get_queue():
 
 @queue_bp.route("/queue/addrandom/<int:amount>", methods=["GET"])
 def add_random(amount):
-    """Add random songs to the queue."""
+    """Add random songs to the queue.
+
+    The button calls this in the background, so it answers with its message as JSON: a flash
+    would be consumed by the redirected page the browser drops.
+    """
+    is_ajax = request.headers.get("X-Requested-With") == "XMLHttpRequest"
     if not is_admin():
-        flash(_("You don't have permission to add random songs"), "is-danger")
+        message = _("You don't have permission to add random songs")
+        if is_ajax:
+            return json.dumps({"success": False, "message": message}), 403
+        flash(message, "is-danger")
         return redirect(url_for("queue.queue"))
     k = get_karaoke_instance()
     rc = k.queue_manager.queue_add_random(amount)
     if rc:
         # MSG: Message shown after adding random tracks
-        flash(_("Added %s random tracks") % amount, "is-success")
+        message = _("Added %s random tracks") % amount
     else:
         # MSG: Message shown after running out songs to add during random track addition
-        flash(_("Ran out of songs!"), "is-warning")
+        message = _("Ran out of songs!")
     broadcast_event("queue_update")
+    if is_ajax:
+        return json.dumps({"success": rc, "message": message})
+    flash(message, "is-success" if rc else "is-warning")
     return redirect(url_for("queue.queue"))
 
 

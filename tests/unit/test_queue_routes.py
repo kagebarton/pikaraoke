@@ -460,6 +460,89 @@ class TestStartRandomRoute:
         assert not any(item["paused"] for item in qm.queue)
 
 
+class TestAddRandomRoute:
+    """GET /queue/addrandom answers the button's background call with its message."""
+
+    AJAX = {"X-Requested-With": "XMLHttpRequest"}
+
+    @pytest.fixture
+    def app(self):
+        """The route translates and flashes its messages."""
+        test_app = Flask(__name__)
+        test_app.secret_key = "test"
+        Babel(test_app)
+        test_app.register_blueprint(queue_bp)
+        return test_app
+
+    @pytest.fixture
+    def env(self, tmp_path):
+        qm = QueueManager(
+            preferences=PreferenceManager(config_file_path=str(tmp_path / "config.ini")),
+            events=EventSystem(),
+            get_well_known_songs=lambda: ["/songs/a---aaa.mp4", "/songs/b---bbb.mp4"],
+            get_guests=lambda: ["Alice"],
+        )
+        karaoke = MagicMock()
+        karaoke.queue_manager = qm
+        return qm, karaoke
+
+    @patch("pikaraoke.routes.queue.broadcast_event")
+    @patch("pikaraoke.routes.queue.is_admin", return_value=True)
+    @patch("pikaraoke.routes.queue.get_karaoke_instance")
+    def test_an_ajax_press_gets_the_message(
+        self, mock_get_instance, mock_is_admin, mock_broadcast, client, env
+    ):
+        qm, karaoke = env
+        mock_get_instance.return_value = karaoke
+
+        response = client.get("/queue/addrandom/2", headers=self.AJAX)
+
+        assert response.status_code == 200
+        assert json.loads(response.data) == {"success": True, "message": "Added 2 random tracks"}
+
+    @patch("pikaraoke.routes.queue.broadcast_event")
+    @patch("pikaraoke.routes.queue.is_admin", return_value=True)
+    @patch("pikaraoke.routes.queue.get_karaoke_instance")
+    def test_too_few_songs_says_so(
+        self, mock_get_instance, mock_is_admin, mock_broadcast, client, env
+    ):
+        qm, karaoke = env
+        mock_get_instance.return_value = karaoke
+
+        response = client.get("/queue/addrandom/3", headers=self.AJAX)
+
+        assert json.loads(response.data) == {"success": False, "message": "Ran out of songs!"}
+        assert len(qm.queue) == 2
+
+    @patch("pikaraoke.routes.queue.broadcast_event")
+    @patch("pikaraoke.routes.queue.is_admin", return_value=True)
+    @patch("pikaraoke.routes.queue.get_karaoke_instance")
+    def test_a_plain_get_still_redirects(
+        self, mock_get_instance, mock_is_admin, mock_broadcast, client, env
+    ):
+        qm, karaoke = env
+        mock_get_instance.return_value = karaoke
+
+        response = client.get("/queue/addrandom/2")
+
+        assert response.status_code == 302
+        assert len(qm.queue) == 2
+
+    @patch("pikaraoke.routes.queue.is_admin", return_value=False)
+    @patch("pikaraoke.routes.queue.get_karaoke_instance")
+    def test_a_guests_ajax_press_gets_403_and_adds_nothing(
+        self, mock_get_instance, mock_is_admin, client, env
+    ):
+        qm, karaoke = env
+        mock_get_instance.return_value = karaoke
+
+        response = client.get("/queue/addrandom/2", headers=self.AJAX)
+
+        assert response.status_code == 403
+        assert json.loads(response.data)["success"] is False
+        assert qm.queue == []
+
+
 class TestEnqueuePipelineGate:
     """Server-side gate: a 'failed' song, or a 'pending' one nothing will finish, is rejected at
     /enqueue; a 'pending' song still processing or waiting for a pick takes a held slot."""

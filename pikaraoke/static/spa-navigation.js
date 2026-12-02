@@ -375,7 +375,10 @@
             e.preventDefault();
             const amount = $('#randomNumberInput').val();
             const baseUrl = '/queue/addrandom';
-            $.get(`${baseUrl}/${amount}`);
+            $.get(`${baseUrl}/${amount}`).done(function(data) {
+                const r = JSON.parse(data);
+                showNotification(r.message, r.success ? 'is-success' : 'is-warning');
+            });
         });
 
         // Let the waiting random songs start; the queue page refreshes from queue_update

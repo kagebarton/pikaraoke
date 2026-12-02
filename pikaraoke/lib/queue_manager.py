@@ -58,6 +58,8 @@ class QueueManager:
         self._get_guests = get_guests
         # Bumped by each rename_user, so a deal can tell its guest list went stale
         self._renames = 0
+        # Every path dealt as a random pick this run, so none is dealt twice. Never cleared.
+        self._dealt: set[str] = set()
 
     def is_song_in_queue(self, song_path: str) -> bool:
         """Check if a song is already in the queue."""
@@ -127,7 +129,7 @@ class QueueManager:
         log_action: bool = True,
         waiting: str | None = None,
         title: str | None = None,
-        held_random: bool = False,
+        random_pick: bool = False,
     ) -> list[bool | str]:
         """Add a song to the queue. Returns [success, message].
 
@@ -135,7 +137,9 @@ class QueueManager:
         ("download", "processing" or "pick"; QueueHold also sets "failed" on a song
         whose processing failed); see QueueHold. `title` overrides the title
         derived from the path, for a held song whose path is still a URL.
-        `held_random` adds a random pick paused and marked, until start_random releases it.
+        `random_pick` adds a random pick: paused and held until start_random releases it, and
+        marked for good (until it plays) so re-roll and the hide setting can tell it from a
+        song somebody chose.
         """
         title = title or self._resolve_title(song_path)
 
@@ -158,11 +162,12 @@ class QueueManager:
             "user": user,
             "file": song_path,
             "title": title,
-            "paused": held_random,
+            "paused": random_pick,
             "waiting": waiting,
         }
-        if held_random:
+        if random_pick:
             queue_item["held_random"] = True
+            queue_item["random_pick"] = True
         if add_to_front:
             # MSG: Message shown after the song is added to the top of the queue
             self._events.emit(
@@ -224,8 +229,8 @@ class QueueManager:
 
     def _deal(self, amount: int, guests: list[str], well_known: list[str]) -> int:
         """Queue up to `amount` of the songs not yet queued; returns how many. Lock held."""
-        queued_paths = {item["file"] for item in self.queue}
-        eligible_songs = [s for s in well_known if s not in queued_paths]
+        taken = {item["file"] for item in self.queue} | self._dealt
+        eligible_songs = [s for s in well_known if s not in taken]
         selected = random.sample(eligible_songs, min(amount, len(eligible_songs)))
 
         # The rotation keeps its place from song to song, so nobody gets a second song before
@@ -236,7 +241,8 @@ class QueueManager:
                 (g for g in itertools.islice(rotation, len(guests)) if not self.is_user_limited(g)),
                 "Randomizer",
             )
-            self.enqueue(song, user, log_action=False, held_random=True)
+            self.enqueue(song, user, log_action=False, random_pick=True)
+            self._dealt.add(song)
         return len(selected)
 
     @_locked
