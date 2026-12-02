@@ -172,6 +172,8 @@ def queue_edit(query):
             "down": _("Moved down in queue"),
             "delete": _("Deleted from queue"),
             "pause": _("Toggled pause on queue item"),
+            # MSG: Message shown after the admin swapped a random pick for another song
+            "reroll": _("Re-rolled"),
         }
         error_labels = {
             "top": _("Error moving to top of queue"),
@@ -180,6 +182,8 @@ def queue_edit(query):
             "down": _("Error moving down in queue"),
             "delete": _("Error deleting from queue"),
             "pause": _("Error toggling pause"),
+            # MSG: Message shown when no song is left to swap a random pick for
+            "reroll": _("No more songs to re-roll to, kept"),
         }
 
         if action == "top":
@@ -188,6 +192,8 @@ def queue_edit(query):
             success = k.queue_manager.move_to_bottom(song)
         elif action == "pause":
             success = k.queue_manager.toggle_pause_song(song)
+        elif action == "reroll":
+            success = k.queue_manager.reroll(song) is not None
         else:
             success = k.queue_manager.queue_edit(song, action)
 

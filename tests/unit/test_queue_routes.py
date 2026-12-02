@@ -543,6 +543,87 @@ class TestAddRandomRoute:
         assert qm.queue == []
 
 
+class TestRerollRoute:
+    """GET /queue/edit?action=reroll swaps a random pick, for the admin only."""
+
+    AJAX = {"X-Requested-With": "XMLHttpRequest"}
+
+    @pytest.fixture
+    def app(self):
+        """The route translates its messages."""
+        test_app = Flask(__name__)
+        Babel(test_app)
+        test_app.register_blueprint(queue_bp)
+        return test_app
+
+    @pytest.fixture
+    def env(self, tmp_path):
+        qm = QueueManager(
+            preferences=PreferenceManager(config_file_path=str(tmp_path / "config.ini")),
+            events=EventSystem(),
+            filename_from_path=lambda path, _title=True: path.split("/")[-1].split("---")[0],
+            get_well_known_songs=lambda: [f"/songs/s{n}---{n:03d}.mp4" for n in range(2)],
+            get_guests=lambda: ["Alice"],
+        )
+        karaoke = MagicMock()
+        karaoke.queue_manager = qm
+        karaoke.song_manager.filename_from_path = lambda path: path.split("/")[-1].split("---")[0]
+        return qm, karaoke
+
+    def reroll(self, client, qm):
+        return client.get(
+            f"/queue/edit?action=reroll&song={quote(qm.queue[0]['file'])}", headers=self.AJAX
+        )
+
+    @patch("pikaraoke.routes.queue.is_admin", return_value=True)
+    @patch("pikaraoke.routes.queue.get_karaoke_instance")
+    def test_the_admin_gets_success_and_the_old_title(
+        self, mock_get_instance, mock_is_admin, client, env
+    ):
+        qm, karaoke = env
+        mock_get_instance.return_value = karaoke
+        qm.queue_add_random(1)
+        old = qm.queue[0]["file"]
+        old_title = old.split("/")[-1].split("---")[0]
+
+        response = self.reroll(client, qm)
+
+        assert json.loads(response.data) == {"success": True, "message": f"Re-rolled: {old_title}"}
+        assert qm.queue[0]["file"] != old
+
+    @patch("pikaraoke.routes.queue.is_admin", return_value=True)
+    @patch("pikaraoke.routes.queue.get_karaoke_instance")
+    def test_with_nothing_left_it_says_so_and_keeps_the_song(
+        self, mock_get_instance, mock_is_admin, client, env
+    ):
+        qm, karaoke = env
+        mock_get_instance.return_value = karaoke
+        qm.queue_add_random(2)
+        old = qm.queue[0]["file"]
+        old_title = old.split("/")[-1].split("---")[0]
+
+        response = self.reroll(client, qm)
+
+        assert json.loads(response.data) == {
+            "success": False,
+            "message": f"No more songs to re-roll to, kept: {old_title}",
+        }
+        assert qm.queue[0]["file"] == old
+
+    @patch("pikaraoke.routes.queue.is_admin", return_value=False)
+    @patch("pikaraoke.routes.queue.get_karaoke_instance")
+    def test_a_guest_gets_403(self, mock_get_instance, mock_is_admin, client, env):
+        qm, karaoke = env
+        mock_get_instance.return_value = karaoke
+        qm.queue_add_random(1)
+        old = qm.queue[0]["file"]
+
+        response = self.reroll(client, qm)
+
+        assert response.status_code == 403
+        assert qm.queue[0]["file"] == old
+
+
 class TestEnqueuePipelineGate:
     """Server-side gate: a 'failed' song, or a 'pending' one nothing will finish, is rejected at
     /enqueue; a 'pending' song still processing or waiting for a pick takes a held slot."""

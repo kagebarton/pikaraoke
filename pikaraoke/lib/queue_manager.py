@@ -245,6 +245,38 @@ class QueueManager:
             self._dealt.add(song)
         return len(selected)
 
+    def reroll(self, song_path: str) -> str | None:
+        """Swap a random pick for another well-known song, in place; returns the new title.
+
+        The singer, the place and the held or paused state stay. Returns None, changing nothing,
+        when the song is not a random pick in the queue or no unqueued, undealt song is left.
+        """
+        if not self._get_well_known_songs:
+            logging.error("No well-known songs callback provided!")
+            return None
+
+        # Read before the queue lock, as queue_add_random does: it reads the database
+        well_known = self._get_well_known_songs()
+        with self.lock:
+            index = self._find_song_index(song_path)
+            if index == -1 or not self.queue[index].get("random_pick"):
+                logging.error("Not a random pick in the queue, can't re-roll: " + song_path)
+                return None
+            taken = {item["file"] for item in self.queue} | self._dealt
+            eligible = [s for s in well_known if s not in taken]
+            if not eligible:
+                logging.warning("No well-known songs left to re-roll to")
+                return None
+            new_song = random.choice(eligible)
+            self._dealt.add(new_song)
+            item = self.queue[index]
+            item["file"] = new_song
+            item["title"] = self._resolve_title(new_song)
+            logging.info(f"Re-rolled {song_path} -> {new_song}")
+            self._events.emit("queue_update")
+            self._events.emit("now_playing_update")
+            return item["title"]
+
     @_locked
     def start_random(self) -> int:
         """Release the random picks still waiting paused; returns how many.
