@@ -1247,6 +1247,113 @@ class TestQueueManagerRandomPick:
         assert gone not in [item["file"] for item in qm.queue]
 
 
+class TestQueueManagerReroll:
+    """Re-roll swaps a random pick for a song nobody has been dealt, in the same place."""
+
+    @staticmethod
+    def titled_queue(preferences, events, songs, guests):
+        qm = random_queue(preferences, events, songs, guests)
+        qm._filename_from_path = lambda path, _title=True: extract_title(path)
+        return qm
+
+    def test_the_song_is_swapped_in_place_and_the_rest_of_the_item_stays(self, preferences, events):
+        qm = self.titled_queue(preferences, events, songs=4, guests=["Alice", "Bob"])
+        qm.queue_add_random(2)
+        qm.toggle_pause_song(qm.queue[1]["file"])  # a hand toggle: held_random goes
+        before = [dict(item) for item in qm.queue]
+        dealt_before = set(qm._dealt)
+
+        new_title = qm.reroll(before[1]["file"])
+
+        after = qm.queue[1]
+        assert new_title == after["title"] == extract_title(after["file"])
+        assert after["file"] not in dealt_before
+        assert after["file"] in qm._dealt
+        assert {k: v for k, v in after.items() if k not in ("file", "title")} == {
+            k: v for k, v in before[1].items() if k not in ("file", "title")
+        }
+        assert qm.queue[0] == before[0]
+
+    def test_the_song_rerolled_away_is_never_dealt_again(self, preferences, events):
+        qm = random_queue(preferences, events, songs=3, guests=["Alice"])
+        qm.queue_add_random(1)
+        old = qm.queue[0]["file"]
+        qm.reroll(old)
+
+        assert qm.queue_add_random(5) is False
+
+        assert old not in [item["file"] for item in qm.queue]
+        assert len(qm.queue) == 2  # the swapped-in pick, and the one song never dealt
+
+    def test_a_song_with_no_mark_stays_as_it_was(self, preferences, events):
+        qm = random_queue(preferences, events, songs=3, guests=["Alice"])
+        qm.enqueue("/songs/own---own.mp4", "Alice")
+        heard = []
+        events.on("queue_update", lambda: heard.append("queue_update"))
+
+        assert qm.reroll("/songs/own---own.mp4") is None
+        assert qm.reroll("/songs/gone---gon.mp4") is None
+
+        assert [item["file"] for item in qm.queue] == ["/songs/own---own.mp4"]
+        assert heard == []
+
+    def test_with_nothing_eligible_the_item_is_unchanged_and_nothing_is_said(
+        self, preferences, events
+    ):
+        qm = random_queue(preferences, events, songs=2, guests=["Alice"])
+        qm.queue_add_random(2)
+        before = [dict(item) for item in qm.queue]
+        heard = []
+        events.on("queue_update", lambda: heard.append("queue_update"))
+        events.on("now_playing_update", lambda: heard.append("now_playing_update"))
+
+        assert qm.reroll(before[0]["file"]) is None
+
+        assert qm.queue == before
+        assert heard == []
+
+    def test_a_swap_tells_the_pages_and_not_the_tv(self, preferences, events):
+        qm = random_queue(preferences, events, songs=3, guests=["Alice"])
+        qm.queue_add_random(1)
+        heard = []
+        for name in ("queue_update", "now_playing_update", "notification"):
+            events.on(name, lambda *args, name=name: heard.append(name))
+
+        qm.reroll(qm.queue[0]["file"])
+
+        assert heard == ["queue_update", "now_playing_update"]
+
+    def test_the_well_known_list_is_read_with_the_queue_lock_free(self, preferences, events):
+        free = []
+
+        def read():
+            got = []
+
+            def probe():
+                if qm.lock.acquire(timeout=0.2):
+                    got.append(True)
+                    qm.lock.release()
+
+            thread = threading.Thread(target=probe)
+            thread.start()
+            thread.join()
+            free.append(bool(got))
+            return ["/songs/a---aaa.mp4", "/songs/b---bbb.mp4"]
+
+        qm = QueueManager(
+            preferences=preferences,
+            events=events,
+            get_well_known_songs=read,
+            get_guests=lambda: ["Alice"],
+        )
+        qm.queue_add_random(1)
+        free.clear()
+
+        qm.reroll(qm.queue[0]["file"])
+
+        assert free == [True]
+
+
 class TestQueueManagerHelpers:
     """Test helper methods."""
 
