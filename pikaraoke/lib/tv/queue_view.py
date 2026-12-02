@@ -98,14 +98,14 @@ def queue_view(
     up_next: dict[str, Any] | None,
     hide: str = SHOW_ALL,
     pool: ReelPool = ReelPool(),
-    reveals: RevealCache | None = None,
+    *,
+    reveals: RevealCache,
 ) -> QueueView:
     """The view of the queue ``items`` (in queue order) when ``up_next`` plays next.
 
     ``hide`` is the random-songs setting: the hidden picks show as their masks, in the rows and on
     the next song, which carries the real lines in ``reveal`` for the countdown screen, with the
-    names from ``pool`` for its reels. ``reveals`` keeps that reveal from frame to frame; without
-    it each call builds its own.
+    names from ``pool`` for its reels. ``reveals`` keeps that reveal from frame to frame.
 
     A failed song is not shown and not counted, as on the phone. The row of the next song is left
     out, so its number can be missing from the list: a held song that is still being made ready
@@ -130,14 +130,12 @@ def queue_view(
     )
 
 
-def _next_song(
-    item: dict[str, Any], hide: str, pool: ReelPool, reveals: RevealCache | None
-) -> NextSong:
+def _next_song(item: dict[str, Any], hide: str, pool: ReelPool, reveals: RevealCache) -> NextSong:
     shown = mask_item(item, hide)
     artist, song = split_title(shown["title"])
     reveal = None
     if hides_song(item, hide):
-        reveal = reveals.get(item, hide, pool) if reveals else _reveal(item, hide, pool)
+        reveal = reveals.get(item, hide, pool)
     # The key comes from the real item: every masked copy has the same empty path
     return NextSong(song_key(item), shown["user"], song, artist, reveal)
 

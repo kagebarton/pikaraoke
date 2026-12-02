@@ -780,6 +780,23 @@ class TestEnqueuePipelineGate:
 
         mock_karaoke.queue_hold.settle.assert_not_called()
 
+    @pytest.mark.parametrize("shown", [True, False])
+    @patch("pikaraoke.routes.queue.broadcast_event")
+    @patch("pikaraoke.routes.queue.get_karaoke_instance")
+    def test_a_refusal_says_whether_guests_see_the_song_queued(
+        self, mock_get_instance, mock_broadcast, client, shown
+    ):
+        mock_karaoke = MagicMock()
+        mock_karaoke.queue_hold.add_outcome.return_value = "ready"
+        mock_karaoke.song_manager.filename_from_path.return_value = "Test Song"
+        mock_karaoke.queue_manager.enqueue.return_value = [False, "No"]
+        mock_karaoke.queue_manager.shows_as_queued.return_value = shown
+        mock_get_instance.return_value = mock_karaoke
+
+        response = client.get("/enqueue?song=/songs/test.mp4&user=Alice")
+
+        assert json.loads(response.data)["already_queued"] is shown
+
     @patch("pikaraoke.routes.queue.broadcast_event")
     @patch("pikaraoke.routes.queue.get_karaoke_instance")
     def test_a_song_that_finishes_between_the_check_and_the_hold_is_released(
@@ -834,14 +851,14 @@ class TestEnqueuePipelineGate:
         mock_karaoke.song_manager.get_pipeline_state.return_value = "ready"
         mock_karaoke.queue_hold.add_outcome.return_value = "ready"
         mock_karaoke.song_manager.filename_from_path.return_value = "Test Song"
-        mock_karaoke.queue_manager.enqueue.return_value = True
+        mock_karaoke.queue_manager.enqueue.return_value = [True, "Song added"]
         mock_get_instance.return_value = mock_karaoke
 
         response = client.get("/enqueue?song=/songs/test.mp4&user=Alice")
 
         assert response.status_code == 200
         data = json.loads(response.data)
-        assert data["success"] is True
+        assert data["success"] == [True, "Song added"]
         mock_karaoke.queue_manager.enqueue.assert_called_once_with(
             "/songs/test.mp4", "Alice", waiting=None
         )
@@ -853,12 +870,12 @@ class TestEnqueuePipelineGate:
         mock_karaoke.song_manager.get_pipeline_state.return_value = "skipped"
         mock_karaoke.queue_hold.add_outcome.return_value = "ready"
         mock_karaoke.song_manager.filename_from_path.return_value = "Test Song"
-        mock_karaoke.queue_manager.enqueue.return_value = True
+        mock_karaoke.queue_manager.enqueue.return_value = [True, "Song added"]
         mock_get_instance.return_value = mock_karaoke
 
         response = client.get("/enqueue?song=/songs/test.mp4&user=Alice")
 
         assert response.status_code == 200
         data = json.loads(response.data)
-        assert data["success"] is True
+        assert data["success"] == [True, "Song added"]
         mock_karaoke.queue_manager.enqueue.assert_called_once()

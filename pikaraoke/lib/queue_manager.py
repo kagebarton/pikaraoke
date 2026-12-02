@@ -63,6 +63,9 @@ class QueueManager:
         self._renames = 0
         # Every path dealt as a random pick this run, so none is dealt twice. Never cleared.
         self._dealt: set[str] = set()
+        # The last song popped to play. It is neither queued nor marked playing until play_file
+        # has started it, so a deal in between must still pass it over.
+        self._popped: str | None = None
         # The names the TV's reveal spins through, from the last press
         self.reel_pool = ReelPool()
 
@@ -83,6 +86,13 @@ class QueueManager:
             # MSG: Shown when a guest tries to queue a song that is a hidden random pick
             return _("Can't add this song right now: %s") % title
         return _("Song is already in the queue: %s") % title
+
+    def shows_as_queued(self, song_path: str) -> bool:
+        """Whether guests see ``song_path`` in the queue: queued, and not a hidden random pick."""
+        mode = self._preferences.get_or_default("random_hide")
+        with self.lock:
+            index = self._find_song_index(song_path)
+            return index != -1 and not hides_song(self.queue[index], mode)
 
     def is_user_limited(self, user: str) -> bool:
         """Check if a user has reached their queue limit."""
@@ -247,12 +257,12 @@ class QueueManager:
         return True
 
     def _undealt(self, well_known: list[str]) -> list[str]:
-        """The well-known songs free to deal: not queued, not playing, not dealt this run.
+        """The well-known songs free to deal: not queued, playing or starting, not dealt this run.
 
         Lock held.
         """
         playing = self._get_now_playing_file() if self._get_now_playing_file else None
-        taken = {item["file"] for item in self.queue} | self._dealt | {playing}
+        taken = {item["file"] for item in self.queue} | self._dealt | {playing, self._popped}
         return [s for s in well_known if s not in taken]
 
     def _deal(self, amount: int, guests: list[str], well_known: list[str]) -> int:
@@ -393,6 +403,7 @@ class QueueManager:
         """
         song = self._take_next(self.queue)
         if song is not None:
+            self._popped = song["file"]
             logging.info(f"Popped song from queue: {song['title']}")
         return song
 

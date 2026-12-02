@@ -11,7 +11,7 @@ import pytest
 from pikaraoke.lib.events import EventSystem
 from pikaraoke.lib.preference_manager import PreferenceManager
 from pikaraoke.lib.queue_manager import QueueManager
-from pikaraoke.lib.tv.queue_view import ALL_PAUSED, ROWS_SHOWN, queue_view
+from pikaraoke.lib.tv.queue_view import ALL_PAUSED, ROWS_SHOWN, RevealCache, queue_view
 
 
 def extract_title(path: str, *args) -> str:
@@ -106,6 +106,16 @@ class TestQueueManagerEnqueue:
         result = queue_manager.enqueue("/songs/test---abc.mp4", "User2")
 
         assert result == [False, "Song is already in the queue: test"]
+
+    @pytest.mark.parametrize("hide, shown", [("show", True), ("song", False)])
+    def test_guests_see_a_pick_queued_only_when_it_is_not_hidden(
+        self, queue_manager, preferences, hide, shown
+    ):
+        preferences.set("random_hide", hide)
+        queue_manager.enqueue("/songs/test---abc.mp4", "Randomizer", random_pick=True)
+
+        assert queue_manager.shows_as_queued("/songs/test---abc.mp4") is shown
+        assert queue_manager.shows_as_queued("/songs/other---def.mp4") is False
 
     def test_enqueue_respects_user_limit(self, preferences, events):
         """Enqueuing should fail when user limit is reached."""
@@ -1022,6 +1032,19 @@ class TestQueueManagerRandom:
             "/songs/song2---002.mp4",
         ]
 
+    def test_the_song_popped_to_play_is_not_dealt_before_it_plays(self, preferences, events):
+        """Between pop_next and play_file the song is neither queued nor marked playing."""
+        qm = random_queue(preferences, events, songs=3, guests=[])
+        qm.enqueue("/songs/song1---001.mp4", "Alice")
+        qm.pop_next()
+
+        assert qm.queue_add_random(3) is False
+
+        assert sorted(item["file"] for item in qm.queue) == [
+            "/songs/song0---000.mp4",
+            "/songs/song2---002.mp4",
+        ]
+
     def test_queue_add_random_with_insufficient_songs(self, preferences, events):
         """Adding more random songs than available should return False."""
         qm = random_queue(preferences, events, songs=2, guests=[])
@@ -1202,7 +1225,7 @@ class TestQueueManagerRandomReveal:
 
         def tv_view():
             upcoming = qm.upcoming(1)
-            return queue_view(qm.queue, upcoming[0] if upcoming else None)
+            return queue_view(qm.queue, upcoming[0] if upcoming else None, reveals=RevealCache())
 
         qm.queue_add_random(picks)
 

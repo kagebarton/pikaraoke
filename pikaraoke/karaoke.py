@@ -36,7 +36,7 @@ from pikaraoke.lib.preference_manager import PreferenceManager
 from pikaraoke.lib.processing_manager import ProcessingManager
 from pikaraoke.lib.queue_hold import QueueHold
 from pikaraoke.lib.queue_manager import QueueManager
-from pikaraoke.lib.random_picks import hides_song, mask_item
+from pikaraoke.lib.random_picks import hides_singer, hides_song, mask_item
 from pikaraoke.lib.singers import SingerRegistry
 from pikaraoke.lib.song_manager import SongManager, split_title
 from pikaraoke.lib.tv.layer import FADE_S
@@ -364,7 +364,7 @@ class Karaoke:
                 upcoming[0] if upcoming else None,
                 hide,
                 self.queue_manager.reel_pool,
-                self._reveals,
+                reveals=self._reveals,
             )
 
     def _apply_scan_result(self, result: ScanResult) -> None:
@@ -706,26 +706,29 @@ class Karaoke:
         """Count down on the TV before the next song, and say whether the song may start.
 
         The countdown starts over whenever a different song becomes next (the queue was
-        reordered, the next song was paused or removed) or the hide setting hides or shows it.
+        reordered, the next song was paused or removed) or the hide setting hides or shows it, or
+        its singer, since a hidden singer adds a reel and moves every stop of the reveal.
         Returns False, with the countdown cleared, when no song can play any more or the app is
         stopping.
         """
         timeline = self.playback_controller.timeline
-        counting: tuple[str, bool] | None = None
+        counting: tuple[str, bool, bool] | None = None
         while self.running:
             upcoming = self.queue_manager.upcoming(1)
             if not upcoming:
                 break
             key = song_key(upcoming[0])
-            hidden = hides_song(upcoming[0], self.preferences.get_or_default("random_hide"))
-            if counting != (key, hidden):
+            mode = self.preferences.get_or_default("random_hide")
+            hidden = hides_song(upcoming[0], mode)
+            next_up = (key, hidden, hides_singer(upcoming[0], mode))
+            if counting != next_up:
                 # A hidden random pick's countdown is its reveal, whatever song_countdown is
                 if hidden:
                     seconds = REVEAL_COUNTDOWN_S
                 else:
                     seconds = self.preferences.get_number("song_countdown", 0, 99)
                 timeline.start_countdown(key, seconds)
-                counting = (key, hidden)
+                counting = next_up
             if timeline.snapshot().countdown_left <= 0:
                 return True
             time.sleep(_COUNTDOWN_POLL_S)

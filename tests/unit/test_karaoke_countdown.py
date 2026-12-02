@@ -96,6 +96,15 @@ class TestHiddenPickCountdown:
 
         assert 2 + REVEAL_COUNTDOWN_S <= clock.now - clock.start < 2.5 + REVEAL_COUNTDOWN_S
 
+    def test_hiding_the_singer_mid_reveal_starts_the_reveal_over(self, mock_karaoke, clock):
+        mock_karaoke.preferences.set("random_hide", "song")
+        self.enqueue_pick(mock_karaoke)
+        clock.once_at(2, lambda: mock_karaoke.preferences.set("random_hide", "song_and_singer"))
+
+        assert mock_karaoke._count_down() is True
+
+        assert 2 + REVEAL_COUNTDOWN_S <= clock.now - clock.start < 2.5 + REVEAL_COUNTDOWN_S
+
     def test_showing_the_pick_mid_reveal_counts_down_song_countdown(self, mock_karaoke, clock):
         mock_karaoke.preferences.set("song_countdown", 3)
         mock_karaoke.preferences.set("random_hide", "song")
