@@ -99,6 +99,7 @@ def _mock_karaoke():
     k.high_quality = False
     k.limit_user_songs_by = 0
     k.random_min_views = 100_000_000
+    k.random_hide = "show"
     k.enable_fair_queue = True
     k.temp_dir = "/tmp/pik"
     k.preferences.get_or_default.side_effect = lambda key, *a: _PREF_DEFAULTS[key]
@@ -189,3 +190,23 @@ def test_info_random_songs_dropdown_shows_the_saved_choice(
     assert re.findall(r'<option value="(\d+)"', select) == ["100000000", "300000000", "1000000000"]
     assert re.findall(r'<option value="(\d+)" selected', select) == [str(saved)]
     assert f'data-start-value="{saved}"' in select
+
+
+@pytest.mark.parametrize("saved", ["show", "song", "song_and_singer"])
+@patch("pikaraoke.routes.info.get_platform", return_value="linux")
+@patch("pikaraoke.routes.admin.is_admin", return_value=True)
+@patch("pikaraoke.routes.info.get_admin_password", return_value="secret")
+@patch("pikaraoke.routes.info.get_site_name", return_value="PiKaraoke")
+@patch("pikaraoke.routes.info.get_karaoke_instance")
+def test_info_hide_random_dropdown_shows_the_saved_choice(
+    mock_get, _site, _pw, _admin, _plat, saved, client
+):
+    k = _mock_karaoke()
+    k.random_hide = saved
+    mock_get.return_value = k
+
+    body = client.get("/info").get_data(as_text=True)
+
+    select = re.search(r'<select id="pref-random-hide".*?</select>', body, re.S).group(0)
+    assert re.findall(r'<option value="(\w+)"', select) == ["show", "song", "song_and_singer"]
+    assert re.findall(r'<option value="(\w+)" selected', select) == [saved]

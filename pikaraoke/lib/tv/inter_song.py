@@ -96,10 +96,12 @@ def _up_next_layer(state: OverlayState) -> Layer:
 
     label_h, singer_px, mic = 36 * LINE_BOX, 150, 104
     singer_x = _COL_X + mic + 28
-    singer = fit(nxt.singer, _COL_X + _COL_W - singer_x, singer_px, W_BLACK)
-    title_lines = wrap(nxt.song, _COL_W, 2, 76, W_BOLD)
+    # A hidden random pick shows its real lines here: this screen is where it is revealed
+    shown = nxt.reveal or nxt
+    singer = fit(shown.singer, _COL_X + _COL_W - singer_x, singer_px, W_BLACK)
+    title_lines = wrap(shown.song, _COL_W, 2, 76, W_BOLD)
     title_line_h = 76 * 1.1
-    artist = fit(nxt.artist, _COL_W, 52, W_REGULAR) if nxt.artist else ""
+    artist = fit(shown.artist, _COL_W, 52, W_REGULAR) if shown.artist else ""
     artist_h = 10 + 52 * 1.1 if artist else 0
     row_h = 40 * LINE_BOX
     text_w = text_width(starts_in, 40, W_BOLD)

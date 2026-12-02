@@ -411,6 +411,19 @@
 							{# MSG: Label for the dropdown that sets how well known the admin's random songs must be #} {% trans %}Random songs come from{% endtrans %}
 						</label>
 					</div>
+
+					<div class="user-preference-container is-align-items-center">
+						<div class="select">
+							<select id="pref-random-hide" class="user-preference-input" data-pref="random_hide" data-start-value="{{ random_hide }}">
+								<option value="show" {% if random_hide == "show" %}selected{% endif %}>{# MSG: Choice in the random songs hiding dropdown: nothing about a random pick is hidden #} {% trans %}Show all{% endtrans %}</option>
+								<option value="song" {% if random_hide == "song" %}selected{% endif %}>{# MSG: Choice in the random songs hiding dropdown: guests and the TV don't see a random pick's song until it plays #} {% trans %}Hide song{% endtrans %}</option>
+								<option value="song_and_singer" {% if random_hide == "song_and_singer" %}selected{% endif %}>{# MSG: Choice in the random songs hiding dropdown: guests and the TV see neither the song nor the singer of a random pick until it plays #} {% trans %}Hide song and singer{% endtrans %}</option>
+							</select>
+						</div>
+						<label class="label" for="pref-random-hide">
+							{# MSG: Label for the dropdown that sets how much of a random pick is hidden until it plays #} {% trans %}Random songs{% endtrans %}
+						</label>
+					</div>
 				</div>
 			</div>
 

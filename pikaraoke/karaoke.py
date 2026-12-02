@@ -36,6 +36,7 @@ from pikaraoke.lib.preference_manager import PreferenceManager
 from pikaraoke.lib.processing_manager import ProcessingManager
 from pikaraoke.lib.queue_hold import QueueHold
 from pikaraoke.lib.queue_manager import QueueManager
+from pikaraoke.lib.random_picks import mask_item
 from pikaraoke.lib.singers import SingerRegistry
 from pikaraoke.lib.song_manager import SongManager, split_title
 from pikaraoke.lib.tv.layer import FADE_S
@@ -351,9 +352,10 @@ class Karaoke:
 
     def _build_queue_view(self) -> QueueView:
         """The queue as the TV's screen between songs shows it, read in one go under the lock."""
+        hide = self.preferences.get_or_default("random_hide")
         with self.queue_manager.lock:
             upcoming = self.queue_manager.upcoming(1)
-            return queue_view(self.queue_manager.queue, upcoming[0] if upcoming else None)
+            return queue_view(self.queue_manager.queue, upcoming[0] if upcoming else None, hide)
 
     def _apply_scan_result(self, result: ScanResult) -> None:
         """Update SongList, emit notifications and start the loudness sweep after a scan.
@@ -671,7 +673,9 @@ class Karaoke:
             Dictionary with now playing info, queue preview, and volume.
         """
         upcoming = self.queue_manager.upcoming(1)
-        next_song = upcoming[0] if upcoming else None
+        # Masked for every viewer, admins included: this one payload reaches every phone
+        hide = self.preferences.get_or_default("random_hide")
+        next_song = mask_item(upcoming[0], hide) if upcoming else None
 
         # Get playback state from PlaybackController
         playback_state = self.playback_controller.get_now_playing()

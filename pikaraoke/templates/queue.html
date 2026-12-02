@@ -140,7 +140,8 @@ function generateQueueRow(e, index, place, me) {
     side = '<button type="button" class="button sr-text-btn sr-dismiss">' + T.dismiss + '</button>';
   } else if (isAdmin) {
     side = '<button type="button" class="button sr-btn sr-gear" aria-label="' + T.options + '"><i class="icon icon-cog"></i></button>';
-  } else if (mine) {
+  } else if (mine && !e.masked) {
+    // A masked row's path holds its title, so the guest it was dealt to cannot remove it
     side = '<button type="button" class="button sr-btn is-delete sr-del" aria-label="' + T.remove + '"><i class="icon icon-trash-empty"></i></button>';
   } else {
     side = '<span class="sr-btn-gap"></span>';

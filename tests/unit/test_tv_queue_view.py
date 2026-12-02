@@ -10,6 +10,7 @@ from pikaraoke.lib.tv.queue_view import (
     NextSong,
     QueueRow,
     QueueView,
+    Reveal,
     queue_view,
 )
 from pikaraoke.lib.tv.timeline import song_key
@@ -145,6 +146,83 @@ class TestWaitingMessage:
         assert queue_view(queue, queue[0]).waiting == ""
 
 
+def pick(user, title):
+    return {**item(user, title), "random_pick": True}
+
+
+MASK = "????? ????? ???? ?? ???"
+
+
+class TestHiddenPicks:
+    """A hidden random pick shows as its mask everywhere but in `reveal`, which the countdown reads."""
+
+    def test_the_rows_show_the_masks_and_the_plain_rows_are_as_they_are(self):
+        queue = [item("A", "X - One"), pick("B", "Queen - Don't Stop Me Now")]
+
+        view = queue_view(queue, queue[0], "song_and_singer")
+
+        assert view.rows == (QueueRow(2, "?????", MASK, "", ""),)
+
+    def test_in_song_only_the_singer_is_real(self):
+        queue = [item("A", "X - One"), pick("B", "Queen - Don't Stop Me Now")]
+
+        view = queue_view(queue, queue[0], "song")
+
+        assert view.rows == (QueueRow(2, "B", MASK, "", ""),)
+
+    def test_every_held_pick_is_masked_while_the_picks_wait(self):
+        queue = [pick("A", "Queen - Don't Stop Me Now"), pick("B", "ABBA - Dancing Queen")]
+        for entry in queue:
+            entry["paused"] = True
+
+        view = queue_view(queue, None, "song_and_singer")
+
+        assert view.waiting == ALL_PAUSED
+        assert [(row.singer, row.artist, row.word) for row in view.rows] == [
+            ("?????", "", "paused"),
+            ("?????", "", "paused"),
+        ]
+        assert "Queen" not in repr(view) and "Dancing" not in repr(view)
+
+    def test_a_hidden_next_song_holds_the_masks_and_the_real_lines_in_reveal(self):
+        queue = [pick("Mina", "Queen - Don't Stop Me Now")]
+
+        view = queue_view(queue, queue[0], "song_and_singer")
+
+        assert view.up_next == NextSong(
+            song_key(queue[0]), "?????", MASK, "", Reveal("Mina", "Don't Stop Me Now", "Queen")
+        )
+
+    def test_in_song_only_the_singer_is_real_in_both(self):
+        queue = [pick("Mina", "Queen - Don't Stop Me Now")]
+
+        up_next = queue_view(queue, queue[0], "song").up_next
+
+        assert (up_next.singer, up_next.song, up_next.artist) == ("Mina", MASK, "")
+        assert up_next.reveal.singer == "Mina"
+
+    @pytest.mark.parametrize("hide", ["show", "bogus"])
+    def test_with_nothing_hidden_there_is_no_reveal(self, hide):
+        queue = [pick("Mina", "Queen - Don't Stop Me Now")]
+
+        up_next = queue_view(queue, queue[0], hide).up_next
+
+        assert up_next.reveal is None and up_next.song == "Don't Stop Me Now"
+
+    def test_a_song_somebody_chose_has_no_reveal_in_any_mode(self):
+        queue = [item("Mina", "Queen - Don't Stop Me Now")]
+
+        assert queue_view(queue, queue[0], "song_and_singer").up_next.reveal is None
+
+    def test_two_masked_rows_both_stay_listed_behind_the_next_song(self):
+        """Every masked copy has the same empty path, so the rows' keys must come from the real items."""
+        queue = [pick("A", "X - One"), pick("B", "X - Two"), pick("C", "X - Three")]
+
+        view = queue_view(queue, queue[0], "song_and_singer")
+
+        assert numbers(view) == [2, 3]
+
+
 class TestEmpty:
     def test_an_empty_queue_is_the_default_view(self):
         assert queue_view([], None) == QueueView()
@@ -197,3 +275,14 @@ class TestBuiltFromTheRealQueue:
         view = mock_karaoke._build_queue_view()
 
         assert view.up_next is None and view.waiting == ALL_PAUSED
+
+    def test_the_hide_setting_masks_the_view(self, mock_karaoke):
+        mock_karaoke.preferences.set("random_hide", "song_and_singer")
+        manager = mock_karaoke.queue_manager
+        manager.enqueue("/songs/A - Pick.mp4", "Ann", random_pick=True)
+        manager.start_random()
+
+        view = mock_karaoke._build_queue_view()
+
+        assert (view.up_next.singer, view.up_next.song) == ("?????", "? ????")
+        assert (view.up_next.reveal.singer, view.up_next.reveal.song) == ("Ann", "Pick")

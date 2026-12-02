@@ -272,6 +272,7 @@ def test_preference_manager_defaults_exist():
         "overlay_margin",
         "limit_user_songs_by",
         "random_min_views",
+        "random_hide",
         "enable_fair_queue",
         "hide_clock",
         "subtitle_delay",
