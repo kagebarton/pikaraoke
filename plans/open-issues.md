@@ -1032,6 +1032,15 @@ six open-issues commits as `17af9173`..`5fe32977`; 5243 passed). Retired as
   `tv_screens` has landed. Bring it forward if a save from the phone lags at the TV (Ken saw
   none in Phase 6). Not seen. Record: `/code-review` of `96e1dec0^..976ee290`, finding 6 (its cadence half was fixed
   in `68315644`).
+  Random well-known songs add two more read sites: `Karaoke._count_down` reads `random_hide` on
+  every 0.1 s poll, and `QueueManager.already_queued_message` reads it with the queue lock held
+  (from `enqueue`, once per song a deal adds, and `QueueHold._on_song_downloaded`), the stall
+  `toggle_pause_user`'s comment says to avoid. The same cache fixes both. Also: `get` catches
+  only `NoOptionError` and `ValueError`, so a hand edit that breaks the file's syntax
+  (`DuplicateOptionError`, `MissingSectionHeaderError`) raises from every read, and from
+  `_count_down` that ends the run loop (`run()` catches only `KeyboardInterrupt`). The cache
+  would keep the last good parse. Record: `/code-review` of `7d491fb7..71c6eeda`, findings 5
+  and 6.
 - **The full card's time can run into the setting tags on videos of 100 minutes or more.**
   `mmss` writes minutes with no hours, so a 2 h movie shows `1:23 / 120:00`, two digits wider
   than the `59:59` the settings row's fit was checked at. With `Key -12` and `Original Vocals
@@ -1068,6 +1077,20 @@ Landed on `dev` 2026-11-30 (`37b6ce8f`..`88cf0176`); retired as `archive/backing
   apply under `_playback_lock`, or have `play_file` read the target under it. Found in the
   `/code-review` of `e5bbe368^..66ffb706`, 2026-11-30 (finding 7); record: Results log in
   `plans/backing-loudness.md` on the branch. Not ruled.
+
+## Random well-known songs (on `dev`)
+
+- **A held download that lands on a hidden random pick tells every phone, by title.**
+  `QueueHold._on_song_downloaded` (`queue_hold.py:150`) drops the held slot and emits the
+  refusal as a `notification`, which every phone and the TV's notification bar get. The text
+  "Can't add this song right now: <title>" is only sent for a hidden pick, so the room learns
+  the pick. It takes a guest pasting the URL of exactly that song (a library match found on
+  the search page goes through `/enqueue` and gets the neutral answer), and the download's own
+  "Download starting" and "Downloaded" notices already show the title to everyone. Fix shape:
+  a refusal only the asking guest sees; there are no per-guest notifications today. Item 14 of
+  "Phone pages: one look" (owner `queue_phone`) replaces this notice with a "failed" row on
+  that guest's Queue page; the hidden-pick case should get that row too, with the neutral
+  wording. Record: `/code-review` of `7d491fb7..71c6eeda`, finding 2.
 
 ## Test suite (Windows box)
 
