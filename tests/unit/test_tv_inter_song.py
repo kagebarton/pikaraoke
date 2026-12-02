@@ -13,11 +13,13 @@ from pikaraoke.lib.tv.queue_view import (
     NextSong,
     QueueRow,
     QueueView,
+    Reveal,
 )
+from pikaraoke.lib.tv.reels import HOLD_S, REVEAL_COUNTDOWN_S, REVEAL_S
 from pikaraoke.lib.tv.screens import compute_layers
 from pikaraoke.lib.tv.state import OverlayState, ScreenMode
 from pikaraoke.lib.tv.text_fit import ELLIPSIS, text_width
-from pikaraoke.lib.tv.timeline import TimelineSnapshot
+from pikaraoke.lib.tv.timeline import TimelineSnapshot, mmss
 
 REGULAR, BOLD, BLACK = 400, 700, 900
 URL = "http://pikaraoke.local:5555"
@@ -200,6 +202,107 @@ class TestUpNext:
         song = "Bohemian Rhapsody (Live at Wembley Stadium, Remastered 2011) Extended Mix"
         layer = self.layer(QueueView(up_next=next_song(song=song)))
         assert pos(event_with(layer, "UP NEXT"))[1] >= 260
+
+
+class TestRevealedPick:
+    def test_the_column_shows_the_real_lines_and_none_is_masked(self):
+        hidden = NextSong(
+            "q1", "?????", "????? ????? ????", "", Reveal("Mina", "Radio Ga Ga", "Queen")
+        )
+        layer = screen_layers(QueueView(up_next=hidden))["inter:upnext:q1"]
+
+        assert texts(layer)[:4] == ["UP NEXT", "Mina", "Radio Ga Ga", "Queen"]
+        assert not any("?" in text for text in texts(layer))
+
+
+class TestReels:
+    """The reveal: each hidden line spins clipped to its spot, and stops in turn."""
+
+    ARTISTS = tuple(f"Artist {n}" for n in range(12))
+    SONGS = tuple(f"Song {n}" for n in range(12))
+    SINGERS = tuple(f"Guest {n}" for n in range(3))
+    COUNTDOWN = REVEAL_COUNTDOWN_S
+
+    def hidden(self, singers=SINGERS):
+        reveal = Reveal("Mina", "Radio Ga Ga", "Queen", self.ARTISTS, self.SONGS, singers)
+        return NextSong("q1", "?????", "????? ?? ??", "", reveal)
+
+    def layer(self, elapsed, nxt=None):
+        timeline = TimelineSnapshot("q1", self.COUNTDOWN - elapsed, self.COUNTDOWN)
+        queue = QueueView(up_next=nxt or self.hidden())
+        return screen_layers(queue, timeline=timeline)["inter:upnext:q1"]
+
+    @staticmethod
+    def clipped(layer, text_start):
+        return [
+            "\\clip(" in e
+            for e in layer.draw(1.0)
+            if not is_shape(e) and text_of(e).startswith(text_start)
+        ]
+
+    def test_at_the_start_no_real_hidden_line_is_drawn_and_the_reels_are_clipped(self):
+        layer = self.layer(0.0)
+
+        assert not {"Mina", "Radio Ga Ga", "Queen"} & set(texts(layer))
+        assert all(self.clipped(layer, "Guest") + self.clipped(layer, "Song"))
+        assert all(self.clipped(layer, "Artist"))
+
+    def test_the_artist_stops_first_then_the_title_and_the_singer_last(self):
+        # Three reels stop at a third, two thirds and the end of the reveal
+        after_artist = self.layer(REVEAL_S * 0.5)
+        assert "Queen" in texts(after_artist)
+        assert self.clipped(after_artist, "Queen") == [False]
+        assert "Radio Ga Ga" not in texts(after_artist) and "Mina" not in texts(after_artist)
+
+        after_title = self.layer(REVEAL_S * 0.8)
+        assert {"Queen", "Radio Ga Ga"} <= set(texts(after_title))
+        assert "Mina" not in texts(after_title)
+
+        # The singer is still on its reel (clipped) until the end of the reveal
+        assert all(self.clipped(self.layer(REVEAL_S - 0.1), "Guest"))
+        assert self.clipped(self.layer(REVEAL_S), "Mina") == [False]
+
+    def test_once_the_reveal_is_over_the_events_are_the_plain_screens(self):
+        plain = NextSong("q1", "Mina", "Radio Ga Ga", "Queen")
+        timeline = TimelineSnapshot("q1", HOLD_S, self.COUNTDOWN)
+        plain_layer = screen_layers(QueueView(up_next=plain), timeline=timeline)["inter:upnext:q1"]
+
+        assert self.layer(REVEAL_S).draw(1.0) == plain_layer.draw(1.0)
+
+    def test_with_the_singer_shown_it_is_real_from_the_start_and_two_reels_spin(self):
+        layer = self.layer(0.0, self.hidden(singers=()))
+
+        assert "Mina" in texts(layer)
+        assert self.clipped(layer, "Mina") == [False]
+        assert all(self.clipped(layer, "Artist")) and all(self.clipped(layer, "Song"))
+        # Two reels stop halfway and at the end of the reveal
+        assert "Queen" in texts(self.layer(REVEAL_S * 0.52, self.hidden(singers=())))
+
+    def test_before_the_countdown_is_keyed_it_shows_the_countdown_and_the_reveal(self):
+        queue = QueueView(up_next=self.hidden())
+
+        layer = screen_layers(queue, song_countdown=8)["inter:upnext:q1"]
+
+        assert f"Starts in {mmss(int(REVEAL_COUNTDOWN_S))}" in texts(layer)
+
+    def test_the_frames_keep_coming_through_the_reveal(self):
+        for elapsed in (0.0, REVEAL_S / 2, REVEAL_S - 0.1):
+            timeline = TimelineSnapshot("q1", self.COUNTDOWN - elapsed, self.COUNTDOWN)
+            frame = compute_layers(state(QueueView(up_next=self.hidden()), timeline=timeline))
+
+            assert frame.animating is True
+
+    def test_only_a_reveal_still_counting_has_spinning_reels(self):
+        def spinning(elapsed, up_next=None, mode=ScreenMode.IDLE):
+            timeline = TimelineSnapshot("q1", self.COUNTDOWN - elapsed, self.COUNTDOWN)
+            queue = QueueView(up_next=up_next or self.hidden())
+            return compute_layers(state(queue, timeline=timeline, mode=mode)).spinning
+
+        assert spinning(0.0) and spinning(REVEAL_S - 0.1)
+        assert not spinning(REVEAL_S)  # the hold on the real lines
+        assert not spinning(1.0, up_next=next_song())
+        assert not spinning(1.0, mode=ScreenMode.PLAYING)
+        assert not compute_layers(state(QueueView(up_next=self.hidden()))).spinning
 
 
 class TestCountdown:
@@ -390,11 +493,29 @@ class TestPanel:
         assert singer.endswith(ELLIPSIS) and song.endswith(ELLIPSIS)
         assert text_width(singer, 44, BLACK) <= 454 and text_width(song, 30, REGULAR) <= 454
 
-    def test_more_songs_are_counted_at_the_bottom(self):
-        out = texts(self.panel(full_queue(more=7)))
-        assert out[-1] == "+ 7 more in the queue"
-        layer = self.panel(full_queue(more=7))
-        assert pos(event_with(layer, "+ 7 more in the queue"))[1] == pytest.approx(930 - 32 - 33.6)
+    @staticmethod
+    def queue_of(count: int) -> QueueView:
+        return QueueView(up_next=next_song(), rows=tuple(row(n + 2) for n in range(count)))
+
+    def numbered(self, view: QueueView, **overrides) -> list[str]:
+        return [t for t in texts(self.panel(view, **overrides)) if t.isdigit()]
+
+    def test_seven_songs_fill_the_panel_with_no_more_line(self):
+        view = self.queue_of(7)
+        assert self.numbered(view) == [str(n) for n in range(2, 9)]
+        assert not any("more in the queue" in t for t in texts(self.panel(view)))
+
+    def test_a_longer_queue_shows_six_rows_and_counts_the_rest_at_the_bottom(self):
+        layer = self.panel(self.queue_of(10))
+        assert self.numbered(self.queue_of(10)) == [str(n) for n in range(2, 8)]
+        assert texts(layer)[-1] == "+ 4 more in the queue"
+        assert pos(event_with(layer, "+ 4 more in the queue"))[1] == pytest.approx(930 - 32 - 33.6)
+
+    def test_a_bigger_margin_shortens_the_panel_and_the_rows_with_it(self):
+        view = self.queue_of(7)
+        shown = self.numbered(view, overlay_margin=100)
+        assert len(shown) == 5
+        assert texts(self.panel(view, overlay_margin=100))[-1] == "+ 2 more in the queue"
 
     def test_no_more_line_when_nothing_is_left_out(self):
         assert not any("more in the queue" in t for t in texts(self.panel()))

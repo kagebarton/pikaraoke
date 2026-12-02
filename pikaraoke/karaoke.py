@@ -31,14 +31,17 @@ from pikaraoke.lib.mpv_controller import MpvController
 from pikaraoke.lib.network import get_ip
 from pikaraoke.lib.pipeline_tracker import PipelineTracker
 from pikaraoke.lib.playback_controller import PlaybackController
+from pikaraoke.lib.popularity import PopularityFiller, well_known
 from pikaraoke.lib.preference_manager import PreferenceManager
 from pikaraoke.lib.processing_manager import ProcessingManager
 from pikaraoke.lib.queue_hold import QueueHold
 from pikaraoke.lib.queue_manager import QueueManager
+from pikaraoke.lib.random_picks import hides_singer, hides_song, mask_item
 from pikaraoke.lib.singers import SingerRegistry
 from pikaraoke.lib.song_manager import SongManager, split_title
 from pikaraoke.lib.tv.layer import FADE_S
-from pikaraoke.lib.tv.queue_view import QueueView, queue_view
+from pikaraoke.lib.tv.queue_view import QueueView, RevealCache, queue_view
+from pikaraoke.lib.tv.reels import REVEAL_COUNTDOWN_S
 from pikaraoke.lib.tv.timeline import song_key
 from pikaraoke.lib.youtube_dl import get_youtubedl_version, upgrade_youtubedl
 from pikaraoke.version import __version__ as VERSION
@@ -70,6 +73,7 @@ class Karaoke:
     pipeline_tracker: PipelineTracker
     library_tools: LibraryTools
     queue_hold: QueueHold
+    popularity: PopularityFiller
 
     now_playing_notification: str | None = None
     _volume: float  # backing field; access via .volume property
@@ -258,12 +262,20 @@ class Karaoke:
         )
 
         # Initialize queue manager
+        self._reveals = RevealCache()
         self.queue_manager = QueueManager(
             preferences=self.preferences,
             events=self.events,
             get_now_playing_user=lambda: self.playback_controller.now_playing_user,
+            get_now_playing_file=lambda: self.playback_controller.now_playing_filename,
             filename_from_path=SongManager.filename_from_path,
-            get_available_songs=lambda: self.song_manager.songs,
+            # Read at each press, so a changed random-songs setting applies at the next one
+            get_well_known_songs=lambda: well_known(
+                self.song_manager.songs,
+                self.db.get_popularity(),
+                self.preferences.get_number("random_min_views", 0, float("inf")),
+            ),
+            get_guests=lambda: self.singers.names(),
         )
         self.singers = SingerRegistry(self.preferences, self.rename_singer)
 
@@ -319,6 +331,8 @@ class Karaoke:
         # held queue item have their song path when LibraryTools emits
         # processing_queued, needs_pick or processing_skipped.
         self.events.on("song_downloaded", self.library_tools.on_song_downloaded)
+        # Before the library startup block, so it hears the warm start's sync_finished.
+        self.popularity = PopularityFiller(self.db, self.events)
 
         # Wire the overlay state provider so the overlay thread can render the TV screens
         if self.mpv_controller.is_running:
@@ -337,12 +351,20 @@ class Karaoke:
             logging.info("No existing database found, scanning song directory")
             result = self._scanner.scan(self.download_path)
             self._apply_scan_result(result)
+        self.popularity.start()
 
     def _build_queue_view(self) -> QueueView:
         """The queue as the TV's screen between songs shows it, read in one go under the lock."""
+        hide = self.preferences.get_or_default("random_hide")
         with self.queue_manager.lock:
             upcoming = self.queue_manager.upcoming(1)
-            return queue_view(self.queue_manager.queue, upcoming[0] if upcoming else None)
+            return queue_view(
+                self.queue_manager.queue,
+                upcoming[0] if upcoming else None,
+                hide,
+                self.queue_manager.reel_pool,
+                reveals=self._reveals,
+            )
 
     def _apply_scan_result(self, result: ScanResult) -> None:
         """Update SongList, emit notifications and start the loudness sweep after a scan.
@@ -660,7 +682,9 @@ class Karaoke:
             Dictionary with now playing info, queue preview, and volume.
         """
         upcoming = self.queue_manager.upcoming(1)
-        next_song = upcoming[0] if upcoming else None
+        # Masked for every viewer, admins included: this one payload reaches every phone
+        hide = self.preferences.get_or_default("random_hide")
+        next_song = mask_item(upcoming[0], hide) if upcoming else None
 
         # Get playback state from PlaybackController
         playback_state = self.playback_controller.get_now_playing()
@@ -686,17 +710,29 @@ class Karaoke:
         """Count down on the TV before the next song, and say whether the song may start.
 
         The countdown starts over whenever a different song becomes next (the queue was
-        reordered, the next song was paused or removed). Returns False, with the countdown
-        cleared, when no song can play any more or the app is stopping.
+        reordered, the next song was paused or removed) or the hide setting hides or shows it, or
+        its singer, since a hidden singer adds a reel and moves every stop of the reveal.
+        Returns False, with the countdown cleared, when no song can play any more or the app is
+        stopping.
         """
         timeline = self.playback_controller.timeline
+        counting: tuple[str, bool, bool] | None = None
         while self.running:
             upcoming = self.queue_manager.upcoming(1)
             if not upcoming:
                 break
             key = song_key(upcoming[0])
-            if timeline.snapshot().countdown_key != key:
-                timeline.start_countdown(key, self.preferences.get_number("song_countdown", 0, 99))
+            mode = self.preferences.get_or_default("random_hide")
+            hidden = hides_song(upcoming[0], mode)
+            next_up = (key, hidden, hides_singer(upcoming[0], mode))
+            if counting != next_up:
+                # A hidden random pick's countdown is its reveal, whatever song_countdown is
+                if hidden:
+                    seconds = REVEAL_COUNTDOWN_S
+                else:
+                    seconds = self.preferences.get_number("song_countdown", 0, 99)
+                timeline.start_countdown(key, seconds)
+                counting = next_up
             if timeline.snapshot().countdown_left <= 0:
                 return True
             time.sleep(_COUNTDOWN_POLL_S)
@@ -709,13 +745,20 @@ class Karaoke:
         The black holds the screen from the first fade step until ``play_file`` has started the
         song (it lifts then), or until ``song_cleared`` when no song plays after all. The song is
         popped before it plays, so the frame drawn in between shows black, not the queue without it.
+        A song that is no longer the one counted down (re-rolled or moved during the fade) is not
+        played: the screen comes back and counts down the new next song.
         """
         timeline = self.playback_controller.timeline
+        counted = timeline.snapshot().countdown_key
         timeline.song_starting()
         self.playback_controller.refresh_overlays()
         time.sleep(FADE_S)
 
-        song = self.queue_manager.pop_next()
+        song = None
+        with self.queue_manager.lock:
+            upcoming = self.queue_manager.upcoming(1)
+            if upcoming and song_key(upcoming[0]) == counted:
+                song = self.queue_manager.pop_next()
         result = None
         if song:
             singer = self.singers.settings_for(song["user"])

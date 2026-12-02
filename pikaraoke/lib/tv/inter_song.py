@@ -9,6 +9,8 @@ the corners follow those.
 from __future__ import annotations
 
 import math
+from dataclasses import dataclass
+from typing import Callable
 
 from pikaraoke.lib.tv.draw import (
     AMBER,
@@ -30,7 +32,16 @@ from pikaraoke.lib.tv.draw import (
 )
 from pikaraoke.lib.tv.fonts import W_BLACK, W_BOLD, W_REGULAR
 from pikaraoke.lib.tv.layer import CANVAS_H, CANVAS_W, Z_SCREEN, Layer
-from pikaraoke.lib.tv.queue_view import QueueRow
+from pikaraoke.lib.tv.queue_view import QueueRow, Reveal
+from pikaraoke.lib.tv.reels import (
+    REVEAL_COUNTDOWN_S,
+    REVEAL_S,
+    reel_items,
+    reel_position,
+    reel_window,
+    spins,
+    stop_times,
+)
 from pikaraoke.lib.tv.state import OverlayState
 from pikaraoke.lib.tv.text_fit import fit, fit_pair, text_width, wrap
 from pikaraoke.lib.tv.timeline import mmss
@@ -46,6 +57,7 @@ _SLOT, _SLOT_RADIUS, _SLOT_GAP = 80, 14, 22
 # A queue row: the singer's line, a gap, then the song's line.
 _ROW_SINGER_H, _ROW_GAP, _ROW_SONG_H = 44 * 1.1, 6, 30 * LINE_BOX
 _ROW_H = _ROW_SINGER_H + _ROW_GAP + _ROW_SONG_H
+_MORE_H = 28 * LINE_BOX  # the "+ N more in the queue" line
 
 _FOOTER_BOTTOM = 20  # the footer logo's distance from the bottom edge
 _EMPTY_TOP = 200  # the empty screen centres its column between here and _COL_BOTTOM
@@ -61,6 +73,13 @@ def counting(state: OverlayState) -> bool:
         and timeline.countdown_key == up_next.key
         and timeline.countdown_left > 0
     )
+
+
+def reels_spinning(state: OverlayState) -> bool:
+    """Whether a hidden pick's reveal is scrolling; the last reel stops at ``REVEAL_S``."""
+    if not counting(state) or state.queue.up_next.reveal is None:
+        return False
+    return state.timeline.countdown_s - state.timeline.countdown_left < REVEAL_S
 
 
 def inter_song_layers(state: OverlayState, *, show_footer: bool) -> list[Layer]:
@@ -84,31 +103,90 @@ def inter_song_layers(state: OverlayState, *, show_footer: bool) -> list[Layer]:
     return layers
 
 
+@dataclass(frozen=True)
+class _Spot:
+    """One line of the up-next column: its box, and how to draw a text in it."""
+
+    top: float
+    height: float
+    clip: str  # the box as a clip drawing, so a moving reel shows only inside it
+    draw: Callable[[str, float, float, str | None], list[str]]  # text, top, opacity, clip -> events
+
+
+def _line_events(
+    spot: _Spot,
+    real: str,
+    reel: tuple[tuple[str, ...], float] | None,
+    elapsed: float,
+    opacity: float,
+) -> list[str]:
+    """The line as the plain screen draws it, or, until its stop, as a reel of names.
+
+    ``reel`` is the names it spins through and when it stops, in seconds into the countdown.
+    """
+    if reel is None or elapsed >= reel[1]:
+        return spot.draw(real, spot.top, opacity, None)
+    names, stop_s = reel
+    items = reel_items(names, real, spins(stop_s))
+    events: list[str] = []
+    for text, offset in reel_window(items, reel_position(elapsed, stop_s)):
+        events.extend(spot.draw(text, spot.top + offset * spot.height, opacity, spot.clip))
+    return events
+
+
+def _reels(reveal: Reveal | None) -> dict[str, tuple[tuple[str, ...], float]]:
+    """Each spinning line's names and stop time: the artist stops first, then the title, then the
+    singer, so the singer is the punchline."""
+    if reveal is None:
+        return {}
+    lines = [
+        (line, names)
+        for line, names in (
+            ("artist", reveal.artists),
+            ("song", reveal.songs),
+            ("singer", reveal.singers),
+        )
+        if names
+    ]
+    stops = stop_times(len(lines))
+    return {line: (names, stop) for (line, names), stop in zip(lines, stops)}
+
+
+# The up-next column, top to bottom: the label, the mic and singer, the title, the artist, then
+# the countdown bar with "Starts in".
+_LABEL_H = 36 * LINE_BOX
+_SINGER_PX, _MIC = 150, 104
+_SINGER_X = _COL_X + _MIC + 28
+_SINGER_W = _COL_X + _COL_W - _SINGER_X
+_TITLE_PX, _TITLE_LINE_H = 76, 76 * 1.1
+_ARTIST_PX, _ARTIST_H = 52, 52 * 1.1
+_COUNT_ROW_H = 40 * LINE_BOX
+
+
 def _up_next_layer(state: OverlayState) -> Layer:
     nxt = state.queue.up_next
     timeline = state.timeline
     if timeline.countdown_key == nxt.key:
         left, length = timeline.countdown_left, timeline.countdown_s
         share = 1.0 - left / length if length > 0 else 1.0
+        elapsed = length - left
     else:  # the run loop has not started this song's countdown yet
-        left, share = float(state.song_countdown), 0.0
+        left = REVEAL_COUNTDOWN_S if nxt.reveal else float(state.song_countdown)
+        share, elapsed = 0.0, 0.0
     starts_in = f"Starts in {mmss(math.ceil(left))}"
 
-    label_h, singer_px, mic = 36 * LINE_BOX, 150, 104
-    singer_x = _COL_X + mic + 28
-    singer = fit(nxt.singer, _COL_X + _COL_W - singer_x, singer_px, W_BLACK)
-    title_lines = wrap(nxt.song, _COL_W, 2, 76, W_BOLD)
-    title_line_h = 76 * 1.1
-    artist = fit(nxt.artist, _COL_W, 52, W_REGULAR) if nxt.artist else ""
-    artist_h = 10 + 52 * 1.1 if artist else 0
-    row_h = 40 * LINE_BOX
-    text_w = text_width(starts_in, 40, W_BOLD)
-    bar_w = _COL_W - 28 - text_w
+    # A hidden random pick shows its real lines here: this screen is where it is revealed
+    shown = nxt.reveal or nxt
+    reels = _reels(nxt.reveal)
+    title_lines = len(wrap(shown.song, _COL_W, 2, _TITLE_PX, W_BOLD))
+    title_h = title_lines * _TITLE_LINE_H
+    artist_h = 10 + _ARTIST_H if shown.artist else 0
 
-    total = (
-        label_h + 28 + singer_px + 28 + len(title_lines) * title_line_h + artist_h + 28 + 24 + row_h
-    )
+    total = _LABEL_H + 28 + _SINGER_PX + 28 + title_h + artist_h + 28 + 24 + _COUNT_ROW_H
     top = _COL_TOP + (_COL_BOTTOM - _COL_TOP - total) / 2
+
+    def draw_title(text: str, y: float, opacity: float, clip: str | None) -> list[str]:
+        return _draw_title(text, title_lines, y, opacity, clip)
 
     def draw(opacity: float) -> list[str]:
         y = top
@@ -124,71 +202,113 @@ def _up_next_layer(state: OverlayState) -> Layer:
                 spacing=6,
             )
         ]
-        y += label_h + 28
-        events.append(shape_event(_COL_X, y + (singer_px - mic) / 2, mic_path(mic), GREEN, opacity))
+        y += _LABEL_H + 28
         events.append(
-            text_event(
-                singer_x,
-                y,
-                singer,
-                px=singer_px,
-                color=GREEN,
-                weight=W_BLACK,
-                opacity=opacity,
-                line_height=1.0,
-            )
+            shape_event(_COL_X, y + (_SINGER_PX - _MIC) / 2, mic_path(_MIC), GREEN, opacity)
         )
-        y += singer_px + 28
-        for line in title_lines:
-            events.append(
-                text_event(
-                    _COL_X,
-                    y,
-                    line,
-                    px=76,
-                    color=AMBER,
-                    weight=W_BOLD,
-                    opacity=opacity,
-                    line_height=1.1,
-                )
-            )
-            y += title_line_h
-        if artist:
+        spot = _spot(_SINGER_X, y, _SINGER_W, _SINGER_PX, _draw_singer)
+        events.extend(_line_events(spot, shown.singer, reels.get("singer"), elapsed, opacity))
+        y += _SINGER_PX + 28
+        spot = _spot(_COL_X, y, _COL_W, title_h, draw_title)
+        events.extend(_line_events(spot, shown.song, reels.get("song"), elapsed, opacity))
+        y += title_h
+        if shown.artist:
             y += 10
-            events.append(
-                text_event(
-                    _COL_X,
-                    y,
-                    artist,
-                    px=52,
-                    color=SOFT,
-                    weight=W_REGULAR,
-                    opacity=opacity,
-                    line_height=1.1,
-                )
-            )
-            y += 52 * 1.1
-        y += 28 + 24
-        bar_y = y + (row_h - 14) / 2
-        events.append(shape_event(_COL_X, bar_y, rrect_path(bar_w, 14, 7), TRACK, opacity))
-        if share > 0:
-            events.append(
-                shape_event(_COL_X, bar_y, rrect_path(bar_w * share, 14, 7), BLUE, opacity)
-            )
-        events.append(
-            text_event(
-                _COL_X + _COL_W - text_w,
-                y,
-                starts_in,
-                px=40,
-                color=MUTED,
-                weight=W_BOLD,
-                opacity=opacity,
-            )
-        )
+            spot = _spot(_COL_X, y, _COL_W, _ARTIST_H, _draw_artist)
+            events.extend(_line_events(spot, shown.artist, reels.get("artist"), elapsed, opacity))
+            y += _ARTIST_H
+        events.extend(_countdown_row(y + 28 + 24, share, starts_in, opacity))
         return events
 
     return Layer(f"inter:upnext:{nxt.key}", Z_SCREEN, draw)
+
+
+def _spot(
+    x: float,
+    y: float,
+    w: float,
+    h: float,
+    draw: Callable[[str, float, float, str | None], list[str]],
+) -> _Spot:
+    return _Spot(y, h, _box(x, y, w, h), draw)
+
+
+def _draw_singer(text: str, y: float, opacity: float, clip: str | None) -> list[str]:
+    singer = fit(text, _SINGER_W, _SINGER_PX, W_BLACK)
+    return [
+        text_event(
+            _SINGER_X,
+            y,
+            singer,
+            px=_SINGER_PX,
+            color=GREEN,
+            weight=W_BLACK,
+            opacity=opacity,
+            line_height=1.0,
+            clip=clip,
+        )
+    ]
+
+
+def _draw_title(text: str, lines: int, y: float, opacity: float, clip: str | None) -> list[str]:
+    return [
+        text_event(
+            _COL_X,
+            y + i * _TITLE_LINE_H,
+            line,
+            px=_TITLE_PX,
+            color=AMBER,
+            weight=W_BOLD,
+            opacity=opacity,
+            line_height=1.1,
+            clip=clip,
+        )
+        for i, line in enumerate(wrap(text, _COL_W, lines, _TITLE_PX, W_BOLD))
+    ]
+
+
+def _draw_artist(text: str, y: float, opacity: float, clip: str | None) -> list[str]:
+    artist = fit(text, _COL_W, _ARTIST_PX, W_REGULAR)
+    return [
+        text_event(
+            _COL_X,
+            y,
+            artist,
+            px=_ARTIST_PX,
+            color=SOFT,
+            weight=W_REGULAR,
+            opacity=opacity,
+            line_height=1.1,
+            clip=clip,
+        )
+    ]
+
+
+def _countdown_row(y: float, share: float, starts_in: str, opacity: float) -> list[str]:
+    """The countdown bar, filled ``share`` of the way, with "Starts in" at its right."""
+    text_w = text_width(starts_in, 40, W_BOLD)
+    bar_w = _COL_W - 28 - text_w
+    bar_y = y + (_COUNT_ROW_H - 14) / 2
+    events = [shape_event(_COL_X, bar_y, rrect_path(bar_w, 14, 7), TRACK, opacity)]
+    if share > 0:
+        events.append(shape_event(_COL_X, bar_y, rrect_path(bar_w * share, 14, 7), BLUE, opacity))
+    events.append(
+        text_event(
+            _COL_X + _COL_W - text_w,
+            y,
+            starts_in,
+            px=40,
+            color=MUTED,
+            weight=W_BOLD,
+            opacity=opacity,
+        )
+    )
+    return events
+
+
+def _box(x: float, y: float, w: float, h: float) -> str:
+    """A rectangle as a clip drawing."""
+    return rrect_path(w, h, 0, dx=x, dy=y)
 
 
 def _waiting_layer(message: str) -> Layer:
@@ -214,6 +334,20 @@ def _waiting_layer(message: str) -> Layer:
     return Layer(f"inter:wait:{message}", Z_SCREEN, draw)
 
 
+def _rows_that_fit(total: int, first_row: float, bottom: float) -> int:
+    """How many of ``total`` queue rows fit between ``first_row`` and ``bottom``.
+
+    When some are left out, the "+ N more" line takes the last line's room.
+    """
+
+    def fit_above(limit: float) -> int:
+        return max(0, int((limit - first_row + _PANEL_GAP) // (_ROW_H + _PANEL_GAP)))
+
+    if total <= fit_above(bottom):
+        return total
+    return fit_above(bottom - _MORE_H - _PANEL_GAP)
+
+
 def _panel_layer(state: OverlayState, title: str) -> Layer:
     view = state.queue
     x = CANVAS_W - state.overlay_margin - _PANEL_W
@@ -223,6 +357,8 @@ def _panel_layer(state: OverlayState, title: str) -> Layer:
     first_row = y + _PANEL_PAD + heading_h + _PANEL_GAP
     text_x = x + _PANEL_PAD + _SLOT + _SLOT_GAP
     text_w = _PANEL_W - 2 * _PANEL_PAD - _SLOT - _SLOT_GAP
+    shown = _rows_that_fit(len(view.rows), first_row, y + h - _PANEL_PAD)
+    more = len(view.rows) - shown
 
     def draw(opacity: float) -> list[str]:
         events = [
@@ -238,15 +374,15 @@ def _panel_layer(state: OverlayState, title: str) -> Layer:
                 spacing=5,
             ),
         ]
-        for i, row in enumerate(view.rows):
+        for i, row in enumerate(view.rows[:shown]):
             top = first_row + i * (_ROW_H + _PANEL_GAP)
             events.extend(_row_events(row, x + _PANEL_PAD, top, text_x, text_w, opacity))
-        if view.more:
+        if more:
             events.append(
                 text_event(
                     x + _PANEL_PAD,
-                    y + h - _PANEL_PAD - 28 * LINE_BOX,
-                    f"+ {view.more} more in the queue",
+                    y + h - _PANEL_PAD - _MORE_H,
+                    f"+ {more} more in the queue",
                     px=28,
                     color=MUTED,
                     weight=W_REGULAR,

@@ -22,23 +22,30 @@ def skip():
     return redirect(url_for("home.home"))
 
 
-@controller_bp.route("/pause")
-def pause():
-    """Toggle pause/resume playback."""
+@controller_bp.route("/pause/<int:paused>")
+def pause(paused):
+    """Pause (1) or resume (0) playback. A state, not a toggle, so a retried tap is harmless."""
     k = get_karaoke_instance()
-    if k.playback_controller.is_paused:
-        broadcast_event("play")
-    else:
-        broadcast_event("pause")
-    k.playback_controller.pause()
+    broadcast_event("pause" if paused else "play")
+    k.playback_controller.set_paused(bool(paused))
     return redirect(url_for("home.home"))
+
+
+def _names_playing_song(k) -> bool:
+    """Whether the request's ``song`` is the one playing.
+
+    A Key or vocal tap sent in a song's last moments can arrive after the next song starts, and
+    would change that singer's song instead.
+    """
+    return request.args.get("song") == k.playback_controller.now_playing
 
 
 @controller_bp.route("/transpose/<semitones>", methods=["GET"])
 def transpose(semitones):
-    """Transpose (pitch shift) the current song."""
+    """Transpose (pitch shift) the song named by ``song``, if it is still playing."""
     k = get_karaoke_instance()
-    k.transpose_current(int(semitones))
+    if _names_playing_song(k):
+        k.transpose_current(int(semitones))
     return redirect(url_for("home.home"))
 
 
@@ -71,10 +78,11 @@ def subtitle_delay(seconds):
 
 @controller_bp.route("/vocal_volume/<volume>")
 def vocal_volume(volume):
-    """Set vocal volume for dual-stem songs."""
+    """Set vocal volume for the dual-stem song named by ``song``, if it is still playing."""
     k = get_karaoke_instance()
-    k.set_vocal_volume(float(volume))
-    broadcast_event("vocal_volume", volume)
+    if _names_playing_song(k):
+        k.set_vocal_volume(float(volume))
+        broadcast_event("vocal_volume", volume)
     return redirect(url_for("home.home"))
 
 

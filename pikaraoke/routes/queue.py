@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import logging
 
 import flask_babel
 from flask import flash, redirect, render_template, request, url_for
@@ -15,6 +16,7 @@ from pikaraoke.lib.current_app import (
     get_site_name,
     is_admin,
 )
+from pikaraoke.lib.random_picks import mask_item
 from pikaraoke.lib.song_manager import split_title
 
 _ = flask_babel.gettext
@@ -67,33 +69,59 @@ def queue():
 
 @queue_bp.route("/get_queue")
 def get_queue():
-    """Get the current song queue, each item with its title split into ``artist`` and ``song``."""
+    """Get the current song queue, each item with its title split into ``artist`` and ``song``.
+
+    A guest gets the hidden random picks masked; the admin gets the real rows.
+    """
     k = get_karaoke_instance()
+    hide = k.preferences.get_or_default("random_hide")
+    admin = is_admin()
     items = []
     # Worker threads change the queue and its items; copy them under its lock
     with k.queue_manager.lock:
         for item in k.queue_manager.queue:
-            artist, song = split_title(item["title"])
-            items.append({**item, "artist": artist, "song": song})
+            shown = item if admin else mask_item(item, hide)
+            artist, song = split_title(shown["title"])
+            items.append({**shown, "artist": artist, "song": song})
     return json.dumps(items)
 
 
 @queue_bp.route("/queue/addrandom/<int:amount>", methods=["GET"])
 def add_random(amount):
-    """Add random songs to the queue."""
+    """Add random songs to the queue.
+
+    The button calls this in the background, so it answers with its message as JSON: a flash
+    would be consumed by the redirected page the browser drops.
+    """
+    is_ajax = request.headers.get("X-Requested-With") == "XMLHttpRequest"
     if not is_admin():
-        flash(_("You don't have permission to add random songs"), "is-danger")
+        message = _("You don't have permission to add random songs")
+        if is_ajax:
+            return json.dumps({"success": False, "message": message}), 403
+        flash(message, "is-danger")
         return redirect(url_for("queue.queue"))
     k = get_karaoke_instance()
     rc = k.queue_manager.queue_add_random(amount)
     if rc:
         # MSG: Message shown after adding random tracks
-        flash(_("Added %s random tracks") % amount, "is-success")
+        message = _("Added %s random tracks") % amount
     else:
         # MSG: Message shown after running out songs to add during random track addition
-        flash(_("Ran out of songs!"), "is-warning")
+        message = _("Ran out of songs!")
     broadcast_event("queue_update")
+    if is_ajax:
+        return json.dumps({"success": rc, "message": message})
+    flash(message, "is-success" if rc else "is-warning")
     return redirect(url_for("queue.queue"))
+
+
+@queue_bp.route("/queue/random/start", methods=["POST"])
+def start_random():
+    """Release the random songs still waiting paused (admin only)."""
+    if not is_admin():
+        return json.dumps({"success": False, "error": "Unauthorized"}), 403
+    count = get_karaoke_instance().queue_manager.start_random()
+    return json.dumps({"success": count > 0, "count": count})
 
 
 @queue_bp.route("/queue/reorder", methods=["POST"])
@@ -152,6 +180,8 @@ def queue_edit(query):
             "down": _("Moved down in queue"),
             "delete": _("Deleted from queue"),
             "pause": _("Toggled pause on queue item"),
+            # MSG: Message shown after the admin swapped a random pick for another song
+            "reroll": _("Re-rolled"),
         }
         error_labels = {
             "top": _("Error moving to top of queue"),
@@ -160,6 +190,8 @@ def queue_edit(query):
             "down": _("Error moving down in queue"),
             "delete": _("Error deleting from queue"),
             "pause": _("Error toggling pause"),
+            # MSG: Message shown when no song is left to swap a random pick for
+            "reroll": _("No more songs to re-roll to, kept"),
         }
 
         if action == "top":
@@ -168,6 +200,13 @@ def queue_edit(query):
             success = k.queue_manager.move_to_bottom(song)
         elif action == "pause":
             success = k.queue_manager.toggle_pause_song(song)
+        elif action == "reroll":
+            try:
+                success = k.queue_manager.reroll(song) is not None
+            except LookupError as e:
+                logging.warning(e)
+                # MSG: Shown when the random pick to re-roll started playing or left the queue
+                error_labels["reroll"] = _("No longer in the queue, not re-rolled")
         else:
             success = k.queue_manager.queue_edit(song, action)
 
@@ -210,7 +249,11 @@ def _do_enqueue(song: str, user: str) -> str:
         k.queue_hold.settle(song)
     broadcast_event("queue_update")
     song_title = k.song_manager.filename_from_path(song)
-    return json.dumps({"song": song_title, "success": rc})
+    answer = {"song": song_title, "success": rc}
+    if not rc[0]:
+        # The search page says "Already queued" only when the guest can see it there
+        answer["already_queued"] = k.queue_manager.shows_as_queued(song)
+    return json.dumps(answer)
 
 
 @queue_bp.route("/enqueue", methods=["GET"])
@@ -229,6 +272,10 @@ def enqueue_form(form):
 
 class UserForm(Schema):
     user = fields.String(required=True)
+
+
+class UserPauseForm(UserForm):
+    paused = fields.Boolean(required=True)
 
 
 class UserQueueActionForm(UserForm):
@@ -257,9 +304,9 @@ def user_delete(form):
 
 
 @queue_bp.route("/queue/user/pause", methods=["POST"])
-@queue_bp.arguments(UserForm, location="form")
+@queue_bp.arguments(UserPauseForm, location="form")
 def user_pause(form):
-    """Toggle pause on all of a user's queued songs (step-away mode)."""
+    """Pause or unpause all of a user's queued songs (step-away mode)."""
     k = get_karaoke_instance()
-    success = k.queue_manager.toggle_pause_user(form["user"])
+    success = k.queue_manager.set_paused_user(form["user"], form["paused"])
     return json.dumps({"success": success})

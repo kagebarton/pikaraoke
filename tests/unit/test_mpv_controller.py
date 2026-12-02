@@ -70,29 +70,28 @@ def test_idle_active_ignores_non_idle_value(controller):
 # ── Pause ─────────────────────────────────────────────────────────────────────
 
 
-def test_toggle_pause_cycles_pause_property(controller):
-    controller.toggle_pause()
-    controller._player.cycle.assert_called_once_with("pause")
-
-
-def test_toggle_pause_noop_when_player_not_running():
-    c = MpvController()  # _player is None
-    assert c.toggle_pause() is None  # _safe short-circuits, no crash
-
-
-def test_toggle_pause_records_new_state_before_returning(controller):
-    """Regression: a now_playing push sent right after the toggle carried the old state."""
+def test_set_paused_sets_the_pause_property_and_reports_the_change(controller):
     controller._player.pause = False
 
-    def cycle(_name):
-        controller._player.pause = not controller._player.pause
+    assert controller.set_paused(True) is True
 
-    controller._player.cycle.side_effect = cycle
-
-    controller.toggle_pause()
+    assert controller._player.pause is True
     assert controller.is_paused is True
-    controller.toggle_pause()
-    assert controller.is_paused is False
+
+
+def test_set_paused_to_the_state_it_is_in_changes_nothing(controller):
+    """Regression: a phone's retried pause toggled the song back to playing."""
+    controller._player.pause = True
+    controller.is_paused = True
+
+    assert controller.set_paused(True) is False
+
+    assert controller._player.pause is True
+
+
+def test_set_paused_noop_when_player_not_running():
+    c = MpvController()  # _player is None
+    assert c.set_paused(True) is None  # _safe short-circuits, no crash
 
 
 # ── Property / playback setters ───────────────────────────────────────────────

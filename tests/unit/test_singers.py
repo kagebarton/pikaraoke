@@ -71,7 +71,9 @@ class TestJoin:
             join(registry, "mike", SingerSettings(-1, 0.1, "karaoke"))
         assert registry.lookup(token) == ("Mike", KEY_TWO)
 
-    @pytest.mark.parametrize("name", ["Pikaraoke", "Randomizer", "randomizer", " PIKARAOKE"])
+    @pytest.mark.parametrize(
+        "name", ["Pikaraoke", "Randomizer", "randomizer", " PIKARAOKE", "?????"]
+    )
     def test_reserved_names_are_refused(self, registry, name):
         with pytest.raises(NameTaken):
             join(registry, name)
@@ -160,6 +162,29 @@ class TestUnicodeForms:
         join(registry, DECOMPOSED)
 
         assert registry.settings_for(COMPOSED) == KEY_TWO
+
+
+class TestNames:
+    def test_a_registry_with_no_guests_has_no_names(self, registry):
+        assert registry.names() == []
+
+    def test_it_lists_every_guest_who_joined(self, registry):
+        join(registry, "Sue")
+        join(registry, "Mike")
+
+        assert sorted(registry.names()) == ["Mike", "Sue"]
+
+    def test_a_renamed_guest_is_listed_by_the_new_spelling(self, registry):
+        _, token = join(registry, "mike")
+        registry.save(token, "Mike", KEY_TWO)
+
+        assert registry.names() == ["Mike"]
+
+    def test_the_list_is_a_copy_the_caller_may_shuffle(self, registry):
+        join(registry, "Sue")
+        registry.names().clear()
+
+        assert registry.names() == ["Sue"]
 
 
 class TestLookup:

@@ -20,7 +20,12 @@ from pikaraoke.lib.tv.draw import (
 )
 from pikaraoke.lib.tv.during_song import during_song_layers, row_moving
 from pikaraoke.lib.tv.fonts import W_BOLD, W_REGULAR
-from pikaraoke.lib.tv.inter_song import counting, footer_box, inter_song_layers
+from pikaraoke.lib.tv.inter_song import (
+    counting,
+    footer_box,
+    inter_song_layers,
+    reels_spinning,
+)
 from pikaraoke.lib.tv.layer import (
     BLACK_S,
     BLACK_STEPS,
@@ -225,5 +230,10 @@ def compute_layers(state: OverlayState) -> Frame:
     if pill is not None:
         layers.append(_address_layer(state, pill))
 
-    moving = counting(state) if state.mode is ScreenMode.IDLE else row_moving(state)
-    return Frame(tuple(layers), animating=moving or black_moving)
+    idle = state.mode is ScreenMode.IDLE
+    moving = counting(state) if idle else row_moving(state)
+    return Frame(
+        tuple(layers),
+        animating=moving or black_moving,
+        spinning=idle and reels_spinning(state),
+    )

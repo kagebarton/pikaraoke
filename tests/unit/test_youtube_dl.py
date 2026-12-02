@@ -19,6 +19,7 @@ from pikaraoke.lib.youtube_dl import (
     build_ytdl_download_command,
     download_auto_en_subs,
     download_manual_en_subs,
+    fetch_popularity,
     get_search_results,
     get_youtube_id_from_url,
     get_youtubedl_version,
@@ -720,6 +721,45 @@ class TestLookupVideo:
             with pytest.raises(CaptionDownloadFailed, match=reason) as failed:
                 lookup_video("https://yt/watch?v=abc", str(tmp_path / "scratch"), "abc")
         assert failed.value.stream_url == self.LINK
+
+
+class TestFetchPopularity:
+    """One metadata-only yt-dlp call answers a video's view count."""
+
+    @staticmethod
+    def _fetch(**run):
+        with _default_patches()[1], patch("subprocess.run", **run) as mock_run:
+            return fetch_popularity("dQw4w9WgXcQ"), mock_run
+
+    def test_a_good_line_is_parsed(self):
+        result, mock_run = self._fetch(
+            return_value=MagicMock(returncode=0, stdout=b"83030612\n", stderr=b"")
+        )
+
+        assert result == 83_030_612
+        cmd = mock_run.call_args[0][0]
+        assert "--skip-download" in cmd and "--ignore-no-formats-error" in cmd
+        assert cmd[cmd.index("--print") + 1] == "%(view_count)s"
+        assert cmd[-1] == "https://www.youtube.com/watch?v=dQw4w9WgXcQ"
+        assert mock_run.call_args[1]["timeout"] == 30
+
+    @pytest.mark.parametrize(
+        "run",
+        [
+            {"return_value": MagicMock(returncode=0, stdout=b"NA\n", stderr=b"")},
+            {"return_value": MagicMock(returncode=0, stdout=b"", stderr=b"")},
+            {"return_value": MagicMock(returncode=1, stdout=b"", stderr=b"boom")},
+            {"side_effect": subprocess.TimeoutExpired("yt-dlp", 30)},
+            {"side_effect": FileNotFoundError("yt-dlp")},
+        ],
+        ids=["NA", "no output", "error exit", "timeout", "no yt-dlp"],
+    )
+    def test_a_lookup_without_an_answer_is_none(self, run, caplog):
+        with caplog.at_level(logging.WARNING):
+            result, _ = self._fetch(**run)
+
+        assert result is None
+        assert "dQw4w9WgXcQ" in caplog.text
 
 
 class TestSelectEnSrt:

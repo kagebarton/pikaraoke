@@ -11,6 +11,7 @@ import pytest
 from pikaraoke.lib.events import EventSystem
 from pikaraoke.lib.preference_manager import PreferenceManager
 from pikaraoke.lib.queue_manager import QueueManager
+from pikaraoke.lib.tv.queue_view import ALL_PAUSED, RevealCache, queue_view
 
 
 def extract_title(path: str, *args) -> str:
@@ -30,6 +31,16 @@ def preferences(tmp_path):
     return PreferenceManager(config_file_path=str(tmp_path / "config.ini"))
 
 
+def random_queue(preferences, events, songs, guests):
+    """A QueueManager whose well-known library has `songs` songs and whose guests are `guests`."""
+    return QueueManager(
+        preferences=preferences,
+        events=events,
+        get_well_known_songs=lambda: [f"/songs/song{n}---{n:03d}.mp4" for n in range(songs)],
+        get_guests=lambda: list(guests),
+    )
+
+
 @pytest.fixture
 def queue_manager(preferences, events):
     """Create a QueueManager instance with real dependencies."""
@@ -38,7 +49,7 @@ def queue_manager(preferences, events):
         events=events,
         get_now_playing_user=lambda: None,
         filename_from_path=extract_title,
-        get_available_songs=lambda: [
+        get_well_known_songs=lambda: [
             "/songs/song1---abc.mp4",
             "/songs/song2---def.mp4",
             "/songs/song3---ghi.mp4",
@@ -77,6 +88,35 @@ class TestQueueManagerEnqueue:
         assert "already in" in result[1].lower()
         assert len(queue_manager.queue) == 1
 
+    @pytest.mark.parametrize("hide", ["song", "song_and_singer"])
+    def test_a_duplicate_of_a_hidden_pick_does_not_say_it_is_queued(
+        self, queue_manager, preferences, hide
+    ):
+        preferences.set("random_hide", hide)
+        queue_manager.enqueue("/songs/test---abc.mp4", "Randomizer", random_pick=True)
+
+        result = queue_manager.enqueue("/songs/test---abc.mp4", "User2")
+
+        assert result == [False, "Can't add this song right now: test"]
+        assert len(queue_manager.queue) == 1
+
+    def test_a_duplicate_of_a_shown_pick_says_it_is_queued(self, queue_manager):
+        queue_manager.enqueue("/songs/test---abc.mp4", "Randomizer", random_pick=True)
+
+        result = queue_manager.enqueue("/songs/test---abc.mp4", "User2")
+
+        assert result == [False, "Song is already in the queue: test"]
+
+    @pytest.mark.parametrize("hide, shown", [("show", True), ("song", False)])
+    def test_guests_see_a_pick_queued_only_when_it_is_not_hidden(
+        self, queue_manager, preferences, hide, shown
+    ):
+        preferences.set("random_hide", hide)
+        queue_manager.enqueue("/songs/test---abc.mp4", "Randomizer", random_pick=True)
+
+        assert queue_manager.shows_as_queued("/songs/test---abc.mp4") is shown
+        assert queue_manager.shows_as_queued("/songs/other---def.mp4") is False
+
     def test_enqueue_respects_user_limit(self, preferences, events):
         """Enqueuing should fail when user limit is reached."""
         preferences.set("limit_user_songs_by", 2)
@@ -85,7 +125,6 @@ class TestQueueManagerEnqueue:
             events=events,
             get_now_playing_user=lambda: None,
             filename_from_path=extract_title,
-            get_available_songs=lambda: [],
         )
 
         qm.enqueue("/songs/song1---abc.mp4", "LimitedUser")
@@ -133,7 +172,6 @@ class TestQueueManagerFairQueue:
             events=events,
             get_now_playing_user=lambda: None,
             filename_from_path=extract_title,
-            get_available_songs=lambda: [],
         )
 
         qm.enqueue("/songs/a1---aaa.mp4", "UserA")
@@ -151,7 +189,6 @@ class TestQueueManagerFairQueue:
             events=events,
             get_now_playing_user=lambda: None,
             filename_from_path=extract_title,
-            get_available_songs=lambda: [],
         )
 
         qm.enqueue("/songs/a1---aaa.mp4", "UserA")
@@ -599,7 +636,7 @@ class TestQueueManagerHasPlayableSong:
 
 
 class TestQueueManagerTogglePause:
-    """Test toggle_pause_song (admin per-song) and toggle_pause_user (step-away) functionality."""
+    """Test toggle_pause_song (admin per-song) and set_paused_user (step-away) functionality."""
 
     def test_toggle_pause_sets_song_to_paused(self, queue_manager):
         """Toggling pause on an unpaused song should set paused to True."""
@@ -646,94 +683,94 @@ class TestQueueManagerTogglePause:
 
         assert len(captured) == 1
 
-    # toggle_pause_user tests
+    # set_paused_user tests
 
-    def test_toggle_pause_user_pauses_all_songs(self, queue_manager):
-        """toggle_pause_user pauses all of a user's songs when any are unpaused."""
+    def test_set_paused_user_pauses_all_songs(self, queue_manager):
+        """set_paused_user pauses all of a user's songs when any are unpaused."""
         queue_manager.enqueue("/songs/song1---abc.mp4", "User1")
         queue_manager.enqueue("/songs/song2---def.mp4", "User1")
 
-        result = queue_manager.toggle_pause_user("User1")
+        result = queue_manager.set_paused_user("User1", True)
 
         assert result is True
         assert all(item["paused"] is True for item in queue_manager.queue)
 
-    def test_toggle_pause_user_unpauses_all_songs(self, queue_manager):
-        """toggle_pause_user unpauses all songs when all are already paused."""
+    def test_set_paused_user_unpauses_all_songs(self, queue_manager):
+        """set_paused_user unpauses all songs when all are already paused."""
         queue_manager.enqueue("/songs/song1---abc.mp4", "User1")
         queue_manager.enqueue("/songs/song2---def.mp4", "User1")
         for item in queue_manager.queue:
             item["paused"] = True
 
-        result = queue_manager.toggle_pause_user("User1")
+        result = queue_manager.set_paused_user("User1", False)
 
         assert result is True
         assert all(item["paused"] is False for item in queue_manager.queue)
 
-    def test_toggle_pause_user_only_affects_that_user(self, queue_manager):
-        """toggle_pause_user does not affect other users' songs."""
+    def test_set_paused_user_only_affects_that_user(self, queue_manager):
+        """set_paused_user does not affect other users' songs."""
         queue_manager.enqueue("/songs/song1---abc.mp4", "User1")
         queue_manager.enqueue("/songs/song2---def.mp4", "User2")
 
-        queue_manager.toggle_pause_user("User1")
+        queue_manager.set_paused_user("User1", True)
 
         assert queue_manager.queue[0]["paused"] is True
         assert queue_manager.queue[1]["paused"] is False
 
-    def test_toggle_pause_user_ignores_a_failed_song_when_unpausing(self, queue_manager):
+    def test_set_paused_user_ignores_a_failed_song_when_unpausing(self, queue_manager):
         """A failed song cannot be paused, so it must not keep the rest from unpausing."""
         queue_manager.enqueue("/songs/song1---abc.mp4", "User1", waiting="failed")
         queue_manager.enqueue("/songs/song2---def.mp4", "User1")
         queue_manager.queue[1]["paused"] = True
 
-        result = queue_manager.toggle_pause_user("User1")
+        result = queue_manager.set_paused_user("User1", False)
 
         assert result is True
         assert [item["paused"] for item in queue_manager.queue] == [False, False]
 
-    def test_toggle_pause_user_pauses_a_failed_song_with_the_rest(self, queue_manager):
+    def test_set_paused_user_pauses_a_failed_song_with_the_rest(self, queue_manager):
         """A failed song retried while its singer is away must come back paused."""
         queue_manager.enqueue("/songs/song1---abc.mp4", "User1", waiting="failed")
         queue_manager.enqueue("/songs/song2---def.mp4", "User1")
 
-        queue_manager.toggle_pause_user("User1")
+        queue_manager.set_paused_user("User1", True)
         assert [item["paused"] for item in queue_manager.queue] == [True, True]
 
         # The retry works: QueueHold clears `waiting` and nothing else
         queue_manager.queue[0]["waiting"] = None
         assert queue_manager.pop_next() is None
 
-    def test_toggle_pause_user_with_only_failed_songs_does_nothing(self, queue_manager):
+    def test_set_paused_user_with_only_failed_songs_does_nothing(self, queue_manager):
         queue_manager.enqueue("/songs/song1---abc.mp4", "User1", waiting="failed")
 
-        assert queue_manager.toggle_pause_user("User1") is False
+        assert queue_manager.set_paused_user("User1", True) is False
         assert queue_manager.queue[0]["paused"] is False
 
-    def test_toggle_pause_user_returns_false_for_unknown_user(self, queue_manager):
-        """toggle_pause_user returns False when the user has no queued songs."""
-        result = queue_manager.toggle_pause_user("Ghost")
+    def test_set_paused_user_returns_false_for_unknown_user(self, queue_manager):
+        """set_paused_user returns False when the user has no queued songs."""
+        result = queue_manager.set_paused_user("Ghost", True)
 
         assert result is False
 
-    def test_toggle_pause_user_emits_notification(self, queue_manager):
-        """toggle_pause_user emits a notification when pausing."""
+    def test_set_paused_user_emits_notification(self, queue_manager):
+        """set_paused_user emits a notification when pausing."""
         queue_manager.enqueue("/songs/song1---abc.mp4", "User1")
         captured = []
         queue_manager._events.on("notification", lambda msg, cat: captured.append((msg, cat)))
 
-        queue_manager.toggle_pause_user("User1")
+        queue_manager.set_paused_user("User1", True)
 
         assert len(captured) == 1
         assert "paused" in captured[0][0].lower()
 
-    def test_toggle_pause_user_unpause_notification(self, queue_manager):
-        """toggle_pause_user emits a notification when unpausing."""
+    def test_set_paused_user_unpause_notification(self, queue_manager):
+        """set_paused_user emits a notification when unpausing."""
         queue_manager.enqueue("/songs/song1---abc.mp4", "User1")
         queue_manager.queue[0]["paused"] = True
         captured = []
         queue_manager._events.on("notification", lambda msg, cat: captured.append((msg, cat)))
 
-        queue_manager.toggle_pause_user("User1")
+        queue_manager.set_paused_user("User1", False)
 
         assert len(captured) == 1
         assert "back" in captured[0][0].lower()
@@ -766,7 +803,6 @@ class TestQueueManagerHeldItems:
             events=events,
             get_now_playing_user=lambda: None,
             filename_from_path=extract_title,
-            get_available_songs=lambda: [],
         )
 
     def test_every_new_item_has_waiting(self, queue_manager):
@@ -985,23 +1021,473 @@ class TestQueueManagerRandom:
         assert len(files) == 3
         assert len(set(files)) == 3  # No duplicates
 
+    def test_the_song_playing_now_is_not_dealt(self, preferences, events):
+        qm = random_queue(preferences, events, songs=3, guests=[])
+        qm._get_now_playing_file = lambda: "/songs/song1---001.mp4"
+
+        assert qm.queue_add_random(3) is False
+
+        assert sorted(item["file"] for item in qm.queue) == [
+            "/songs/song0---000.mp4",
+            "/songs/song2---002.mp4",
+        ]
+
+    def test_the_song_popped_to_play_is_not_dealt_before_it_plays(self, preferences, events):
+        """Between pop_next and play_file the song is neither queued nor marked playing."""
+        qm = random_queue(preferences, events, songs=3, guests=[])
+        qm.enqueue("/songs/song1---001.mp4", "Alice")
+        qm.pop_next()
+
+        assert qm.queue_add_random(3) is False
+
+        assert sorted(item["file"] for item in qm.queue) == [
+            "/songs/song0---000.mp4",
+            "/songs/song2---002.mp4",
+        ]
+
     def test_queue_add_random_with_insufficient_songs(self, preferences, events):
         """Adding more random songs than available should return False."""
-        qm = QueueManager(
-            preferences=preferences,
-            events=events,
-            get_now_playing_user=lambda: None,
-            filename_from_path=extract_title,
-            get_available_songs=lambda: [
-                "/songs/song1---abc.mp4",
-                "/songs/song2---def.mp4",
-            ],
-        )
+        qm = random_queue(preferences, events, songs=2, guests=[])
 
         result = qm.queue_add_random(5)
 
         assert result is False
         assert len(qm.queue) == 2
+
+    def test_no_guests_gives_every_song_to_the_randomizer(self, preferences, events):
+        qm = random_queue(preferences, events, songs=3, guests=[])
+
+        qm.queue_add_random(3)
+
+        assert [item["user"] for item in qm.queue] == ["Randomizer"] * 3
+
+    def test_three_guests_and_three_songs_give_one_each(self, preferences, events):
+        qm = random_queue(preferences, events, songs=3, guests=["Alice", "Bob", "Cy"])
+
+        qm.queue_add_random(3)
+
+        assert sorted(item["user"] for item in qm.queue) == ["Alice", "Bob", "Cy"]
+
+    def test_nobody_gets_a_second_song_before_everyone_has_one(self, preferences, events):
+        qm = random_queue(preferences, events, songs=4, guests=["Alice", "Bob", "Cy"])
+
+        qm.queue_add_random(4)
+
+        users = [item["user"] for item in qm.queue]  # fair queue is off: the order dealt
+        assert len(set(users[:3])) == 3
+        assert users[3] in users[:3]
+
+    def test_the_rotation_goes_on_after_a_guest_is_passed_over(self, preferences, events):
+        preferences.set("limit_user_songs_by", 1)
+        qm = random_queue(preferences, events, songs=3, guests=["Alice", "Bob", "Cy"])
+        qm.enqueue("/songs/own---own.mp4", "Alice")  # Alice is at the limit
+
+        qm.queue_add_random(3)
+
+        dealt = [item["user"] for item in qm.queue[1:]]
+        assert sorted(dealt) == ["Bob", "Cy", "Randomizer"]
+        assert dealt[2] == "Randomizer"  # Bob and Cy are at the limit by then
+
+    def test_every_guest_at_the_limit_sends_the_rest_to_the_randomizer(self, preferences, events):
+        preferences.set("limit_user_songs_by", 1)
+        qm = random_queue(preferences, events, songs=3, guests=["Alice", "Bob"])
+
+        result = qm.queue_add_random(3)
+
+        assert result is True  # the button still adds the number asked for
+        assert sorted(item["user"] for item in qm.queue) == ["Alice", "Bob", "Randomizer"]
+
+    def test_random_songs_post_no_notification(self, preferences, events):
+        notifications = []
+        events.on("notification", lambda *args: notifications.append(args))
+        qm = random_queue(preferences, events, songs=2, guests=["Alice"])
+
+        qm.queue_add_random(2)
+
+        assert len(qm.queue) == 2
+        assert notifications == []
+
+    def test_both_reads_come_with_the_queue_lock_free(self, preferences, events):
+        """The registry's lock comes before the queue's, so the guest read can't be under it."""
+        free = {}
+
+        def free_to_another_thread():
+            got = []
+
+            def probe():
+                if qm.lock.acquire(timeout=0.2):
+                    got.append(True)
+                    qm.lock.release()
+
+            thread = threading.Thread(target=probe)
+            thread.start()
+            thread.join()
+            return bool(got)
+
+        def read(name, value):
+            free[name] = free_to_another_thread()
+            return value
+
+        qm = QueueManager(
+            preferences=preferences,
+            events=events,
+            get_well_known_songs=lambda: read("songs", ["/songs/a---aaa.mp4"]),
+            get_guests=lambda: read("guests", ["Alice"]),
+        )
+
+        qm.queue_add_random(1)
+
+        assert free == {"songs": True, "guests": True}
+
+
+class TestQueueManagerRandomReveal:
+    """Random picks wait paused, marked, until start_random releases them."""
+
+    def test_every_pick_is_added_paused_and_marked_the_randomizers_too(self, preferences, events):
+        preferences.set("limit_user_songs_by", 1)
+        qm = random_queue(preferences, events, songs=3, guests=["Alice"])
+
+        qm.queue_add_random(3)
+
+        assert {item["user"] for item in qm.queue} == {"Alice", "Randomizer"}
+        assert all(item["paused"] is True and item["held_random"] is True for item in qm.queue)
+
+    def test_a_song_added_by_hand_is_not_marked(self, queue_manager):
+        queue_manager.enqueue("/songs/song1---abc.mp4", "User1")
+
+        assert "held_random" not in queue_manager.queue[0]
+
+    def test_start_random_releases_the_picks_and_drops_the_mark(self, preferences, events):
+        qm = random_queue(preferences, events, songs=2, guests=["Alice"])
+        qm.queue_add_random(2)
+
+        assert qm.start_random() == 2
+
+        assert all(item["paused"] is False and "held_random" not in item for item in qm.queue)
+
+    def test_a_song_paused_for_another_reason_stays_paused(self, preferences, events):
+        qm = random_queue(preferences, events, songs=2, guests=["Alice"])
+        qm.enqueue("/songs/own---own.mp4", "Alice")
+        qm.toggle_pause_song("/songs/own---own.mp4")
+        qm.queue_add_random(2)
+
+        assert qm.start_random() == 2
+
+        assert qm.queue[0]["file"] == "/songs/own---own.mp4"
+        assert qm.queue[0]["paused"] is True
+
+    def test_start_random_tells_the_pages_once_and_a_second_call_says_nothing(
+        self, preferences, events
+    ):
+        qm = random_queue(preferences, events, songs=2, guests=["Alice"])
+        qm.queue_add_random(2)
+        heard = []
+        events.on("queue_update", lambda: heard.append("queue_update"))
+        events.on("now_playing_update", lambda: heard.append("now_playing_update"))
+
+        qm.start_random()
+        assert heard == ["queue_update", "now_playing_update"]
+
+        heard.clear()
+        assert qm.start_random() == 0
+        assert heard == []
+
+    def test_pausing_a_pick_by_hand_takes_it_back(self, preferences, events):
+        """Unpaused and paused again by hand, the pick stays the way the toggles left it."""
+        qm = random_queue(preferences, events, songs=2, guests=["Alice"])
+        qm.queue_add_random(2)
+        song = qm.queue[0]["file"]
+        qm.toggle_pause_song(song)
+        qm.toggle_pause_song(song)
+
+        assert qm.start_random() == 1
+
+        assert qm.queue[0]["paused"] is True
+        assert "held_random" not in qm.queue[0]
+
+    def test_a_guest_stepping_away_takes_their_pick_back(self, preferences, events):
+        qm = random_queue(preferences, events, songs=2, guests=["Alice", "Bob"])
+        qm.queue_add_random(2)
+        qm.set_paused_user("Alice", False)  # a held pick starts paused: unpauses
+        qm.set_paused_user("Alice", True)  # steps away
+
+        assert qm.start_random() == 1
+
+        by_user = {item["user"]: item for item in qm.queue}
+        assert by_user["Alice"]["paused"] is True
+        assert by_user["Bob"]["paused"] is False
+
+    @pytest.mark.parametrize("picks,rows", [(3, 3), (7, 7)])
+    def test_the_tv_shows_the_picks_waiting_until_they_are_started(
+        self, preferences, events, picks, rows
+    ):
+        qm = random_queue(preferences, events, songs=picks, guests=["Alice", "Bob"])
+
+        def tv_view():
+            upcoming = qm.upcoming(1)
+            return queue_view(qm.queue, upcoming[0] if upcoming else None, reveals=RevealCache())
+
+        qm.queue_add_random(picks)
+
+        waiting = tv_view()
+        assert waiting.up_next is None
+        assert waiting.waiting == ALL_PAUSED
+        assert len(waiting.rows) == rows
+        assert {row.word for row in waiting.rows} == {"paused"}
+
+        qm.start_random()
+
+        assert tv_view().up_next is not None
+
+
+class TestQueueManagerRandomPick:
+    """A random pick keeps its mark until it plays, and no song is dealt twice in a run."""
+
+    def test_every_pick_is_marked_the_randomizers_too_and_a_hand_added_song_is_not(
+        self, preferences, events
+    ):
+        preferences.set("limit_user_songs_by", 1)
+        qm = random_queue(preferences, events, songs=3, guests=["Alice"])
+        qm.enqueue("/songs/own---own.mp4", "Bob")
+
+        qm.queue_add_random(3)
+
+        picks = [item for item in qm.queue if item["file"] != "/songs/own---own.mp4"]
+        assert {item["user"] for item in picks} == {"Alice", "Randomizer"}
+        assert all(item["random_pick"] is True for item in picks)
+        assert "random_pick" not in next(i for i in qm.queue if i["user"] == "Bob")
+
+    def test_start_and_both_toggles_leave_the_mark_on(self, preferences, events):
+        qm = random_queue(preferences, events, songs=2, guests=["Alice", "Bob"])
+        qm.queue_add_random(2)
+        song = qm.queue[0]["file"]
+
+        qm.start_random()
+        qm.toggle_pause_song(song)
+        qm.set_paused_user(qm.queue[1]["user"], True)
+
+        assert all(item["random_pick"] is True for item in qm.queue)
+
+    @pytest.mark.parametrize("clear_between", [False, True])
+    def test_no_song_is_dealt_twice_even_after_the_queue_is_cleared(
+        self, preferences, events, clear_between
+    ):
+        qm = random_queue(preferences, events, songs=4, guests=["Alice"])
+        dealt = set()
+
+        for _press in range(2):
+            assert qm.queue_add_random(2) is True
+            now = {item["file"] for item in qm.queue}
+            assert len(now - dealt) == 2
+            dealt |= now
+            if clear_between:
+                qm.queue_clear()
+
+        assert len(dealt) == 4
+        size = len(qm.queue)
+        assert qm.queue_add_random(1) is False
+        assert len(qm.queue) == size
+
+    def test_a_pick_removed_from_the_queue_is_not_dealt_again(self, preferences, events):
+        qm = random_queue(preferences, events, songs=2, guests=["Alice"])
+        qm.queue_add_random(1)
+        gone = qm.queue[0]["file"]
+        qm.queue_edit(gone, "delete")
+
+        assert qm.queue_add_random(2) is False
+
+        assert [item["file"] for item in qm.queue] != [gone]
+        assert gone not in [item["file"] for item in qm.queue]
+
+
+class TestReelPool:
+    def test_a_press_stores_the_artists_and_songs_it_read_and_its_guests(self, preferences, events):
+        titles = {
+            "/songs/a---aaa.mp4": "Queen - Radio Ga Ga",
+            "/songs/b---bbb.mp4": "Queen - Bohemian Rhapsody",
+            "/songs/c---ccc.mp4": "Africa",
+        }
+        qm = QueueManager(
+            preferences=preferences,
+            events=events,
+            filename_from_path=lambda path, _title=True: titles[path],
+            get_well_known_songs=lambda: list(titles),
+            get_guests=lambda: ["Alice", "Bob"],
+        )
+        assert qm.reel_pool.songs == ()
+
+        qm.queue_add_random(1)
+
+        pool = qm.reel_pool
+        assert pool.artists == ("Queen",)
+        assert pool.songs == ("Radio Ga Ga", "Bohemian Rhapsody", "Africa")
+        assert sorted(pool.singers) == ["Alice", "Bob"]
+
+    def test_re_roll_leaves_the_pool_as_it_is(self, preferences, events):
+        qm = random_queue(preferences, events, songs=3, guests=["Alice"])
+        qm.queue_add_random(1)
+        pool = qm.reel_pool
+
+        qm.reroll(qm.queue[0]["file"])
+
+        assert qm.reel_pool is pool
+
+
+class TestToggleUserLeavesHiddenPicksAlone:
+    """With the singer hidden the guest was not told the pick exists, so their pause can't carry it."""
+
+    @staticmethod
+    def party(preferences, events, hide):
+        preferences.set("random_hide", hide)
+        qm = random_queue(preferences, events, songs=1, guests=["Alice"])
+        qm.enqueue("/songs/own---own.mp4", "Alice")
+        qm.queue_add_random(1)
+        return qm
+
+    def test_the_guests_own_song_pauses_and_unpauses_and_the_held_pick_stays(
+        self, preferences, events
+    ):
+        qm = self.party(preferences, events, "song_and_singer")
+        own, pick = qm.queue
+
+        assert qm.set_paused_user("Alice", True) is True
+        assert (own["paused"], pick["paused"], pick["held_random"]) == (True, True, True)
+
+        assert qm.set_paused_user("Alice", False) is True
+        assert (own["paused"], pick["paused"], pick["held_random"]) == (False, True, True)
+
+    def test_a_guest_with_only_a_hidden_pick_has_nothing_to_pause(self, preferences, events):
+        qm = self.party(preferences, events, "song_and_singer")
+        qm.queue_edit("/songs/own---own.mp4", "delete")
+
+        assert qm.set_paused_user("Alice", True) is False
+        assert qm.queue[0]["held_random"] is True
+
+    @pytest.mark.parametrize("hide", ["song", "show"])
+    def test_with_the_singer_shown_the_pick_flips_with_the_rest(self, preferences, events, hide):
+        qm = self.party(preferences, events, hide)
+        qm.start_random()
+
+        assert qm.set_paused_user("Alice", True) is True
+
+        assert [item["paused"] for item in qm.queue] == [True, True]
+
+
+class TestQueueManagerReroll:
+    """Re-roll swaps a random pick for a song nobody has been dealt, in the same place."""
+
+    @staticmethod
+    def titled_queue(preferences, events, songs, guests):
+        qm = random_queue(preferences, events, songs, guests)
+        qm._filename_from_path = lambda path, _title=True: extract_title(path)
+        return qm
+
+    def test_the_song_is_swapped_in_place_and_the_rest_of_the_item_stays(self, preferences, events):
+        qm = self.titled_queue(preferences, events, songs=4, guests=["Alice", "Bob"])
+        qm.queue_add_random(2)
+        qm.toggle_pause_song(qm.queue[1]["file"])  # a hand toggle: held_random goes
+        before = [dict(item) for item in qm.queue]
+        dealt_before = set(qm._dealt)
+
+        new_title = qm.reroll(before[1]["file"])
+
+        after = qm.queue[1]
+        assert new_title == after["title"] == extract_title(after["file"])
+        assert after["file"] not in dealt_before
+        assert after["file"] in qm._dealt
+        assert {k: v for k, v in after.items() if k not in ("file", "title")} == {
+            k: v for k, v in before[1].items() if k not in ("file", "title")
+        }
+        assert qm.queue[0] == before[0]
+
+    def test_the_song_rerolled_away_is_never_dealt_again(self, preferences, events):
+        qm = random_queue(preferences, events, songs=3, guests=["Alice"])
+        qm.queue_add_random(1)
+        old = qm.queue[0]["file"]
+        qm.reroll(old)
+
+        assert qm.queue_add_random(5) is False
+
+        assert old not in [item["file"] for item in qm.queue]
+        assert len(qm.queue) == 2  # the swapped-in pick, and the one song never dealt
+
+    def test_a_song_with_no_mark_stays_as_it_was(self, preferences, events):
+        qm = random_queue(preferences, events, songs=3, guests=["Alice"])
+        qm.enqueue("/songs/own---own.mp4", "Alice")
+        heard = []
+        events.on("queue_update", lambda: heard.append("queue_update"))
+
+        with pytest.raises(LookupError):
+            qm.reroll("/songs/own---own.mp4")
+        with pytest.raises(LookupError):
+            qm.reroll("/songs/gone---gon.mp4")
+
+        assert [item["file"] for item in qm.queue] == ["/songs/own---own.mp4"]
+        assert heard == []
+
+    def test_with_nothing_eligible_the_item_is_unchanged_and_nothing_is_said(
+        self, preferences, events
+    ):
+        qm = random_queue(preferences, events, songs=2, guests=["Alice"])
+        qm.queue_add_random(2)
+        before = [dict(item) for item in qm.queue]
+        heard = []
+        events.on("queue_update", lambda: heard.append("queue_update"))
+        events.on("now_playing_update", lambda: heard.append("now_playing_update"))
+
+        assert qm.reroll(before[0]["file"]) is None
+
+        assert qm.queue == before
+        assert heard == []
+
+    def test_the_song_playing_now_is_never_swapped_in(self, preferences, events):
+        qm = random_queue(preferences, events, songs=2, guests=["Alice"])
+        qm.queue_add_random(1)
+        free = ({f"/songs/song{n}---{n:03d}.mp4" for n in range(2)} - {qm.queue[0]["file"]}).pop()
+        qm._get_now_playing_file = lambda: free
+
+        assert qm.reroll(qm.queue[0]["file"]) is None
+
+    def test_a_swap_tells_the_pages_and_not_the_tv(self, preferences, events):
+        qm = random_queue(preferences, events, songs=3, guests=["Alice"])
+        qm.queue_add_random(1)
+        heard = []
+        for name in ("queue_update", "now_playing_update", "notification"):
+            events.on(name, lambda *args, name=name: heard.append(name))
+
+        qm.reroll(qm.queue[0]["file"])
+
+        assert heard == ["queue_update", "now_playing_update"]
+
+    def test_the_well_known_list_is_read_with_the_queue_lock_free(self, preferences, events):
+        free = []
+
+        def read():
+            got = []
+
+            def probe():
+                if qm.lock.acquire(timeout=0.2):
+                    got.append(True)
+                    qm.lock.release()
+
+            thread = threading.Thread(target=probe)
+            thread.start()
+            thread.join()
+            free.append(bool(got))
+            return ["/songs/a---aaa.mp4", "/songs/b---bbb.mp4"]
+
+        qm = QueueManager(
+            preferences=preferences,
+            events=events,
+            get_well_known_songs=read,
+            get_guests=lambda: ["Alice"],
+        )
+        qm.queue_add_random(1)
+        free.clear()
+
+        qm.reroll(qm.queue[0]["file"])
+
+        assert free == [True]
 
 
 class TestQueueManagerHelpers:
@@ -1025,7 +1511,6 @@ class TestQueueManagerHelpers:
             events=events,
             get_now_playing_user=lambda: None,
             filename_from_path=extract_title,
-            get_available_songs=lambda: [],
         )
 
         assert qm.is_user_limited("Pikaraoke") is False
@@ -1039,7 +1524,6 @@ class TestQueueManagerHelpers:
             events=events,
             get_now_playing_user=lambda: None,
             filename_from_path=extract_title,
-            get_available_songs=lambda: [],
         )
 
         qm.enqueue("/songs/song1---abc.mp4", "LimitedUser")
@@ -1056,7 +1540,6 @@ class TestQueueManagerHelpers:
             events=events,
             get_now_playing_user=lambda: "LimitedUser",
             filename_from_path=extract_title,
-            get_available_songs=lambda: [],
         )
 
         qm.enqueue("/songs/song1---abc.mp4", "LimitedUser")
@@ -1102,8 +1585,8 @@ class TestQueueManagerRenameUser:
         queue_manager.enqueue("/songs/song1---abc.mp4", "Mike")
         queue_manager.rename_user("Mike", "Michael")
 
-        assert queue_manager.toggle_pause_user("Mike") is False
-        assert queue_manager.toggle_pause_user("Michael") is True
+        assert queue_manager.set_paused_user("Mike", True) is False
+        assert queue_manager.set_paused_user("Michael", True) is True
         assert queue_manager.queue[0]["paused"] is True
 
     def test_it_reports_whether_any_song_moved(self, queue_manager):

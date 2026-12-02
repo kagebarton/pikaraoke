@@ -40,7 +40,13 @@ def mock_mpv():
     mpv.play = MagicMock()
     mpv.stop = MagicMock()
     mpv.seek = MagicMock()
-    mpv.toggle_pause = MagicMock()
+
+    def set_paused(paused):
+        changed = mpv.is_paused != paused
+        mpv.is_paused = paused
+        return changed
+
+    mpv.set_paused = MagicMock(side_effect=set_paused)
     mpv.set_pitch = MagicMock()
     mpv.set_subtitle_delay = MagicMock()
     mpv.restart = MagicMock()
@@ -470,7 +476,7 @@ class TestPlaybackControllerPause:
 
     @patch("flask_babel._", side_effect=lambda x: x)
     def test_pause_when_playing(self, mock_gettext, test_prefs, mock_mpv):
-        """Test pause toggles pause state."""
+        """Test pause pauses the song."""
         events = EventSystem()
         filename_fn = lambda x, remove_youtube_id=True: x
 
@@ -478,18 +484,32 @@ class TestPlaybackControllerPause:
         pc.is_playing = True
         mock_mpv.is_paused = False
 
-        result = pc.pause()
+        result = pc.set_paused(True)
 
         assert result is True
-        mock_mpv.toggle_pause.assert_called_once()
+        mock_mpv.set_paused.assert_called_once_with(True)
+
+    def test_a_pause_for_a_paused_song_is_a_no_op(self, test_prefs, mock_mpv):
+        """Regression: a timed-out Pause tapped again toggled playback back on."""
+        events = EventSystem()
+        pushed: list[bool] = []
+        events.on("now_playing_update", lambda: pushed.append(True))
+        pc = PlaybackController(test_prefs, events, lambda x, **kw: x, mock_mpv)
+        pc.is_playing = True
+
+        pc.set_paused(True)
+        pc.set_paused(True)
+
+        assert mock_mpv.is_paused is True
+        assert len(pushed) == 1
 
     def test_a_pause_or_resume_draws_a_frame_at_once(self, test_prefs, mock_mpv):
         """Paused, the overlay idles; an end fade must not wait out that idle on resume."""
         pc = PlaybackController(test_prefs, EventSystem(), lambda x, **kw: x, mock_mpv)
         pc.is_playing = True
 
-        pc.pause()
-        pc.pause()
+        pc.set_paused(True)
+        pc.set_paused(False)
 
         assert mock_mpv.tick_overlays.call_count == 2
 
@@ -510,20 +530,16 @@ class TestPlaybackControllerPause:
         events.on("now_playing_update", lambda: pushed.append(pc.get_now_playing()["is_paused"]))
         pc.is_playing = True
 
-        def toggle():
-            mock_mpv.is_paused = not mock_mpv.is_paused
-
         def restart():
             mock_mpv.is_paused = False
 
-        mock_mpv.toggle_pause.side_effect = toggle
         mock_mpv.restart.side_effect = restart
 
-        pc.pause()
+        pc.set_paused(True)
         assert (pushed[-1], notes[-1].split(":")[0]) == (True, "Pause")
 
         pc.restart()
-        pc.pause()
+        pc.set_paused(True)
         assert (pushed[-1], notes[-1].split(":")[0]) == (True, "Pause")
 
     def test_pause_when_not_playing(self, test_prefs, mock_mpv):
@@ -533,7 +549,7 @@ class TestPlaybackControllerPause:
 
         pc = PlaybackController(test_prefs, events, filename_fn, mock_mpv)
 
-        result = pc.pause()
+        result = pc.set_paused(True)
 
         assert result is False
 
@@ -934,14 +950,12 @@ class TestPlayClockWiring:
         self.play(pc)
         clock.now += 10
 
-        mock_mpv.toggle_pause.side_effect = lambda: setattr(mock_mpv, "is_paused", True)
-        pc.pause()
+        pc.set_paused(True)
         clock.now += 60
 
         assert pc.timeline.snapshot().play_s == 10
 
-        mock_mpv.toggle_pause.side_effect = lambda: setattr(mock_mpv, "is_paused", False)
-        pc.pause()
+        pc.set_paused(False)
         clock.now += 5
 
         assert pc.timeline.snapshot().play_s == 15
@@ -949,8 +963,7 @@ class TestPlayClockWiring:
     @patch("flask_babel._", side_effect=lambda x: x)
     def test_a_pause_while_the_song_loads_holds_the_clock_at_zero(self, _, pc, mock_mpv, clock):
         def pause_mid_load(*args, **kwargs):
-            mock_mpv.toggle_pause.side_effect = lambda: setattr(mock_mpv, "is_paused", True)
-            pc.pause()  # is_playing is already set, so the phone's pause lands
+            pc.set_paused(True)  # is_playing is already set, so the phone's pause lands
 
         mock_mpv.is_paused = False
         mock_mpv.play.side_effect = pause_mid_load
@@ -959,8 +972,7 @@ class TestPlayClockWiring:
 
         assert pc.timeline.snapshot().play_s == 0
 
-        mock_mpv.toggle_pause.side_effect = lambda: setattr(mock_mpv, "is_paused", False)
-        pc.pause()
+        pc.set_paused(False)
         clock.now += 3
 
         assert pc.timeline.snapshot().play_s == 3

@@ -8,7 +8,8 @@ import pytest
 
 from pikaraoke.lib import overlay_manager
 from pikaraoke.lib.overlay_manager import OSD_ID, Animator, OverlayManager
-from pikaraoke.lib.tv.layer import Frame, Layer
+from pikaraoke.lib.tv.layer import STEP_S, Frame, Layer
+from pikaraoke.lib.tv.reels import REEL_FRAME_S
 from pikaraoke.lib.tv.state import NowSong, OverlayState, ScreenMode
 from pikaraoke.lib.tv.timeline import TimelineSnapshot
 
@@ -222,7 +223,7 @@ class TestStacking:
 class TestRenderFrame:
     def test_no_provider_draws_nothing(self):
         manager = OverlayManager(mock_mpv(), FakeClock())
-        assert manager.render_frame() is False
+        assert manager.render_frame() == overlay_manager._IDLE_S
         manager._mpv.osd_overlay.assert_not_called()
 
     def test_the_overlay_goes_out_as_one_string_on_one_id(self):
@@ -418,7 +419,7 @@ class TestCadence:
         for _ in range(10):
             results.append(manager.render_frame())
             clock.advance(0.05)
-        assert results == [True] * 7 + [False] * 3
+        assert results == [STEP_S] * 7 + [overlay_manager._IDLE_S] * 3
 
     def test_a_frame_that_animates_on_its_own_keeps_the_fast_cadence(self, monkeypatch):
         clock = FakeClock()
@@ -428,8 +429,22 @@ class TestCadence:
             "compute_layers",
             lambda s: Frame((layer("a", fade_s=0),), animating=True),
         )
-        assert manager.render_frame() is True
-        assert manager.render_frame() is True
+        assert manager.render_frame() == STEP_S
+        assert manager.render_frame() == STEP_S
+
+    def test_spinning_reels_get_frames_faster_than_the_fades(self, monkeypatch):
+        clock = FakeClock()
+        manager, mpv = manager_for(state, clock)
+        mpv.osd_overlay.side_effect = lambda *args: clock.advance(0.01) or True
+        texts = iter(("one", "two"))
+        monkeypatch.setattr(
+            overlay_manager,
+            "compute_layers",
+            lambda s: Frame(
+                (layer("a", fade_s=0, text=next(texts)),), animating=True, spinning=True
+            ),
+        )
+        assert manager.render_frame() == pytest.approx(REEL_FRAME_S - 0.01)  # less its own cost
 
 
 class TestQr:

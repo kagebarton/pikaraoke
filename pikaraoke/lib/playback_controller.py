@@ -372,26 +372,26 @@ class PlaybackController:
             if self.timeline.is_ending(token):
                 self._end_song(reason="skip")
 
-    def pause(self) -> bool:
-        """Toggle pause state of the current song.
+    def set_paused(self, paused: bool) -> bool:
+        """Pause or resume the current song; asking for the state it is in changes nothing.
 
         Returns:
-            True if successful, False if nothing playing.
+            True if a song is playing, False if nothing is.
         """
-        if self.is_playing:
-            self.mpv.toggle_pause()
-            if self.is_paused:
-                self.timeline.paused()
-                self.events.emit("notification", _("Pause: %s") % self.now_playing, "info")
-            else:
-                self.timeline.resumed()
-                self.events.emit("notification", _("Resume: %s") % self.now_playing, "info")
-            self.mpv.tick_overlays()  # an end fade runs on at once, not at the next idle frame
-            self.events.emit("now_playing_update")
-            return True
-        else:
+        if not self.is_playing:
             logging.warning("Tried to pause, but no file is playing!")
             return False
+        if not self.mpv.set_paused(paused):
+            return True
+        if paused:
+            self.timeline.paused()
+            self.events.emit("notification", _("Pause: %s") % self.now_playing, "info")
+        else:
+            self.timeline.resumed()
+            self.events.emit("notification", _("Resume: %s") % self.now_playing, "info")
+        self.mpv.tick_overlays()  # an end fade runs on at once, not at the next idle frame
+        self.events.emit("now_playing_update")
+        return True
 
     def get_now_playing(self) -> dict[str, str | int | float | bool | None]:
         """Get the current playback state.

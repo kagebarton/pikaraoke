@@ -5,10 +5,12 @@ from unittest.mock import MagicMock
 import pytest
 
 from pikaraoke.lib.events import EventSystem
+from pikaraoke.lib.popularity import well_known
 from pikaraoke.lib.preference_manager import PreferenceManager
 from pikaraoke.lib.queue_manager import QueueManager
 from pikaraoke.lib.singers import SingerRegistry
 from pikaraoke.lib.song_manager import SongManager
+from pikaraoke.lib.tv.queue_view import RevealCache
 from pikaraoke.lib.tv.timeline import TvTimeline
 
 
@@ -34,9 +36,9 @@ class MockPlaybackController:
             return True
         return False
 
-    def pause(self) -> bool:
+    def set_paused(self, paused: bool) -> bool:
         if self.is_playing:
-            self.is_paused = not self.is_paused
+            self.is_paused = paused
             return True
         return False
 
@@ -120,6 +122,8 @@ class MockKaraoke:
         self.subtitle_delay = 0
         self.temp_dir = ""
         self.processing_manager = MagicMock()
+        # What the database's view counts hold
+        self.view_counts: dict[str, int] = {}
 
         # Set preferences that differ from defaults
         self.preferences.set("enable_fair_queue", True)
@@ -134,12 +138,19 @@ class MockKaraoke:
         self.events.on("skip_requested", lambda: self.playback_controller.skip(False))
 
         # Initialize queue manager
+        self._reveals = RevealCache()
         self.queue_manager = QueueManager(
             preferences=self.preferences,
             events=self.events,
             get_now_playing_user=lambda: self.playback_controller.now_playing_user,
+            get_now_playing_file=lambda: self.playback_controller.now_playing_filename,
             filename_from_path=SongManager.filename_from_path,
-            get_available_songs=lambda: self.song_manager.songs,
+            get_well_known_songs=lambda: well_known(
+                self.song_manager.songs,
+                self.view_counts,
+                self.preferences.get_number("random_min_views", 0, float("inf")),
+            ),
+            get_guests=lambda: self.singers.names(),
         )
         self.singers = SingerRegistry(self.preferences, on_rename=self._refuse_rename)
 
@@ -220,4 +231,8 @@ def mock_karaoke_with_songs(tmp_path):
         "/songs/Band - Hit Song---mno345.mp4",
     ]
     k.song_manager = MockSongManager(songs)
+    # From the biggest to exactly the default floor (100M); 1B takes the first two
+    k.view_counts = dict(
+        zip(songs, [1_500_000_000, 1_000_000_000, 400_000_000, 150_000_000, 100_000_000])
+    )
     return k

@@ -79,8 +79,7 @@ window.queuePageState = {
   nowPlaying: null,
   fetchSeq: 0,
   latestFetch: null,
-  forceDraw: false,
-  brbBusy: false
+  forceDraw: false
 };
 
 // Ensure global socket exists
@@ -140,7 +139,8 @@ function generateQueueRow(e, index, place, me) {
     side = '<button type="button" class="button sr-text-btn sr-dismiss">' + T.dismiss + '</button>';
   } else if (isAdmin) {
     side = '<button type="button" class="button sr-btn sr-gear" aria-label="' + T.options + '"><i class="icon icon-cog"></i></button>';
-  } else if (mine) {
+  } else if (mine && !e.masked) {
+    // A masked row's path holds its title, so the guest it was dealt to cannot remove it
     side = '<button type="button" class="button sr-btn is-delete sr-del" aria-label="' + T.remove + '"><i class="icon icon-trash-empty"></i></button>';
   } else {
     side = '<span class="sr-btn-gap"></span>';
@@ -169,7 +169,8 @@ function renderBrb(queue, me) {
   var allPaused = own.length > 0 && own.every(function(e) { return e.paused; });
   $('#queue-brb').toggleClass('is-hidden', own.length === 0);
   $('#queue-page').toggleClass('has-brb', own.length > 0);
-  $('#queue-brb-btn').toggleClass('is-primary', allPaused)
+  // The button asks for what its label says, so two taps before the redraw ask for the same state
+  $('#queue-brb-btn').data('pauseNext', !allPaused).toggleClass('is-primary', allPaused)
     .find('i').attr('class', allPaused ? 'icon icon-play' : 'icon icon-pause');
   $('#queue-brb-label').text(allPaused ? T.brbBack : T.brb);
 }
@@ -320,6 +321,8 @@ window.openSongOptions = function(index) {
   $('#opt-up, #opt-top').toggle(index > 0);
   $('#opt-down, #opt-bottom').toggle(index < queue.length - 1);
   $('#opt-pause-label').text(e.paused ? T.unpause : T.pause);
+  // Only a random pick can be swapped for another song
+  $('#opt-reroll').toggle(!!e.random_pick);
 
   $('#song-options-modal').addClass('is-active');
 };
@@ -331,7 +334,16 @@ window.closeSongOptions = function() {
 window.executeQueueAction = function(action) {
   var file = window.currentSongOptions.file;
   window.highlightAfterRefresh = file;
-  window.queueEdit(file, action);
+  var request = window.queueEdit(file, action);
+  if (action === 'reroll') {
+    // A swap redraws the row from queue_update; only a refusal needs saying
+    request.done(function(response) {
+      var result = JSON.parse(response);
+      if (!result.success) {
+        showNotification(result.message, 'is-warning');
+      }
+    });
+  }
   window.closeSongOptions();
 };
 
@@ -377,19 +389,14 @@ window.confirmRemove = function() {
 
 // The guest's BRB button
 window.toggleBrb = function() {
-  // A second tap while the first is out would put the songs back
-  if (window.queuePageState.brbBusy) return;
-  window.queuePageState.brbBusy = true;
-  $.post(URLS.userPause, { user: getUserCookie() }).done(function(resp) {
+  var paused = $('#queue-brb-btn').data('pauseNext');
+  $.post(URLS.userPause, { user: getUserCookie(), paused: paused }).done(function(resp) {
     var result = JSON.parse(resp);
     if (!result.success) console.error('User queue action failed:', result.error);
   }).fail(function(xhr) {
     console.error('User queue action request failed', xhr.status);
   }).always(function() {
-    // Hold the button until a queue fetched after the tap is on screen, so its label is true
-    window.queuePage_getQueue().always(function() {
-      window.queuePageState.brbBusy = false;
-    });
+    window.queuePage_getQueue();
   });
 };
 
@@ -420,7 +427,8 @@ window.closeNowPlayingOptions = function() {
 
 // Execute playback action and close modal
 window.executePlaybackAction = function(action) {
-  $.get('/' + action);
+  var np = window.queuePageState.nowPlaying;
+  $.get(action === 'pause' ? '/pause/' + (np && np.is_paused ? 0 : 1) : '/' + action);
   window.closeNowPlayingOptions();
 };
 
@@ -496,6 +504,8 @@ $(function() {
         <input id="randomNumberInput" class="input" pattern="\d*" maxlength="2" value="3" min="1" max="99" />
       </label>
     </div>
+    {# MSG: Admin button on the Queue page that lets the waiting random songs start playing #}
+    <a class="button is-info start-random" href="#">{% trans %}Start the random songs{% endtrans %}</a>
     <a class="button qp-clear confirm-clear" href="/queue/edit?action=clear">{% trans %}Clear the whole queue{% endtrans %}</a>
   </div>
   {% endif %}
@@ -529,6 +539,11 @@ $(function() {
         <a id="opt-pause" class="panel-block py-3" href="#" onclick="executeQueueAction('pause'); return false;">
           <span class="icon mr-2"><i class="icon-pause"></i></span>
           <span id="opt-pause-label">{% trans %}Pause{% endtrans %}</span>
+        </a>
+        <a id="opt-reroll" class="panel-block py-3" href="#" onclick="executeQueueAction('reroll'); return false;">
+          <span class="icon mr-2"><i class="icon-exchange"></i></span>
+          {# MSG: Admin's song menu item that swaps a random pick for another well-known song #}
+          {% trans %}Re-roll{% endtrans %}
         </a>
         <a id="opt-delete" class="panel-block py-3 has-text-danger" href="#" onclick="openRemoveFromMenu(); return false;">
             <span class="icon mr-2"><i class="icon-trash-empty"></i></span>

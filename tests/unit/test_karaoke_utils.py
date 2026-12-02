@@ -1,5 +1,7 @@
 """Unit tests for Karaoke utility methods."""
 
+import pytest
+
 
 class TestConvertPreferenceValue:
     """Tests for the _convert_value method (now in PreferenceManager)."""
@@ -130,6 +132,38 @@ class TestGetNowPlaying:
         assert result["up_next"] == "Next Song"
         assert result["next_user"] == "NextUser"
 
+    @pytest.mark.parametrize(
+        "hide,up_next,next_user",
+        [
+            ("show", "Queen - Don't Stop Me Now", "Alice"),
+            ("song", "????? ????? ???? ?? ???", "Alice"),
+            ("song_and_singer", "????? ????? ???? ?? ???", "?????"),
+        ],
+    )
+    def test_get_now_playing_masks_a_hidden_random_pick_for_every_viewer(
+        self, mock_karaoke, hide, up_next, next_user
+    ):
+        mock_karaoke.preferences.set("random_hide", hide)
+        mock_karaoke.queue_manager.enqueue(
+            "/songs/x---xxxxxxxxxxx.mp4",
+            "Alice",
+            title="Queen - Don't Stop Me Now",
+            random_pick=True,
+        )
+        mock_karaoke.queue_manager.start_random()
+
+        result = mock_karaoke.get_now_playing()
+
+        assert (result["up_next"], result["next_user"]) == (up_next, next_user)
+
+    def test_get_now_playing_leaves_a_song_somebody_chose_alone_in_every_mode(self, mock_karaoke):
+        mock_karaoke.preferences.set("random_hide", "song_and_singer")
+        mock_karaoke.queue_manager.enqueue("/songs/Next Song---dQw4w9WgXcQ.mp4", "NextUser")
+
+        result = mock_karaoke.get_now_playing()
+
+        assert (result["up_next"], result["next_user"]) == ("Next Song", "NextUser")
+
     def test_get_now_playing_up_next_is_the_song_that_will_play(self, mock_karaoke):
         """A held song's turn goes to its singer's ready song, and up next names that song."""
         qm = mock_karaoke.queue_manager
@@ -201,7 +235,7 @@ class TestResetNowPlaying:
 
 
 class TestPause:
-    """Tests for the pause method."""
+    """Tests for the set_paused method."""
 
     def test_pause_when_playing(self, mock_karaoke):
         """Test pausing when a song is playing."""
@@ -210,7 +244,7 @@ class TestPause:
         pc.is_paused = False
         pc.now_playing = "Test Song"
 
-        result = pc.pause()
+        result = pc.set_paused(True)
 
         assert result is True
         assert pc.is_paused is True
@@ -222,7 +256,7 @@ class TestPause:
         pc.is_paused = True
         pc.now_playing = "Test Song"
 
-        result = pc.pause()
+        result = pc.set_paused(False)
 
         assert result is True
         assert pc.is_paused is False
@@ -231,7 +265,7 @@ class TestPause:
         """Test pause returns False when nothing is playing."""
         mock_karaoke.playback_controller.is_playing = False
 
-        result = mock_karaoke.playback_controller.pause()
+        result = mock_karaoke.playback_controller.set_paused(True)
 
         assert result is False
 

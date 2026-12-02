@@ -22,6 +22,7 @@ from pikaraoke.routes.queue import queue_bp
 def app():
     """Create a Flask app for testing."""
     test_app = Flask(__name__)
+    test_app.config["ADMIN_PASSWORD"] = None  # no password: every request is the admin's
     test_app.register_blueprint(queue_bp)
     return test_app
 
@@ -156,7 +157,6 @@ class TestQueueEditSocketUpdates:
             events=events,
             get_now_playing_user=lambda: None,
             filename_from_path=lambda path, *args: path.split("/")[-1],
-            get_available_songs=lambda: [],
         )
 
         queue_updates = []
@@ -314,7 +314,6 @@ class TestUserQueueEndpoints:
             events=events,
             get_now_playing_user=lambda: None,
             filename_from_path=lambda path, *args: path.split("/")[-1],
-            get_available_songs=lambda: [],
         )
 
         mock_karaoke = MagicMock()
@@ -362,19 +361,33 @@ class TestUserQueueEndpoints:
 
     @patch("pikaraoke.routes.queue.get_karaoke_instance")
     def test_user_pause_own_song_succeeds(self, mock_get_instance, client_with_session, queue_env):
-        """Pausing takes the singer only, no song: it toggles all of that user's songs."""
+        """Pausing takes the singer and the state, no song: it sets all of that user's songs."""
         qm, mock_karaoke = queue_env
         qm.enqueue("/songs/song1---abc.mp4", "User1")
         mock_get_instance.return_value = mock_karaoke
 
         response = client_with_session.post(
             "/queue/user/pause",
-            data={"user": "User1"},
+            data={"user": "User1", "paused": "true"},
         )
 
         assert response.status_code == 200
         data = json.loads(response.data)
         assert data["success"] is True
+        assert qm.queue[0]["paused"] is True
+
+    @patch("pikaraoke.routes.queue.get_karaoke_instance")
+    def test_a_second_pause_tap_keeps_the_songs_paused(
+        self, mock_get_instance, client_with_session, queue_env
+    ):
+        """Two taps on the same label ask for the same state, so the second undoes nothing."""
+        qm, mock_karaoke = queue_env
+        qm.enqueue("/songs/song1---abc.mp4", "User1")
+        mock_get_instance.return_value = mock_karaoke
+
+        for _ in range(2):
+            client_with_session.post("/queue/user/pause", data={"user": "User1", "paused": "true"})
+
         assert qm.queue[0]["paused"] is True
 
     @patch("pikaraoke.routes.queue.get_karaoke_instance")
@@ -389,7 +402,7 @@ class TestUserQueueEndpoints:
         # User2 has no songs — returns success=False but does not touch User1's songs
         response = client_with_session.post(
             "/queue/user/pause",
-            data={"user": "User2"},
+            data={"user": "User2", "paused": "true"},
         )
 
         assert response.status_code == 200
@@ -409,13 +422,317 @@ class TestUserQueueEndpoints:
 
         response = client_with_session.post(
             "/queue/user/pause",
-            data={"user": "User1"},
+            data={"user": "User1", "paused": "false"},
         )
 
         assert response.status_code == 200
         data = json.loads(response.data)
         assert data["success"] is True
         assert qm.queue[0]["paused"] is False
+
+
+class TestStartRandomRoute:
+    """POST /queue/random/start releases the waiting random songs, for the admin only."""
+
+    @pytest.fixture
+    def env(self, tmp_path):
+        qm = QueueManager(
+            preferences=PreferenceManager(config_file_path=str(tmp_path / "config.ini")),
+            events=EventSystem(),
+            get_well_known_songs=lambda: ["/songs/a---aaa.mp4", "/songs/b---bbb.mp4"],
+            get_guests=lambda: ["Alice"],
+        )
+        qm.queue_add_random(2)
+        karaoke = MagicMock()
+        karaoke.queue_manager = qm
+        return qm, karaoke
+
+    @patch("pikaraoke.routes.queue.is_admin", return_value=False)
+    @patch("pikaraoke.routes.queue.get_karaoke_instance")
+    def test_a_guest_cannot_start_the_songs(self, mock_get_instance, mock_is_admin, client, env):
+        qm, karaoke = env
+        mock_get_instance.return_value = karaoke
+
+        response = client.post("/queue/random/start")
+
+        assert response.status_code == 403
+        assert json.loads(response.data)["success"] is False
+        assert all(item["paused"] for item in qm.queue)
+
+    @patch("pikaraoke.routes.queue.is_admin", return_value=True)
+    @patch("pikaraoke.routes.queue.get_karaoke_instance")
+    def test_the_admin_gets_the_count_and_a_second_press_finds_none(
+        self, mock_get_instance, mock_is_admin, client, env
+    ):
+        qm, karaoke = env
+        mock_get_instance.return_value = karaoke
+
+        first = client.post("/queue/random/start")
+        second = client.post("/queue/random/start")
+
+        assert json.loads(first.data) == {"success": True, "count": 2}
+        assert json.loads(second.data) == {"success": False, "count": 0}
+        assert not any(item["paused"] for item in qm.queue)
+
+
+class TestGetQueueMasks:
+    """GET /get_queue sends guests the mask of a hidden random pick, never its title."""
+
+    REAL = "Queen - Don't Stop Me Now"
+
+    @pytest.fixture
+    def env(self, tmp_path):
+        preferences = PreferenceManager(config_file_path=str(tmp_path / "config.ini"))
+        qm = QueueManager(preferences=preferences, events=EventSystem())
+        qm.enqueue("/songs/own---own.mp4", "Alice", title="Bob Dylan - Hurricane")
+        qm.enqueue(
+            f"/songs/{self.REAL}---HgzGwKwLmgM.mp4", "Bob", title=self.REAL, random_pick=True
+        )
+        karaoke = MagicMock()
+        karaoke.queue_manager = qm
+        karaoke.preferences = preferences
+        return preferences, karaoke
+
+    def get(self, client, karaoke, hide, admin):
+        karaoke.preferences.set("random_hide", hide)
+        with (
+            patch("pikaraoke.routes.queue.get_karaoke_instance", return_value=karaoke),
+            patch("pikaraoke.routes.queue.is_admin", return_value=admin),
+        ):
+            response = client.get("/get_queue")
+        return response.get_data(as_text=True), json.loads(response.data)
+
+    def test_a_guest_in_hide_song_gets_the_mask_and_the_real_singer(self, client, env):
+        _, karaoke = env
+
+        text, rows = self.get(client, karaoke, "song", admin=False)
+
+        pick = rows[1]
+        assert pick["title"] == pick["song"] == "????? ????? ???? ?? ???"
+        assert pick["artist"] == "" and pick["file"] == "" and pick["masked"] is True
+        assert pick["user"] == "Bob"
+        assert "Stop Me Now" not in text and "HgzGwKwLmgM" not in text
+
+    def test_in_hide_song_and_singer_the_singer_is_masked_too(self, client, env):
+        _, karaoke = env
+
+        _, rows = self.get(client, karaoke, "song_and_singer", admin=False)
+
+        assert rows[1]["user"] == "?????"
+
+    def test_the_admin_gets_the_real_rows_with_the_mark(self, client, env):
+        _, karaoke = env
+
+        _, rows = self.get(client, karaoke, "song_and_singer", admin=True)
+
+        assert (rows[1]["title"], rows[1]["user"], rows[1]["random_pick"]) == (
+            self.REAL,
+            "Bob",
+            True,
+        )
+        assert "masked" not in rows[1]
+
+    @pytest.mark.parametrize("hide", ["show", "song", "song_and_singer"])
+    def test_a_song_somebody_chose_is_always_as_it_is(self, client, env, hide):
+        _, karaoke = env
+
+        _, rows = self.get(client, karaoke, hide, admin=False)
+
+        assert (rows[0]["title"], rows[0]["artist"], rows[0]["song"]) == (
+            "Bob Dylan - Hurricane",
+            "Bob Dylan",
+            "Hurricane",
+        )
+        assert rows[0]["file"] == "/songs/own---own.mp4"
+
+    def test_in_show_every_row_is_real(self, client, env):
+        _, karaoke = env
+
+        _, rows = self.get(client, karaoke, "show", admin=False)
+
+        assert rows[1]["title"] == self.REAL and rows[1]["file"] != ""
+
+
+class TestAddRandomRoute:
+    """GET /queue/addrandom answers the button's background call with its message."""
+
+    AJAX = {"X-Requested-With": "XMLHttpRequest"}
+
+    @pytest.fixture
+    def app(self):
+        """The route translates and flashes its messages."""
+        test_app = Flask(__name__)
+        test_app.secret_key = "test"
+        Babel(test_app)
+        test_app.register_blueprint(queue_bp)
+        return test_app
+
+    @pytest.fixture
+    def env(self, tmp_path):
+        qm = QueueManager(
+            preferences=PreferenceManager(config_file_path=str(tmp_path / "config.ini")),
+            events=EventSystem(),
+            get_well_known_songs=lambda: ["/songs/a---aaa.mp4", "/songs/b---bbb.mp4"],
+            get_guests=lambda: ["Alice"],
+        )
+        karaoke = MagicMock()
+        karaoke.queue_manager = qm
+        return qm, karaoke
+
+    @patch("pikaraoke.routes.queue.broadcast_event")
+    @patch("pikaraoke.routes.queue.is_admin", return_value=True)
+    @patch("pikaraoke.routes.queue.get_karaoke_instance")
+    def test_an_ajax_press_gets_the_message(
+        self, mock_get_instance, mock_is_admin, mock_broadcast, client, env
+    ):
+        qm, karaoke = env
+        mock_get_instance.return_value = karaoke
+
+        response = client.get("/queue/addrandom/2", headers=self.AJAX)
+
+        assert response.status_code == 200
+        assert json.loads(response.data) == {"success": True, "message": "Added 2 random tracks"}
+
+    @patch("pikaraoke.routes.queue.broadcast_event")
+    @patch("pikaraoke.routes.queue.is_admin", return_value=True)
+    @patch("pikaraoke.routes.queue.get_karaoke_instance")
+    def test_too_few_songs_says_so(
+        self, mock_get_instance, mock_is_admin, mock_broadcast, client, env
+    ):
+        qm, karaoke = env
+        mock_get_instance.return_value = karaoke
+
+        response = client.get("/queue/addrandom/3", headers=self.AJAX)
+
+        assert json.loads(response.data) == {"success": False, "message": "Ran out of songs!"}
+        assert len(qm.queue) == 2
+
+    @patch("pikaraoke.routes.queue.broadcast_event")
+    @patch("pikaraoke.routes.queue.is_admin", return_value=True)
+    @patch("pikaraoke.routes.queue.get_karaoke_instance")
+    def test_a_plain_get_still_redirects(
+        self, mock_get_instance, mock_is_admin, mock_broadcast, client, env
+    ):
+        qm, karaoke = env
+        mock_get_instance.return_value = karaoke
+
+        response = client.get("/queue/addrandom/2")
+
+        assert response.status_code == 302
+        assert len(qm.queue) == 2
+
+    @patch("pikaraoke.routes.queue.is_admin", return_value=False)
+    @patch("pikaraoke.routes.queue.get_karaoke_instance")
+    def test_a_guests_ajax_press_gets_403_and_adds_nothing(
+        self, mock_get_instance, mock_is_admin, client, env
+    ):
+        qm, karaoke = env
+        mock_get_instance.return_value = karaoke
+
+        response = client.get("/queue/addrandom/2", headers=self.AJAX)
+
+        assert response.status_code == 403
+        assert json.loads(response.data)["success"] is False
+        assert qm.queue == []
+
+
+class TestRerollRoute:
+    """GET /queue/edit?action=reroll swaps a random pick, for the admin only."""
+
+    AJAX = {"X-Requested-With": "XMLHttpRequest"}
+
+    @pytest.fixture
+    def app(self):
+        """The route translates its messages."""
+        test_app = Flask(__name__)
+        Babel(test_app)
+        test_app.register_blueprint(queue_bp)
+        return test_app
+
+    @pytest.fixture
+    def env(self, tmp_path):
+        qm = QueueManager(
+            preferences=PreferenceManager(config_file_path=str(tmp_path / "config.ini")),
+            events=EventSystem(),
+            filename_from_path=lambda path, _title=True: path.split("/")[-1].split("---")[0],
+            get_well_known_songs=lambda: [f"/songs/s{n}---{n:03d}.mp4" for n in range(2)],
+            get_guests=lambda: ["Alice"],
+        )
+        karaoke = MagicMock()
+        karaoke.queue_manager = qm
+        karaoke.song_manager.filename_from_path = lambda path: path.split("/")[-1].split("---")[0]
+        return qm, karaoke
+
+    def reroll(self, client, qm):
+        return client.get(
+            f"/queue/edit?action=reroll&song={quote(qm.queue[0]['file'])}", headers=self.AJAX
+        )
+
+    @patch("pikaraoke.routes.queue.is_admin", return_value=True)
+    @patch("pikaraoke.routes.queue.get_karaoke_instance")
+    def test_the_admin_gets_success_and_the_old_title(
+        self, mock_get_instance, mock_is_admin, client, env
+    ):
+        qm, karaoke = env
+        mock_get_instance.return_value = karaoke
+        qm.queue_add_random(1)
+        old = qm.queue[0]["file"]
+        old_title = old.split("/")[-1].split("---")[0]
+
+        response = self.reroll(client, qm)
+
+        assert json.loads(response.data) == {"success": True, "message": f"Re-rolled: {old_title}"}
+        assert qm.queue[0]["file"] != old
+
+    @patch("pikaraoke.routes.queue.is_admin", return_value=True)
+    @patch("pikaraoke.routes.queue.get_karaoke_instance")
+    def test_with_nothing_left_it_says_so_and_keeps_the_song(
+        self, mock_get_instance, mock_is_admin, client, env
+    ):
+        qm, karaoke = env
+        mock_get_instance.return_value = karaoke
+        qm.queue_add_random(2)
+        old = qm.queue[0]["file"]
+        old_title = old.split("/")[-1].split("---")[0]
+
+        response = self.reroll(client, qm)
+
+        assert json.loads(response.data) == {
+            "success": False,
+            "message": f"No more songs to re-roll to, kept: {old_title}",
+        }
+        assert qm.queue[0]["file"] == old
+
+    @patch("pikaraoke.routes.queue.is_admin", return_value=True)
+    @patch("pikaraoke.routes.queue.get_karaoke_instance")
+    def test_a_pick_that_left_the_queue_says_so(
+        self, mock_get_instance, mock_is_admin, client, env
+    ):
+        """The song started between the admin opening its menu and tapping Re-roll."""
+        qm, karaoke = env
+        mock_get_instance.return_value = karaoke
+
+        response = client.get(
+            f"/queue/edit?action=reroll&song={quote('/songs/s0---000.mp4')}", headers=self.AJAX
+        )
+
+        assert json.loads(response.data) == {
+            "success": False,
+            "message": "No longer in the queue, not re-rolled: s0",
+        }
+
+    @patch("pikaraoke.routes.queue.is_admin", return_value=False)
+    @patch("pikaraoke.routes.queue.get_karaoke_instance")
+    def test_a_guest_gets_403(self, mock_get_instance, mock_is_admin, client, env):
+        qm, karaoke = env
+        mock_get_instance.return_value = karaoke
+        qm.queue_add_random(1)
+        old = qm.queue[0]["file"]
+
+        response = self.reroll(client, qm)
+
+        assert response.status_code == 403
+        assert qm.queue[0]["file"] == old
 
 
 class TestEnqueuePipelineGate:
@@ -477,6 +794,23 @@ class TestEnqueuePipelineGate:
 
         mock_karaoke.queue_hold.settle.assert_not_called()
 
+    @pytest.mark.parametrize("shown", [True, False])
+    @patch("pikaraoke.routes.queue.broadcast_event")
+    @patch("pikaraoke.routes.queue.get_karaoke_instance")
+    def test_a_refusal_says_whether_guests_see_the_song_queued(
+        self, mock_get_instance, mock_broadcast, client, shown
+    ):
+        mock_karaoke = MagicMock()
+        mock_karaoke.queue_hold.add_outcome.return_value = "ready"
+        mock_karaoke.song_manager.filename_from_path.return_value = "Test Song"
+        mock_karaoke.queue_manager.enqueue.return_value = [False, "No"]
+        mock_karaoke.queue_manager.shows_as_queued.return_value = shown
+        mock_get_instance.return_value = mock_karaoke
+
+        response = client.get("/enqueue?song=/songs/test.mp4&user=Alice")
+
+        assert json.loads(response.data)["already_queued"] is shown
+
     @patch("pikaraoke.routes.queue.broadcast_event")
     @patch("pikaraoke.routes.queue.get_karaoke_instance")
     def test_a_song_that_finishes_between_the_check_and_the_hold_is_released(
@@ -531,14 +865,14 @@ class TestEnqueuePipelineGate:
         mock_karaoke.song_manager.get_pipeline_state.return_value = "ready"
         mock_karaoke.queue_hold.add_outcome.return_value = "ready"
         mock_karaoke.song_manager.filename_from_path.return_value = "Test Song"
-        mock_karaoke.queue_manager.enqueue.return_value = True
+        mock_karaoke.queue_manager.enqueue.return_value = [True, "Song added"]
         mock_get_instance.return_value = mock_karaoke
 
         response = client.get("/enqueue?song=/songs/test.mp4&user=Alice")
 
         assert response.status_code == 200
         data = json.loads(response.data)
-        assert data["success"] is True
+        assert data["success"] == [True, "Song added"]
         mock_karaoke.queue_manager.enqueue.assert_called_once_with(
             "/songs/test.mp4", "Alice", waiting=None
         )
@@ -550,12 +884,12 @@ class TestEnqueuePipelineGate:
         mock_karaoke.song_manager.get_pipeline_state.return_value = "skipped"
         mock_karaoke.queue_hold.add_outcome.return_value = "ready"
         mock_karaoke.song_manager.filename_from_path.return_value = "Test Song"
-        mock_karaoke.queue_manager.enqueue.return_value = True
+        mock_karaoke.queue_manager.enqueue.return_value = [True, "Song added"]
         mock_get_instance.return_value = mock_karaoke
 
         response = client.get("/enqueue?song=/songs/test.mp4&user=Alice")
 
         assert response.status_code == 200
         data = json.loads(response.data)
-        assert data["success"] is True
+        assert data["success"] == [True, "Song added"]
         mock_karaoke.queue_manager.enqueue.assert_called_once()
