@@ -1247,6 +1247,46 @@ class TestQueueManagerRandomPick:
         assert gone not in [item["file"] for item in qm.queue]
 
 
+class TestToggleUserLeavesHiddenPicksAlone:
+    """With the singer hidden the guest was not told the pick exists, so their pause can't carry it."""
+
+    @staticmethod
+    def party(preferences, events, hide):
+        preferences.set("random_hide", hide)
+        qm = random_queue(preferences, events, songs=1, guests=["Alice"])
+        qm.enqueue("/songs/own---own.mp4", "Alice")
+        qm.queue_add_random(1)
+        return qm
+
+    def test_the_guests_own_song_pauses_and_unpauses_and_the_held_pick_stays(
+        self, preferences, events
+    ):
+        qm = self.party(preferences, events, "song_and_singer")
+        own, pick = qm.queue
+
+        assert qm.toggle_pause_user("Alice") is True
+        assert (own["paused"], pick["paused"], pick["held_random"]) == (True, True, True)
+
+        assert qm.toggle_pause_user("Alice") is True
+        assert (own["paused"], pick["paused"], pick["held_random"]) == (False, True, True)
+
+    def test_a_guest_with_only_a_hidden_pick_has_nothing_to_pause(self, preferences, events):
+        qm = self.party(preferences, events, "song_and_singer")
+        qm.queue_edit("/songs/own---own.mp4", "delete")
+
+        assert qm.toggle_pause_user("Alice") is False
+        assert qm.queue[0]["held_random"] is True
+
+    @pytest.mark.parametrize("hide", ["song", "show"])
+    def test_with_the_singer_shown_the_pick_flips_with_the_rest(self, preferences, events, hide):
+        qm = self.party(preferences, events, hide)
+        qm.start_random()
+
+        assert qm.toggle_pause_user("Alice") is True
+
+        assert [item["paused"] for item in qm.queue] == [True, True]
+
+
 class TestQueueManagerReroll:
     """Re-roll swaps a random pick for a song nobody has been dealt, in the same place."""
 

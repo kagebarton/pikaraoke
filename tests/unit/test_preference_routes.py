@@ -93,6 +93,31 @@ class TestChangePreferencesRefreshesTheTv:
         route_mocks["karaoke"].playback_controller.refresh_overlays.assert_not_called()
 
 
+class TestChangingTheHideSetting:
+    """Phones hold the old masks (or the real titles), so they fetch again; the TV redraws."""
+
+    def test_it_redraws_the_tv_tells_the_queue_page_and_sends_now_playing(
+        self, client, route_mocks
+    ):
+        k = route_mocks["karaoke"]
+        k.preferences.set.return_value = (True, "Success")
+
+        client.get("/change_preferences?pref=random_hide&val=song")
+
+        k.playback_controller.refresh_overlays.assert_called_once()
+        route_mocks["broadcast"].assert_any_call("queue_update")
+        k.update_now_playing_socket.assert_called_once()
+
+    def test_another_setting_leaves_them_alone(self, client, route_mocks):
+        k = route_mocks["karaoke"]
+        k.preferences.set.return_value = (True, "Success")
+
+        client.get("/change_preferences?pref=volume&val=0.5")
+
+        k.update_now_playing_socket.assert_not_called()
+        assert ("queue_update",) not in [c.args for c in route_mocks["broadcast"].call_args_list]
+
+
 class TestClearPreferencesBroadcast:
     """Tests that clear_preferences broadcasts Socket.IO events."""
 

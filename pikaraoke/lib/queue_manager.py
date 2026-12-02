@@ -17,6 +17,7 @@ from flask_babel import _
 
 from pikaraoke.lib.events import EventSystem
 from pikaraoke.lib.preference_manager import PreferenceManager
+from pikaraoke.lib.random_picks import hides_singer
 from pikaraoke.lib.singers import RESERVED_NAMES
 
 
@@ -436,9 +437,14 @@ class QueueManager:
         Pauses all if any are unpaused; unpauses all if all are paused. A failed
         song is left out of that check, since it cannot play either way, but is
         flipped with the rest, so a retry while its singer is away stays paused.
-        Returns False if the user has no song that can play in the queue.
+        Returns False if the user has no song that can play in the queue. A random pick whose
+        singer is hidden is left alone: its guest was not told it exists, so their pause must
+        not carry it. Only the admin pauses it.
         """
-        user_items = [item for item in self.queue if item["user"] == user]
+        mode = self._preferences.get_or_default("random_hide")
+        user_items = [
+            item for item in self.queue if item["user"] == user and not hides_singer(item, mode)
+        ]
         counted = [item for item in user_items if item.get("waiting") != "failed"]
         if not counted:
             logging.error(f"No queued songs found for user: {user}")

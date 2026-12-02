@@ -22,6 +22,7 @@ from pikaraoke.routes.queue import queue_bp
 def app():
     """Create a Flask app for testing."""
     test_app = Flask(__name__)
+    test_app.config["ADMIN_PASSWORD"] = None  # no password: every request is the admin's
     test_app.register_blueprint(queue_bp)
     return test_app
 
@@ -458,6 +459,84 @@ class TestStartRandomRoute:
         assert json.loads(first.data) == {"success": True, "count": 2}
         assert json.loads(second.data) == {"success": False, "count": 0}
         assert not any(item["paused"] for item in qm.queue)
+
+
+class TestGetQueueMasks:
+    """GET /get_queue sends guests the mask of a hidden random pick, never its title."""
+
+    REAL = "Queen - Don't Stop Me Now"
+
+    @pytest.fixture
+    def env(self, tmp_path):
+        preferences = PreferenceManager(config_file_path=str(tmp_path / "config.ini"))
+        qm = QueueManager(preferences=preferences, events=EventSystem())
+        qm.enqueue("/songs/own---own.mp4", "Alice", title="Bob Dylan - Hurricane")
+        qm.enqueue(
+            f"/songs/{self.REAL}---HgzGwKwLmgM.mp4", "Bob", title=self.REAL, random_pick=True
+        )
+        karaoke = MagicMock()
+        karaoke.queue_manager = qm
+        karaoke.preferences = preferences
+        return preferences, karaoke
+
+    def get(self, client, karaoke, hide, admin):
+        karaoke.preferences.set("random_hide", hide)
+        with (
+            patch("pikaraoke.routes.queue.get_karaoke_instance", return_value=karaoke),
+            patch("pikaraoke.routes.queue.is_admin", return_value=admin),
+        ):
+            response = client.get("/get_queue")
+        return response.get_data(as_text=True), json.loads(response.data)
+
+    def test_a_guest_in_hide_song_gets_the_mask_and_the_real_singer(self, client, env):
+        _, karaoke = env
+
+        text, rows = self.get(client, karaoke, "song", admin=False)
+
+        pick = rows[1]
+        assert pick["title"] == pick["song"] == "????? ????? ???? ?? ???"
+        assert pick["artist"] == "" and pick["file"] == "" and pick["masked"] is True
+        assert pick["user"] == "Bob"
+        assert "Stop Me Now" not in text and "HgzGwKwLmgM" not in text
+
+    def test_in_hide_song_and_singer_the_singer_is_masked_too(self, client, env):
+        _, karaoke = env
+
+        _, rows = self.get(client, karaoke, "song_and_singer", admin=False)
+
+        assert rows[1]["user"] == "?????"
+
+    def test_the_admin_gets_the_real_rows_with_the_mark(self, client, env):
+        _, karaoke = env
+
+        _, rows = self.get(client, karaoke, "song_and_singer", admin=True)
+
+        assert (rows[1]["title"], rows[1]["user"], rows[1]["random_pick"]) == (
+            self.REAL,
+            "Bob",
+            True,
+        )
+        assert "masked" not in rows[1]
+
+    @pytest.mark.parametrize("hide", ["show", "song", "song_and_singer"])
+    def test_a_song_somebody_chose_is_always_as_it_is(self, client, env, hide):
+        _, karaoke = env
+
+        _, rows = self.get(client, karaoke, hide, admin=False)
+
+        assert (rows[0]["title"], rows[0]["artist"], rows[0]["song"]) == (
+            "Bob Dylan - Hurricane",
+            "Bob Dylan",
+            "Hurricane",
+        )
+        assert rows[0]["file"] == "/songs/own---own.mp4"
+
+    def test_in_show_every_row_is_real(self, client, env):
+        _, karaoke = env
+
+        _, rows = self.get(client, karaoke, "show", admin=False)
+
+        assert rows[1]["title"] == self.REAL and rows[1]["file"] != ""
 
 
 class TestAddRandomRoute:

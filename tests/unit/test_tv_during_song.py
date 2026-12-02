@@ -6,7 +6,7 @@ import pytest
 
 from pikaraoke.lib.tv.during_song import Stage, during_song_layers, row_moving, stage
 from pikaraoke.lib.tv.layer import CANVAS_W, Z_SCREEN
-from pikaraoke.lib.tv.queue_view import NextSong, QueueView
+from pikaraoke.lib.tv.queue_view import NextSong, QueueView, Reveal
 from pikaraoke.lib.tv.screens import compute_layers
 from pikaraoke.lib.tv.state import NowSong, OverlayState, ScreenMode
 from pikaraoke.lib.tv.text_fit import ELLIPSIS, text_width
@@ -519,6 +519,11 @@ class TestUpNextCard:
         assert pos(event_with(card, "· ABBA"))[0] == approx(
             RIGHT - 596 + 19 + song_w + text_width(" ", 32, REGULAR)
         )
+
+    def test_a_hidden_pick_shows_the_masks_and_never_the_real_lines(self):
+        hidden = NextSong("b.mp4:Leo", "?????", "???? ?????", "", Reveal("Leo", "Africa", "Toto"))
+        card = layers_by_key(at(340, next_song=hidden))["upnext:b.mp4:Leo:under-compact"]
+        assert texts(card) == ["?????, you're up next", "???? ?????"]
 
     def test_a_song_with_no_artist_is_the_song_alone(self):
         other = NextSong("b.mp4:Leo", "Leo", "Africa", "")

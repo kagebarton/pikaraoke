@@ -71,7 +71,9 @@ class TestJoin:
             join(registry, "mike", SingerSettings(-1, 0.1, "karaoke"))
         assert registry.lookup(token) == ("Mike", KEY_TWO)
 
-    @pytest.mark.parametrize("name", ["Pikaraoke", "Randomizer", "randomizer", " PIKARAOKE"])
+    @pytest.mark.parametrize(
+        "name", ["Pikaraoke", "Randomizer", "randomizer", " PIKARAOKE", "?????"]
+    )
     def test_reserved_names_are_refused(self, registry, name):
         with pytest.raises(NameTaken):
             join(registry, name)

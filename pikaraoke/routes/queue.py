@@ -15,6 +15,7 @@ from pikaraoke.lib.current_app import (
     get_site_name,
     is_admin,
 )
+from pikaraoke.lib.random_picks import mask_item
 from pikaraoke.lib.song_manager import split_title
 
 _ = flask_babel.gettext
@@ -67,14 +68,20 @@ def queue():
 
 @queue_bp.route("/get_queue")
 def get_queue():
-    """Get the current song queue, each item with its title split into ``artist`` and ``song``."""
+    """Get the current song queue, each item with its title split into ``artist`` and ``song``.
+
+    A guest gets the hidden random picks masked; the admin gets the real rows.
+    """
     k = get_karaoke_instance()
+    hide = k.preferences.get_or_default("random_hide")
+    admin = is_admin()
     items = []
     # Worker threads change the queue and its items; copy them under its lock
     with k.queue_manager.lock:
         for item in k.queue_manager.queue:
-            artist, song = split_title(item["title"])
-            items.append({**item, "artist": artist, "song": song})
+            shown = item if admin else mask_item(item, hide)
+            artist, song = split_title(shown["title"])
+            items.append({**shown, "artist": artist, "song": song})
     return json.dumps(items)
 
 

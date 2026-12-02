@@ -14,8 +14,11 @@ from flask_babel import _
 
 from pikaraoke.lib.preference_manager import PreferenceManager
 
+# What stands in for a hidden random pick's singer. Reserved, so no guest can join under it and
+# find every hidden pick "theirs".
+SINGER_MASK = "?????"
 # Names the app uses for itself: never a guest, and never limited by the per-user song cap.
-RESERVED_NAMES = ("Pikaraoke", "Randomizer")
+RESERVED_NAMES = ("Pikaraoke", "Randomizer", SINGER_MASK)
 # Beyond this many semitones the pitch shift distorts the song.
 KEY_LIMIT = 3
 # The admin's live key change on Now Playing may go a full octave either way, past a guest's own.

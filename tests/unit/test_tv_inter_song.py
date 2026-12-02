@@ -13,6 +13,7 @@ from pikaraoke.lib.tv.queue_view import (
     NextSong,
     QueueRow,
     QueueView,
+    Reveal,
 )
 from pikaraoke.lib.tv.screens import compute_layers
 from pikaraoke.lib.tv.state import OverlayState, ScreenMode
@@ -200,6 +201,17 @@ class TestUpNext:
         song = "Bohemian Rhapsody (Live at Wembley Stadium, Remastered 2011) Extended Mix"
         layer = self.layer(QueueView(up_next=next_song(song=song)))
         assert pos(event_with(layer, "UP NEXT"))[1] >= 260
+
+
+class TestRevealedPick:
+    def test_the_column_shows_the_real_lines_and_none_is_masked(self):
+        hidden = NextSong(
+            "q1", "?????", "????? ????? ????", "", Reveal("Mina", "Radio Ga Ga", "Queen")
+        )
+        layer = screen_layers(QueueView(up_next=hidden))["inter:upnext:q1"]
+
+        assert texts(layer)[:4] == ["UP NEXT", "Mina", "Radio Ga Ga", "Queen"]
+        assert not any("?" in text for text in texts(layer))
 
 
 class TestCountdown:

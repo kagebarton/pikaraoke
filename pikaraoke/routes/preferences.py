@@ -26,6 +26,7 @@ _OVERLAY_PREFS = {
     "hide_clock",
     "overlay_scale",
     "overlay_margin",
+    "random_hide",
 }
 
 
@@ -42,6 +43,10 @@ def change_preferences(query):
             broadcast_event("preferences_update", {"key": preference, "value": val})
             if preference in _OVERLAY_PREFS:
                 k.playback_controller.refresh_overlays()
+            if preference == "random_hide":
+                # Open phones hold the old masks, or the real titles
+                broadcast_event("queue_update")
+                k.update_now_playing_socket()
             if preference == "audio_delay":
                 k.mpv_controller.set_audio_delay(float(val))
             if preference in ("subtitle_scale", "subtitle_pos_offset"):
