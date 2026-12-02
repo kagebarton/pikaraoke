@@ -12,6 +12,7 @@ from pikaraoke.lib.tv.queue_view import (
     QueueRow,
     QueueView,
     Reveal,
+    RevealCache,
     queue_view,
 )
 from pikaraoke.lib.tv.timeline import song_key
@@ -290,6 +291,36 @@ class TestReelNames:
         reveal = queue_view(queue, queue[0], "song_and_singer").up_next.reveal
 
         assert (reveal.artists, reveal.singers) == (("?????",), ("?????",))
+
+
+class TestRevealCache:
+    """The TV keeps the next pick's reveal from frame to frame."""
+
+    OTHER_POOL = ReelPool(artists=("ABBA",), songs=("Waterloo",), singers=("Zed",))
+
+    @staticmethod
+    def reveal(cache, queue, hide="song_and_singer", pool=POOL):
+        return queue_view(queue, queue[0], hide, pool, cache).up_next.reveal
+
+    def test_a_new_pool_mid_countdown_keeps_the_spinning_names(self):
+        cache, queue = RevealCache(), [pick("Mina", "Queen - Don't Stop Me Now")]
+        first = self.reveal(cache, queue)
+
+        assert self.reveal(cache, queue, pool=self.OTHER_POOL) is first
+
+    def test_another_song_next_gets_its_own_reveal(self):
+        cache = RevealCache()
+        self.reveal(cache, [pick("Mina", "Queen - Don't Stop Me Now")])
+
+        reveal = self.reveal(cache, [pick("Mina", "ABBA - Dancing Queen")])
+
+        assert (reveal.artist, reveal.song) == ("ABBA", "Dancing Queen")
+
+    def test_a_changed_hide_setting_gets_its_own_reveal(self):
+        cache, queue = RevealCache(), [pick("Mina", "Queen - Don't Stop Me Now")]
+        self.reveal(cache, queue)
+
+        assert self.reveal(cache, queue, hide="song").singers == ()
 
 
 class TestEmpty:
