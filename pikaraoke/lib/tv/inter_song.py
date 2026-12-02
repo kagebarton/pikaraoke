@@ -143,6 +143,17 @@ def _reels(reveal: Reveal | None) -> dict[str, tuple[tuple[str, ...], float]]:
     return {line: (names, stop) for (line, names), stop in zip(lines, stops)}
 
 
+# The up-next column, top to bottom: the label, the mic and singer, the title, the artist, then
+# the countdown bar with "Starts in".
+_LABEL_H = 36 * LINE_BOX
+_SINGER_PX, _MIC = 150, 104
+_SINGER_X = _COL_X + _MIC + 28
+_SINGER_W = _COL_X + _COL_W - _SINGER_X
+_TITLE_PX, _TITLE_LINE_H = 76, 76 * 1.1
+_ARTIST_PX, _ARTIST_H = 52, 52 * 1.1
+_COUNT_ROW_H = 40 * LINE_BOX
+
+
 def _up_next_layer(state: OverlayState) -> Layer:
     nxt = state.queue.up_next
     timeline = state.timeline
@@ -155,70 +166,18 @@ def _up_next_layer(state: OverlayState) -> Layer:
         share, elapsed = 0.0, 0.0
     starts_in = f"Starts in {mmss(math.ceil(left))}"
 
-    label_h, singer_px, mic = 36 * LINE_BOX, 150, 104
-    singer_x = _COL_X + mic + 28
-    singer_w = _COL_X + _COL_W - singer_x
     # A hidden random pick shows its real lines here: this screen is where it is revealed
     shown = nxt.reveal or nxt
     reels = _reels(nxt.reveal)
-    title_lines = len(wrap(shown.song, _COL_W, 2, 76, W_BOLD))
-    title_line_h = 76 * 1.1
-    artist_h = 10 + 52 * 1.1 if shown.artist else 0
-    row_h = 40 * LINE_BOX
-    text_w = text_width(starts_in, 40, W_BOLD)
-    bar_w = _COL_W - 28 - text_w
+    title_lines = len(wrap(shown.song, _COL_W, 2, _TITLE_PX, W_BOLD))
+    title_h = title_lines * _TITLE_LINE_H
+    artist_h = 10 + _ARTIST_H if shown.artist else 0
 
-    total = label_h + 28 + singer_px + 28 + title_lines * title_line_h + artist_h
-    total += 28 + 24 + row_h
+    total = _LABEL_H + 28 + _SINGER_PX + 28 + title_h + artist_h + 28 + 24 + _COUNT_ROW_H
     top = _COL_TOP + (_COL_BOTTOM - _COL_TOP - total) / 2
 
-    def draw_singer(text: str, y: float, opacity: float, clip: str | None) -> list[str]:
-        singer = fit(text, singer_w, singer_px, W_BLACK)
-        return [
-            text_event(
-                singer_x,
-                y,
-                singer,
-                px=singer_px,
-                color=GREEN,
-                weight=W_BLACK,
-                opacity=opacity,
-                line_height=1.0,
-                clip=clip,
-            )
-        ]
-
     def draw_title(text: str, y: float, opacity: float, clip: str | None) -> list[str]:
-        return [
-            text_event(
-                _COL_X,
-                y + i * title_line_h,
-                line,
-                px=76,
-                color=AMBER,
-                weight=W_BOLD,
-                opacity=opacity,
-                line_height=1.1,
-                clip=clip,
-            )
-            for i, line in enumerate(wrap(text, _COL_W, title_lines, 76, W_BOLD))
-        ]
-
-    def draw_artist(text: str, y: float, opacity: float, clip: str | None) -> list[str]:
-        artist = fit(text, _COL_W, 52, W_REGULAR)
-        return [
-            text_event(
-                _COL_X,
-                y,
-                artist,
-                px=52,
-                color=SOFT,
-                weight=W_REGULAR,
-                opacity=opacity,
-                line_height=1.1,
-                clip=clip,
-            )
-        ]
+        return _draw_title(text, title_lines, y, opacity, clip)
 
     def draw(opacity: float) -> list[str]:
         y = top
@@ -234,42 +193,108 @@ def _up_next_layer(state: OverlayState) -> Layer:
                 spacing=6,
             )
         ]
-        y += label_h + 28
-        events.append(shape_event(_COL_X, y + (singer_px - mic) / 2, mic_path(mic), GREEN, opacity))
-        spot = _Spot(y, singer_px, _box(singer_x, y, singer_w, singer_px), draw_singer)
+        y += _LABEL_H + 28
+        events.append(
+            shape_event(_COL_X, y + (_SINGER_PX - _MIC) / 2, mic_path(_MIC), GREEN, opacity)
+        )
+        spot = _spot(_SINGER_X, y, _SINGER_W, _SINGER_PX, _draw_singer)
         events.extend(_line_events(spot, shown.singer, reels.get("singer"), elapsed, opacity))
-        y += singer_px + 28
-        height = title_lines * title_line_h
-        spot = _Spot(y, height, _box(_COL_X, y, _COL_W, height), draw_title)
+        y += _SINGER_PX + 28
+        spot = _spot(_COL_X, y, _COL_W, title_h, draw_title)
         events.extend(_line_events(spot, shown.song, reels.get("song"), elapsed, opacity))
-        y += height
+        y += title_h
         if shown.artist:
             y += 10
-            height = 52 * 1.1
-            spot = _Spot(y, height, _box(_COL_X, y, _COL_W, height), draw_artist)
+            spot = _spot(_COL_X, y, _COL_W, _ARTIST_H, _draw_artist)
             events.extend(_line_events(spot, shown.artist, reels.get("artist"), elapsed, opacity))
-            y += height
-        y += 28 + 24
-        bar_y = y + (row_h - 14) / 2
-        events.append(shape_event(_COL_X, bar_y, rrect_path(bar_w, 14, 7), TRACK, opacity))
-        if share > 0:
-            events.append(
-                shape_event(_COL_X, bar_y, rrect_path(bar_w * share, 14, 7), BLUE, opacity)
-            )
-        events.append(
-            text_event(
-                _COL_X + _COL_W - text_w,
-                y,
-                starts_in,
-                px=40,
-                color=MUTED,
-                weight=W_BOLD,
-                opacity=opacity,
-            )
-        )
+            y += _ARTIST_H
+        events.extend(_countdown_row(y + 28 + 24, share, starts_in, opacity))
         return events
 
     return Layer(f"inter:upnext:{nxt.key}", Z_SCREEN, draw)
+
+
+def _spot(
+    x: float,
+    y: float,
+    w: float,
+    h: float,
+    draw: Callable[[str, float, float, str | None], list[str]],
+) -> _Spot:
+    return _Spot(y, h, _box(x, y, w, h), draw)
+
+
+def _draw_singer(text: str, y: float, opacity: float, clip: str | None) -> list[str]:
+    singer = fit(text, _SINGER_W, _SINGER_PX, W_BLACK)
+    return [
+        text_event(
+            _SINGER_X,
+            y,
+            singer,
+            px=_SINGER_PX,
+            color=GREEN,
+            weight=W_BLACK,
+            opacity=opacity,
+            line_height=1.0,
+            clip=clip,
+        )
+    ]
+
+
+def _draw_title(text: str, lines: int, y: float, opacity: float, clip: str | None) -> list[str]:
+    return [
+        text_event(
+            _COL_X,
+            y + i * _TITLE_LINE_H,
+            line,
+            px=_TITLE_PX,
+            color=AMBER,
+            weight=W_BOLD,
+            opacity=opacity,
+            line_height=1.1,
+            clip=clip,
+        )
+        for i, line in enumerate(wrap(text, _COL_W, lines, _TITLE_PX, W_BOLD))
+    ]
+
+
+def _draw_artist(text: str, y: float, opacity: float, clip: str | None) -> list[str]:
+    artist = fit(text, _COL_W, _ARTIST_PX, W_REGULAR)
+    return [
+        text_event(
+            _COL_X,
+            y,
+            artist,
+            px=_ARTIST_PX,
+            color=SOFT,
+            weight=W_REGULAR,
+            opacity=opacity,
+            line_height=1.1,
+            clip=clip,
+        )
+    ]
+
+
+def _countdown_row(y: float, share: float, starts_in: str, opacity: float) -> list[str]:
+    """The countdown bar, filled ``share`` of the way, with "Starts in" at its right."""
+    text_w = text_width(starts_in, 40, W_BOLD)
+    bar_w = _COL_W - 28 - text_w
+    bar_y = y + (_COUNT_ROW_H - 14) / 2
+    events = [shape_event(_COL_X, bar_y, rrect_path(bar_w, 14, 7), TRACK, opacity)]
+    if share > 0:
+        events.append(shape_event(_COL_X, bar_y, rrect_path(bar_w * share, 14, 7), BLUE, opacity))
+    events.append(
+        text_event(
+            _COL_X + _COL_W - text_w,
+            y,
+            starts_in,
+            px=40,
+            color=MUTED,
+            weight=W_BOLD,
+            opacity=opacity,
+        )
+    )
+    return events
 
 
 def _box(x: float, y: float, w: float, h: float) -> str:
