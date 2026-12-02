@@ -141,6 +141,7 @@ class MockKaraoke:
             preferences=self.preferences,
             events=self.events,
             get_now_playing_user=lambda: self.playback_controller.now_playing_user,
+            get_now_playing_file=lambda: self.playback_controller.now_playing_filename,
             filename_from_path=SongManager.filename_from_path,
             get_well_known_songs=lambda: well_known(
                 self.song_manager.songs,

@@ -200,7 +200,11 @@ def queue_edit(query):
         elif action == "pause":
             success = k.queue_manager.toggle_pause_song(song)
         elif action == "reroll":
-            success = k.queue_manager.reroll(song) is not None
+            try:
+                success = k.queue_manager.reroll(song) is not None
+            except LookupError:
+                # MSG: Shown when the random pick to re-roll started playing or left the queue
+                error_labels["reroll"] = _("No longer in the queue, not re-rolled")
         else:
             success = k.queue_manager.queue_edit(song, action)
 

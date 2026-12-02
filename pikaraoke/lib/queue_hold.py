@@ -145,11 +145,10 @@ class QueueHold:
             item = self._held_download(song_path)
             if item is None:
                 return
-            if self._queue_manager.is_song_in_queue(song_path):
+            refusal = self._queue_manager.already_queued_message(song_path, item["title"])
+            if refusal:
                 self._remove(item)
-                self._events.emit(
-                    "notification", _("Already in the queue: %s") % item["title"], "warning"
-                )
+                self._events.emit("notification", refusal, "warning")
                 return
             # file first, then waiting: the item stays unplayable throughout
             item["file"] = song_path

@@ -17,7 +17,7 @@ from flask_babel import _
 
 from pikaraoke.lib.events import EventSystem
 from pikaraoke.lib.preference_manager import PreferenceManager
-from pikaraoke.lib.random_picks import ReelPool, hides_singer, reel_pool
+from pikaraoke.lib.random_picks import ReelPool, hides_singer, hides_song, reel_pool
 from pikaraoke.lib.singers import RESERVED_NAMES
 
 
@@ -44,6 +44,7 @@ class QueueManager:
         preferences: PreferenceManager,
         events: EventSystem,
         get_now_playing_user: Callable[[], str | None] | None = None,
+        get_now_playing_file: Callable[[], str | None] | None = None,
         filename_from_path: Callable[[str, bool], str] | None = None,
         get_well_known_songs: Callable[[], list[str]] | None = None,
         get_guests: Callable[[], list[str]] | None = None,
@@ -54,6 +55,7 @@ class QueueManager:
         self._preferences = preferences
         self._events = events
         self._get_now_playing_user = get_now_playing_user
+        self._get_now_playing_file = get_now_playing_file
         self._filename_from_path = filename_from_path
         self._get_well_known_songs = get_well_known_songs
         self._get_guests = get_guests
@@ -67,6 +69,20 @@ class QueueManager:
     def is_song_in_queue(self, song_path: str) -> bool:
         """Check if a song is already in the queue."""
         return any(item["file"] == song_path for item in self.queue)
+
+    def already_queued_message(self, song_path: str, title: str) -> str | None:
+        """Why ``song_path`` can't be queued again, or None when it isn't queued. Lock held.
+
+        A hidden random pick gets an answer that doesn't say the song is queued, since the guest
+        asking can't see it in the queue and would learn the pick before the TV reveals it.
+        """
+        index = self._find_song_index(song_path)
+        if index == -1:
+            return None
+        if hides_song(self.queue[index], self._preferences.get_or_default("random_hide")):
+            # MSG: Shown when a guest tries to queue a song that is a hidden random pick
+            return _("Can't add this song right now: %s") % title
+        return _("Song is already in the queue: %s") % title
 
     def is_user_limited(self, user: str) -> bool:
         """Check if a user has reached their queue limit."""
@@ -146,12 +162,10 @@ class QueueManager:
         """
         title = title or self._resolve_title(song_path)
 
-        if self.is_song_in_queue(song_path):
+        refusal = self.already_queued_message(song_path, title)
+        if refusal:
             logging.warning("Song is already in queue, will not add: " + song_path)
-            return [
-                False,
-                _("Song is already in the queue: %s") % title,
-            ]
+            return [False, refusal]
 
         if self.is_user_limited(user):
             limit = self._preferences.get_or_default("limit_user_songs_by")
@@ -232,10 +246,18 @@ class QueueManager:
             return False
         return True
 
+    def _undealt(self, well_known: list[str]) -> list[str]:
+        """The well-known songs free to deal: not queued, not playing, not dealt this run.
+
+        Lock held.
+        """
+        playing = self._get_now_playing_file() if self._get_now_playing_file else None
+        taken = {item["file"] for item in self.queue} | self._dealt | {playing}
+        return [s for s in well_known if s not in taken]
+
     def _deal(self, amount: int, guests: list[str], well_known: list[str]) -> int:
-        """Queue up to `amount` of the songs not yet queued; returns how many. Lock held."""
-        taken = {item["file"] for item in self.queue} | self._dealt
-        eligible_songs = [s for s in well_known if s not in taken]
+        """Queue up to `amount` of the free songs; returns how many. Lock held."""
+        eligible_songs = self._undealt(well_known)
         selected = random.sample(eligible_songs, min(amount, len(eligible_songs)))
 
         # The rotation keeps its place from song to song, so nobody gets a second song before
@@ -254,7 +276,8 @@ class QueueManager:
         """Swap a random pick for another well-known song, in place; returns the new title.
 
         The singer, the place and the held or paused state stay. Returns None, changing nothing,
-        when the song is not a random pick in the queue or no unqueued, undealt song is left.
+        when no free song is left. Raises LookupError, changing nothing, when the song is not a
+        random pick in the queue (it may have started playing since the admin opened its menu).
         """
         if not self._get_well_known_songs:
             logging.error("No well-known songs callback provided!")
@@ -265,10 +288,8 @@ class QueueManager:
         with self.lock:
             index = self._find_song_index(song_path)
             if index == -1 or not self.queue[index].get("random_pick"):
-                logging.error("Not a random pick in the queue, can't re-roll: " + song_path)
-                return None
-            taken = {item["file"] for item in self.queue} | self._dealt
-            eligible = [s for s in well_known if s not in taken]
+                raise LookupError("Not a random pick in the queue, can't re-roll: " + song_path)
+            eligible = self._undealt(well_known)
             if not eligible:
                 logging.warning("No well-known songs left to re-roll to")
                 return None
@@ -434,7 +455,6 @@ class QueueManager:
         self._events.emit("now_playing_update")
         return True
 
-    @_locked
     def toggle_pause_user(self, user: str) -> bool:
         """Toggle pause on all queued songs for a user (step-away mode).
 
@@ -445,25 +465,27 @@ class QueueManager:
         singer is hidden is left alone: its guest was not told it exists, so their pause must
         not carry it. Only the admin pauses it.
         """
+        # Read before the queue lock: it reads config.ini, and the TV's frames wait on the lock
         mode = self._preferences.get_or_default("random_hide")
-        user_items = [
-            item for item in self.queue if item["user"] == user and not hides_singer(item, mode)
-        ]
-        counted = [item for item in user_items if item.get("waiting") != "failed"]
-        if not counted:
-            logging.error(f"No queued songs found for user: {user}")
-            return False
-        new_state = not all(item.get("paused", False) for item in counted)
-        for item in user_items:
-            item["paused"] = new_state
-            item.pop("held_random", None)
-        logging.info(f"All songs for {user} {'paused' if new_state else 'unpaused'}")
-        # MSG: Shown when a user pauses/unpauses all their queued songs
-        msg = _("%s paused their songs") % user if new_state else _("%s is back") % user
-        self._events.emit("notification", msg, "info")
-        self._events.emit("queue_update")
-        self._events.emit("now_playing_update")
-        return True
+        with self.lock:
+            user_items = [
+                item for item in self.queue if item["user"] == user and not hides_singer(item, mode)
+            ]
+            counted = [item for item in user_items if item.get("waiting") != "failed"]
+            if not counted:
+                logging.error(f"No queued songs found for user: {user}")
+                return False
+            new_state = not all(item.get("paused", False) for item in counted)
+            for item in user_items:
+                item["paused"] = new_state
+                item.pop("held_random", None)
+            logging.info(f"All songs for {user} {'paused' if new_state else 'unpaused'}")
+            # MSG: Shown when a user pauses/unpauses all their queued songs
+            msg = _("%s paused their songs") % user if new_state else _("%s is back") % user
+            self._events.emit("notification", msg, "info")
+            self._events.emit("queue_update")
+            self._events.emit("now_playing_update")
+            return True
 
     @_locked
     def rename_user(self, old: str, new: str) -> bool:

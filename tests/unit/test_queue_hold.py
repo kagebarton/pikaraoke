@@ -207,7 +207,20 @@ class TestSongDownloaded:
         events.emit("song_downloaded", SONG)
 
         assert [(i["file"], i["user"]) for i in queue_manager.queue] == [(SONG, "Bob")]
-        assert toasts == [("Already in the queue: New Song", "warning")]
+        assert toasts == [("Song is already in the queue: New Song", "warning")]
+
+    def test_a_hidden_random_pick_of_the_song_is_not_given_away(
+        self, hold, queue_manager, events, preferences, toasts
+    ):
+        preferences.set("random_hide", "song")
+        click(events)
+        queue_manager.enqueue(SONG, "Bob", random_pick=True)
+        del toasts[:]
+
+        events.emit("song_downloaded", SONG)
+
+        assert [i["file"] for i in queue_manager.queue] == [SONG]
+        assert toasts == [("Can't add this song right now: New Song", "warning")]
 
 
 class TestProcessingEvents:
