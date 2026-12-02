@@ -1247,6 +1247,39 @@ class TestQueueManagerRandomPick:
         assert gone not in [item["file"] for item in qm.queue]
 
 
+class TestReelPool:
+    def test_a_press_stores_the_artists_and_songs_it_read_and_its_guests(self, preferences, events):
+        titles = {
+            "/songs/a---aaa.mp4": "Queen - Radio Ga Ga",
+            "/songs/b---bbb.mp4": "Queen - Bohemian Rhapsody",
+            "/songs/c---ccc.mp4": "Africa",
+        }
+        qm = QueueManager(
+            preferences=preferences,
+            events=events,
+            filename_from_path=lambda path, _title=True: titles[path],
+            get_well_known_songs=lambda: list(titles),
+            get_guests=lambda: ["Alice", "Bob"],
+        )
+        assert qm.reel_pool.songs == ()
+
+        qm.queue_add_random(1)
+
+        pool = qm.reel_pool
+        assert pool.artists == ("Queen",)
+        assert pool.songs == ("Radio Ga Ga", "Bohemian Rhapsody", "Africa")
+        assert sorted(pool.singers) == ["Alice", "Bob"]
+
+    def test_re_roll_leaves_the_pool_as_it_is(self, preferences, events):
+        qm = random_queue(preferences, events, songs=3, guests=["Alice"])
+        qm.queue_add_random(1)
+        pool = qm.reel_pool
+
+        qm.reroll(qm.queue[0]["file"])
+
+        assert qm.reel_pool is pool
+
+
 class TestToggleUserLeavesHiddenPicksAlone:
     """With the singer hidden the guest was not told the pick exists, so their pause can't carry it."""
 

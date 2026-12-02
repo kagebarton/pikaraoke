@@ -7,6 +7,7 @@ import pytest
 
 import pikaraoke.karaoke as karaoke_module
 from pikaraoke.lib.playback_controller import PlaybackResult
+from pikaraoke.lib.tv.reels import REVEAL_S
 from pikaraoke.lib.tv.screens import compute_layers
 from pikaraoke.lib.tv.state import OverlayState, ScreenMode
 from pikaraoke.lib.tv.timeline import TvTimeline, song_key
@@ -53,6 +54,49 @@ def clock(mock_karaoke, monkeypatch):
 
 def timeline_of(mock_karaoke) -> TvTimeline:
     return mock_karaoke.playback_controller.timeline
+
+
+class TestHiddenPickCountdown:
+    """A hidden random pick counts down for song_countdown plus the reveal; nothing else does."""
+
+    @staticmethod
+    def enqueue_pick(mock_karaoke):
+        mock_karaoke.queue_manager.enqueue(ANN, "Ann", random_pick=True)
+        mock_karaoke.queue_manager.start_random()
+
+    @pytest.mark.parametrize("hide", ["song", "song_and_singer"])
+    def test_it_is_song_countdown_plus_the_reveal_and_the_song_waits_that_long(
+        self, mock_karaoke, clock, hide
+    ):
+        mock_karaoke.preferences.set("song_countdown", 3)
+        mock_karaoke.preferences.set("random_hide", hide)
+        self.enqueue_pick(mock_karaoke)
+        lengths = []
+        clock.on_sleep = lambda elapsed: lengths.append(
+            timeline_of(mock_karaoke).snapshot().countdown_s
+        )
+
+        assert mock_karaoke._count_down() is True
+
+        assert set(lengths) == {3 + REVEAL_S}
+        assert 3 + REVEAL_S <= clock.now - clock.start < 3 + REVEAL_S + 0.5
+
+    def test_with_nothing_hidden_it_is_song_countdown(self, mock_karaoke, clock):
+        mock_karaoke.preferences.set("song_countdown", 3)
+        self.enqueue_pick(mock_karaoke)
+
+        assert mock_karaoke._count_down() is True
+
+        assert 3 <= clock.now - clock.start < 3.5
+
+    def test_a_song_added_by_hand_is_song_countdown_in_every_mode(self, mock_karaoke, clock):
+        mock_karaoke.preferences.set("song_countdown", 3)
+        mock_karaoke.preferences.set("random_hide", "song_and_singer")
+        mock_karaoke.queue_manager.enqueue(ANN, "Ann")
+
+        assert mock_karaoke._count_down() is True
+
+        assert 3 <= clock.now - clock.start < 3.5
 
 
 class TestCountDown:

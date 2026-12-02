@@ -8,9 +8,11 @@ mask instead of the title, so a page's data never holds the real one.
 from __future__ import annotations
 
 import re
-from typing import Any
+from dataclasses import dataclass
+from typing import Any, Callable, Iterable
 
 from pikaraoke.lib.singers import SINGER_MASK
+from pikaraoke.lib.song_manager import split_title
 
 SHOW_ALL, HIDE_SONG, HIDE_SONG_AND_SINGER = "show", "song", "song_and_singer"
 
@@ -46,3 +48,26 @@ def mask_item(item: dict[str, Any], mode: str) -> dict[str, Any]:
     if hides_singer(item, mode):
         masked["user"] = SINGER_MASK
     return masked
+
+
+@dataclass(frozen=True)
+class ReelPool:
+    """The names the countdown screen's reels spin through: real artists, songs and guests."""
+
+    artists: tuple[str, ...] = ()
+    songs: tuple[str, ...] = ()
+    singers: tuple[str, ...] = ()
+
+
+def reel_pool(
+    paths: Iterable[str], guests: Iterable[str], title_of: Callable[[str], str]
+) -> ReelPool:
+    """The pool for songs at ``paths`` (titles from ``title_of``) and the guests, each name once."""
+    artists: dict[str, None] = {}
+    songs: dict[str, None] = {}
+    for path in paths:
+        artist, song = split_title(title_of(path))
+        if artist:
+            artists[artist] = None
+        songs[song] = None
+    return ReelPool(tuple(artists), tuple(songs), tuple(guests))

@@ -9,6 +9,8 @@ the corners follow those.
 from __future__ import annotations
 
 import math
+from dataclasses import dataclass
+from typing import Callable
 
 from pikaraoke.lib.tv.draw import (
     AMBER,
@@ -30,7 +32,15 @@ from pikaraoke.lib.tv.draw import (
 )
 from pikaraoke.lib.tv.fonts import W_BLACK, W_BOLD, W_REGULAR
 from pikaraoke.lib.tv.layer import CANVAS_H, CANVAS_W, Z_SCREEN, Layer
-from pikaraoke.lib.tv.queue_view import QueueRow
+from pikaraoke.lib.tv.queue_view import QueueRow, Reveal
+from pikaraoke.lib.tv.reels import (
+    REVEAL_S,
+    reel_items,
+    reel_position,
+    reel_window,
+    spins,
+    stop_times,
+)
 from pikaraoke.lib.tv.state import OverlayState
 from pikaraoke.lib.tv.text_fit import fit, fit_pair, text_width, wrap
 from pikaraoke.lib.tv.timeline import mmss
@@ -84,33 +94,132 @@ def inter_song_layers(state: OverlayState, *, show_footer: bool) -> list[Layer]:
     return layers
 
 
+@dataclass(frozen=True)
+class _Spot:
+    """One line of the up-next column: its box, and how to draw a text in it."""
+
+    top: float
+    height: float
+    clip: str  # the box as a clip drawing, so a moving reel shows only inside it
+    draw: Callable[[str, float, float, str | None], list[str]]  # text, top, opacity, clip -> events
+
+
+def _line_events(
+    spot: _Spot,
+    real: str,
+    reel: tuple[tuple[str, ...], float] | None,
+    elapsed: float,
+    opacity: float,
+) -> list[str]:
+    """The line as the plain screen draws it, or, until its stop, as a reel of names.
+
+    ``reel`` is the names it spins through and when it stops, in seconds into the countdown.
+    """
+    if reel is None or elapsed >= reel[1]:
+        return spot.draw(real, spot.top, opacity, None)
+    names, stop_s = reel
+    items = reel_items(names, real, spins(stop_s))
+    events: list[str] = []
+    for text, offset in reel_window(items, reel_position(elapsed, stop_s)):
+        events.extend(spot.draw(text, spot.top + offset * spot.height, opacity, spot.clip))
+    return events
+
+
+def _reels(reveal: Reveal | None) -> dict[str, tuple[tuple[str, ...], float]]:
+    """Each spinning line's names and stop time: the artist stops first, then the title, then the
+    singer, so the singer is the punchline."""
+    if reveal is None:
+        return {}
+    lines = [
+        (line, names)
+        for line, names in (
+            ("artist", reveal.artists),
+            ("song", reveal.songs),
+            ("singer", reveal.singers),
+        )
+        if names
+    ]
+    stops = stop_times(len(lines))
+    return {line: (names, stop) for (line, names), stop in zip(lines, stops)}
+
+
 def _up_next_layer(state: OverlayState) -> Layer:
     nxt = state.queue.up_next
     timeline = state.timeline
     if timeline.countdown_key == nxt.key:
         left, length = timeline.countdown_left, timeline.countdown_s
         share = 1.0 - left / length if length > 0 else 1.0
+        elapsed = length - left
     else:  # the run loop has not started this song's countdown yet
-        left, share = float(state.song_countdown), 0.0
+        left, share, elapsed = float(state.song_countdown), 0.0, 0.0
+        if nxt.reveal:
+            left += REVEAL_S
     starts_in = f"Starts in {mmss(math.ceil(left))}"
 
     label_h, singer_px, mic = 36 * LINE_BOX, 150, 104
     singer_x = _COL_X + mic + 28
+    singer_w = _COL_X + _COL_W - singer_x
     # A hidden random pick shows its real lines here: this screen is where it is revealed
     shown = nxt.reveal or nxt
-    singer = fit(shown.singer, _COL_X + _COL_W - singer_x, singer_px, W_BLACK)
-    title_lines = wrap(shown.song, _COL_W, 2, 76, W_BOLD)
+    reels = _reels(nxt.reveal)
+    title_lines = len(wrap(shown.song, _COL_W, 2, 76, W_BOLD))
     title_line_h = 76 * 1.1
-    artist = fit(shown.artist, _COL_W, 52, W_REGULAR) if shown.artist else ""
-    artist_h = 10 + 52 * 1.1 if artist else 0
+    artist_h = 10 + 52 * 1.1 if shown.artist else 0
     row_h = 40 * LINE_BOX
     text_w = text_width(starts_in, 40, W_BOLD)
     bar_w = _COL_W - 28 - text_w
 
-    total = (
-        label_h + 28 + singer_px + 28 + len(title_lines) * title_line_h + artist_h + 28 + 24 + row_h
-    )
+    total = label_h + 28 + singer_px + 28 + title_lines * title_line_h + artist_h
+    total += 28 + 24 + row_h
     top = _COL_TOP + (_COL_BOTTOM - _COL_TOP - total) / 2
+
+    def draw_singer(text: str, y: float, opacity: float, clip: str | None) -> list[str]:
+        singer = fit(text, singer_w, singer_px, W_BLACK)
+        return [
+            text_event(
+                singer_x,
+                y,
+                singer,
+                px=singer_px,
+                color=GREEN,
+                weight=W_BLACK,
+                opacity=opacity,
+                line_height=1.0,
+                clip=clip,
+            )
+        ]
+
+    def draw_title(text: str, y: float, opacity: float, clip: str | None) -> list[str]:
+        return [
+            text_event(
+                _COL_X,
+                y + i * title_line_h,
+                line,
+                px=76,
+                color=AMBER,
+                weight=W_BOLD,
+                opacity=opacity,
+                line_height=1.1,
+                clip=clip,
+            )
+            for i, line in enumerate(wrap(text, _COL_W, title_lines, 76, W_BOLD))
+        ]
+
+    def draw_artist(text: str, y: float, opacity: float, clip: str | None) -> list[str]:
+        artist = fit(text, _COL_W, 52, W_REGULAR)
+        return [
+            text_event(
+                _COL_X,
+                y,
+                artist,
+                px=52,
+                color=SOFT,
+                weight=W_REGULAR,
+                opacity=opacity,
+                line_height=1.1,
+                clip=clip,
+            )
+        ]
 
     def draw(opacity: float) -> list[str]:
         y = top
@@ -128,48 +237,19 @@ def _up_next_layer(state: OverlayState) -> Layer:
         ]
         y += label_h + 28
         events.append(shape_event(_COL_X, y + (singer_px - mic) / 2, mic_path(mic), GREEN, opacity))
-        events.append(
-            text_event(
-                singer_x,
-                y,
-                singer,
-                px=singer_px,
-                color=GREEN,
-                weight=W_BLACK,
-                opacity=opacity,
-                line_height=1.0,
-            )
-        )
+        spot = _Spot(y, singer_px, _box(singer_x, y, singer_w, singer_px), draw_singer)
+        events.extend(_line_events(spot, shown.singer, reels.get("singer"), elapsed, opacity))
         y += singer_px + 28
-        for line in title_lines:
-            events.append(
-                text_event(
-                    _COL_X,
-                    y,
-                    line,
-                    px=76,
-                    color=AMBER,
-                    weight=W_BOLD,
-                    opacity=opacity,
-                    line_height=1.1,
-                )
-            )
-            y += title_line_h
-        if artist:
+        height = title_lines * title_line_h
+        spot = _Spot(y, height, _box(_COL_X, y, _COL_W, height), draw_title)
+        events.extend(_line_events(spot, shown.song, reels.get("song"), elapsed, opacity))
+        y += height
+        if shown.artist:
             y += 10
-            events.append(
-                text_event(
-                    _COL_X,
-                    y,
-                    artist,
-                    px=52,
-                    color=SOFT,
-                    weight=W_REGULAR,
-                    opacity=opacity,
-                    line_height=1.1,
-                )
-            )
-            y += 52 * 1.1
+            height = 52 * 1.1
+            spot = _Spot(y, height, _box(_COL_X, y, _COL_W, height), draw_artist)
+            events.extend(_line_events(spot, shown.artist, reels.get("artist"), elapsed, opacity))
+            y += height
         y += 28 + 24
         bar_y = y + (row_h - 14) / 2
         events.append(shape_event(_COL_X, bar_y, rrect_path(bar_w, 14, 7), TRACK, opacity))
@@ -191,6 +271,11 @@ def _up_next_layer(state: OverlayState) -> Layer:
         return events
 
     return Layer(f"inter:upnext:{nxt.key}", Z_SCREEN, draw)
+
+
+def _box(x: float, y: float, w: float, h: float) -> str:
+    """A rectangle as a clip drawing."""
+    return rrect_path(w, h, 0, dx=x, dy=y)
 
 
 def _waiting_layer(message: str) -> Layer:

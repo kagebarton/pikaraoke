@@ -36,11 +36,12 @@ from pikaraoke.lib.preference_manager import PreferenceManager
 from pikaraoke.lib.processing_manager import ProcessingManager
 from pikaraoke.lib.queue_hold import QueueHold
 from pikaraoke.lib.queue_manager import QueueManager
-from pikaraoke.lib.random_picks import mask_item
+from pikaraoke.lib.random_picks import hides_song, mask_item
 from pikaraoke.lib.singers import SingerRegistry
 from pikaraoke.lib.song_manager import SongManager, split_title
 from pikaraoke.lib.tv.layer import FADE_S
 from pikaraoke.lib.tv.queue_view import QueueView, queue_view
+from pikaraoke.lib.tv.reels import REVEAL_S
 from pikaraoke.lib.tv.timeline import song_key
 from pikaraoke.lib.youtube_dl import get_youtubedl_version, upgrade_youtubedl
 from pikaraoke.version import __version__ as VERSION
@@ -356,7 +357,12 @@ class Karaoke:
         hide = self.preferences.get_or_default("random_hide")
         with self.queue_manager.lock:
             upcoming = self.queue_manager.upcoming(1)
-            return queue_view(self.queue_manager.queue, upcoming[0] if upcoming else None, hide)
+            return queue_view(
+                self.queue_manager.queue,
+                upcoming[0] if upcoming else None,
+                hide,
+                self.queue_manager.reel_pool,
+            )
 
     def _apply_scan_result(self, result: ScanResult) -> None:
         """Update SongList and emit notifications after a scan."""
@@ -707,7 +713,11 @@ class Karaoke:
                 break
             key = song_key(upcoming[0])
             if timeline.snapshot().countdown_key != key:
-                timeline.start_countdown(key, self.preferences.get_number("song_countdown", 0, 99))
+                # A hidden random pick's reels play over the start of its countdown
+                mode = self.preferences.get_or_default("random_hide")
+                reveal = REVEAL_S if hides_song(upcoming[0], mode) else 0.0
+                seconds = self.preferences.get_number("song_countdown", 0, 99) + reveal
+                timeline.start_countdown(key, seconds)
             if timeline.snapshot().countdown_left <= 0:
                 return True
             time.sleep(_COUNTDOWN_POLL_S)

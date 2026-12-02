@@ -15,6 +15,7 @@ from pikaraoke.lib.tv.queue_view import (
     QueueView,
     Reveal,
 )
+from pikaraoke.lib.tv.reels import REVEAL_S
 from pikaraoke.lib.tv.screens import compute_layers
 from pikaraoke.lib.tv.state import OverlayState, ScreenMode
 from pikaraoke.lib.tv.text_fit import ELLIPSIS, text_width
@@ -212,6 +213,84 @@ class TestRevealedPick:
 
         assert texts(layer)[:4] == ["UP NEXT", "Mina", "Radio Ga Ga", "Queen"]
         assert not any("?" in text for text in texts(layer))
+
+
+class TestReels:
+    """The reveal: each hidden line spins clipped to its spot, and stops in turn."""
+
+    ARTISTS = tuple(f"Artist {n}" for n in range(12))
+    SONGS = tuple(f"Song {n}" for n in range(12))
+    SINGERS = tuple(f"Guest {n}" for n in range(3))
+    COUNTDOWN = 8 + REVEAL_S
+
+    def hidden(self, singers=SINGERS):
+        reveal = Reveal("Mina", "Radio Ga Ga", "Queen", self.ARTISTS, self.SONGS, singers)
+        return NextSong("q1", "?????", "????? ?? ??", "", reveal)
+
+    def layer(self, elapsed, nxt=None):
+        timeline = TimelineSnapshot("q1", self.COUNTDOWN - elapsed, self.COUNTDOWN)
+        queue = QueueView(up_next=nxt or self.hidden())
+        return screen_layers(queue, timeline=timeline)["inter:upnext:q1"]
+
+    @staticmethod
+    def clipped(layer, text_start):
+        return [
+            "\\clip(" in e
+            for e in layer.draw(1.0)
+            if not is_shape(e) and text_of(e).startswith(text_start)
+        ]
+
+    def test_at_the_start_no_real_hidden_line_is_drawn_and_the_reels_are_clipped(self):
+        layer = self.layer(0.0)
+
+        assert not {"Mina", "Radio Ga Ga", "Queen"} & set(texts(layer))
+        assert all(self.clipped(layer, "Guest") + self.clipped(layer, "Song"))
+        assert all(self.clipped(layer, "Artist"))
+
+    def test_the_artist_stops_first_then_the_title_and_the_singer_last(self):
+        # Three reels stop at 1.67 s, 3.33 s and 5 s
+        after_artist = self.layer(2.5)
+        assert "Queen" in texts(after_artist)
+        assert self.clipped(after_artist, "Queen") == [False]
+        assert "Radio Ga Ga" not in texts(after_artist) and "Mina" not in texts(after_artist)
+
+        after_title = self.layer(4.0)
+        assert {"Queen", "Radio Ga Ga"} <= set(texts(after_title))
+        assert "Mina" not in texts(after_title)
+
+        # The singer is still on its reel (clipped) until the end of the reveal
+        assert all(self.clipped(self.layer(4.9), "Guest"))
+        assert self.clipped(self.layer(REVEAL_S), "Mina") == [False]
+
+    def test_once_the_reveal_is_over_the_events_are_the_plain_screens(self):
+        plain = NextSong("q1", "Mina", "Radio Ga Ga", "Queen")
+        timeline = TimelineSnapshot("q1", 8.0, self.COUNTDOWN)
+        plain_layer = screen_layers(QueueView(up_next=plain), timeline=timeline)["inter:upnext:q1"]
+
+        assert self.layer(REVEAL_S).draw(1.0) == plain_layer.draw(1.0)
+
+    def test_with_the_singer_shown_it_is_real_from_the_start_and_two_reels_spin(self):
+        layer = self.layer(0.0, self.hidden(singers=()))
+
+        assert "Mina" in texts(layer)
+        assert self.clipped(layer, "Mina") == [False]
+        assert all(self.clipped(layer, "Artist")) and all(self.clipped(layer, "Song"))
+        # Two reels stop at 2.5 s and 5 s
+        assert "Queen" in texts(self.layer(2.6, self.hidden(singers=())))
+
+    def test_before_the_countdown_is_keyed_it_shows_the_countdown_and_the_reveal(self):
+        queue = QueueView(up_next=self.hidden())
+
+        layer = screen_layers(queue, song_countdown=8)["inter:upnext:q1"]
+
+        assert "Starts in 0:13" in texts(layer)
+
+    def test_the_frames_keep_coming_through_the_reveal(self):
+        for elapsed in (0.0, 2.0, 4.9):
+            timeline = TimelineSnapshot("q1", self.COUNTDOWN - elapsed, self.COUNTDOWN)
+            frame = compute_layers(state(QueueView(up_next=self.hidden()), timeline=timeline))
+
+            assert frame.animating is True
 
 
 class TestCountdown:
