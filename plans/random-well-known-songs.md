@@ -1,7 +1,7 @@
 # Random songs: well-known songs only, dealt to the guests
 
-Model: Claude Opus 5.5 (spec 2026-11-29, Phase 3 spec 2026-12-01). Executor: Claude Sonnet 5.5,
-Phases 1-3.
+Model: Claude Opus 5.5 (spec 2026-11-29, Phase 3 spec 2026-12-01, Phase 4 spec 2026-12-02).
+Executor: Claude Sonnet 5.5, Phases 1-4.
 
 Branch `random_well_known`, off `dev` at `1507d29f`. Worktree
 `.claude/worktrees/random_well_known`. Run the app from inside the worktree
@@ -72,6 +72,118 @@ and singer, before the singing starts. Today the first pick gets only the normal
     which would push stepped-away guests' songs back into play.
 13. **The queue order does not change.** No bump to the top: the fair queue places each pick by
     its guest's round, as in Phase 2. An admin who wants a clean round clears the queue first.
+
+### Phase 4 rulings (Ken, 2026-12-02): hidden picks, re-roll, slot-machine reveal
+
+Purpose: keep the picks a secret until the TV reveals them, one line at a time, like a slot
+machine; and let the admin swap a pick the room doesn't want.
+
+Rulings 14-16 cover what a random pick is and which songs can be dealt:
+
+14. **A random pick keeps a lasting "random" mark until it plays.** It is separate from
+    Phase 3's `held_random` (which Start and a hand toggle remove): Start, a hand pause and a
+    re-roll all leave it on. Every rule below that names "random picks" means songs with this
+    mark. The mark is set whatever the hide setting says (re-roll needs it too).
+15. **Nothing is dealt twice in one app run.** Neither "Add random songs" nor re-roll deals a
+    song that was already dealt as a random pick since the app started: the songs re-rolled
+    away, the picks already sung, and the ones still queued. The list lives in memory only; a
+    restart clears it, and clearing the queue does not. When the pool runs out, the button
+    shows its existing "Ran out of songs!" flash.
+16. **Re-roll: a "Re-roll" item in the admin's gear menu, on random picks only.** A guest's own
+    picks never offer it. It swaps the song in place: same singer, same queue position, same
+    held or paused state, and the new song keeps the random mark (ruling 14). It needs no
+    confirmation, and the admin sees the new title at once. Its pool is the button's (the views
+    floor, no foreign-language songs, nothing queued) minus ruling 15's list. With nothing
+    left, a flash says so and the old song stays.
+
+Rulings 17-20 cover what guests and the TV see:
+
+17. **An Info page dropdown, "Random songs": show all (the default) / hide song / hide song and
+    singer.** One setting, so there is no "singer hidden, song shown" combination.
+18. **Hidden means hidden from everyone but a logged-in admin's phone.** That includes guests'
+    phones (the guest a pick was dealt to as well) and the TV, which is a shared screen. The
+    server sends guests the mask, not the title, so it can't be read from the page's data.
+    - **Song mask:** the file name's "Artist - Title" with every character but spaces turned to
+      `?`, and the " - " between artist and title dropped:
+      `Queen - Don't Stop Me Now` shows as `????? ????? ???? ?? ???`.
+    - **Singer mask:** always `?????` (five), so a name's length gives nothing away among a
+      few guests.
+    - **Singer hidden, the dealt guest is not told:** their phone does not highlight a random
+      pick as theirs, and it does not count toward their pause button, until the song plays.
+      The admin can still pause it. This needs no phone code: with `?????` as the singer, the
+      phone's "is this row mine" check fails on its own (ruling 21).
+    - **One exception for admins: the home page's up-next line** (ruling 25). The admin sees
+      the real song and singer everywhere else on their phone, the queue list included.
+19. **When the masks come off.** The between-songs countdown screen shows the real song
+    (and singer) of the song about to play only, through the reveal (ruling 20). Every
+    other place stays masked until that song starts playing: the "AFTER THAT" / "IN THE QUEUE"
+    panel, the up-next card and line during a song, the phone's queue page and its up-next
+    line. While the picks are held (before Start), every row is masked. Once a song plays, Now
+    Playing, the lyrics and history show it normally.
+20. **The reveal is a slot-machine scroll on the up-next screen.** Each hidden line (artist,
+    title, singer) spins in its own spot on the standard up-next layout, clipped to that
+    spot, and the lines stop one after another: **artist, then title, then the singer**,
+    so the singer is the punchline. The reels scroll through real names: other artists
+    and titles from the well-known pool, and other guests' names for the singer. With
+    "hide song" only, the singer is shown from the start and two reels spin. A song that is
+    not a random pick, or any song with the setting at "show all", gets the normal countdown
+    screen.
+    - **The countdown is lengthened, not paused** (Ken, 2026-12-02; replaces "the countdown
+      waits for the reveal"). For a hidden random pick the countdown is started at
+      `song_countdown` plus the reveal's length (about 5 s), and the reels play over its first
+      seconds. The countdown bar and "Starts in" count the whole length (about 13 s at the
+      default 8). There is no new stage between songs: skip, Start, pause, reorder and re-roll
+      during the reveal restart or clear the countdown as they do today.
+
+Rulings 21-25 are the simplifications Ken accepted (2026-12-02) to keep the code changes small:
+
+21. **Mask once on the server for the phones.** Guests receive the masks in the queue data in
+    place of the real singer and title, so the phone code needs no change to show them.
+22. **Guests can't remove a masked pick.** The queue data carries the song's file path, which
+    holds its title, so it is masked too; a masked row shows the guest no trash button. The
+    admin can still remove it.
+23. **Mask once for the TV.** The one function that builds the TV's view of the queue
+    (`queue_view`) masks the rows and marks the next song "hidden". The countdown screen reads
+    the mark to spin the reels; the up-next card and line during a song show the mask.
+24. **Reuse the existing pieces.** Re-roll is a new action on the existing `/queue/edit` route
+    and one more row in the existing gear menu, shown only on rows with the random mark. The
+    reels take their names from the well-known list the last press read (no database read
+    per frame) and the guest list, and each reel is worked out from the time elapsed in the
+    countdown, so it keeps no animation state. The TV's existing "animating" frame flag keeps it
+    redrawing smoothly during the reveal.
+25. **The home page's up-next line is masked for everyone, admins included.** It comes from
+    the `now_playing` payload, which reaches phones both by the shared socket broadcast and by
+    the page's own `GET /now_playing`. Masking that one payload for all keeps it a single
+    payload, with no per-viewer split. The admin still sees the real song in the queue list.
+    Ken first ruled this out, then accepted it once it was clear the exception covers only this
+    line (2026-12-02).
+
+Rulings 26-27 came out of reading the code for the Phase 4 spec (Ken, 2026-12-02):
+
+26. **The "Add random songs" messages show as a pop-up.** Today they never reach the admin: the
+    button calls the route in the background, and the queue page the route redirects to uses
+    the message up in a response the browser drops. Rulings 15 and 16 count on a message, so the
+    route answers the button's call with its message and the queue page shows it in the pop-up
+    notice other pages already use. Re-roll's "nothing left" message uses the same notice.
+27. **With the singer hidden, a guest's pause button leaves their hidden picks alone.** Ruling 18
+    keeps the pick off the guest's phone, but the server's pause flipped every song under their
+    name, so "Pause my songs" then "I'm back" would release a held pick before Start without the
+    guest knowing it exists. Only the admin pauses a hidden pick. With "hide song" only, the
+    guest sees the pick as theirs and their pause carries it, as today.
+
+### Possible features (Ken, 2026-12-02: recorded, not planned)
+
+- **Guest opt-out:** a "Deal me random songs" switch on the guest's phone, on by default; the
+  deal skips guests who turned it off, as it skips guests at the song limit.
+- **One veto per guest at the reveal:** the guest taps "Pass" once per app run when their
+  song is revealed, and it re-rolls on the spot. Open: a phone button during the reveal, a
+  per-guest count, and whether a pass restarts the reveal.
+- **Skip songs the guest chose themselves:** never deal a guest a song they queued earlier in
+  the run. Needs a per-guest history in memory, which doesn't exist today.
+- **Duet deals:** an option that deals one song to two guests ("Ana & Ben"). Touches the song
+  limit, the fair-queue rounds and every view that shows a singer.
+- **Reset the dealt list:** an Info page control that clears ruling 15's list without a
+  restart. Most useful on the 1B setting, where the pool lasts only a few rounds.
 
 ## The code today (read 2026-11-29 at `dev` `1507d29f`)
 
@@ -228,6 +340,213 @@ songs", its amount box and "Clear the whole queue"; the click handler is in
   refreshes from the `queue_update` event.
 - **No TV code changes.** The paused screen is the existing one.
 
+### Phase 4 design (read 2026-12-02 at `07fe6c4e`)
+
+The code today:
+
+- A queue item is the dict `enqueue` builds (`user`, `file`, `title`, `paused`, `waiting`, and
+  Phase 3's `held_random`); `_deal` is the only caller that passes `held_random=True`.
+  `pop_next` takes the item out of the queue when it plays, so a key on the item lasts exactly
+  until then. `queue_add_random` reads the well-known list and the guests before the queue lock
+  (and reads again if a rename moved the queue meanwhile); `_deal` samples from the well-known
+  list minus the queued paths.
+- The `.add-random` handler (`static/spa-navigation.js:374`) calls `GET /queue/addrandom/<n>`
+  with `$.get` and ignores the answer. The route flashes and redirects to `/queue`, whose render
+  (`base.html:312`, `get_flashed_messages()`) consumes the flash inside the dropped response
+  (ruling 26). `showNotification(message, cls)` exists twice: global in `base.html:86`, and
+  inside `spa-navigation.js:763`'s own scope.
+- `/queue/edit` (`routes/queue.py:125`) maps each action to a `QueueManager` call and builds
+  `"<label>: <old title>"` from `success_labels` / `error_labels`; an ajax caller gets
+  `{"success", "message"}`. `queueEdit` in `queue.html` sends only failures to the console. The
+  gear modal's rows are fixed `<a class="panel-block">` links that `openSongOptions` shows or
+  hides.
+- Queue data reaches guests by two roads: `GET /get_queue` (`{**item, "artist", "song"}` per
+  row), and the `now_playing` payload (`get_now_playing`: `up_next` is the next title,
+  `next_user` its singer), sent by socket broadcast and by `GET /now_playing`. `/queue` passes
+  `queue=` to its template, which never reads it. The TV reads `queue_view(items, up_next)`
+  through `Karaoke._build_queue_view` every frame; the during-song cards read only
+  `NextSong.singer`, `.song` and `.artist`.
+- On the phone a row is `mine` when `e.user === me`; `mine` gives the highlight, a guest's trash
+  button and the BRB count. `is_admin()` is true for everyone when no admin password is set.
+- `toggle_pause_user` flips every queued item of the user (ruling 27).
+- `_count_down` starts the countdown at `song_countdown` whenever the next song's key
+  (`file:user`) changes. `counting(state)` already marks every countdown frame `animating` (a
+  frame every 50 ms). `_up_next_layer` (`inter_song.py:87`) lays out the label, mic and singer
+  (150 px, `fit`), the title (`wrap` to 2 lines at 76 px), the artist (52 px, `fit`), then the
+  bar and "Starts in". `text_event` takes a `clip` drawing.
+- A preference whose default is a `str` reads back as a string (`get` and `set` both keep it
+  one). Every `get` re-reads `config.ini`; the overlay already reads several a frame.
+  `/change_preferences` redraws the TV for the keys in `_OVERLAY_PREFS`.
+
+#### Mark and dealt list (commit 1)
+
+- `enqueue`'s `held_random` parameter becomes `random_pick` (its only caller is `_deal`). When
+  true the item gets `"paused": True`, `"held_random": True` and `"random_pick": True`. Nothing
+  removes `random_pick`: Start, both toggles and re-roll leave it, and it leaves with the item
+  when the song plays.
+- `QueueManager._dealt: set[str]`, empty at construction: every path dealt as a random pick this
+  run. `_deal` drops it from the eligible songs along with the queued paths, and adds each song
+  it enqueues. `queue_clear` leaves it alone. Re-roll adds the song it swaps in (commit 2).
+- `queue_add_random` already returns False when it adds fewer songs than asked for; the button's
+  message (next) then says "Ran out of songs!".
+
+#### Button messages (commit 1, ruling 26)
+
+- `add_random` route: `is_ajax = request.headers.get("X-Requested-With") == "XMLHttpRequest"`
+  (jQuery's `$.get` sends it). The messages stay as they are ("Added %s random tracks", "Ran out
+  of songs!", and "You don't have permission to add random songs" for a guest). Ajax: return
+  `json.dumps({"success": rc, "message": message})` and flash nothing; a guest gets the same
+  shape with `False` and status 403. Not ajax: flash and redirect, as today.
+- `.add-random` handler: on `.done`, parse the answer and call the file's own
+  `showNotification(r.message, r.success ? 'is-success' : 'is-warning')`.
+
+#### Re-roll (commit 2, ruling 16)
+
+- `QueueManager.reroll(song_path: str) -> str | None`, not `@_locked`: it reads
+  `self._get_well_known_songs()` before taking the lock (a database read, as in
+  `queue_add_random`), and returns None when there is no callback. Under `self.lock`:
+  1. Find the item with `_find_song_index`. None, logged, when it is gone or has no
+     `random_pick`.
+  2. Eligible = the well-known list minus the queued paths minus `_dealt`. None, logged as "No
+     well-known songs left to re-roll to", when nothing is eligible.
+  3. `new = random.choice(eligible)`; `_dealt.add(new)`; set `item["file"] = new` and
+     `item["title"] = self._resolve_title(new)`. Every other key stays: user, place, `paused`,
+     `held_random`, `random_pick`, `waiting`.
+  4. Emit `queue_update` and `now_playing_update`, and no `notification` (it would put the new
+     title on the TV). Log "Re-rolled <old> -> <new>". Return the new title.
+- Route: `/queue/edit` gains `action == "reroll"`, with
+  `success = k.queue_manager.reroll(song) is not None`, and labels `"reroll": _("Re-rolled")`
+  and `"reroll": _("No more songs to re-roll to, kept")`, so its messages read "Re-rolled: <old
+  title>" and "No more songs to re-roll to, kept: <old title>". Admin only, as the route is.
+- `queue.html`: a gear row `<a id="opt-reroll" class="panel-block py-3" href="#"
+  onclick="executeQueueAction('reroll'); return false;">` with the `icon-exchange` icon and
+  `{% trans %}Re-roll{% endtrans %}` under a `{# MSG: #}` comment, between Pause and Remove.
+  `openSongOptions` adds `$('#opt-reroll').toggle(!!e.random_pick)`. `executeQueueAction`, for
+  `'reroll'` only, chains onto the `queueEdit` promise: when `!result.success`, it calls
+  `showNotification(result.message, 'is-warning')` (base.html's global). A success needs
+  nothing: `queue_update` redraws the row with its new title.
+
+#### Masks (commit 3, rulings 17-19, 21-23, 25, 27)
+
+New module `pikaraoke/lib/random_picks.py`, how a random pick is hidden until it plays:
+
+- `SHOW_ALL, HIDE_SONG, HIDE_SONG_AND_SINGER = "show", "song", "song_and_singer"`.
+- `song_mask(title: str) -> str`: `re.sub(r"\S", "?", title.replace(" - ", " ", 1))`. Ruling
+  18's example: `Queen - Don't Stop Me Now` gives `????? ????? ???? ?? ???`. `split_title` of a
+  mask returns `("", mask)` (checked 2026-12-02 on four library titles), so every caller splits a
+  masked title the way it splits any title.
+- `hides_song(item, mode) -> bool`: `bool(item.get("random_pick"))` and `mode` is `HIDE_SONG` or
+  `HIDE_SONG_AND_SINGER`. `hides_singer(item, mode) -> bool`: the mark and
+  `HIDE_SONG_AND_SINGER`. Any other value of `mode` (a hand-edited `config.ini`) shows everything.
+- `mask_item(item, mode) -> dict[str, Any]`: `item` itself when `hides_song` is false; else a
+  copy with `title` set to `song_mask(title)`, `file` to `""`, `masked` to True, and `user` to
+  `SINGER_MASK` when `hides_singer`. It never changes `item`.
+- `SINGER_MASK = "?????"` lives in `lib/singers.py` and joins `RESERVED_NAMES`, so no guest can
+  join under it (a guest named `?????` would see every hidden pick as theirs). `random_picks`
+  imports it from `singers`; `singers` must not import `random_picks`.
+
+Setting:
+
+- `PreferenceManager.DEFAULTS["random_hide"] = "show"`, right after `random_min_views`.
+- `routes/info.py` passes `random_hide=k.random_hide`. `info.html` gets a
+  `<select id="pref-random-hide" class="user-preference-input" data-pref="random_hide"
+  data-start-value="{{ random_hide }}">` built like `pref-random-min-views`, right after it.
+  Label "Random songs"; options `show` "Show all", `song` "Hide song", `song_and_singer` "Hide
+  song and singer" (Ken's words in ruling 17). `{% trans %}` and a `{# MSG: #}` comment on each;
+  catalogs not regenerated.
+- `routes/preferences.py`: `random_hide` joins `_OVERLAY_PREFS` (the TV redraws at once), and a
+  change of it also calls `broadcast_event("queue_update")` and `k.update_now_playing_socket()`,
+  so open phones fetch again.
+
+Phones:
+
+- `get_queue`: read `hide = k.preferences.get_or_default("random_hide")` and `admin = is_admin()`
+  before taking the lock. Per item: `shown = item if admin else mask_item(item, hide)`, then
+  `artist, song = split_title(shown["title"])` and append `{**shown, "artist": artist, "song":
+  song}`. The admin gets the real rows, `random_pick` included (commit 2's gear menu reads it).
+- `queue.html` `generateQueueRow`: the guest's trash branch becomes `else if (mine &&
+  !e.masked)` (ruling 22). No other phone code changes: the masks arrive as the row's singer and
+  song, and with `?????` as the singer `mine` is false, so there is no highlight and no BRB count.
+- `get_now_playing` (ruling 25): `next_song = mask_item(upcoming[0], hide) if upcoming else
+  None`, the same for every viewer, admins included.
+- `toggle_pause_user` (ruling 27): reads the mode and leaves every item with
+  `hides_singer(item, mode)` out of `user_items`, so it is neither counted nor flipped.
+
+TV:
+
+- `queue_view(items, up_next, hide: str = SHOW_ALL)`: rows are built from `mask_item(item,
+  hide)`, and `song_key` still from the real item (the masked copies all have `file` `""`, so
+  their keys would collide). `NextSong` gains `reveal: Reveal | None = None`. For a next song
+  with `hides_song`, `NextSong.singer`, `.song` and `.artist` come from the masked copy, so the
+  during-song cards draw the masks with no change to `during_song.py`, and `reveal` holds the
+  real lines in a new frozen dataclass `Reveal(singer, song, artist)` in `queue_view.py`.
+- `Karaoke._build_queue_view` reads `random_hide` before taking the queue lock and passes it.
+- `inter_song._up_next_layer` lays out and draws `nxt.reveal` when it is set, else `nxt`. Until
+  commit 4 adds the reels, the real lines show still.
+
+#### Reveal (commit 4, rulings 20 and 24)
+
+Reel names:
+
+- `random_picks.ReelPool`, a frozen dataclass of `artists`, `songs` and `singers`, each
+  `tuple[str, ...]` defaulting to `()`. `reel_pool(paths, guests, title_of) -> ReelPool`: each
+  path's title from `title_of`, split by `split_title`; the non-empty artists and the songs, each
+  deduplicated in order; `singers = tuple(guests)`.
+- `QueueManager.reel_pool: ReelPool`, `ReelPool()` at construction. `queue_add_random` builds it
+  from the well-known list and the guests it read, before the lock (titles through
+  `self._resolve_title`), and assigns it under the lock in the branch that deals. Re-roll leaves
+  it.
+- `queue_view(..., pool: ReelPool = ReelPool())`, and `_build_queue_view` passes
+  `self.queue_manager.reel_pool`. `Reveal` gains `artists`, `songs` and `singers`
+  (`tuple[str, ...] = ()`), the names each reel spins through, built with
+  `rng = random.Random(song_key(up_next))`. A string seed gives the same draw in every frame and
+  every run, so the reel is the same from frame to frame without keeping any state. Per hidden
+  line: the pool's names other than the real one, `rng.sample(others, min(len(others),
+  _REEL_NAMES))` with `_REEL_NAMES = 12`; when no other name is left, `(mask,)`, where the mask
+  is `song_mask(real)` for the artist and the title, and `SINGER_MASK` for the singer. The artist
+  reel only when the real artist is not empty; the singer reel only when `hides_singer`. A line
+  whose names are `()` does not spin.
+
+Reels, `pikaraoke/lib/tv/reels.py` (new), pure functions:
+
+- `REVEAL_S = 5.0`, and `REEL_RATE = 12.0`: names a second as a reel starts.
+- `stop_times(count: int) -> list[float]`: `[REVEAL_S * (i + 1) / count for i in range(count)]`.
+  The reels that spin stop evenly through the reveal, the last at `REVEAL_S`.
+- `spins(stop_s: float) -> int`: `max(1, round(REEL_RATE * stop_s / 2))`, how many names a reel
+  passes before its real one, so that every reel starts at about `REEL_RATE`.
+- `reel_position(elapsed: float, stop_s: float) -> float`: eases out from 0 to `n = spins(stop_s)`
+  as `n * (1 - (1 - u) ** 2)` with `u = min(1, max(0, elapsed / stop_s))`; exactly `n` from
+  `stop_s` on.
+- `reel_items(names, real, count) -> list[str]`:
+  `[names[i % len(names)] for i in range(count)] + [real]`.
+- `reel_window(items, position) -> list[tuple[str, float]]`: the one or two items in view, each
+  with its offset in slot heights. `k = min(int(position), len(items) - 1)` and
+  `f = position - k`; `[(items[k], f)]`, plus `(items[k + 1], f - 1)` when `f > 0` and
+  `k + 1 < len(items)`. An item is drawn at `slot_top + offset * slot_h`, so the reel moves down
+  and the next name comes in from above.
+
+The countdown screen, `inter_song._up_next_layer`:
+
+- Lay out from `nxt.reveal`'s real lines, as in commit 3. `elapsed = timeline.countdown_s -
+  timeline.countdown_left` when the countdown is this song's, else 0. The spinning lines, in the
+  order artist, title, singer (those with names), take `stop_times(len(spinning))` in that order.
+- Until its stop, a spinning line draws `reel_window(reel_items(names, real, spins(stop)),
+  reel_position(elapsed, stop))`, each item laid out the way the line lays out its real text
+  (singer: `fit` at 150 px into the singer's width; title: `wrap` into the real title's number of
+  lines at 76 px; artist: `fit` at 52 px), with `clip` set to the line's box: the column's width
+  by the line's height (the title's box spans all its lines). A trimmed descender while a reel
+  moves is fine. From its stop on, the line draws exactly as the plain screen, with no clip, so a
+  finished reveal is the same events as the plain countdown screen for that song.
+- The mic, the label, the bar and "Starts in" do not change. Before the run loop keys the
+  countdown, `left` falls back to `song_countdown + REVEAL_S` when `nxt.reveal` is set.
+- `_up_next_layer` is already about 100 lines: draw a line (still or reel) in a helper, not
+  inline.
+- No new frame flag: `counting(state)` keeps a frame every 50 ms through the countdown.
+
+The countdown length, `Karaoke._count_down`: when it starts a countdown,
+`seconds = song_countdown + (REVEAL_S if hides_song(upcoming[0], mode) else 0)`, with `mode` read
+then. Nothing else changes; a new key restarts it, as today.
+
 ### Accepted edges
 
 1. A deleted or private video is looked up again at every startup. There are a handful, at
@@ -253,6 +572,26 @@ songs", its amount box and "Clear the whole queue"; the click handler is in
 10. (Phase 3) Pressed on a queue that already has playable songs, those play first and the held
     picks wait behind them in the TV panel; the reveal moment comes when the last of them ends,
     or whenever the admin presses Start. Ruling 13: clear the queue first for a clean round.
+11. (Phase 4) With no admin password set, every phone counts as an admin's and shows the real
+    picks; only the TV and the home page's up-next line hide them. Hiding them from guests'
+    phones needs an admin password.
+12. (Phase 4) A guest who tries to queue a song that is a hidden pick is told "Song is already in
+    the queue: <title>", which gives that one song away. Likewise `POST /queue/user/delete` with
+    the exact path still removes a guest's own masked pick; no button leads there.
+13. (Phase 4) The dealt list holds paths, so a song renamed on disk during the run can be dealt
+    again under its new name.
+14. (Phase 4) The reel names come from the last press: a guest who joined after it is not on the
+    singer reel, and a renamed guest is on it under the old name. The reel still stops on the
+    singer the queue holds now.
+15. (Phase 4) A change of the hide setting during a countdown shows on the TV and the phones at
+    once, but the running countdown keeps its length: switched to a hide setting, the TV shows
+    the reels already partly or fully stopped; switched to "show all", that one countdown keeps
+    its extra 5 s.
+16. (Phase 4) A pick that starts playing between the admin opening its gear menu and tapping
+    Re-roll is no longer in the queue, so the re-roll finds nothing and says there are no more
+    songs: the wrong reason, shown rarely.
+17. (Phase 4) With the singer hidden, a guest away on BRB still has their hidden pick play when
+    its turn comes (ruling 27), unless the admin pauses it.
 
 ## Phases
 
@@ -360,6 +699,172 @@ countdown starts.
 
 **Review:** Self-Review covers it (one small commit over existing pause code).
 
+### Phase 4: hidden picks, re-roll, slot-machine reveal (4 commits)
+
+Design: "Phase 4 design" above. Restart the app at the start of each manual check, so the dealt
+list starts empty.
+
+Setup for the manual checks, built once and reused. The Phase 2 and 3 scratch folders are gone
+(their session scratchpads were cleared), so rebuild them:
+
+- **Database:** as the Phase 2 check did: a `sqlite3 .backup` of `~/.pikaraoke/pikaraoke.db`,
+  opened `mode=ro`, into a scratch `HOME`; launch once so the shipped code migrates and syncs it;
+  stop; write `view_count` from "Ranked table by view count" in this plan, matched on the file
+  name without the ID; relaunch. Never Ken's own `~/.pikaraoke`.
+- **Harness:** a copy of the `ui-check` `run_app.py` with mpv on a 1920x1080 x11 window and a
+  screenshot thread, as the Phase 3 check describes (`run_tv.py`).
+- **Config:** a new `config.ini` in the scratch `HOME`: `enable_fair_queue = True`,
+  `song_countdown = 8`, and from commit 3 on `admin_password = rwk`, so guests are not admins
+  (edge 11). The admin's browser context logs in with `POST /auth` (`admin_password=rwk`,
+  `next=/queue`); guests join with `POST /singer`.
+- An unusual port, and no other pikaraoke instance running (check first).
+
+1. `feat(queue): random picks keep their mark, and no song is dealt twice in a run`: the
+   `random_pick` parameter and key, `_dealt`, and the button's messages (the route's ajax answer
+   and the handler's pop-up).
+
+   Tests (`test_queue_manager.py`, `test_queue_routes.py`):
+
+   - A press marks every pick `random_pick`, "Randomizer" picks included; a song added by hand
+     has no mark.
+   - `start_random`, `toggle_pause_song` and `toggle_pause_user` each leave `random_pick` on.
+   - On a pool of 4, two presses of 2 deal 4 different songs, and a third adds none and returns
+     False; the same with `queue_clear` between the presses (the clear keeps the list).
+   - A pick removed with `queue_edit(path, "delete")` is not dealt again.
+   - Route: an ajax press (`X-Requested-With: XMLHttpRequest`) gets `{"success": true,
+     "message": "Added 2 random tracks"}`; with too few songs, `success` false and "Ran out of
+     songs!"; a plain GET still answers 302; a guest's ajax press gets 403 and adds nothing.
+
+   Manual: the Info page floor at 1B (28 songs). Press "Add random songs" for 10 three times,
+   clearing the queue between presses. Record each press's titles, that none repeats across the
+   three, and the pop-up each press showed (expected: "Added 10 random tracks" twice, then "Ran
+   out of songs!" with 8 added).
+
+2. `feat(queue): the admin can re-roll a random pick`: `QueueManager.reroll`, the `reroll`
+   action on `/queue/edit`, the gear row and its pop-up.
+
+   Tests:
+
+   - `reroll` swaps `file` and `title` in place: same index, `user`, `paused`, `held_random` and
+     `random_pick`; it returns the new title, and the new song was neither queued nor dealt
+     before.
+   - The song re-rolled away stays dealt: a later press never deals it.
+   - A song with no mark gives None and stays as it was.
+   - With nothing eligible: None, the item unchanged, no event.
+   - A success emits `queue_update` and `now_playing_update`, and no `notification`.
+   - It reads the well-known list with the queue lock free (the pattern of
+     `TestQueueManagerRandom.test_both_reads_come_with_the_queue_lock_free` in
+     `test_queue_manager.py`).
+   - Route: an admin's ajax `action=reroll` gets success and "Re-rolled: <old title>"; with
+     nothing eligible, success false and "No more songs to re-roll to, kept: <old title>"; a
+     guest gets 403.
+
+   Manual: floor at 100M; one guest adds a song by hand, then press 3. The gear menu offers
+   Re-roll on a pick and not on the hand-added song. Re-roll a held pick and record its row
+   before and after (new title; same singer, place, paused and held) and that the page changed
+   without a reload. Then restart the app (the first part dealt songs the 1B pool holds), set the
+   floor to 1B, press 25, and re-roll one pick until the pool runs out: record the three re-rolls
+   that work (28 less 25), then the pop-up on the fourth and the row unchanged.
+
+3. `feat(queue): random picks can be hidden from guests and the TV until they play`:
+   `lib/random_picks.py`, `SINGER_MASK` reserved, the `random_hide` setting and its Info page
+   dropdown, the masks in `get_queue`, `get_now_playing` and `queue_view`, `Reveal` read by the
+   countdown screen, the trash rule on the phone, `toggle_pause_user`, and the preferences route.
+
+   Tests:
+
+   - `test_random_picks.py` (new): ruling 18's example; only the first `" - "` goes; spaces
+     stay; `split_title(song_mask(t)) == ("", song_mask(t))`; `hides_song` and `hides_singer`
+     for each mode, never for an unmarked item, and an unknown mode shows; `mask_item` returns
+     the same object when nothing is hidden, masks `title` and `file` and sets `masked` with the
+     user kept in "song", masks the user too in "song_and_singer", and leaves the original item
+     as it was.
+   - Joining as `?????` is refused.
+   - `get_queue`: a guest in "song" gets the mask as `title` and `song`, `artist` `""`, `file`
+     `""`, `masked` true and the real user; in "song_and_singer" the user is `?????`; the admin
+     gets the real rows; unmarked rows, and every row in "show", are as today. In
+     `test_queue_routes.py` set `ADMIN_PASSWORD = None` in the `app` fixture (the existing tests
+     then run as admins, as today), patch `is_admin` for the guest cases, and give the karaoke a
+     real `PreferenceManager`.
+   - `get_now_playing` (`mock_karaoke`): in "song" `up_next` is the mask and `next_user` real;
+     in "song_and_singer" both are masked; in "show" both are real.
+   - `toggle_pause_user` in "song_and_singer": the guest's own song pauses and unpauses, the
+     held hidden pick stays as it was; a guest with only a hidden pick gets False; in "song" the
+     pick flips with the rest, as today.
+   - `queue_view`: hidden rows show the masks; held picks are all masked under `ALL_PAUSED`; a
+     hidden next song has the masks in `NextSong` and the real lines in `reveal`; in "song" the
+     singer is real in both; in "show" `reveal` is None; two masked rows are both still listed
+     behind the next song (keys come from the real items).
+   - `inter_song`: with `reveal` set, the column's texts are the real singer, title and artist,
+     and none holds `?`.
+   - `during_song`: the up-next card for a hidden next song draws the masks.
+   - The Info page renders with each `random_hide` choice selected.
+   - `/change_preferences` with `random_hide` redraws the TV, broadcasts `queue_update` and sends
+     `now_playing`.
+
+   Manual (admin password on): the admin and guests Alice and Bob.
+
+   1. Setting "Hide song and singer", empty queue, press 3. Record:
+      - Alice's `/get_queue` JSON: masks, `file` `""`, and none of the three real titles anywhere
+        in its text.
+      - Alice's queue page (screenshot): the picks not highlighted and with no trash button.
+      - The admin's queue page: the real rows.
+      - The home page's up-next line, on the admin's page and on Alice's: masked on both.
+      - The TV (screenshot): the IN THE QUEUE rows masked.
+   2. Alice adds a song of her own and pauses it at once (`POST /enqueue`, then
+      `POST /queue/user/pause`, as the Phase 3 check did), then taps "I'm back" on her page.
+      Record after each step: her song paused, then unpaused; the three picks still paused and
+      held both times. Her song then counts down and plays.
+   3. While it plays, press Start: record the TV's Next line under the card (screenshot,
+      masked). The admin skips Alice's song: record the countdown for the first pick (screenshot:
+      the real lines, still), the phones still masked through it, and Now Playing real once the
+      pick plays.
+   4. Switch to "Hide song": guests' rows show the real singers, and a pick dealt to Alice shows as
+      hers with no trash button. Switch to "Show all": everything as in Phase 3.
+
+4. `feat(tv): hidden random picks are revealed like a slot machine`: `ReelPool` and
+   `reel_pool`, `QueueManager.reel_pool`, the reel names in `Reveal`, `lib/tv/reels.py`, the
+   reels on the countdown screen, and the lengthened countdown.
+
+   Tests:
+
+   - `test_tv_reels.py` (new): `stop_times(3) == [5/3, 10/3, 5.0]`, `stop_times(1) == [5.0]`;
+     `reel_position` is 0 at 0, exactly `spins(stop)` at the stop and after, and never goes back
+     over 0 to the stop in 0.05 s steps; `reel_window` at a whole position gives one item at
+     offset 0, and at `k + 0.5` two items at offsets 0.5 and -0.5; `reel_items` cycles the names
+     and ends with the real one.
+   - A press stores the reel pool: the artists and songs of the well-known list it read, and its
+     guests.
+   - `queue_view`: each reel's names leave out the real line and come from the pool; two calls
+     for the same song give the same names; no artist reel for a title with no artist; no singer
+     reel in "song"; a pool with no other name gives `(mask,)`.
+   - `inter_song`: at elapsed 0 no real hidden line is drawn and the reel texts carry `\clip`;
+     between the first and second stops the artist is real and unclipped and the title is not;
+     from `REVEAL_S` on, the layer's events equal the plain screen's for a `NextSong` holding the
+     real lines; in "song" the singer is real from the start; with no countdown keyed, "Starts
+     in" shows `song_countdown + REVEAL_S`.
+   - `_count_down` (`test_karaoke_countdown.py`, `FakeClock`): a hidden pick's countdown is
+     `song_countdown + REVEAL_S` and the song waits that long; in "show", and for a song added by
+     hand, it is `song_countdown`.
+   - `compute_layers(...).animating` is True through a hidden pick's reveal.
+
+   Manual: "Hide song and singer", press 3, Start. Screenshot the TV every 0.25 s from Start for
+   14 s, or as near as the harness gets. Record which lines spin and which have stopped at about
+   1, 2.5, 4 and 5.5 s, "Starts in" just after Start (0:13), and that the song starts about 13 s
+   after Start. Then "Hide song": two reels, the singer still from the start. Re-roll the next
+   pick during its reveal: the countdown restarts at 0:13 and the reels start over on the new
+   song.
+
+**STOP at the end of Phase 4.** Stills can't show the motion: Ken watches a reveal on the real TV
+(Windows, the branch fetched from `vm`) and rules on the speed, the spacing of the stops and the
+length (`REVEAL_S`, `REEL_RATE` in `lib/tv/reels.py`).
+
+**Review:** one `/code-review` over the four commits, after the manual checks; the executor stops
+after the Results log rows, and Ken asks for it. It should cover: every road by which queue data
+reaches a guest (a leaked title defeats the feature); the dealt list and re-roll's pool; re-roll's
+database read before the queue lock; `toggle_pause_user` reading a preference under the queue
+lock; and the reveal's cost per frame.
+
 ## Results log
 
 | Step | Commit | What | Notes |
@@ -380,6 +885,7 @@ countdown starts.
 | - | - | Phase 3 specced | Ken, 2026-12-01: rulings 11-13 (picks added paused so the TV's paused screen shows them; a Start button releases only the held picks; no bump to the top). Design (Reveal), Accepted edges 9-10 and Phase 3 (1 commit) added. Options weighed and passed over: a one-off longer countdown (a fixed timer cuts the laughing short or drags), a dedicated reveal screen listing every pick (most code; can be built later on the same Start button), an unpause-everything button (would release stepped-away guests' songs). |
 | 10 | `2fa20105` | `feat(queue): random songs wait paused until the admin starts them` | `held_random` mark in `enqueue` and `_deal`, `QueueManager.start_random`, the mark dropped by `toggle_pause_song` and `toggle_pause_user`, `POST /queue/random/start`, the "Start the random songs" button and its handler. 11 new tests (9 in `test_queue_manager.py`, 2 route tests in `test_queue_routes.py`). Full suite 5313 passed, pre-commit clean. Choices beyond the spec text: (a) the button sits on its own row in the admin footer, between the "Add random songs" row and "Clear the whole queue", not inside the `.qp-add` row that already holds the amount box; (b) the 403 body is `{"success": false, "error": "Unauthorized"}`, as `/queue/reorder` answers; (c) `start-random` is also listed in `shouldExcludeLink` next to `add-random` (the nav listener skips `href="#"` anyway; listed for the same reason `add-random` is); (d) `held_random` shows in the `/get_queue` JSON (the route copies every key). Self-Review only, as the plan says. |
 | 11 | - | Phase 3 manual check on a scratch `HOME` | Detail below. |
+| - | - | Phase 4 specced | Ken, 2026-12-02: rulings 14-25 (hidden picks, re-roll, slot-machine reveal), then 26-27 from the spec read: the button's messages never reached the admin (the background call drops the flash), and a guest's pause flipped hidden picks. Design (Phase 4 design, read at `07fe6c4e`), Accepted edges 11-17 and Phase 4 (4 commits) added. Passed over in the rulings: a reveal that pauses the countdown (replaced by the lengthened countdown), a per-viewer split of the `now_playing` payload (ruling 25). Recorded, not planned: "Possible features". |
 
 ### Step 0: probe (2026-11-30, yt-dlp 2026.11.23, `curl_cffi` impersonation on)
 
