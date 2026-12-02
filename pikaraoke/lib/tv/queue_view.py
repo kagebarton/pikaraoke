@@ -66,6 +66,25 @@ class QueueRow:
     word: str  # why the song can't play yet (downloading, processing, lyrics, paused); "" if ready
 
 
+class RevealCache:
+    """The reveal of the hidden pick that is next, built once per song and hide setting.
+
+    Built on every frame, it scanned the whole reel pool under the queue lock, and a pool replaced
+    mid-countdown (another "Add random" press) made the spinning names jump.
+    """
+
+    def __init__(self) -> None:
+        self._last: tuple[tuple[str, str], Reveal] | None = None
+
+    def get(self, item: dict[str, Any], hide: str, pool: ReelPool) -> Reveal:
+        wanted = (song_key(item), hide)
+        last = self._last
+        if last is None or last[0] != wanted:
+            last = (wanted, _reveal(item, hide, pool))
+            self._last = last
+        return last[1]
+
+
 @dataclass(frozen=True)
 class QueueView:
     up_next: NextSong | None = None
@@ -79,12 +98,14 @@ def queue_view(
     up_next: dict[str, Any] | None,
     hide: str = SHOW_ALL,
     pool: ReelPool = ReelPool(),
+    reveals: RevealCache | None = None,
 ) -> QueueView:
     """The view of the queue ``items`` (in queue order) when ``up_next`` plays next.
 
     ``hide`` is the random-songs setting: the hidden picks show as their masks, in the rows and on
     the next song, which carries the real lines in ``reveal`` for the countdown screen, with the
-    names from ``pool`` for its reels.
+    names from ``pool`` for its reels. ``reveals`` keeps that reveal from frame to frame; without
+    it each call builds its own.
 
     A failed song is not shown and not counted, as on the phone. The row of the next song is left
     out, so its number can be missing from the list: a held song that is still being made ready
@@ -102,32 +123,37 @@ def queue_view(
         waiting = GETTING_READY if preparing else ALL_PAUSED
 
     return QueueView(
-        up_next=_next_song(up_next, hide, pool) if up_next else None,
+        up_next=_next_song(up_next, hide, pool, reveals) if up_next else None,
         rows=tuple(_row(number, mask_item(item, hide)) for number, item in behind[:ROWS_SHOWN]),
         more=max(0, len(behind) - ROWS_SHOWN),
         waiting=waiting,
     )
 
 
-def _next_song(item: dict[str, Any], hide: str, pool: ReelPool) -> NextSong:
-    # The key comes from the real item: every masked copy has the same empty path
-    key = song_key(item)
+def _next_song(
+    item: dict[str, Any], hide: str, pool: ReelPool, reveals: RevealCache | None
+) -> NextSong:
     shown = mask_item(item, hide)
     artist, song = split_title(shown["title"])
     reveal = None
     if hides_song(item, hide):
-        real_artist, real_song = split_title(item["title"])
-        # Seeded by the song, so every frame spins the same names with no state kept
-        rng = random.Random(key)
-        reveal = Reveal(
-            item["user"],
-            real_song,
-            real_artist,
-            _reel(pool.artists, real_artist, song_mask(real_artist), rng) if real_artist else (),
-            _reel(pool.songs, real_song, song_mask(real_song), rng),
-            _reel(pool.singers, item["user"], SINGER_MASK, rng) if hides_singer(item, hide) else (),
-        )
-    return NextSong(key, shown["user"], song, artist, reveal)
+        reveal = reveals.get(item, hide, pool) if reveals else _reveal(item, hide, pool)
+    # The key comes from the real item: every masked copy has the same empty path
+    return NextSong(song_key(item), shown["user"], song, artist, reveal)
+
+
+def _reveal(item: dict[str, Any], hide: str, pool: ReelPool) -> Reveal:
+    real_artist, real_song = split_title(item["title"])
+    # Seeded by the song, so a rebuild for the same song spins the same names
+    rng = random.Random(song_key(item))
+    return Reveal(
+        item["user"],
+        real_song,
+        real_artist,
+        _reel(pool.artists, real_artist, song_mask(real_artist), rng) if real_artist else (),
+        _reel(pool.songs, real_song, song_mask(real_song), rng),
+        _reel(pool.singers, item["user"], SINGER_MASK, rng) if hides_singer(item, hide) else (),
+    )
 
 
 def _reel(names: tuple[str, ...], real: str, mask: str, rng: random.Random) -> tuple[str, ...]:

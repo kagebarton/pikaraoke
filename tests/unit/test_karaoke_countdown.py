@@ -87,6 +87,25 @@ class TestHiddenPickCountdown:
 
         assert 3 <= clock.now - clock.start < 3.5
 
+    def test_hiding_the_pick_mid_countdown_starts_the_reveal_over(self, mock_karaoke, clock):
+        mock_karaoke.preferences.set("song_countdown", 5)
+        self.enqueue_pick(mock_karaoke)
+        clock.once_at(2, lambda: mock_karaoke.preferences.set("random_hide", "song_and_singer"))
+
+        assert mock_karaoke._count_down() is True
+
+        assert 2 + REVEAL_COUNTDOWN_S <= clock.now - clock.start < 2.5 + REVEAL_COUNTDOWN_S
+
+    def test_showing_the_pick_mid_reveal_counts_down_song_countdown(self, mock_karaoke, clock):
+        mock_karaoke.preferences.set("song_countdown", 3)
+        mock_karaoke.preferences.set("random_hide", "song")
+        self.enqueue_pick(mock_karaoke)
+        clock.once_at(2, lambda: mock_karaoke.preferences.set("random_hide", "show"))
+
+        assert mock_karaoke._count_down() is True
+
+        assert 5 <= clock.now - clock.start < 5.5
+
     def test_a_song_added_by_hand_is_song_countdown_in_every_mode(self, mock_karaoke, clock):
         mock_karaoke.preferences.set("song_countdown", 3)
         mock_karaoke.preferences.set("random_hide", "song_and_singer")
@@ -304,6 +323,24 @@ class TestRunLoopStart:
 
         loop.play_file.assert_not_called()
         assert timeline_of(mock_karaoke).snapshot().starting is False
+
+    def test_a_song_re_rolled_during_the_fade_is_counted_down_before_it_plays(
+        self, mock_karaoke, loop
+    ):
+        """Played at once, the screen would have shown one song and played another."""
+        qm = mock_karaoke.queue_manager
+        qm.enqueue(ANN, "Ann", random_pick=True)
+        qm.start_random()
+
+        def swap_once():
+            loop.on_sleep = lambda: None
+            qm.queue[0]["file"] = BOB  # what a re-roll does to the item
+
+        loop.on_sleep = swap_once
+
+        mock_karaoke.run()
+
+        assert loop.order == [("sleep", 0.4), ("sleep", 0.4), ("play_file", BOB)]
 
     def test_the_screen_comes_back_when_the_song_fails_to_play(self, mock_karaoke, loop):
         mock_karaoke.queue_manager.enqueue(ANN, "Ann")

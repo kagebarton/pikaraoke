@@ -10,6 +10,7 @@ from pikaraoke.lib.preference_manager import PreferenceManager
 from pikaraoke.lib.queue_manager import QueueManager
 from pikaraoke.lib.singers import SingerRegistry
 from pikaraoke.lib.song_manager import SongManager
+from pikaraoke.lib.tv.queue_view import RevealCache
 from pikaraoke.lib.tv.timeline import TvTimeline
 
 
@@ -137,6 +138,7 @@ class MockKaraoke:
         self.events.on("skip_requested", lambda: self.playback_controller.skip(False))
 
         # Initialize queue manager
+        self._reveals = RevealCache()
         self.queue_manager = QueueManager(
             preferences=self.preferences,
             events=self.events,

@@ -40,7 +40,7 @@ from pikaraoke.lib.random_picks import hides_song, mask_item
 from pikaraoke.lib.singers import SingerRegistry
 from pikaraoke.lib.song_manager import SongManager, split_title
 from pikaraoke.lib.tv.layer import FADE_S
-from pikaraoke.lib.tv.queue_view import QueueView, queue_view
+from pikaraoke.lib.tv.queue_view import QueueView, RevealCache, queue_view
 from pikaraoke.lib.tv.reels import REVEAL_COUNTDOWN_S
 from pikaraoke.lib.tv.timeline import song_key
 from pikaraoke.lib.youtube_dl import get_youtubedl_version, upgrade_youtubedl
@@ -263,6 +263,7 @@ class Karaoke:
         )
 
         # Initialize queue manager
+        self._reveals = RevealCache()
         self.queue_manager = QueueManager(
             preferences=self.preferences,
             events=self.events,
@@ -363,6 +364,7 @@ class Karaoke:
                 upcoming[0] if upcoming else None,
                 hide,
                 self.queue_manager.reel_pool,
+                self._reveals,
             )
 
     def _apply_scan_result(self, result: ScanResult) -> None:
@@ -704,23 +706,26 @@ class Karaoke:
         """Count down on the TV before the next song, and say whether the song may start.
 
         The countdown starts over whenever a different song becomes next (the queue was
-        reordered, the next song was paused or removed). Returns False, with the countdown
-        cleared, when no song can play any more or the app is stopping.
+        reordered, the next song was paused or removed) or the hide setting hides or shows it.
+        Returns False, with the countdown cleared, when no song can play any more or the app is
+        stopping.
         """
         timeline = self.playback_controller.timeline
+        counting: tuple[str, bool] | None = None
         while self.running:
             upcoming = self.queue_manager.upcoming(1)
             if not upcoming:
                 break
             key = song_key(upcoming[0])
-            if timeline.snapshot().countdown_key != key:
+            hidden = hides_song(upcoming[0], self.preferences.get_or_default("random_hide"))
+            if counting != (key, hidden):
                 # A hidden random pick's countdown is its reveal, whatever song_countdown is
-                mode = self.preferences.get_or_default("random_hide")
-                if hides_song(upcoming[0], mode):
+                if hidden:
                     seconds = REVEAL_COUNTDOWN_S
                 else:
                     seconds = self.preferences.get_number("song_countdown", 0, 99)
                 timeline.start_countdown(key, seconds)
+                counting = (key, hidden)
             if timeline.snapshot().countdown_left <= 0:
                 return True
             time.sleep(_COUNTDOWN_POLL_S)
@@ -733,13 +738,20 @@ class Karaoke:
         The black holds the screen from the first fade step until ``play_file`` has started the
         song (it lifts then), or until ``song_cleared`` when no song plays after all. The song is
         popped before it plays, so the frame drawn in between shows black, not the queue without it.
+        A song that is no longer the one counted down (re-rolled or moved during the fade) is not
+        played: the screen comes back and counts down the new next song.
         """
         timeline = self.playback_controller.timeline
+        counted = timeline.snapshot().countdown_key
         timeline.song_starting()
         self.playback_controller.refresh_overlays()
         time.sleep(FADE_S)
 
-        song = self.queue_manager.pop_next()
+        song = None
+        with self.queue_manager.lock:
+            upcoming = self.queue_manager.upcoming(1)
+            if upcoming and song_key(upcoming[0]) == counted:
+                song = self.queue_manager.pop_next()
         result = None
         if song:
             singer = self.singers.settings_for(song["user"])
