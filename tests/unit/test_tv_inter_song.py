@@ -15,7 +15,7 @@ from pikaraoke.lib.tv.queue_view import (
     QueueView,
     Reveal,
 )
-from pikaraoke.lib.tv.reels import REVEAL_S
+from pikaraoke.lib.tv.reels import HOLD_S, REVEAL_COUNTDOWN_S, REVEAL_S
 from pikaraoke.lib.tv.screens import compute_layers
 from pikaraoke.lib.tv.state import OverlayState, ScreenMode
 from pikaraoke.lib.tv.text_fit import ELLIPSIS, text_width
@@ -221,7 +221,7 @@ class TestReels:
     ARTISTS = tuple(f"Artist {n}" for n in range(12))
     SONGS = tuple(f"Song {n}" for n in range(12))
     SINGERS = tuple(f"Guest {n}" for n in range(3))
-    COUNTDOWN = 8 + REVEAL_S
+    COUNTDOWN = REVEAL_COUNTDOWN_S
 
     def hidden(self, singers=SINGERS):
         reveal = Reveal("Mina", "Radio Ga Ga", "Queen", self.ARTISTS, self.SONGS, singers)
@@ -264,7 +264,7 @@ class TestReels:
 
     def test_once_the_reveal_is_over_the_events_are_the_plain_screens(self):
         plain = NextSong("q1", "Mina", "Radio Ga Ga", "Queen")
-        timeline = TimelineSnapshot("q1", 8.0, self.COUNTDOWN)
+        timeline = TimelineSnapshot("q1", HOLD_S, self.COUNTDOWN)
         plain_layer = screen_layers(QueueView(up_next=plain), timeline=timeline)["inter:upnext:q1"]
 
         assert self.layer(REVEAL_S).draw(1.0) == plain_layer.draw(1.0)
@@ -283,7 +283,7 @@ class TestReels:
 
         layer = screen_layers(queue, song_countdown=8)["inter:upnext:q1"]
 
-        assert f"Starts in {mmss(8 + int(REVEAL_S))}" in texts(layer)
+        assert f"Starts in {mmss(int(REVEAL_COUNTDOWN_S))}" in texts(layer)
 
     def test_the_frames_keep_coming_through_the_reveal(self):
         for elapsed in (0.0, REVEAL_S / 2, REVEAL_S - 0.1):

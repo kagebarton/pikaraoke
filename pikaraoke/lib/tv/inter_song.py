@@ -34,7 +34,7 @@ from pikaraoke.lib.tv.fonts import W_BLACK, W_BOLD, W_REGULAR
 from pikaraoke.lib.tv.layer import CANVAS_H, CANVAS_W, Z_SCREEN, Layer
 from pikaraoke.lib.tv.queue_view import QueueRow, Reveal
 from pikaraoke.lib.tv.reels import (
-    REVEAL_S,
+    REVEAL_COUNTDOWN_S,
     reel_items,
     reel_position,
     reel_window,
@@ -151,9 +151,8 @@ def _up_next_layer(state: OverlayState) -> Layer:
         share = 1.0 - left / length if length > 0 else 1.0
         elapsed = length - left
     else:  # the run loop has not started this song's countdown yet
-        left, share, elapsed = float(state.song_countdown), 0.0, 0.0
-        if nxt.reveal:
-            left += REVEAL_S
+        left = REVEAL_COUNTDOWN_S if nxt.reveal else float(state.song_countdown)
+        share, elapsed = 0.0, 0.0
     starts_in = f"Starts in {mmss(math.ceil(left))}"
 
     label_h, singer_px, mic = 36 * LINE_BOX, 150, 104

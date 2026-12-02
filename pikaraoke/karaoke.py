@@ -41,7 +41,7 @@ from pikaraoke.lib.singers import SingerRegistry
 from pikaraoke.lib.song_manager import SongManager, split_title
 from pikaraoke.lib.tv.layer import FADE_S
 from pikaraoke.lib.tv.queue_view import QueueView, queue_view
-from pikaraoke.lib.tv.reels import REVEAL_S
+from pikaraoke.lib.tv.reels import REVEAL_COUNTDOWN_S
 from pikaraoke.lib.tv.timeline import song_key
 from pikaraoke.lib.youtube_dl import get_youtubedl_version, upgrade_youtubedl
 from pikaraoke.version import __version__ as VERSION
@@ -713,10 +713,12 @@ class Karaoke:
                 break
             key = song_key(upcoming[0])
             if timeline.snapshot().countdown_key != key:
-                # A hidden random pick's reels play over the start of its countdown
+                # A hidden random pick's countdown is its reveal, whatever song_countdown is
                 mode = self.preferences.get_or_default("random_hide")
-                reveal = REVEAL_S if hides_song(upcoming[0], mode) else 0.0
-                seconds = self.preferences.get_number("song_countdown", 0, 99) + reveal
+                if hides_song(upcoming[0], mode):
+                    seconds = REVEAL_COUNTDOWN_S
+                else:
+                    seconds = self.preferences.get_number("song_countdown", 0, 99)
                 timeline.start_countdown(key, seconds)
             if timeline.snapshot().countdown_left <= 0:
                 return True

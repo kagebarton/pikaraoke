@@ -7,7 +7,7 @@ import pytest
 
 import pikaraoke.karaoke as karaoke_module
 from pikaraoke.lib.playback_controller import PlaybackResult
-from pikaraoke.lib.tv.reels import REVEAL_S
+from pikaraoke.lib.tv.reels import REVEAL_COUNTDOWN_S
 from pikaraoke.lib.tv.screens import compute_layers
 from pikaraoke.lib.tv.state import OverlayState, ScreenMode
 from pikaraoke.lib.tv.timeline import TvTimeline, song_key
@@ -57,7 +57,7 @@ def timeline_of(mock_karaoke) -> TvTimeline:
 
 
 class TestHiddenPickCountdown:
-    """A hidden random pick counts down for song_countdown plus the reveal; nothing else does."""
+    """A hidden random pick counts down for its reveal, whatever song_countdown is; nothing else does."""
 
     @staticmethod
     def enqueue_pick(mock_karaoke):
@@ -65,9 +65,7 @@ class TestHiddenPickCountdown:
         mock_karaoke.queue_manager.start_random()
 
     @pytest.mark.parametrize("hide", ["song", "song_and_singer"])
-    def test_it_is_song_countdown_plus_the_reveal_and_the_song_waits_that_long(
-        self, mock_karaoke, clock, hide
-    ):
+    def test_it_is_the_reveal_and_the_song_waits_that_long(self, mock_karaoke, clock, hide):
         mock_karaoke.preferences.set("song_countdown", 3)
         mock_karaoke.preferences.set("random_hide", hide)
         self.enqueue_pick(mock_karaoke)
@@ -78,8 +76,8 @@ class TestHiddenPickCountdown:
 
         assert mock_karaoke._count_down() is True
 
-        assert set(lengths) == {3 + REVEAL_S}
-        assert 3 + REVEAL_S <= clock.now - clock.start < 3 + REVEAL_S + 0.5
+        assert set(lengths) == {REVEAL_COUNTDOWN_S}
+        assert REVEAL_COUNTDOWN_S <= clock.now - clock.start < REVEAL_COUNTDOWN_S + 0.5
 
     def test_with_nothing_hidden_it_is_song_countdown(self, mock_karaoke, clock):
         mock_karaoke.preferences.set("song_countdown", 3)

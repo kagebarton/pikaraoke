@@ -7,7 +7,10 @@ slows to a stop on the real name.
 
 from __future__ import annotations
 
-REVEAL_S = 10.0  # the countdown is this much longer for a hidden pick, and the reels run through it
+REVEAL_S = 13.0  # the reels run through the first this many seconds of a hidden pick's countdown
+HOLD_S = 5.0  # then the real lines stay up this long before the song starts
+# A hidden pick's whole countdown, whatever ``song_countdown`` is
+REVEAL_COUNTDOWN_S = REVEAL_S + HOLD_S
 REEL_RATE = 6.0  # names a second as a reel starts
 
 
