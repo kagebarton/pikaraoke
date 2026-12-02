@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import logging
 
 import flask_babel
 from flask import flash, redirect, render_template, request, url_for
@@ -202,7 +203,8 @@ def queue_edit(query):
         elif action == "reroll":
             try:
                 success = k.queue_manager.reroll(song) is not None
-            except LookupError:
+            except LookupError as e:
+                logging.warning(e)
                 # MSG: Shown when the random pick to re-roll started playing or left the queue
                 error_labels["reroll"] = _("No longer in the queue, not re-rolled")
         else:
@@ -248,7 +250,11 @@ def _do_enqueue(song: str, user: str) -> str:
         k.queue_hold.settle(song)
     broadcast_event("queue_update")
     song_title = k.song_manager.filename_from_path(song)
-    return json.dumps({"song": song_title, "success": rc})
+    answer = {"song": song_title, "success": rc}
+    if not rc[0]:
+        # The search page says "Already queued" only when the guest can see it there
+        answer["already_queued"] = k.queue_manager.shows_as_queued(song)
+    return json.dumps(answer)
 
 
 @queue_bp.route("/enqueue", methods=["GET"])

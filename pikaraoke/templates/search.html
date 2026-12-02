@@ -716,10 +716,10 @@
 		}
 
 		// One /enqueue for a library file, as a card's Queue sends it. Resolves the answer to show:
-		// queued, or "Already queued" carrying the queue's own message when it says no (the song is
-		// in the queue already, or the guest has reached the per-user limit). Rejects with the
-		// message to show when the queue refuses the song (a 409), cannot be reached, or answers
-		// something unreadable.
+		// queued, or the queue's own message when it says no, on "Already queued" when the guest
+		// can see the song in the queue and on the failure's "!" otherwise (the per-user limit, or
+		// a hidden random pick the label would give away). Rejects with the message to show when
+		// the queue refuses the song (a 409), cannot be reached, or answers something unreadable.
 		function enqueueFile(filePath) {
 			return new Promise(function (resolve, reject) {
 				$.ajax({
@@ -732,7 +732,8 @@
 							var result = typeof data === "string" ? JSON.parse(data) : data;
 							resolve(result.success[0]
 								? ANSWERS.queued
-								: $.extend({ message: result.success[1] }, ANSWERS["already-queued"]));
+								: $.extend({ message: result.success[1] },
+									result.already_queued ? ANSWERS["already-queued"] : ANSWERS.failed));
 						} catch (err) {
 							console.warn("Enqueue answer unreadable:", err);
 							reject(TEXT.couldNotQueue);
