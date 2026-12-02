@@ -19,7 +19,7 @@ from pikaraoke.lib.tv.reels import REVEAL_S
 from pikaraoke.lib.tv.screens import compute_layers
 from pikaraoke.lib.tv.state import OverlayState, ScreenMode
 from pikaraoke.lib.tv.text_fit import ELLIPSIS, text_width
-from pikaraoke.lib.tv.timeline import TimelineSnapshot
+from pikaraoke.lib.tv.timeline import TimelineSnapshot, mmss
 
 REGULAR, BOLD, BLACK = 400, 700, 900
 URL = "http://pikaraoke.local:5555"
@@ -248,18 +248,18 @@ class TestReels:
         assert all(self.clipped(layer, "Artist"))
 
     def test_the_artist_stops_first_then_the_title_and_the_singer_last(self):
-        # Three reels stop at 1.67 s, 3.33 s and 5 s
-        after_artist = self.layer(2.5)
+        # Three reels stop at a third, two thirds and the end of the reveal
+        after_artist = self.layer(REVEAL_S * 0.5)
         assert "Queen" in texts(after_artist)
         assert self.clipped(after_artist, "Queen") == [False]
         assert "Radio Ga Ga" not in texts(after_artist) and "Mina" not in texts(after_artist)
 
-        after_title = self.layer(4.0)
+        after_title = self.layer(REVEAL_S * 0.8)
         assert {"Queen", "Radio Ga Ga"} <= set(texts(after_title))
         assert "Mina" not in texts(after_title)
 
         # The singer is still on its reel (clipped) until the end of the reveal
-        assert all(self.clipped(self.layer(4.9), "Guest"))
+        assert all(self.clipped(self.layer(REVEAL_S - 0.1), "Guest"))
         assert self.clipped(self.layer(REVEAL_S), "Mina") == [False]
 
     def test_once_the_reveal_is_over_the_events_are_the_plain_screens(self):
@@ -275,18 +275,18 @@ class TestReels:
         assert "Mina" in texts(layer)
         assert self.clipped(layer, "Mina") == [False]
         assert all(self.clipped(layer, "Artist")) and all(self.clipped(layer, "Song"))
-        # Two reels stop at 2.5 s and 5 s
-        assert "Queen" in texts(self.layer(2.6, self.hidden(singers=())))
+        # Two reels stop halfway and at the end of the reveal
+        assert "Queen" in texts(self.layer(REVEAL_S * 0.52, self.hidden(singers=())))
 
     def test_before_the_countdown_is_keyed_it_shows_the_countdown_and_the_reveal(self):
         queue = QueueView(up_next=self.hidden())
 
         layer = screen_layers(queue, song_countdown=8)["inter:upnext:q1"]
 
-        assert "Starts in 0:13" in texts(layer)
+        assert f"Starts in {mmss(8 + int(REVEAL_S))}" in texts(layer)
 
     def test_the_frames_keep_coming_through_the_reveal(self):
-        for elapsed in (0.0, 2.0, 4.9):
+        for elapsed in (0.0, REVEAL_S / 2, REVEAL_S - 0.1):
             timeline = TimelineSnapshot("q1", self.COUNTDOWN - elapsed, self.COUNTDOWN)
             frame = compute_layers(state(QueueView(up_next=self.hidden()), timeline=timeline))
 

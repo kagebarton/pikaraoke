@@ -7,8 +7,8 @@ slows to a stop on the real name.
 
 from __future__ import annotations
 
-REVEAL_S = 5.0  # the countdown is this much longer for a hidden pick, and the reels run through it
-REEL_RATE = 12.0  # names a second as a reel starts
+REVEAL_S = 10.0  # the countdown is this much longer for a hidden pick, and the reels run through it
+REEL_RATE = 6.0  # names a second as a reel starts
 
 
 def stop_times(count: int) -> list[float]:
