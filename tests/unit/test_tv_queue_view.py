@@ -2,6 +2,7 @@
 
 import pytest
 
+from pikaraoke.lib.random_picks import ReelPool
 from pikaraoke.lib.tv import queue_view as queue_view_module
 from pikaraoke.lib.tv.queue_view import (
     ALL_PAUSED,
@@ -190,7 +191,18 @@ class TestHiddenPicks:
         view = queue_view(queue, queue[0], "song_and_singer")
 
         assert view.up_next == NextSong(
-            song_key(queue[0]), "?????", MASK, "", Reveal("Mina", "Don't Stop Me Now", "Queen")
+            song_key(queue[0]),
+            "?????",
+            MASK,
+            "",
+            Reveal(
+                "Mina",
+                "Don't Stop Me Now",
+                "Queen",
+                artists=("?????",),
+                songs=("????? ???? ?? ???",),
+                singers=("?????",),
+            ),
         )
 
     def test_in_song_only_the_singer_is_real_in_both(self):
@@ -221,6 +233,63 @@ class TestHiddenPicks:
         view = queue_view(queue, queue[0], "song_and_singer")
 
         assert numbers(view) == [2, 3]
+
+
+POOL = ReelPool(
+    artists=tuple(f"Artist {n}" for n in range(30)) + ("Queen",),
+    songs=tuple(f"Song {n}" for n in range(30)) + ("Don't Stop Me Now",),
+    singers=("Mina", "Alice", "Bob", "Cy"),
+)
+
+
+class TestReelNames:
+    """What each hidden line spins through before it stops on the real name."""
+
+    def reveal(self, hide="song_and_singer", pool=POOL, title="Queen - Don't Stop Me Now"):
+        queue = [pick("Mina", title)]
+        return queue_view(queue, queue[0], hide, pool).up_next.reveal
+
+    def test_each_reel_leaves_out_its_real_line_and_comes_from_the_pool(self):
+        reveal = self.reveal()
+
+        assert "Queen" not in reveal.artists and set(reveal.artists) <= set(POOL.artists)
+        assert "Don't Stop Me Now" not in reveal.songs and set(reveal.songs) <= set(POOL.songs)
+        assert "Mina" not in reveal.singers and set(reveal.singers) <= set(POOL.singers)
+
+    def test_a_reel_has_at_most_twelve_names(self):
+        reveal = self.reveal()
+
+        assert len(reveal.artists) == len(reveal.songs) == 12
+        assert len(reveal.singers) == 3  # all the other guests
+
+    def test_two_views_of_the_same_song_spin_the_same_names(self):
+        assert self.reveal() == self.reveal()
+
+    def test_another_song_spins_other_names(self):
+        assert self.reveal().songs != self.reveal(title="ABBA - Dancing Queen").songs
+
+    def test_a_title_with_no_artist_has_no_artist_reel(self):
+        assert self.reveal(title="Bohemian Rhapsody").artists == ()
+
+    def test_with_the_singer_shown_the_singer_does_not_spin(self):
+        reveal = self.reveal(hide="song")
+
+        assert reveal.singers == ()
+        assert reveal.artists and reveal.songs
+
+    def test_a_pool_with_no_other_name_gives_the_mask(self):
+        reveal = self.reveal(pool=ReelPool(songs=("Don't Stop Me Now",), singers=("Mina",)))
+
+        assert reveal.artists == ("?????",)
+        assert reveal.songs == ("????? ???? ?? ???",)
+        assert reveal.singers == ("?????",)
+
+    def test_the_default_pool_is_empty_so_every_reel_is_its_mask(self):
+        queue = [pick("Mina", "Queen - Don't Stop Me Now")]
+
+        reveal = queue_view(queue, queue[0], "song_and_singer").up_next.reveal
+
+        assert (reveal.artists, reveal.singers) == (("?????",), ("?????",))
 
 
 class TestEmpty:

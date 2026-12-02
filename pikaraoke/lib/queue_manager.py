@@ -17,7 +17,7 @@ from flask_babel import _
 
 from pikaraoke.lib.events import EventSystem
 from pikaraoke.lib.preference_manager import PreferenceManager
-from pikaraoke.lib.random_picks import hides_singer
+from pikaraoke.lib.random_picks import ReelPool, hides_singer, reel_pool
 from pikaraoke.lib.singers import RESERVED_NAMES
 
 
@@ -61,6 +61,8 @@ class QueueManager:
         self._renames = 0
         # Every path dealt as a random pick this run, so none is dealt twice. Never cleared.
         self._dealt: set[str] = set()
+        # The names the TV's reveal spins through, from the last press
+        self.reel_pool = ReelPool()
 
     def is_song_in_queue(self, song_path: str) -> bool:
         """Check if a song is already in the queue."""
@@ -216,10 +218,12 @@ class QueueManager:
             guests = self._get_guests() if self._get_guests else []
             random.shuffle(guests)
             well_known = self._get_well_known_songs()
+            pool = reel_pool(well_known, guests, self._resolve_title)
             with self.lock:
                 # A rename that moved the queue after the read would leave the dealt songs
                 # under a name nobody holds, so read again. One still to come moves them too.
                 if self._renames == renames_seen:
+                    self.reel_pool = pool
                     added = self._deal(amount, guests, well_known)
                     break
 
