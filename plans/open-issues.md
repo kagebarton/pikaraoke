@@ -4,8 +4,8 @@ Model: Claude Opus 5.5 (2026-10-26)
 
 What is still open across the branches, in one list. Each entry says where its
 full record is; the record stays there (raw detail, provenance), this file only
-points. Strike an entry when it is fixed or ruled closed, with the commit or
-the ruling, rather than deleting it. Plans live on their own branches, so a
+points. Delete an entry when it is fixed or ruled closed; the commit is in git and the
+full record is on its tag. Plans live on their own branches, so a
 "record" path names the branch.
 
 Sources gathered on 2026-10-26:
@@ -15,47 +15,8 @@ Sources gathered on 2026-10-26:
   Results log, D9, and the Phase 7 / Phase 8 check rows).
 - `plans/library-tools.md` on tag `archive/web_library_tools` (the 2026-10-20 real-world run).
 
-## Decide at landing
-
-- ~~**The search-page picker does not check the caption it offers** (decision 18).
-  "Use YouTube captions" writes an `srt` choice without looking at the caption,
-  and a picker download skips the after-download check, so a sparse caption is
-  not caught on that path (the direct box and playlists are checked). Decision
-  18 said a separate plan lands on `dev` before `web_library_tools`; no plan
-  file exists, and Ken left the item open on 2026-10-26 without revisiting the
-  order. Record: web plan, D9 and the "Phase 7.2 and Phase 8 checks" row, item 2.~~
-  Fixed 2026-10-27, on `dev` as `640a661`, `dadecd0` (with review fixes
-  `7b07fc8`, `f4aa97b`): the modal checks the caption before offering it, and a
-  caption choice gets the after-download gate. Record:
-  `plans/search-caption-check.md` on tag `archive/search_caption_check`.
-
 ## Ruled: own branch or plan
 
-- ~~**Delete song and Rename leave the song's files behind.** Upstream's
-  `SongManager._get_companion_files` knows only the `.srt`, the two stems and
-  the `.ass`, so a delete leaves the bundle, the `.lrc`, a custom lyric sheet
-  (`lyrics/<stem>.custom.txt`, added by `custom_lyrics`) and the `.srt.generated`,
-  and a rename leaves them under the old name. On `dev` today. The sheet costs
-  more than the rest: a rename silently drops the song's custom lyrics, and a
-  re-download under the same name goes back to the old sheet at its next regen
-  (`custom_lyrics` code review, row 6, on tag `archive/custom_lyrics`). Also: a renamed song on the needs-a-pick list stays listed under its old path,
-  and a pick of it fails each time. Ken, 2026-10-23: small branch off `dev`.
-  Record: web plan, D9 and 8.1f.~~
-  Fixed 2026-11-08 as `957b256`, `e0c2a6c` on `dev` (`4393ee5`, `3d1d943` on
-  tag `archive/song_files`): rename and
-  delete carry every file a song owns, and delete backs up its text files
-  first. Rename and delete refuse a song that is processing or waiting for a
-  pick, so a renamed song can't be left on the needs-a-pick list. Record:
-  `plans/song-files-rename-delete.md`.
-- ~~**Upload hand-checked lyrics** as the lyric source of a Repair, Regenerate or
-  Reset. Ken, 2026-10-23: a later plan of its own, after `web_library_tools`
-  lands; needs its own design (what counts as the current pick, how an uploaded
-  sheet survives a later Reset). Record: web plan, D9.~~
-  Done 2026-10-28, landed on `dev` as
-  `768364e`..`6fa7abc`: Repair takes typed, pasted or opened plain-text lyrics as a
-  custom sheet that every later run replays and only a Repair to another source
-  removes. Timed uploads (`.lrc`, `.srt`) were left out. Record:
-  `plans/custom-lyrics-sheet.md`.
 - **Heard words only live in the alignment bundle.** Whisper hears every
   song's words, but only the lyric routes keep them (the bundle's
   `transcribe_words`), and only while `capture_alignment_debug` is on. A
@@ -77,14 +38,6 @@ that queued them is already closed; 7.1f).
 
 ## Library tools: small, unruled
 
-- ~~**The pick box's starting search keeps trailing words of a long YouTube
-  title** (`library_regen.default_query`). Defying Gravity's search came back
-  empty until the box was edited. Fixing it means a new title-cleaning rule.
-  Record: web plan, Phase 7 row.~~ Closed 2026-11-16 by `genius_search_accuracy`
-  (`64b4a0d4`): the pick pass's and Repair's Genius boxes start from
-  `genius_query.start_query`, which drops a title's junk tail, and an unchanged
-  box runs the title's whole query ladder. Defying Gravity's search was not
-  re-run. `default_query` still starts the Repair page's LRCLIB box.
 - **A service outage reads as "no results."** `/lyrics_search` returns `[]` on
   any Genius failure or a missing token ("No Genius results."), and
   `lrclib.search` returns `[]` on a 503 or timeout. `routes/search.py` is shared
@@ -102,19 +55,6 @@ that queued them is already closed; 7.1f).
 - **An open bulk run keeps a renamed or deleted song under its old path**;
   queuing the run then fails that song's job. Pre-existing. Record:
   `plans/song-files-rename-delete.md` on tag `archive/song_files`, Not covered.
-- ~~**The repair page's LRCLIB search is field-scoped**: it reused the
-  pipeline's `lrclib.search` (`track_name` + `artist_name`), so a word that sits
-  in another field (a show name in the album, an artist credited differently)
-  found nothing.~~ The repair page now searches LRCLIB's all-fields `q=` from one
-  box, on `lrclib_search_box`; the pipeline stays field-scoped. Every word must
-  still appear somewhere, so a misspelt word still finds nothing.
-- ~~**The Processing page's main buttons are off-palette.** Check playlist is
-  `is-link` (Bulma's blue); every other page, the library pages included, uses
-  `is-primary` for its main action. The same page has four more `is-link`
-  buttons: the run banner's Continue, Update stale's Preview, and a job row's
-  Retry and Pick lyrics (`processing.html`). Fix: `is-primary` on all five.
-  Seen by Ken 2026-10-29.~~ Fixed 2026-10-29 on `dev` as `6aea3c5`: all five are
-  `is-primary`.
 - **A Reset removes a captioned song's `subtitles/<song>.en.vtt` and writes no
   new one.** The run uses the `.srt`, which stays; nothing found in the app
   reads the `.vtt` later. Not ruled. Record: web plan, Phase 7 checks row.
@@ -126,43 +66,18 @@ that queued them is already closed; 7.1f).
   stage deletes the choice file when it reads it). Retry is the admin's choice;
   the pick page offers the pick beside it. Record: web plan, 8.1f.
 - **A failed regen restores the old `.lrc` even after a successful run** when
-  the error comes after it (the `ready` state write or an event handler);
-  ~~on Windows the restored file comes back with CRLF line ends~~ (restored byte
-  for byte since `2fa2473`). Record: web plan, Phase 3.1 row.
-- ~~**A regen of a song whose `.lrc` is not UTF-8 fails at its start**, with the
-  decode error shown on the job (no page breaks).~~ The start-of-run snapshot
-  reads bytes since `2fa2473`; whether the rest of the run
-  reads such a file is not checked. Record: web plan, Phase 5.1 row.
+  the error comes after it (the `ready` state write or an event handler). Record: web plan, Phase 3.1 row.
 - **Custom-sheet review leftovers**: `_custom_repair_plan`
-  normalizes the sheet text twice; ~~`routes/song_info._typed` repeats
-  `library_tools._pick_text` without its length cap, so the POST LRCLIB search
-  sends title and artist uncapped~~ (`_typed` is gone and both LRCLIB search routes cap
-  their query with `library_tools.pick_text`, `56903467`, from `lrclib_fit_pick`'s
-  `182905e5`). Record: `plans/custom-lyrics-sheet.md`, Code review rows 7-8.
+  normalizes the sheet text twice. Record: `plans/custom-lyrics-sheet.md`, Code review rows 7-8.
 - **`add_songs --folder` defaults to `~\pikaraoke-songs`** (`get_default_dl_dir`)
   instead of `config.ini`'s `download_path`; `regen_alignment_bundles.py` on
   `dev` has the same default. The status report has no title column. Record:
   `library-tools.md`.
 - **CLI paths never run on real data:** `regen --song --reset` and backfill's
   queued path. Record: `library-tools.md`.
-- **Simplicity leftovers:** ~~`_ActiveJob.kind` is set and never read~~ (dropped,
-  `da11a06b`); `prepare_regen_job` accepts plan kinds no caller builds; ~~the
-  int-not-bool Genius id check is written three times~~ (the route checks share
-  `library_tools.is_whole_number`, `13dbee03`, from `genius_search_accuracy`;
-  `_Entry.genius_id` still checks `isinstance(..., int)` and lets `true`
-  through); ~~the watch URL is built in more than one module~~ (one
-  `library_regen.watch_url`, `f4aa97b`). Record: web plan, 3.1i and 8.1f.
-- ~~**`SongStatus` carries two overlapping sheet flags** (`library_status.py`):
-  `custom_sheet` is true for either kind of sheet and `movie_sheet` for the
-  `.custom.srt` one, so every reader (`_now`, `_current_source`) must test
-  `movie_sheet` first, and `library_regen.custom_plan` repeats the suffix test.
-  A reader that tests `custom_sheet` first labels a movie song "custom" and no
-  test catches it. Shape: one `sheet_kind` (`custom`, `movie` or none), derived
-  once. Deferred 2026-10-29. Record: `/code-review` of `7f07006^..cc88169` on
-  tag `archive/movie_subtitles`, finding 8 (not in the plan file).~~ Fixed
-  2026-10-29 as `5901020` on `dev` (`b9cdbda` on tag
-  `archive/lyric_source_lists`): `SongStatus.sheet_kind`, with
-  `library_regen.sheet_kind` the only place a sheet's suffix is tested.
+- **Simplicity leftovers:** `prepare_regen_job` accepts plan kinds no caller builds;
+  `_Entry.genius_id` checks `isinstance(..., int)` and lets `true` through. Record: web plan,
+  3.1i and 8.1f.
 - **A movie song can be labelled two ways at once.** Song Info's Lyrics tile
   names the source from the bundle's origin; the Repair page's "current" tag and
   the run lists ("Now: movie subtitles") go by the sheet on disk. After a movie
@@ -202,12 +117,6 @@ window; none was seen live. Record: web plan, the section named.
 
 From the `library_tools` real-world run, 2026-10-20. Record: `library-tools.md`.
 
-- ~~`download_auto_en_subs` (`en.*`) pulls every translated `en-<src>` auto
-  track (drew an HTTP 429 on Queen) and discards a good track on a non-zero
-  exit.~~ Fixed 2026-10-26 (`28995d6`): asks for `en,en-orig` only, and keeps
-  what arrived on a failed run. Reproduced first on `6q0JnftlH-I`: `en.*` got
-  the 429 on its first translation (`en-zh`) even with 3 s between requests;
-  `en,en-orig` exited 0 with both tracks word-timed.
 - **Library songs may lack their word-timed caption because of the bug above.**
   2026-10-26 count in `d:/shared/pikaraoke-songs`: 34 of 48 video songs have no
   `subtitles/<stem>.en.asr.json3`. The cause per song is not known: no ASR on
@@ -249,18 +158,6 @@ From the `library_tools` real-world run, 2026-10-20. Record: `library-tools.md`.
   `U+24C2-U+1F251`).
 - `stable_whisper.align` raises on its own failed-alignment `None`; the stage
   recovers but logs a traceback.
-- ~~**Cue align can start a line before its cue and squeeze the line before it.**
-  She Used To Be Mine on its LRCLIB sheet (2026-10-30): the sheet's cue and the
-  transcriber both put line 7 (0-based) at about 38.3 s, but the karaoke starts
-  it at 36.09 s, so line 6's last four words get 0.10 s each (Ken heard "a fast
-  sweep around 0:33"). The joint version before it had both lines in place.
-  Record: `lyric-source-lists.md` Results row 21. Not looked into; the same
-  route times every caption song.~~ Fixed 2026-11-05, on `dev` as `518ae9d`
-  (zero-length words are rescued like missing ones; a re-aligned line may not
-  start on the line before it): after a Regenerate, line 6's last four words sit
-  at the transcriber's times and line 7 starts at 38.14 s. Record:
-  `plans/cue-align-windows.md` on tag `archive/cue_align_windows`, Decision 13,
-  rows 57-58.
 - **The end snap can stretch a song's last line into the outro.** NSYNC -
   Paradise on its LRCLIB sheet (2026-10-30): a one-word last line with a 1.77 s
   cue is extended 18.59 s, to 1 s before the video ends (Ken: "slow crawl on
@@ -285,23 +182,6 @@ From the `library_tools` real-world run, 2026-10-20. Record: `library-tools.md`.
 
 ## Song rename (pre-existing on `dev`)
 
-- ~~**A new name holding `/` or `..` leaves the song's folder.** On Linux and
-  macOS `sanitize_filename` keeps both, so renaming to `../Out` moves the video
-  out of the library and its captions and lyrics into the library root, and the
-  DB then points outside the library. A title like `AC/DC - Thunderstruck`
-  fails with nothing moved, showing "No such file or directory". Admin only. One
-  line fixes both: replace `/` with `-` on every platform, as Windows already
-  does. Not ruled. Record: `plans/song-files-rename-delete.md` on tag
-  `archive/song_files`, follow-up gap 4.~~
-  Fixed 2026-11-08 as `e7047fd` on `dev` (`fa2cf36` on tag `archive/song_files`).
-- ~~**An empty new name hides the song.** The batch renamer accepts a blank name
-  box: the video becomes `.mp4` and its files `.srt`, `.custom.txt` and so on,
-  which the library scan skips, so the song drops out of the library while the
-  DB points at `.mp4`. The edit page appends the YouTube ID, so there it only
-  hits a song without one. Admin only. Refusing a name that is blank after
-  sanitizing, in `SongManager.rename`, covers both pages. Not ruled. Record:
-  `plans/song-files-rename-delete.md` on tag `archive/song_files`, review 2026-11-08.~~
-  Fixed 2026-11-08 as `e7047fd` on `dev` (`fa2cf36` on tag `archive/song_files`).
 - **A live song can claim a deleted song's backups.** Who owns a
   `regen_backups/` file is worked out from the songs that exist now, so with
   `Song.live` deleted and `Song` live, renaming `Song` carries `Song.live.srt`
@@ -356,28 +236,6 @@ measurements: `plans/search-official-captions.md` on the tag.
   `archive/download_modal_speed` (O11), the cards' half by `8d95c0e7`, which makes the saved
   copy once at load and never reads the live page again. Found in the `/code-review` of
   `search_official_captions` commits 5-9, 2026-11-19. Not ruled.
-- ~~**A search card you already own can be downloaded again.** Tapping any card's thumbnail
-  opens the download dialog (`search.html`, the `.img-wrapper` click calls
-  `openPreviewModal`), in-library cards (`data-file-path`) included. The preview plays, but
-  the dialog's Queue sends `/download`, and neither the route (`routes/search.py`
-  `download`) nor `DownloadManager.queue_download` checks whether the video's ID is already a
-  library file; after the library rename the new file name differs from the old, so the song
-  is likely stored twice. Same on `dev` since the 2026-11-24 landing. Options (Opus,
-  2026-11-23): (1) an owned card's thumbnail does nothing (no play overlay; the L17 badge and
-  green Queue are its actions); (2) the dialog, opened from an owned card, plays the preview,
-  hides the lyrics and its Queue enqueues the library file; (3) `/download` refuses an ID it
-  already owns and enqueues the library copy instead, which also covers the stale restored
-  page above. Recommended: 3 in any case, with 1 for simplicity or 2 to keep the preview.
-  Likely home: Search Part 3. Not ruled. The card half is fixed (`6a20a163`, landed on `dev`
-  2026-11-24 from `search_official_captions` Part 2b commit 11): every thumbnail's play button
-  previews its video in the card instead of opening the dialog, so an owned card no longer
-  reaches it. Still open: `/download` taking an ID the library already owns (option 3), which
-  would also cover the stale restored page above.~~ Closed 2026-11-27 by `search_phone`
-  (option 3; `2b1a9a24`, `722ba56a`, `ac2831aa`): `/download` and `/lyrics_select` answer
-  `in_library` for an ID the library owns and do nothing else (no download, no lyric choice
-  written), and the page queues the library file through `/enqueue`. A link with `&list=`,
-  `/v/ID` or `#t=` meets the same check. A video still waiting or downloading is not guarded
-  (see "A video asked for again while it waits or downloads").
 - **A "Song - Artist" title is read the wrong way round** when the query also names the
   artist: for "queen bohemian rhapsody", "Bohemian Rhapsody - Queen" credits the song name as
   the artist. Official uploads are nearly always "Artist - Song". Left by Ken 2026-11-08.
@@ -387,25 +245,6 @@ measurements: `plans/search-official-captions.md` on the tag.
   for every row twice (whether the page lifts a video, then the order) and a third time for
   the art tracks (the record's own words), after the vote's own pass. Thirty rows a page, so
   nothing visible. Left by Ken 2026-11-08; the rewrite did not change it.
-- ~~**A verified re-upload can be lifted as the music video.** "old town road" lifts the
-  verified channel Wicked Sounds' "Lil Nas X - Old Town Road (Music Video)". A verified
-  channel whose title says "music video" counts as a label upload without any check that the
-  channel is the artist's or a label's. Not ruled.~~ Closed 2026-11-17 by
-  `search_official_captions` (`ed3d12b`, rule 7): only a channel's name makes it a label's
-  (VEVO, Records, Recordings, Label), never a title that says "official". The fixture row for
-  7clouds' "Suit & Tie (Official Video)" pins it; "old town road" itself was not re-run. A
-  re-upload on a channel that is a label by name would still lift.
-- ~~**A band whose channel spells its name another way gets no lift.** "celebration kool and the
-  gang": the rewrite's vote now finds the band, a tie naming its full name and its split-up
-  parts. But the channel is "KoolandthegangShow", and "Show" is not a word the own-channel
-  test strips, so the band's own video is still not recognised as the band's and the page
-  keeps YouTube's order (a "Kool & The Gang - Topic" art track would still lift as audio).
-  Pinned as a known miss in `test_a_band_whose_channel_adds_a_word_to_its_name_is_not_found`;
-  built from synthetic rows, not a capture. Not ruled.~~ Closed 2026-11-17 by
-  `search_official_captions` (`a97f945`): the own-channel test strips a trailing "Show" too,
-  pinned by `test_a_band_channel_that_adds_show_to_its_name_is_the_bands_own`. No row moved in
-  the 84 captured searches. Other spellings of an act's name ("Ed Sheeran and Andrea Bocelli")
-  still miss.
 - **YouTube sometimes drops the channel fields.** About 1 in 12 live searches came back with
   no channel, uploader, verified flag or description on any row (3 of 40 captures on
   2026-11-16: `toxic`, `what is this feeling wicked`, `周杰倫 晴天`, all fine on a second fetch
@@ -507,20 +346,6 @@ measurements: `plans/search-official-captions.md` on the tag.
   keeps YouTube's order. The same applies to TV on the Radio, Music Soulchild and Official HIGE
   DANdism. Cleaning the query the same way fixes only the act-search test, not the lift.
   Not ruled. Record: as above, finding 4.
-- ~~**Unify the channel cleaners once `search_official_captions` lands.**
-  `official_rank.py` and `genius_query.py` each work out what act a channel's name
-  stands for, with their own noise words, kept apart while that branch rewrites
-  `official_rank`'s. `official_rank` now has two (`_channel_artist` for the credit and
-  `_channel_name`, which also strips a trailing VEVO or Music, for the own-channel test).
-  Once it lands: one function for the name, each module keeping
-  its own list of names that stand for no act (the ranking's short, the Genius
-  module's wide). Not ruled. Record: `plans/genius-search-spec.md` on tag
-  `archive/genius_search_accuracy`, Calls item 3 and "Channel names".~~ Closed 2026-11-27
-  by `search_phone` (`35e9904a`): `lib/youtube_channel.channel_words` is the one cleaner;
-  each caller keeps its own list of names that stand for no act and what a glued VEVO means.
-  Measured on 1146 channels and 54 ranked pages: the ranking is unchanged; Genius's name
-  changes on two channels ("Music Topic BR" now "BR", "Vevo Music Group" now "Group"), neither
-  an act.
 - **A Genius hit is preselected when it does not account for the whole video title.**
   GATE G found two in 63 preselects, both film or stage: a hit titled `You Will Be
   Found (Reprise)` for a video of the full song, and `Mamma Mia — Meryl Streep` for
@@ -547,20 +372,6 @@ measurements: `plans/search-official-captions.md` on the tag.
   enforces it. Closing it costs the second call the landing removed. Found in the
   `/code-review` of `9110167..def8493`, 2026-11-19 (Results log in
   `plans/download-modal-speed.md` on tag `archive/download_modal_speed`). Not ruled.
-- ~~**The dialog's Queue says Queued before the download is accepted** (landed from
-  `archive/download_modal_speed`). The button turns to Queued or Added and the dialog fades once
-  `/lyrics_select` answers, before `/download` has. If `/download` then fails, a 3 s notice
-  contradicts the button, an SPA move in that time cuts the notice short, and the lyric
-  choice stays written for a video that is never downloaded. The plan kept this order from
-  the old dialog. Fixing it means waiting for `/download`'s answer before Queued, with a way
-  back on failure and the notice kept for a dialog closed meanwhile. `/download` only adds a
-  job, so it rarely fails. Found in the `/code-review` of `def8493..dce7598`, 2026-11-21
-  (finding 4, Results log on tag `archive/download_modal_speed`). Not ruled.~~ Closed
-  2026-11-27 by `search_phone` (`722ba56a`, review fixes `ac2831aa`): Queue shows a spinner until
-  both calls have answered, then says what happened; a failure shows a red "!" and a line under
-  Queue, and Queue comes back for another tap; the page's notice is used only once the dialog
-  has closed. What stays: a lyric choice written before a failed `/download` is kept for that
-  video ID until someone downloads it, and a retry overwrites it (pre-existing).
 - **Nothing tests what the search dialog's script does** (landed from `archive/download_modal_speed`).
   The render tests check the markup only. Late answers dropped after a close or an SPA
   move, the list held after Queue, a refused play, and the Queue label following the box
@@ -672,18 +483,6 @@ script's rules and workflow are in `scripts/movie_split.md`, and this entry is t
 Found 2026-10-27 during the `queue_hold` manual checks on the Windows box.
 Record: `plans/queue-hold.md` on tag `archive/queue_hold`, the manual checks row.
 
-- ~~**A slow Genius pick can download the wrong video.** In the Search preview dialog,
-  the Genius Download's reply reads `_activeYtId` when it arrives, not when it was
-  tapped, and `resetLyricsSection` never resets `#lyrics-download-btn`. Close the
-  dialog and open another video while the pick is in flight: the old reply downloads
-  the second video, unconfirmed, and the first is never sent. Related: switching the
-  lyric dropdown during an error flash leaves the button red, and the old flash's timer
-  later undoes a newer flash. Found by the `singer_defaults` Phase 5 fix review
-  (2026-11-21, findings 4 and 6).~~ Gone with the dialog rewrite landed on `dev`
-  2026-11-21 (`75c3961d`..`61460808`, from `archive/download_modal_speed`): `_activeYtId`
-  and `resetLyricsSection` no longer exist, and every reply is checked against the video
-  still open (`isCurrent(d)`, O12).
-
 - **Server messages never reach a screen.** `Karaoke.send_notification` emits
   the socket event `notification`, and its only listener was the browser splash
   (`static/js/splash.js`), removed by `367375cc` (2026-06-03). Every
@@ -696,15 +495,6 @@ Record: `plans/queue-hold.md` on tag `archive/queue_hold`, the manual checks row
   these messages for every case where it drops a held slot. Recommended: own
   small branch off `dev` after `queue_hold` lands (pages listen and toast); not
   ruled.
-- ~~**The direct box ignores its own Add to queue tick.** `downloadSong` in
-  `search.html` sends `$("#add-to-queue-search").is(":checked")`, and that box
-  exists only when search results are on screen; with none, the download is
-  never queued. The two ticks are kept in sync, so reading
-  `#add-to-queue-direct` (always on the page) fixes it. Upstream code, also on
-  `master`. A one-line fix was offered on `queue_hold`; not ruled.~~ Fixed
-  2026-11-16 as `58ccd638` (landed from `genius_search_accuracy`, where Ken took it
-  from the review triage): `downloadSong` reads `#add-to-queue-direct`.
-
 - **One route still passes `admin=` that the context processor now supplies.**
   `inject_admin` (`routes/admin.py`, on `dev` as `5079f020`) gives
   every page `admin`. `home.py` still passes the same value. Nothing is wrong today: both
@@ -717,21 +507,6 @@ Record: `plans/queue-hold.md` on tag `archive/queue_hold`, the manual checks row
   `81df2907`; from `archive/browse_phone`), and `processing.py` on `dev` 2026-11-28
   (`b29f83e2`, with `test_processing_page.py`'s `get()` changed to match; from
   `archive/processing_phone`).
-
-- ~~**The first page's own styles stay on every page tapped to after it.** On an SPA move,
-  `injectInlineStyles` (`static/spa-navigation.js`) removes only the `<style>` elements it
-  added (`data-spa-injected`). The page-level styles that came with the full load (its
-  `{% block styles %}`) are never removed, so they apply to every page reached by tapping
-  until a reload. Seen: Home's `header.title:not(:last-child) { margin-bottom: 0.5rem }`
-  (`home.html`) makes the gap under the title 8 px on Browse and Queue after a tap from a
-  full-loaded Home, against 24 px (Bulma's default) on a reload of the same page. Any page
-  loaded first leaks the same way. A fix must keep `base.html`'s shared `<style>` in place;
-  not designed. Found 2026-11-24 in the `browse_phone` Phase 1 ui-check (`title_gap`);
-  record: `plans/browse-phone.md` Results log on tag `archive/browse_phone`, the judge row.
-  Not ruled.~~
-  Fixed 2026-11-30, on `dev` as `0de7f1cc`: `base.html`'s shared CSS moved to `custom.css`, and
-  the SPA marks the first page's head styles at init and drops them on the first tap away.
-  Record: `plans/ui-tweaks.md` on tag `archive/ui_tweaks`, Phase 5.
 
 - **On an SPA move the new page shows before its own styles arrive.** `navigateTo`
   (`static/spa-navigation.js`) swaps in the new page's markup first, then waits for
@@ -760,312 +535,14 @@ Record: `plans/queue-hold.md` on tag `archive/queue_hold`, the manual checks row
   `/code-review` (finding 4), 2026-11-24; record: `plans/browse-phone.md` "Checked against the
   code" on tag `archive/browse_phone`. Not ruled.
 
-## Landing order (every open branch)
+## Open branches (on origin)
 
-Proposed by Claude Opus 5.5, 2026-11-18, from the branch plans and file overlaps at the
-hashes named. Ken asked for it to be recorded; the order itself is not ruled beyond what each
-plan already says. Each branch's own dependency notes stay in its plan, which wins where it is
-more specific. Update this section when a branch lands or its gate moves.
-
-The phone overhaul's two gates: `singer_defaults` Phase 5 puts L1, L15 and L16 in
-`bulma-dark.css`, which every phone branch takes from `dev` ("Phone pages: one look", below);
-`queue_phone` creates the shared row style that Browse, Processing and the Search restyle reuse
-(`plans/queue-phone.md` decision 1).
-
-Stage 1, can run now, side by side:
-
-- ~~`singer_defaults` (`fafc262`): Phase 5 (commit 1 the theme, `bulma-dark.css` only; commit 2
-  L6, the name in the nav bar), the `/code-review` of Phase 4 that is due, Ken's Phase 6
-  checks.~~ Landed on `dev` 2026-11-21 (`5c0fdc2a`..`83671246`, as copies), Phase 6 run on
-  `dev`; retired as `archive/singer_defaults`. Findings: "Singer defaults: Phase 6 findings".
-- ~~`download_modal_speed` (`d3128ba`): commit 3b (L7) (done, `def8493b`), `/code-review`,
-  Ken's phone checks. Its grey and disabled looks arrive with the theme; no build dependency
-  on `singer_defaults`.~~ Landed on `dev` 2026-11-21 (`75c3961d`..`61460808`, as copies, with
-  the review's fixes and the theme's grey); retired as `archive/download_modal_speed`. Its
-  open findings are in "Search results (on `dev`)".
-- ~~`search_official_captions` Parts 1-2 (`5c4e410`): commit 9 (L11) and the review of commits
-  5-9 done (fixes `af48f5a`); Ken's manual checks.~~ Landed on `dev` 2026-11-24 with Part 2b
-  (see Stage 2).
-- ~~`queue_phone` (`0439038`): spec and phases written 2026-11-18. Its Phase 1 (server only:
-  the failed row, the pause route, song and artist on queue rows) needs nothing from
-  `singer_defaults` and can run now; Phases 2-3 wait for stage 3.~~ Landed on `dev`
-  2026-11-23 (`e21cc620`..`5079f020`, as copies); retired as `archive/queue_phone`.
-- ~~`browse_phone` (`c2de136`): Phase 0 (name-source test, offline) and GATE N. Queue's row
-  names use the file-name split until GATE N rules (`plans/queue-phone.md`, "Names on the
-  rows").~~ Landed on `dev` 2026-11-24 (`e85398e8`..`f708b4ae`, as copies); retired as
-  `archive/browse_phone`.
-
-Stage 2, landing:
-
-1. ~~`singer_defaults`~~ (landed 2026-11-21), then ~~`now_playing_remote`~~ (landed
-   2026-11-23, `997e3dfb`..`c9c3b010`, as copies; retired as `archive/now_playing_remote`).
-   It landed after `queue_phone`, not before it as planned here: the two share only
-   `base.html`, `karaoke.py` and one test file, in different places, and the seven commits
-   applied clean.
-2. ~~`download_modal_speed`~~ (landed 2026-11-21, first), then ~~`search_official_captions`
-   Parts 1-2~~ (landed 2026-11-24, `64d7d657`..`4c260de3`, as copies; Part 3 not yet built):
-   both edit `youtube_dl.py`, `routes/search.py`, `search.html` and
-   `search_result.html`, so Search rebases over the dialog now on `dev`. As the second to
-   land it points `queueAfterDownload()` at the surviving box: its commit 7 makes
-   `#add-to-queue` the surviving box, and `dev` still reads `#add-to-queue-search`
-   (`plans/download-modal-speed.md`, "At landing", on tag `archive/download_modal_speed`).
-   The dialog's result flashes already carry `is-flash` (`61460808`); keep it when
-   resolving `search.html`.
-
-~~Stage 3: `queue_phone` code, after `singer_defaults` is on `dev` (it is, since 2026-11-21). It takes L1, L15, L16 from
-`dev`, and its L14 nav half and `singer_defaults`' L6 both rewrite the nav bar in `base.html`;
-landing `singer_defaults` first leaves no conflict to resolve. Failed row first, then the nav
-change (L14).~~ Landed 2026-11-23 (see Stage 1).
-
-Stage 4, after `queue_phone` lands, side by side:
-
-- ~~`browse_phone` Phase 1, after GATE N.~~ Landed 2026-11-24 (see Stage 1).
-- ~~`processing_phone` (`f28d582`), after its open question on group order under All is ruled.~~
-  Landed on `dev` 2026-11-28 (`06eca57f`..`97d4fd02`, eight code commits and one open-issues
-  commit as copies; the catalog pass regenerated on `dev` as `7c14922d`; 4759 passed). Retired
-  as `archive/processing_phone` 2026-11-28; the plan and its Results log are on the tag.
-- ~~Search Part 3 (L12, L13), after Parts 1-2 land too (`download_modal_speed` is on `dev`
-  already): it restyles the dialog's controls. Spec'd 2026-11-24 on tag `archive/search_phone`
-  (`7d111ce9`).~~ Landed on `dev` 2026-11-27 (`35e9904a`..`076a8fab`, ten code commits as
-  copies and the two catalog passes regenerated on `dev`; `tests/unit` 4665 passed). Retired as
-  `archive/search_phone` 2026-11-27; the plan and its Results log are on the tag.
-
-Independent of the phone order:
-
-- `repair_lrc_fit_list`: Repair's LRCLIB timing list scored by Check fit's fit, length limit
-  dropped, lyrics preview. Landed on `dev` 2026-11-26 (`03895fc7`..`25e8c9bf`, as copies, suite
-  4580 passed); retired as `archive/repair_lrc_fit_list` (plan on the tag).
-- `defer_timing` (`9e7f6da`): plan only, parked behind `lrclib_fit_pick` (Ken, 2026-11-10),
-  which has now landed.
+- `defer_timing` (`9e7f6da`): plan only, parked behind `lrclib_fit_pick`, which has landed.
 - `chinese_karaoke` (`9900277`): probe scripts under `scripts/zh_probe/` only; research, not a
   landing candidate.
-- `whisper_input_fresh_vs_regen` (`ed96958`): an experiment; its code commits are
-  onset-loud-start's, already on `dev` (`archive/onset_loud_start`). Nothing to land; retire
-  when done.
-
-Retired 2026-11-18 (every code commit patch-equal to one on `dev`; the rest only plan
-records): `archive/movie_split`, `archive/queue_hold`, `archive/search_caption_check`.
-Retired 2026-11-21: `archive/singer_defaults` (31 code commits copied onto `dev`, plan
-records only on the tag), `archive/download_modal_speed` (11 code commits copied onto `dev`,
-plan, Results log and ui-check records only on the tag).
-
-Retired 2026-11-24: `archive/search_official_captions` (every code commit patch-equal to one
-on `dev`, `64d7d657`..`4c260de3`; the rest are plan records, the Results log and the
-held-out search fixtures, only on the tag).
-
-Retired 2026-11-28: `archive/refine_ablation` (research only, no code to land; the plan,
-probe and report scripts and results are only on the tag).
-
-Not ruled (Ken's calls):
-
-- ~~Land `singer_defaults` Phase 5 commit 1 (the theme) on `dev` ahead of the rest of the
-  branch, so `queue_phone`'s code can start sooner.~~ Moot: the whole branch landed 2026-11-21.
-- ~~Search Part 3 on a fresh branch off `dev` after `queue_phone` (proposed), or keep
-  `search_official_captions` open until Part 3 is done and land all three parts together.~~
-  Ruled 2026-11-24: a fresh branch, `search_phone` (K7 in `plans/search-phone.md`). Landed
-  2026-11-27 (see Stage 4).
-
-## Phone pages: one look (branches `browse_phone`, `queue_phone`, `processing_phone`, `search_official_captions`, `singer_defaults`, `now_playing_remote`, `download_modal_speed`)
-
-Style and palette review, 2026-11-18 (Opus), of the seven branches' UI at `3b4d5cc`,
-`0417a8c`, `af9d11a`, `3968c1a`, `13b96f2`, `52a9ce7`, `ce4fa69`. Canvas with every settled
-screen side by side, a palette board, and a drift note per row (private to Ken):
-https://claude.ai/artifact/RLxbcwiEeprw1MfaspcMkL. Its screens are copies of the
-agreed mockups, so those stay the record of each page's decisions; the download dialog's
-are its mockup's (Bx2pwN8RgLPcFjN4hawcSQ) with Queue in the colour it was built in.
-
-The reference look is Queue v2 / Browse v2 / Processing draft 1: `bulma-dark.css`
-greys, a `#343c3d` card, 17/13 px two-line rows, a 44 px state slot, 40 px square
-buttons with 6 px corners, `#375a7f` for a chosen option, `#2ecc71` for a tap that
-queues, dashed slots for a state.
-
-- **Two greens are live.** `.button.is-success` and `.tag.is-success` use the theme's
-  `#2ecc71` (`bulma-dark.css`); `has-text-success` and `--bulma-success` are Bulma's
-  own `#48c78e`, as are singer names on `dev` today. Likewise two ambers: `#f1b70e`
-  (buttons) and `#ffb70f` (`has-text-warning`, the song titles on Now Playing).
-- **`now_playing_remote` ruling 9 rests on a wrong fact.** It picks `--bulma-success`
-  as "the same as singer names and Save", but Save is `is-success`, so `#2ecc71`.
-  The spec's knob, fill and chosen Lyrics button would be the only `#48c78e` fills.
-- **Green means two things.** Every v2 page uses green for "tap to queue" and blue
-  `#375a7f` for a chosen option. Now Playing (ruling 6) and the guest form use a green
-  fill for the chosen lyric style and for the slider knob.
-- **Now Playing spec, other drift:** a near-black `#14161a` control panel, 12-14 px
-  corners and 56-64 px buttons, no `#343c3d` card behind the content.
-- **Guest form as built on `singer_defaults`:** a plain Bulma modal with a native
-  slider and `-`/`+` buttons. The spec swaps its controls, not its look.
-- **Search as built is still Bulma defaults:** a yellow (`is-warning`) Search button,
-  white inputs, 4 px corners, 40 px buttons; the Official tag and the In library note
-  are `is-info is-light` pale-blue boxes, the only light surfaces in the app; a third
-  blue (`#6cb8ea`) for the YouTube link and a grey `#a3b0b2` for the channel; titles
-  16 px regular, not 17 px bold. Search plan decision 8 asked for the light tint.
-- **Download dialog as built on `download_modal_speed`:** its Queue button is the
-  chosen-blue `#375a7f` (`is-primary`, as the old Download button was; the mockup drew
-  it teal `#00d1b2`), while every other Queue, the in-library card's on the same page
-  included, is green `#2ecc71`. The rest is the Search page's Bulma look: an amber
-  Search button, a white list and input, 4 px corners, `#a3b0b2` for the channel line
-  and hints, no `#343c3d` card (the content sits on the dark backdrop). In the style:
-  the 48 px list with its teal arrow, the 17.6 px bold title, the shared (i), amber for
-  "No lyrics found" (a state, as on Processing).
-- **Small gaps inside the v2 group**, for Queue's shared stylesheet to settle when it
-  lands: the slot is 52 px on Queue, 60 px on Browse and Processing; "processing" is a
-  solid blue Queue button on Browse but a dashed grey slot on Queue and Processing;
-  the chevron opens a menu on Browse and expands the row on Processing (Queue uses a
-  gear); the 13 px sub-line grey `#b5bfc0` is not a `bulma-dark.css` token yet.
-  **Ruled 2026-11-18** (`plans/queue-phone.md` on tag `archive/queue_phone`, S1-S4): the
-  slot is 60 px everywhere; solid means a tap and dashed a state, so Browse's green
-  button and the dashed slots both stay; a gear opens a menu and a chevron expands a
-  row, so Browse's admin button becomes a gear (`browse_phone` `c2de136`); `#b5bfc0`
-  becomes a token on `queue_phone`.
-
-Ruled by Ken, 2026-11-18. Each item names the branch that owes it. Written into each
-owner's plan as L1-L16, no code yet: `singer_defaults` `fafc262` (its Phase 5),
-`now_playing_remote` `254bec0`, `download_modal_speed` `d3128ba`, `browse_phone`
-`f852240`, `queue_phone` `572ec80`, `processing_phone` `f28d582`,
-`search_official_captions` `5f1b446`. The canvas shows items 1-16 and is the reference
-look for the phone pages.
-
-Colour meanings, every page:
-
-1. **One green, one amber.** `#2ecc71` means a tap that queues; `--bulma-success` (so
-   `has-text-success`) points at it in `bulma-dark.css`, and `--bulma-warning` at
-   `#f1b70e`. Singer names and Save use that green. Lands first, on `singer_defaults`
-   with 15 and 16 (placed by Ken, 2026-11-18).
-2. **Blue `#375a7f` means chosen**, never an action: picked toggles, letters, chips,
-   the chosen lyric style, the slider knob and fill (knob text white), BRB when on.
-3. **Teal `#1abc9c` is for links and the current nav icon only.**
-4. **Other actions are neutral grey:** a `#343c3d` fill (`#434d4e` since 15) with a
-   `#5e6d6f` border and bold white text for a row's main action (Retry, Preview, Check
-   playlist), an outline for the rest (Song info, Repair). Red outline stays for delete.
-
-Per page:
-
-5. `now_playing_remote`: rulings 6 and 9 change. The transport stays grey, but not
-   because "green means chosen here"; the chosen lyric style, knob and fill are blue with
-   white text (ruling 9's `--bulma-success` goes). Song titles use `#f1b70e`. The spec's
-   mockup drew a grey nav bar; the app's blue bar stays. The near-black panel and 12-14 px
-   corners are not ruled.
-6. `singer_defaults`: the name leaves the burger menu for the nav bar on phones too: a
-   sliders icon (not a gear: Queue rows use a gear for options) and the name, white, in a
-   thin outlined pill, no chevron; it opens the guest form. Long names cut with an
-   ellipsis (about 70 px for the name on a 390 px phone). The nav icons narrow from 50 to
-   44 px to make room. The same icon replaces the mic beside the name on desktop. The
-   edit form's title becomes "Your singer settings"; the join form gains one line under
-   its controls: "Change these any time from [icon] <name> at the top of the page."
-7. `download_modal_speed`: the dialog's Queue is green (`is-success`), now, before Ken's
-   phone checks. Its button text stays "Queue" also when opened from "Download…" (13).
-   Unticked, its "Add to library" is the raised grey of 15 (Ken, 2026-11-18). Done on `dev`
-   2026-11-21 (`f04a62df`; from `archive/download_modal_speed`).
-8. `browse_phone`: the "Queue / processing" button is green, not info blue `#3298dc`.
-   Empty letters take 16's disabled look, not the canvas's dimmer pill (Ken, 2026-11-18).
-   Done on `dev` 2026-11-24 (`df3febaf`; from `archive/browse_phone`).
-9. `queue_phone`: BRB is a grey button when off and blue when on (was teal).
-10. `processing_phone`: Repair is a grey outline; Retry, Preview, Check playlist are
-    neutral grey (4). Info blue stays only for the running-job spinner and step bar.
-11. `search_official_captions`: the card's "Queue…" is green, like every Queue.
-12. **Search's card restyle waits** (was call 3): its own pass after `queue_phone` lands
-    its shared stylesheet, taking the download dialog's controls (Search button, list,
-    input, no card) with it. Order: `queue_phone` lands, then the Search pass, which
-    carries 13. Partly reverses Search decision 8 (the light tint).
-13. **The In library note becomes a dark row** (option A), in the Search pass: `#282f2f`,
-    6 px corners, the Browse folder icon, "In library" over the file name, a full-size
-    green Queue. On a card with a library match, the card's own button reads
-    "Download…" in neutral grey, to steer guests to the copy they have; cards without a
-    match keep the green "Queue…".
-14. **Processing is the admin's only.** Its nav icon is hidden from guests (the page still
-    opens by its address, as with Now Playing's hidden controls), which frees an icon's
-    width for the name. Before it goes: a guest's own song that fails processing stays
-    on Queue as a red "failed" row with a short reason and Dismiss, until dismissed
-    (today queue hold removes it with a passing notice, `queue_hold.py:157`). No step
-    detail on Queue rows: Ken, guests prefer less information. Check that nothing a guest
-    sees links to Processing. `processing_phone`'s guest view is dropped. Owner:
-    `queue_phone`, the failed row first and then the nav change, so the order stays in
-    one branch (placed by Ken, 2026-11-18).
-
-Buttons, every page (Ken, 2026-11-18, drawn on the canvas; owner `singer_defaults`, in
-`bulma-dark.css` with 1):
-
-15. **Grey button fill `#434d4e`**, one step above the `#343c3d` card, so a button sits
-    raised on it. Replaces 4's `#343c3d` fill; the `#5e6d6f` border stays.
-16. **Disabled, whatever its colour:** no fill, a faded border (`#5e6d6f` at half
-    strength), a `#8c9b9d` label, no opacity fade. A white label always means a tap
-    works.
-
-The "Small gaps inside the v2 group" above were ruled 2026-11-18 (S1-S4 in `plans/queue-phone.md`).
-
-- ~~**The brief flash after a tap is square, not rounded like the button.** Found by Ken on a
-  phone during `now_playing_remote` Phase 2, 2026-11-23, on Now Playing's transport and
-  stepper buttons (12 and 14 px corners). Not reproduced on a desktop. Probable cause, not
-  confirmed: nothing in the repo sets `-webkit-tap-highlight-color`, so the phone browser
-  paints its own tap highlight over every button, and that highlight can be a plain
-  rectangle. If so it hits every button on every page, not just Now Playing, so fix it once
-  for all: transparent tap highlight in the shared stylesheet, plus a pressed look
-  (`:active` tint) so a tap still shows. Confirm on Ken's phone (Chrome, Android). Ruled
-  2026-11-23: app-wide, not on `now_playing_remote`.~~
-  Fixed 2026-11-30, on `dev` as `5878b8d3`: the tap highlight is transparent app-wide and a tap
-  shows an `:active` tint instead. The square flash's cause was never seen in a desktop browser
-  (only Chrome on Android shows it). Record: `plans/ui-tweaks.md` on tag `archive/ui_tweaks`, Phase 4.
-- ~~**Bring the yellow Now Playing animation back, and use it on Queue; pause stops it.**
-  Proposed by Ken 2026-11-23 after his `queue_phone` Phase 4 phone check. The rebuilt
-  Now Playing screen (`now_playing_remote`) no longer shows the animated bars
-  (`static/images/now-playing.gif`, still frame `now-playing.png` while paused; today only
-  Home's `.playing_gif` swaps between them). Wanted: (1) restore the animation on Now
-  Playing; (2) use it as the "Now" icon on Queue's Now card, where `queue_phone` (landed) draws five
-  still bars (`BARS` in `queue.html`) because the plan said nothing on that page moves;
-  (3) pausing a song freezes it, so a pause gives visible feedback on both screens. One
-  shared helper that picks gif or png from `is_paused` would serve both; Queue's `np`
-  already carries `is_paused`. Not started: Queue landed on `dev` with the still bars.
-  Check the 60 px slot: the gif is 376 x 217, so about 32 px wide fits.~~
-  Fixed 2026-11-30, on `dev` as `265606dd`, `48fe3f36`: Now Playing and Queue's Now card show
-  the bars to every viewer, the still frame while paused, and Home's gif no longer restarts on
-  a push that leaves the song's state as it was. Queue's own restart is the next entry.
-  Record: `plans/ui-tweaks.md` on tag `archive/ui_tweaks`, Phase 1.
-- **Queue's now-playing bars restart from frame 0 whenever Queue redraws.** Any queue or
-  now-playing push rebuilds the Now card, so the gif starts over; Home's was fixed. Re-inserting
-  the same `<img>` does not help (measured); the fix would patch the card in place. Ken ruled
-  2026-11-30: leave it unless easy. Found in the `ui_tweaks` Phase 1 check; record: `plans/ui-tweaks.md`
-  on tag `archive/ui_tweaks`. Ruled: leave.
-- ~~**Keep the top blue nav bar on screen while scrolling, on every page.** Proposed by Ken
-  2026-11-23 (`queue_phone` Phase 4), to match the BRB bar that stays at the bottom of
-  Queue. `base.html` owns the navbar for all pages, so it is one change there (Bulma's
-  `is-fixed-top` or `position: sticky; top: 0` on `.navbar`, with the burger menu open
-  state and the SPA page swap in `spa-navigation.js` checked), not a per-page one. Touches
-  `singer_defaults`'s nav pill and `queue_phone`'s Processing icon gate only by sharing
-  the file. Not started. Browse's pinned strip and toggle (`.pin-top` in `phone-rows.css`, on
-  `dev`; named `.bp-pin` in `files.html` until 2026-11-27) is `position: sticky; top: 0`: a
-  navbar kept on screen must push the pin's `top` down to the navbar's height, or the strip
-  slides under it (Opus, 2026-11-24, `browse_phone` Phase 1 judge read). Browse and Search
-  share that one `.pin-top` since 2026-11-27, so one `top` serves both.~~
-  Fixed 2026-11-30, on `dev` as `f5e9bbc7`, `e73e7d10`, `ba91de5c`, `358997c5`: the bar sticks
-  at its resting 5 px (`--page-gap`) on every page and `.pin-top` reads the same variable, so
-  Browse's and Search's strip sits under it. The phone page's spare scroll (`120vh`, from
-  upstream 2021) is gone with it. Record: `plans/ui-tweaks.md` on tag `archive/ui_tweaks`, Phases 3 and 7.
-- ~~**One dark field style for every page.** `bulma-dark.css`'s `.input` stays white, so the
-  admin pages (edit, info, batch rename) and Processing's playlist box still show white
-  fields on the dark theme. Search keeps its own dark-field rule (`search_phone` A8:
-  `#search-input`, `#direct-download-url`, `#lyrics-custom-input` and the lyrics list, in
-  `search.html`) because making the shared `.input` dark would restyle those pages at
-  once. Moving the rule into the theme means checking each of them. Not ruled. Record:
-  "Not doing" in `plans/search-phone.md` on tag `archive/search_phone`.~~
-  Fixed 2026-11-30, on `dev` as `b2f4c016`: the theme's inputs, textareas and selects are dark
-  on every page, and batch rename's green, amber and red states show as the border. Search's,
-  Queue's and Processing's copies of the fill are gone. Record: `plans/ui-tweaks.md` on tag `archive/ui_tweaks`, Phase 6.
-- ~~**Browse's Queue button label turns light blue after a tap and can't be read on the
-  green.** Reported by Ken 2026-11-29 during the `tv_screens` Phase 6 session (the toast the
-  tap raises is fine). The Queue slot is an `<a class="button is-success ...">` (`files.html`,
-  `a.add-song-link`). Likely cause, read from the stylesheets and not yet seen in a browser:
-  `bulma-dark.css` sets `a:hover { color: var(--dark-link-hover) }` (`#1dd2af`), which beats
-  the button's own text colour on an anchor (`a:hover` is more specific than `.button`), and
-  a touch screen keeps `:hover` on the tapped element until the next tap elsewhere, so the
-  label stays aqua on `#2ecc71`. A `<button>` never matches `a:hover`, so Search's Queue
-  buttons should be unaffected. Other anchors styled as buttons would turn the same way on
-  hover: Queue's "Add random songs" (green, the same clash) and "Clear the whole queue", the
-  Info page's `is-primary` links, Processing's "Continue" and "Pick lyrics" links, and the
-  Cancel links on the playlist, edit-words and repair pages. Fix shape: keep link colours off buttons (`a:not(.button)` and
-  `a:not(.button):hover` in `bulma-dark.css`), then tap a Queue button on a phone to check.
-  Not ruled.~~
-  Fixed 2026-11-30, on `dev` as `5878b8d3`: link colours skip buttons with
-  `a:where(:not(.button))`; the `a:not(.button)` named above was measured and turns the nav
-  teal. Record: `plans/ui-tweaks.md` on tag `archive/ui_tweaks`, Phase 4.
+- `whisper_input_fresh_vs_regen`: an experiment; its code commits are onset-loud-start's,
+  already on `dev`. Nothing to land; retire when done.
+- `batch_rename`: no tag and no record here; check it before retiring.
 
 ## Processing page: review findings (on `dev`)
 
@@ -1109,57 +586,6 @@ From `/code-review high 08556079^..de80acd9` (2026-11-21); the rest were fixed i
   paused or unpaused, rather than toggling, would need no lock at all: two taps on the same
   label would ask for the same state. Changes the pause route's ruling, so not done.
 
-## Singer defaults: Phase 6 findings (on `dev`)
-
-`singer_defaults` landed on local `dev` 2026-11-21 (`5c0fdc2a`..`83671246`, as copies). Ken ran
-the Phase 6 test plan on `dev` the same day; every check passed functionally. What he saw
-besides, in his words, on his own devices. Record: `plans/singer-defaults.md` on tag
-`archive/singer_defaults`.
-
-- ~~**Now Playing's (i) notes are two kinds.** For the admin, Original vocals and Lyrics have
-  their (i) beside the label and open on hover (`info_tip()`); Change Key and Subtitle
-  Delay keep the old (i) beside the value, which needs a click and shows a notification
-  (`#semitones-info`, `#subtitle-delay-info`, `home.html`). Covered by `now_playing_remote`
-  (spec `254bec0`): items 5 and 7 give both headings the shared `info_tip()` and delete the
-  two click handlers. Open until that branch is built.~~ Landed 2026-11-23 with
-  `now_playing_remote` (`997e3dfb`..`c9c3b010`): all four headings use the shared tips
-  (`info_tip()`, `key_tip()`), and `#semitones-info`, `#subtitle-delay-info` and their
-  handlers are gone.
-- ~~**Subtitle delay shows to non-admins.** Covered by `now_playing_remote` ruling 1 (Subtitle
-  delay, seek bar and master Volume become the admin's, hidden from everyone else). Hiding
-  only: a direct request to `/subtitle_delay` still works, ruled acceptable (ruling 3).~~
-  Landed 2026-11-23 with `now_playing_remote` (`c8580c0e`): the seek bar, Volume and Subtitle
-  delay each render only under `{% if admin %}` in `home.html`. The route still answers a
-  direct request, as ruled.
-- ~~**The join form's Key has no (i).** Not covered: the spec's guest-form section says only
-  "the label 'Key' stays", and `singer_defaults` Phase 4 added notes to Original vocals and
-  Lyrics, not Key. Proposed: a `key_tip()` macro in `singer_tips.html` beside
-  `original_vocals_tip()` and `lyrics_tip()`, used by Now Playing's Key heading and the form,
-  in `now_playing_remote`'s commit 4 (the form's stepper), so the two say the same thing. The
-  spec's inline Now Playing wording is "Moves the song up or down in half-steps. 0 is the
-  original key." Needs adding to the spec; Ken has not ruled on it.~~ Landed 2026-11-23 with
-  `now_playing_remote` (`997e3dfb`, `fdbb750e`): `key_tip()` in `singer_tips.html`, used by Now
-  Playing's Key heading and the guest form.
-- ~~**The name's pill sits in different places by browser** (L6, `base.html`
-  `.singer-pill`). Firefox on desktop: right, beside the Pikaraoke link, as designed. Chrome
-  on a phone: next to the Processing icon, not beside the burger. Opera on a tablet: in that
-  same spot with no outline. Not diagnosed. `margin-left: auto` is only set from 1024 px up,
-  so below that the pill follows the Processing icon; the outline is the span's
-  `1px rgba(255,255,255,.6)` border. Ken's intent for the phone spot (beside the burger or
-  after the icons) is not recorded: ask him, then check at 390, 768 and 1024 px in
-  Chromium and Firefox, and Opera if it can be run. The L6 ui-check measured 390 px and 360
-  px only.~~ Fixed 2026-11-21 on `dev` as `a31de3bb`. Not a browser difference: Chromium,
-  Firefox and WebKit measured alike at 390, 768, 820, 1024 and 1280 px, touch and mouse,
-  light and dark (120 runs). Below 1024 px the pill followed Processing and the spare room
-  fell before Bulma's burger (its own `margin-inline-start: auto`): 38 px with "Ken" at
-  390 px, over 400 at 820. The L6 ui-check's 10-letter name filled that gap at 390 px, so it
-  never showed. Ken ruled the pill beside the burger at every width below desktop (option A,
-  over keeping it after the icons). The same commit gives the burger the fourth line Bulma
-  1.0 draws it with (it showed two lines, above centre; from the Bulma upgrade, not L6).
-  Opera on Ken's phone matches Chrome. The tablet's missing outline was not reproduced in any
-  engine and was left there (Ken: a rare combination); untested lead: the pages never declare
-  `color-scheme: dark`, so a browser's forced dark mode would repaint them.
-
 ## Now Playing remote: review findings (on `dev`)
 
 Landed 2026-11-23 as `997e3dfb`..`c9c3b010`. Found by the `/code-review` of the first five of
@@ -1168,15 +594,6 @@ findings are in `9f1ce8d3`; these two were left open. Record: `plans/now-playing
 tag `archive/now_playing_remote`, "Review 1"; its "Landing" section maps the branch's hashes to
 `dev`'s.
 
-- ~~**Pause's label can flicker.** A tap on Pause flips the button at once (it reads Resume, and
-  is blue, while paused) and the server's push confirms it. If a `now_playing` push triggered
-  by another phone lands before the server has handled `/pause`, it carries the old
-  `is_paused` and flips the button back until the push that follows `/pause`. Milliseconds on
-  a LAN, and only while two phones act at once. A fix would hold the button for the length of
-  its own request the way a stepper is held (`_sending`), at the cost of one more piece of
-  state in `home.html`. Not ruled.~~ Fixed 2026-11-23 as `335d19d1` (Ken took it from the
-  Review 2 triage): Pause goes through `sendControl`, so a push leaves the button alone until
-  `/pause` settles, then the page reloads the state.
 - **Nothing tests Now Playing's script.** The render tests (`test_home_page.py`) check the
   markup only. The steppers' ends, the held-or-sending rule that keeps a push from moving a
   knob under a finger, the transport, the Paused tag and Resume's colour are covered only by
@@ -1312,39 +729,8 @@ Heard at GATE B, not fixed:
 - **Pocahontas "wind" is placed before the singer's pause.** The window holds
   the whole note, but both aligns put "wind" before the 1.2 s pause; the line
   has every word, so nothing flags it (Decision 12, rows 14, 57).
-- ~~**The guard rejects a correct re-align at Miss Independent 3:59** (line 79:
-  the unguarded re-align matched the transcriber). Ken left it (Decision 16,
-  row 61).~~
-  Fixed by the guard lift (`fecebdd2` on tag `archive/cue_heard_rescue`):
-  a re-align the transcriber confirms as the aligner returned it is no longer cut to
-  the previous line's end. 3:59 itself was not heard again: the staged copy of the
-  song has no lifted line (`plans/cue-heard-rescue.md` on that tag, GATE H item 3).
-
 Onset snap:
 
-- ~~**A line starting on the previous line's held note is taken as on time.**
-  Onset snap skips a line whose first word is loud at its claimed start, and the
-  end snap then stops the held note just before it (Someone Like You 3:48
-  "instead"). `bb7c8ca` lifts the skip for re-aligned lines only. Lifting it for
-  every line that starts at the previous line's end moves 47 lines on the 10
-  test songs, 13 further from the heard start; it needs its own probe over the
-  library. Older than this branch, shared by every timing source (Decisions 12,
-  17; rows 36, 63).
-  Library probe 2026-11-10 (133 cue songs replayed on the CPU): 1174 of 6553
-  lines start more than 0.3 s before the transcriber's first word, 954 of them
-  skipped as on time, 678 of those starting at the previous line's end. The "13
-  further" above is not a cost: the same reference calls 601 of the 1710 snaps
-  that ship today further, so it cannot judge a start move, and Ken's ear has
-  to. Ken, 2026-11-10: own branch, first rule to try is a move only where the
-  transcriber's first word agrees with the rise. Record:
-  `plans/onset-loud-start.md` on branch `onset_loud_start`.~~
-  Fixed where the transcriber hears the first word at the rise (`fa91d145`,
-  `eb7d1ffb`, `ff76a886` on `dev`, schema 12): a loud start moves there, and a
-  first word the transcriber also heard earlier keeps its start. The 133-song
-  replay moves 589 lines and holds 4. A line whose first word the transcriber
-  does not hear at the rise is still taken as on time. Library songs change only
-  when regenerated; the full regen is Ken's, later. Record:
-  `plans/onset-loud-start.md` on tag `archive/onset_loud_start`.
 - **The repeated-first-word guard needs both copies heard** (Results row 13).
   A line that starts with an echo of its own next word keeps its start only when
   the transcriber heard both copies; with only the second heard it still moves
@@ -1402,31 +788,10 @@ The rescue (review findings and decisions kept as built):
   finding 3). Not built: the 3 cases on the test songs (Miss Independent 5, 7,
   37) are fills placed right, with the previous line overrunning into them;
   starting them later would put line 7's six words in 0.62 s (row 65).
-- ~~**Zero-length words a failed rescue leaves stay on screen** (Decision 14,
-  kept as built by Decision 16). The guess pass skips a line with a word for
-  every token, so they show as 0.1 s fills. Guessing them instead is option
-  (b), measurable on the CPU from the bundles' `cue_inputs`.~~
-  Fixed (`65438683` on tag `archive/cue_heard_rescue`): the guess pass
-  re-times them like words the aligner dropped. Library songs change when
-  regenerated (see "Cue rescue by the heard words" below).
 - **One zero-length word makes a line crammed** (Decision 15, kept as built).
   Costs 75 more one-line aligns on the 10 test songs (209 against 134, row 45);
   every partial line takes its own slice align too (row 24, finding 10).
   Options (b) two or more words, (c) a bound on how far timed words may move.
-- ~~**A partial line's guessed words take their pace from its zero-length
-  words too** (found by the `cue_heard_rescue` review, Results log row 15 of
-  `plans/cue-heard-rescue.md`, finding 6). The guess pass sets a guessed
-  word's length from the median length of the line's words, and in a line
-  with fewer words than tokens a zero-length word counts in that median, so a
-  guessed word can come out as short as half the line's shortest timed word.
-  Never zero: a kept line has at most half its words instant. The zero-length
-  rule (`65438683`) re-times them only in a line with a word for every token.
-  Fix: pace from the timed words only.~~
-  Fixed (`ccb80211` on `dev`): the guess pass paces from the timed words only.
-- ~~**Should Song Info's guessed-words count include zero-length words left on
-  screen?** (Decision 13.) Unchanged today.~~
-  Yes, since `65438683`: a zero-length word that gets guessed timing is one, and
-  `n_guessed_words` and `guessed_word_line_ids`, which Song Info reads, count it.
 - **`align_song` deep-copies sections and re-align words with debug capture
   off** (row 51, finding 10).
 
@@ -1604,16 +969,6 @@ listening sheets are in its `plans/backing-vocal-lines/probes/`).
   whose bundle also keeps `lyrics.genius` would read "Genius · <artist>". Going by
   origin first changes what a custom version that keeps a Genius identity reads,
   so not done blind. Record: review of `bac42182~1..0bde9554`, finding 10.
-- ~~**A Processing job row never says "edited".** The row names its source from the
-  origin in the job's `lyric_method` (`<origin>+<route>`), which doesn't say whether
-  the run read an edited sheet, so a regen from `.lrclib-auto-edited.srt` reads
-  "LRCLIB (auto)" where Song Info reads "LRCLIB (auto, edited)" (and an edited
-  caption reads "YouTube captions"). Fix shape: the pipeline records the edit in the
-  job's method or row, and the page qualifies it. Not ruled. Record: review of
-  `dc17c08e~1..7b5eec48`, finding 2.~~ Closed 2026-11-28 by `processing_phone`
-  (`9b7439a1`): a finished row carries `edited`, read from the same bundle read that finds
-  the poor-song numbers, and the page names the source through the same `qualified_name`
-  Song Info uses, so every origin reads "(edited)" when its run timed an edit.
 - **SexyBack's repeated lines come out early and overlapping in three places.** Ken
   listened (2026-11-18): at 1:25, 2:31 and 3:20 "all the lines are there, just overlapping
   and early", the same repeated lines each time; he ruled "ship and log". The bundle marks
@@ -1658,13 +1013,6 @@ six open-issues commits as `17af9173`..`5fe32977`; 5243 passed). Retired as
 `archive/tv_screens`: the plan, its Results log and the design canvases are on the tag, and its
 "Landing" section maps the branch's hashes, which the entries below still cite, to `dev`'s.
 
-- **The translation catalogs lack the TV screens' two new labels.** `info.html` now says
-  "Overlay margin from screen edge (px)" and "Countdown before the next song (seconds)", and
-  no longer says "The delay in seconds before starting the next song". The branch never
-  regenerated the catalogs, so both new labels show in English in every locale and the old
-  label sits in each `.po` as live. Nothing breaks. Fix shape: `pybabel extract` / `update`
-  and `compile_translations.py`, as `7c14922d` did for the Processing page. Not done at
-  landing.
 - **A failed overlay send is never retried.** `OverlayManager.render_frame` and `_apply_qr`
   record the text and the QR placement as sent whether or not the mpv call worked:
   `osd_overlay` and `send_qr_bitmap` go through `_safe`, which logs and returns None, and
@@ -1674,12 +1022,6 @@ six open-issues commits as `17af9173`..`5fe32977`; 5243 passed). Retired as
   `_last_sent = desired`). Fix shape: the mpv calls return success and the manager records a
   send only when it worked. Not seen. Record: `/code-review` of `5cbd22d8..e25398ee`,
   finding 2.
-- ~~**The address pill is never fitted to the screen.**~~ Fixed 2026-11-28 (`3af82a3c`): the
-  URL is cut with an ellipsis to the room right of the clock, and between songs the footer
-  logo hides when the pill would cover it (Ken: the logo goes, not the address). Was:
-  `screens._address_layer` sized it to the whole `server_url`, so a long hostname passed with
-  `--url`, at a scale near 2, ran it into the clock pill. Record: same review, finding 4, and
-  `/code-review` of `96e1dec0^..976ee290`, finding 4.
 - **Every overlay frame re-reads `config.ini` six times.** `build_overlay_state` calls
   `get_or_default` / `get_number` for `hide_url`, `hide_now_playing_overlay`, `hide_clock`,
   `overlay_scale`, `overlay_margin` and `song_countdown`, and since `96e1dec0` each read holds
@@ -1697,23 +1039,6 @@ six open-issues commits as `17af9173`..`5fe32977`; 5243 passed). Retired as
   draws over the vocal tag. Only full movies with an extreme key and a vocal level reach it.
   Fix shape: fit or shrink the tags against the time's real width (`_settings_row` in
   `during_song.py`). Not seen. Record: `/code-review` of `96e1dec0^..976ee290`, finding 10.
-- ~~**A pause in a song's last second shows no Paused card.**~~ Left as it is (Ken,
-  2026-11-29, Phase 6): it is unlikely to happen, and any look will do there as long as the
-  song pauses and resumes properly, which the unit tests cover
-  (`test_a_pause_or_resume_draws_a_frame_at_once`; not tried on the TV). Was: paused within
-  the last second (or with mpv's position past the duration), the TV holds part-black with no
-  card: `during_song.stage()` returns no card in the last second whatever the pause state,
-  and the end fade holds where the pause caught it. The frame cadence half is fixed
-  (`178612ef`: a paused end fade no longer counts as moving). Suggested then: show the Paused
-  card over the frozen black. Record: `/code-review` of `68315644^..8ec977f4`, finding 6.
-  - ~~**A skip made while paused there stalls the black, then catches up.**~~ Left as it is,
-    same ruling. Was: the skip's level adds the song's end fade, read from the live time left
-    (which the pause freezes), to the time since the skip began (which keeps counting), so
-    paused with 0.4 s left the black holds still for 0.6 s and only rises over the last
-    0.4 s, while the music fades steadily. The song still ends. Fix shape, if it is ever
-    wanted: the timeline records the black level when the skip begins and the skip darkens
-    on from that (`screens._black_level`). Record: `/code-review` of `99bbfd5b^..178612ef`,
-    finding 8.
 - **The AFTER THAT list stops at five rows and leaves the panel part empty; it should fill
   the screen by itself.** `queue_view.ROWS_SHOWN = 5` fixes the row count, but the panel is
   drawn full height (from the top margin down to y 930) however many rows it holds. At the
@@ -1730,7 +1055,9 @@ six open-issues commits as `17af9173`..`5fe32977`; 5243 passed). Retired as
   2026-11-25 on the inter-song screen), its tests, and the canvas boards, which draw five.
   Asked for by Ken 2026-11-29 at the start of Phase 6. Not ruled; not seen on the TV.
 
-## Backing loudness (on `archive/backing_loudness`)
+## Backing loudness (on `dev`)
+
+Landed on `dev` 2026-11-30 (`37b6ce8f`..`88cf0176`); retired as `archive/backing_loudness`.
 
 - **A loudness-target change as a song starts can leave the old level playing.**
   `PlaybackController.refresh_normalization` reads the playing song and calls
@@ -1743,6 +1070,8 @@ six open-issues commits as `17af9173`..`5fe32977`; 5243 passed). Retired as
   `plans/backing-loudness.md` on the branch. Not ruled.
 
 ## Test suite (Windows box)
+
+Checked 2026-12-01 on the Linux box: all four tests below pass here (10 passed), so the failures, if still there, are Windows-only.
 
 - Three known failures: `test_pipeline_stem_worker.py` (two
   `TestStemWorkerSeparate` tests) and `test_whisper_worker.py::TestStart::test_start_raises_worker_died_on_pipe_close`.
@@ -1759,44 +1088,7 @@ six open-issues commits as `17af9173`..`5fe32977`; 5243 passed). Retired as
   its Song info link (4e). Nothing records a ruling against merging; the design
   session's record (`i-am-contemplating-moving-jazzy-toucan.md`) is not on the
   Linux box. Shape: rename and delete as Song Info actions, with the queue
-  refusal on those two actions only. Do it with the Delete/Rename entry above,
-  since both change the same code. Raised 2026-10-29; not ruled.
-- ~~**An LRCLIB match the admin has checked becomes the song's timing (Repair).**~~
-  Done; see the last paragraph.
-  As an automatic scaffold, LRCLIB was withdrawn (S-1, 2026-09-08). The text
-  matched, but an LRC can be timed to another edit of the song (a cut verse,
-  an extra repeat), and the offset-and-speed gate cannot see a section the
-  video never sings. It passed 5 of the 6 known edit mismatches. Record:
-  `plans/PROGRAM.md` and `plans/route-line-timing.md` on tag
-  `archive/edge_snap_refine`. On Repair, the admin is the check.
-  Today the picked LRC only fills lines the matcher leaves unplaced, and
-  "Preview selected timing" shows only the LRC's text, which a wrong edit
-  passes. Shape: send the picked LRC through the movie-subtitle route
-  (`srt_slice_fit.fit_slice`, then a saved sheet timed by cue align). An LRC
-  has start stamps only; `lrclib` already ends each line at the next start.
-  Ruled by Ken 2026-10-29:
-  1. **The LRC's own lyrics are the sheet**, since they are what the timing is
-     checked against.
-  2. **Preview = flagged lines first.** After the fit, mark each line by whether
-     heard words landed near its fitted time. A cut verse or an extra repeat
-     shows as a run of flagged lines. The fit's spread check can't catch that
-     itself, because it ignores a minority of lines that disagree. Playback with
-     the lines overlaid is held back until flagged lines prove not enough.
-  3. **Offered only once the fit makes it viable**; otherwise the pick stays a
-     fill, as today. Not settled: what "viable" means. Suggested: the fit
-     passes, the length gap to the video is small, and the flagged lines are
-     shown before the admin confirms. Open to other ideas.
-  Built on branch `lyric_source_lists`, now tag `archive/lyric_source_lists`
-  (plan `plans/lyric-source-lists.md`); landed on `dev` 2026-10-30 as
-  `1a5d059`..`c99e632`, the core being `7e69533`, `1b354c6`, `8767f65` and
-  their fixes up to `39aa25a`. Ken's end-to-end checks passed 2026-10-30
-  (Results row 21). Point 3 ruled
-  2026-10-29 (Decision 4): viable means the fit passes and the length gap to
-  the video is small, with the flagged lines shown before the admin confirms.
-  GATE A set the numbers (Decisions 8-9): a line heard more than 5 s from its
-  fitted time is mistimed, 2 mistimed lines make a flagged run, 3 unheard
-  lines make a "couldn't check" note, and the gap limit is 15 s. Decision 11
-  (2026-10-30): a fit that passes may override the gap limit with a checkbox.
+  refusal on those two actions only. Raised 2026-10-29; not ruled.
 - **Flag finished-karaoke lines that are shifted, for an eyeball and a repair.**
   Raised by Ken 2026-11-12 after the Decision 30 listen (record:
   `plans/lrclib-shift-check.md` Results row 9 on tag `archive/lrclib_fit_pick`): on
