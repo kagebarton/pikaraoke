@@ -886,6 +886,11 @@ lock; and the reveal's cost per frame.
 | 10 | `2fa20105` | `feat(queue): random songs wait paused until the admin starts them` | `held_random` mark in `enqueue` and `_deal`, `QueueManager.start_random`, the mark dropped by `toggle_pause_song` and `toggle_pause_user`, `POST /queue/random/start`, the "Start the random songs" button and its handler. 11 new tests (9 in `test_queue_manager.py`, 2 route tests in `test_queue_routes.py`). Full suite 5313 passed, pre-commit clean. Choices beyond the spec text: (a) the button sits on its own row in the admin footer, between the "Add random songs" row and "Clear the whole queue", not inside the `.qp-add` row that already holds the amount box; (b) the 403 body is `{"success": false, "error": "Unauthorized"}`, as `/queue/reorder` answers; (c) `start-random` is also listed in `shouldExcludeLink` next to `add-random` (the nav listener skips `href="#"` anyway; listed for the same reason `add-random` is); (d) `held_random` shows in the `/get_queue` JSON (the route copies every key). Self-Review only, as the plan says. |
 | 11 | - | Phase 3 manual check on a scratch `HOME` | Detail below. |
 | - | - | Phase 4 specced | Ken, 2026-12-02: rulings 14-25 (hidden picks, re-roll, slot-machine reveal), then 26-27 from the spec read: the button's messages never reached the admin (the background call drops the flash), and a guest's pause flipped hidden picks. Design (Phase 4 design, read at `07fe6c4e`), Accepted edges 11-17 and Phase 4 (4 commits) added. Passed over in the rulings: a reveal that pauses the countdown (replaced by the lengthened countdown), a per-viewer split of the `now_playing` payload (ruling 25). Recorded, not planned: "Possible features". |
+| 12 | `43a2cf90` | `feat(queue): random picks keep their mark, and no song is dealt twice in a run` | `random_pick` parameter and key (Phase 3's `held_random` stays beside it), `QueueManager._dealt`, the route's ajax answer and the handler's pop-up. 9 new tests (5 in `test_queue_manager.py`, 4 route tests). Full suite 5322 passed, pre-commit clean. Choices beyond the spec text: (a) `_deal` adds each song to `_dealt` right after its `enqueue`, before the next one; (b) the guest's non-ajax denial still flashes and redirects as before, and only an ajax denial gets the 403 JSON; (c) the route tests use a class-level `app` fixture with `Babel` and a secret key, because the shared `app` fixture has neither. |
+| 13 | `be6b9340` | `feat(queue): the admin can re-roll a random pick` | `QueueManager.reroll`, the `reroll` action and its two labels on `/queue/edit`, the gear row (`icon-exchange`) and its pop-up chain in `executeQueueAction`. 9 new tests (6 in `test_queue_manager.py`, 3 route tests). Full suite 5331 passed; black reformatted one test on the first pre-commit run and the rerun was clean. Choices beyond the spec text: (a) a call with no well-known callback logs and returns None, as `queue_add_random` does; (b) `executeQueueAction` still sets `highlightAfterRefresh` to the old path for a re-roll, which finds no row after the swap (harmless, left as the other actions have it). |
+| 14 | `4246e38e` | `feat(queue): random picks can be hidden from guests and the TV until they play` | `lib/random_picks.py`, `SINGER_MASK` reserved, the `random_hide` default, Info dropdown, masks in `get_queue`, `get_now_playing`, `queue_view`, `Reveal` read by the countdown screen, the trash rule, `toggle_pause_user`, `/change_preferences`. 52 new test cases across 11 files (5331 to 5383); `test_preference_manager.py`'s expected key list gained `random_hide`. Full suite 5383 passed; pre-commit's isort moved one import in `karaoke.py` and black reformatted three tests, the rerun was clean. Choices beyond the spec text: (a) `get_queue`'s tests put `ADMIN_PASSWORD = None` in the shared `app` fixture and patch `is_admin` for the guest cases, as the plan said; (b) `get_now_playing` and `_count_down` read the setting through `preferences.get_or_default`, not the `k.random_hide` target attribute (only `routes/info.py` uses that one, as specced); (c) a `Reveal` built in this commit holds only the three real lines, the reel names come in commit 4. |
+| 15 | `310b6975` | `feat(tv): hidden random picks are revealed like a slot machine` | `ReelPool`, `reel_pool`, `QueueManager.reel_pool`, the reel names in `Reveal`, `lib/tv/reels.py`, the reels on the countdown screen, the lengthened countdown. 35 new tests (new `test_tv_reels.py`, plus `test_tv_queue_view.py`, `test_tv_inter_song.py`, `test_karaoke_countdown.py`, `test_queue_manager.py`). Full suite 5418 passed; black reformatted two files on the first run, the rerun was clean. Choices beyond the spec text: (a) `_up_next_layer` keeps its closure form: each line's drawing is a small function (`draw_singer`, `draw_title`, `draw_artist`) handed to the new `_line_events` helper with a `_Spot` (box, clip, draw), and the plain screen's lines are drawn by the same functions, which is why a finished reveal's events equal the plain screen's (tested); (b) `random_picks.py` now imports `split_title` from `song_manager` (no cycle: `song_manager` imports neither it nor the queue); (c) `_up_next_layer` is still about 125 lines, 25 more than before, for the three closures. |
+| 16 | - | Phase 4 manual checks on a scratch `HOME` | Each commit's check ran at that commit's code (`43a2cf90`, `be6b9340`, `4246e38e`, `310b6975`). Detail below. **STOP: Ken watches a reveal on the real TV and rules on `REVEAL_S`, `REEL_RATE` and the stop spacing; then he asks for the `/code-review`.** |
 
 ### Step 0: probe (2026-11-30, yt-dlp 2026.11.23, `curl_cffi` impersonation on)
 
@@ -1476,3 +1481,157 @@ on blue.
 Not exercised here, covered only by the unit tests: a press for more than 5 picks (the TV panel's "+ N more"; the
 test checks 7 picks give 5 rows), a press on a queue that already has playable songs (accepted edge 10), the 403
 for a non-admin, and a hand toggle on a pick from the phone page.
+
+### Phase 4 manual checks (2026-12-02)
+
+How it ran: the worktree's app through a copy of the `ui-check` `run_app.py`, `rwk4/run_tv.py` (fake processing jobs; mpv
+on a minimized 1920x1080 x11 window on the RDP desktop, `DISPLAY=:10.0`, no sound; a thread that saves
+`screenshot-to-file ... window` frames as JPEG on request, one request line `prefix|count|interval`), port 5744, `HOME` =
+`/tmp/claude-1000/-home-ken-pikaraoke/004eb46c-0380-4dbd-9e46-18cbf3288cd4/scratchpad/rwk4/home5744`, `-d` on the real library (read-only use; playing a song only reads). The scratch folder
+`/tmp/claude-1000/-home-ken-pikaraoke/004eb46c-0380-4dbd-9e46-18cbf3288cd4/scratchpad/rwk4` holds `launch.sh`, `run_tv.py`, `rwk.py` (helpers), `check1.py`-`check4.py`, their outputs and every
+screenshot named below. No other pikaraoke instance was running; the app was restarted before each check so the dealt
+list started empty.
+
+- **Database.** A `sqlite3 .backup` of `~/.pikaraoke/pikaraoke.db` opened `mode=ro` (it was `user_version` 2, 168 rows);
+  the first launch of the shipped code migrated it (`user_version` 3, the sync brought it to 249 songs) and also began
+  filling counts live; that app was stopped, `view_count` was written for 207 songs from "Ranked table by view count"
+  (207 table rows, 207 matched by file name without the ID, 0 left over), then relaunched. Floor at its default (100M)
+  except where a check says 1B.
+- **Config.** A new `config.ini` in the scratch `HOME`: `enable_fair_queue = True`, `song_countdown = 8`; from commit 3
+  `admin_password = rwk`. Commits 1 and 2 ran with no admin password (every browser is an admin), commits 3 and 4 with
+  it. Guests joined through `POST /singer` (Alice, Bob; commits 1 and 2 also joined the admin context as `Admin1`, which
+  therefore got dealt songs). From commit 3 the admin context logs in with `POST /auth` and never joins, so the deal
+  skips it; its page hides the join form (`#singer-modal`) and drops the page's `inert` attribute, which that form
+  sets, or no click would land.
+- **Real files after the run.** `~/.pikaraoke/pikaraoke.db` still `user_version` 2, 168 rows, modified 2026-11-30 13:07;
+  `~/.pikaraoke/config.ini` untouched (modified 2026-06-17). After the stop, port 5744 was free and no app was left. The
+  app log of the last run has no `ERROR` and no traceback; no page reported a console error in any check.
+- **One harness hiccup.** On the first launch of the commit 3 check the screenshot thread saved nothing (the requests
+  were consumed, no frame, no error line, because the thread's `print` was buffered); a relaunch with `flush=True` on
+  its error line saved every frame, and no later request failed. The cause was not found.
+
+#### Commit 1 (`43a2cf90`): the 1B floor, three presses of 10, queue cleared between presses
+
+Script `check1.py`; screenshots `c1_press1.png`-`c1_press3.png`. Guests Admin1, Alice, Bob; floor set through the Info
+page's own dropdown (1B, 28 songs).
+
+| Press | Pop-up | Added | Marked `random_pick` |
+| ---: | --- | ---: | ---: |
+| 1 | Added 10 random tracks | 10 | 10 |
+| 2 | Added 10 random tracks | 10 | 10 |
+| 3 | Ran out of songs! | 8 | 8 |
+
+28 titles dealt over the three presses, 28 distinct, so none repeated across the presses although the queue was
+cleared between them. Press 1: Bruno Mars - Just The Way You Are, Eminem - Without Me, Britney Spears - ...Baby One
+More Time, Adele - Someone Like You, Ed Sheeran - Shape of You, Queen - Bohemian Rhapsody, Backstreet Boys - I Want It
+That Way, Ed Sheeran - Thinking Out Loud, ZAYN - Dusk Till Dawn (Official Video) ft. Sia, Justin Timberlake - Mirrors.
+Press 2: John Legend - All of Me, Jessie J - Price Tag ft. B.o.B, Moana (2016) - How Far I'll Go, Whitney Houston - I
+Will Always Love You (The Bodyguard, 1992), Bruno Mars - Locked Out Of Heaven, KPop Demon Hunters (2025) - Golden,
+Bruno Mars - Grenade, Ed Sheeran - Perfect, Bruno Mars - When I Was Your Man, Queen - Don't Stop Me Now. Press 3:
+Lewis Capaldi - Someone You Loved, Justin Timberlake - CAN'T STOP THE FEELING! (from DreamWorks Animation's 'TROLLS'),
+Adele - Send My Love (To Your New Lover), Adele - Rolling in the Deep, Eminem - The Real Slim Shady, BTS 방탄소년단 -
+Butter, Bruno Mars - The Lazy Song, Moana (2016) - You're Welcome. The pop-up was the queue page's own yellow notice at
+the bottom (`c1_press3.png`).
+
+#### Commit 2 (`be6b9340`): re-roll
+
+Script `check2.py A` (floor 100M) and `check2.py B` (restart, floor 1B). Screenshots `c2_queue_before.png`,
+`c2_gear_pick.png`, `c2_gear_handadded.png`, `c2_queue_after.png`.
+
+Part A: Alice added `Rent (2005) - Seasons of Love` by hand through `POST /enqueue` and paused her songs; press 3 gave
+"Added 3 random tracks". The gear menu offered Re-roll on rows 1-3 (the picks) and not on row 0 (Alice's own song).
+Re-roll on row 1, the admin's page never reloaded (a `window` marker set before survived):
+
+| | User | Title | State | `held_random` | `random_pick` |
+| --- | --- | --- | --- | --- | --- |
+| before | Admin1 | Whitney Houston - I Will Always Love You (The Bodyguard, 1992) | paused | yes | yes |
+| after | Admin1 | Bruno Mars - The Lazy Song | paused | yes | yes |
+
+The other three rows were unchanged; the page's row 1 read "2 | paused | Admin1 | The Lazy Song · Bruno Mars" right
+away. Part B: floor 1B, press 25 gave "Added 25 random tracks" (queue 25); re-rolling row 0 four times:
+
+| Re-roll | Result |
+| ---: | --- |
+| 1 | Adele - Send My Love (To Your New Lover), Admin1, paused, held, pick |
+| 2 | KPop Demon Hunters (2025) - Golden, same row, same state |
+| 3 | Eminem - Without Me, same row, same state |
+| 4 | no change: Eminem - Without Me; pop-up "No more songs to re-roll to, kept: Eminem - Without Me" |
+
+#### Commit 3 (`4246e38e`): hiding
+
+Script `check3.py`, output `check3.out`; screenshots `c3_1_admin_queue.png`, `c3_1_alice_queue.png`, `c3_1_tv_*.jpg`,
+`c3_3_tv_next_line_*.jpg`, `c3_3_tv_countdown_*.jpg`, `c3_3_tv_playing_*.jpg`, `c3_4_alice_song.png`,
+`c3_4_alice_show.png`. Setting "Hide song and singer" through the Info page's own dropdown (`config.ini` then held
+`random_hide = song_and_singer`); admin plus Alice and Bob. The second full run is the one below (a first run had the
+same results with other random picks; its TV frames were not saved).
+
+1. Press 3 on an empty queue: picks Bob "Bruno Mars, Anderson .Paak, Silk Sonic - Smokin Out The Window", Alice "John
+   Legend - All of Me", Bob "Bruno Mars - Locked Out Of Heaven".
+   - Alice's `/get_queue`: three rows, singer `?????`, titles `????? ????? ???????? ?????? ???? ????? ?????? ??? ???
+     ??????`, `???? ?????? ??? ?? ??`, `????? ???? ?????? ??? ?? ??????`, `file` `""`, `masked` true, paused and
+     held. None of the three full titles, none of their artist or title parts, and none of the three file paths
+     occurs anywhere in her response text.
+   - Alice's queue page: 0 rows highlighted as hers, 0 trash buttons, three masked rows.
+   - The admin's queue page: the three real rows ("Smokin Out The Window · Bruno Mars, Anderson .Paak, Silk Sonic" and
+     so on).
+   - Home page up-next line: "No song is queued." on the admin's page and on Alice's, because while every pick is
+     held nothing can play and there is no next song; the line is checked at step 3 instead.
+   - TV (`c3_1_tv_000_00.00.jpg`): "Every song in the queue is paused." and IN THE QUEUE with three rows, singer
+     `?????` on each, masked title lines, each marked paused.
+2. Alice's own song (`Rent (2005) - Seasons of Love`) added through `POST /enqueue`, then `POST /queue/user/pause`
+   (`{"success": true}`), then `POST /queue/user/pause` again as "I'm back" (`{"success": true}`):
+
+   | Step | Alice's own song | The three picks |
+   | --- | --- | --- |
+   | after pause | paused | paused, held (unchanged) |
+   | after I'm back | playable | paused, held (unchanged) |
+
+   Her song then counted down and played (`now_playing` = `Rent (2005) - Seasons of Love`, user Alice).
+3. Start pressed while it played: the admin's rows all `playable` with the held mark gone. Alice's `now_playing` held
+   `up_next` `????? ????? ???????? ?????? ???? ????? ?????? ??? ??? ??????` and `next_user` `?????`; the home page's
+   up-next line read that mask plus `?????` on the admin's page and on Alice's (the same text on both). TV Next line
+   under the card (`c3_3_tv_next_line_000_00.00.jpg`): "NEXT ????? ?????? ..." masked, singer `?????` in green. After
+   the admin's `/skip`: the countdown screen (`c3_3_tv_countdown_000_00.00.jpg`) showed the first pick's real lines,
+   still, and the AFTER THAT panel's rows masked; Alice's `now_playing` and `/get_queue` stayed masked through the
+   countdown; once it played, `now_playing` held the real title (`Bruno Mars, Anderson .Paak, Silk Sonic - Smokin Out
+   The Window`, user Bob) and the TV's playing frame the real card (`c3_3_tv_playing_*.jpg`).
+4. Two more picks pressed. "Hide song": Alice's `/get_queue` had her real name on her rows and masked titles, `file`
+   `""`; her page showed 2 rows as hers and 0 trash buttons. "Show all": real titles with file paths; 2 rows as hers
+   and 2 trash buttons, as in Phase 3.
+
+#### Commit 4 (`310b6975`): the reveal
+
+Script `check4.py` (A, B, C); frames `c4A_*.jpg`, `c4B_*.jpg`, `c4C_*.jpg` every 0.25 s (0.5 s for C), contact sheets
+`c4A_sheet.png`, `c4B_sheet.png`, `c4C_sheet.png` (frames nearest 1, 2.5, 4 and 5.5 s after Start; the sheet captions
+carry the series time, which runs 0.41 s ahead of Start). The harness saved 60 frames in 15 s at a steady 0.25 s step.
+
+- **A: "Hide song and singer", press 3, Start.** Picks Alice "Where You Are (From 'Moana' Sing-Along)", Bob "Bruno Mars,
+  Anderson .Paak, Silk Sonic - Smokin Out The Window", Alice "NSYNC - This I Promise You". The first pick's title has no
+  artist, so two reels spun, not three:
+
+  | After Start | Singer | Title | "Starts in" |
+  | ---: | --- | --- | --- |
+  | 1.1 s | spinning (clipped to its box) | spinning | 0:13 |
+  | 2.6 s | spinning (shows "Bob") | stopped, real | 0:11 |
+  | 4.1 s | spinning | real | 0:10 |
+  | 5.6 s | stopped, real ("Alice") | real | 0:08 |
+
+  The first frame after Start (B's, 0.34 s after it, `c4B_003_00.75.jpg`) read "Starts in 0:13" while the paused
+  screen was still fading out. The song began at 11:15:00 in the log, Start at 11:14:47 (13 s; the script's poll saw it playing at 13.74 s). The
+  panel rows stayed masked all through. A three-reel pick (artist, title and singer) was not caught on camera in this
+  run; its order is covered by the unit tests.
+- **B: "Hide song", press 3, Start.** First pick "Justin Timberlake - Suit & Tie (feat. JAY-Z)" for Alice: the singer
+  "Alice" was real from the first frame and two reels spun (artist, title). At 2.6 s the artist was real ("Justin
+  Timberlake", reel stopped) with the title still spinning; at 4.1 s the title was still spinning ("Shivers"); at 5.6 s
+  the title was real. "Starts in" read 0:13, 0:11, 0:10, 0:08 at the same marks, and the song started 13 s after Start
+  (log 11:15:27 to 11:15:41, 13.84 s by the poll). The panel showed the real singers (Bob, Alice) with masked titles.
+- **C: "Hide song and singer", re-roll during the reveal.** Start pressed, then re-roll of the next pick through
+  `GET /queue/edit?action=reroll` 3.02 s into its reveal (`"Re-rolled: Kelly Clarkson - Because Of You"`); the next
+  pick became Alice, "Jessie J - Price Tag ft. B.o.B". Frames from the re-roll on: "Starts in 0:13" at 0.5 s, then
+  0:12 at 1.5 s, 0:10 at 3.0 s, 0:08 at 5.5 s; the singer reel ("Bob") and the title reel spun again from the start
+  on the new song (frame 0.5 s), the artist ("Jessie J") was real by 1.5 s, the title by 3.0 s and the singer
+  ("Alice") by 5.5 s. The song started 13.6 s after the re-roll.
+
+Not exercised here, covered only by the unit tests: the pause or removal of the next pick during a reveal; a guest who
+joins after a press (accepted edge 14); the setting changed during a countdown (accepted edge 15); a pool with no
+other name (the mask fallback).
