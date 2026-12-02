@@ -689,6 +689,24 @@ class TestRerollRoute:
         }
         assert qm.queue[0]["file"] == old
 
+    @patch("pikaraoke.routes.queue.is_admin", return_value=True)
+    @patch("pikaraoke.routes.queue.get_karaoke_instance")
+    def test_a_pick_that_left_the_queue_says_so(
+        self, mock_get_instance, mock_is_admin, client, env
+    ):
+        """The song started between the admin opening its menu and tapping Re-roll."""
+        qm, karaoke = env
+        mock_get_instance.return_value = karaoke
+
+        response = client.get(
+            f"/queue/edit?action=reroll&song={quote('/songs/s0---000.mp4')}", headers=self.AJAX
+        )
+
+        assert json.loads(response.data) == {
+            "success": False,
+            "message": "No longer in the queue, not re-rolled: s0",
+        }
+
     @patch("pikaraoke.routes.queue.is_admin", return_value=False)
     @patch("pikaraoke.routes.queue.get_karaoke_instance")
     def test_a_guest_gets_403(self, mock_get_instance, mock_is_admin, client, env):

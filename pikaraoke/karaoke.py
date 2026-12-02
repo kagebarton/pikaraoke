@@ -266,6 +266,7 @@ class Karaoke:
             preferences=self.preferences,
             events=self.events,
             get_now_playing_user=lambda: self.playback_controller.now_playing_user,
+            get_now_playing_file=lambda: self.playback_controller.now_playing_filename,
             filename_from_path=SongManager.filename_from_path,
             # Read at each press, so a changed random-songs setting applies at the next one
             get_well_known_songs=lambda: well_known(

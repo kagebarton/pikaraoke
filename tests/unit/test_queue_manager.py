@@ -88,6 +88,25 @@ class TestQueueManagerEnqueue:
         assert "already in" in result[1].lower()
         assert len(queue_manager.queue) == 1
 
+    @pytest.mark.parametrize("hide", ["song", "song_and_singer"])
+    def test_a_duplicate_of_a_hidden_pick_does_not_say_it_is_queued(
+        self, queue_manager, preferences, hide
+    ):
+        preferences.set("random_hide", hide)
+        queue_manager.enqueue("/songs/test---abc.mp4", "Randomizer", random_pick=True)
+
+        result = queue_manager.enqueue("/songs/test---abc.mp4", "User2")
+
+        assert result == [False, "Can't add this song right now: test"]
+        assert len(queue_manager.queue) == 1
+
+    def test_a_duplicate_of_a_shown_pick_says_it_is_queued(self, queue_manager):
+        queue_manager.enqueue("/songs/test---abc.mp4", "Randomizer", random_pick=True)
+
+        result = queue_manager.enqueue("/songs/test---abc.mp4", "User2")
+
+        assert result == [False, "Song is already in the queue: test"]
+
     def test_enqueue_respects_user_limit(self, preferences, events):
         """Enqueuing should fail when user limit is reached."""
         preferences.set("limit_user_songs_by", 2)
@@ -992,6 +1011,17 @@ class TestQueueManagerRandom:
         assert len(files) == 3
         assert len(set(files)) == 3  # No duplicates
 
+    def test_the_song_playing_now_is_not_dealt(self, preferences, events):
+        qm = random_queue(preferences, events, songs=3, guests=[])
+        qm._get_now_playing_file = lambda: "/songs/song1---001.mp4"
+
+        assert qm.queue_add_random(3) is False
+
+        assert sorted(item["file"] for item in qm.queue) == [
+            "/songs/song0---000.mp4",
+            "/songs/song2---002.mp4",
+        ]
+
     def test_queue_add_random_with_insufficient_songs(self, preferences, events):
         """Adding more random songs than available should return False."""
         qm = random_queue(preferences, events, songs=2, guests=[])
@@ -1364,8 +1394,10 @@ class TestQueueManagerReroll:
         heard = []
         events.on("queue_update", lambda: heard.append("queue_update"))
 
-        assert qm.reroll("/songs/own---own.mp4") is None
-        assert qm.reroll("/songs/gone---gon.mp4") is None
+        with pytest.raises(LookupError):
+            qm.reroll("/songs/own---own.mp4")
+        with pytest.raises(LookupError):
+            qm.reroll("/songs/gone---gon.mp4")
 
         assert [item["file"] for item in qm.queue] == ["/songs/own---own.mp4"]
         assert heard == []
@@ -1384,6 +1416,14 @@ class TestQueueManagerReroll:
 
         assert qm.queue == before
         assert heard == []
+
+    def test_the_song_playing_now_is_never_swapped_in(self, preferences, events):
+        qm = random_queue(preferences, events, songs=2, guests=["Alice"])
+        qm.queue_add_random(1)
+        free = ({f"/songs/song{n}---{n:03d}.mp4" for n in range(2)} - {qm.queue[0]["file"]}).pop()
+        qm._get_now_playing_file = lambda: free
+
+        assert qm.reroll(qm.queue[0]["file"]) is None
 
     def test_a_swap_tells_the_pages_and_not_the_tv(self, preferences, events):
         qm = random_queue(preferences, events, songs=3, guests=["Alice"])
