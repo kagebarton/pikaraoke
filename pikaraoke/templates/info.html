@@ -122,6 +122,23 @@
 				}
 			});
 
+			// What a sync that removed nothing says, by the problem key sync_finished sends.
+			var syncProblems = {
+				{# MSG: Notice when a library sync removed nothing because more than half the songs are missing. #}
+				breaker: {{ _('Library sync removed nothing: more than half the songs are missing. Check your song folder, then click Sync Now, or Force Sync if the songs were renamed or deleted on purpose.') | tojson }},
+				{# MSG: Notice when a library sync or Force Sync finds no songs at all in the song folder. #}
+				empty_disk: {{ _('No songs were found in the song folder. Check the folder setting, or add a song if the folder is new.') | tojson }},
+				{# MSG: Notice when a library sync stopped with an error. #}
+				failed: {{ _('Library sync failed. Check the log.') | tojson }}
+			};
+
+			// A sync request the server turned down, or never answered.
+			function syncRequestFailed($btns) {
+				$btns.removeClass("is-loading").prop("disabled", false);
+				{# MSG: Notice when the server rejects or never answers a Sync Now or Force Sync request. #}
+				showNotification({{ _('The server did not accept the sync request. Reload the page and try again.') | tojson }}, "is-danger");
+			}
+
 			// Sync Now button
 			$("#sync-library-btn").click(function() {
 				var $btn = $(this);
@@ -130,7 +147,7 @@
 					if (data.status !== "already_syncing") return;
 					// stays disabled -- sync_finished will re-enable
 				}).fail(function() {
-					$btn.removeClass("is-loading").prop("disabled", false);
+					syncRequestFailed($btn);
 				});
 			});
 
@@ -139,16 +156,15 @@
 				var $btns = $("#sync-library-btn, #force-sync-library-btn");
 				$btns.prop("disabled", true);
 				$.getJSON("{{ url_for('admin.sync_library_preview') }}", function(preview) {
-					if (preview.on_disk === 0) {
-						$btns.prop("disabled", false);
-						{# MSG: Notice when Force Sync finds no songs on disk, which means the song drive is missing. #}
-						showNotification({{ _('No songs were found on disk. Check that the song drive is connected.') | tojson }}, "is-danger");
-						return;
-					}
 					if (preview.missing === 0) {
 						$btns.prop("disabled", false);
 						{# MSG: Notice when Force Sync has nothing to remove. #}
 						showNotification({{ _('No library entries are missing their files.') | tojson }}, "is-info");
+						return;
+					}
+					if (preview.on_disk === 0) {
+						$btns.prop("disabled", false);
+						showNotification(syncProblems.empty_disk, "is-danger");
 						return;
 					}
 					{# MSG: Confirmation before Force Sync; the two counts are filled in by the page. #}
@@ -159,13 +175,17 @@
 						$btns.prop("disabled", false);
 						return;
 					}
-					$.post("{{ url_for('admin.force_sync_library') }}", function() {
-						// stays disabled -- sync_finished will re-enable
+					$.post("{{ url_for('admin.force_sync_library') }}", function(data) {
+						// stays disabled either way -- sync_finished will re-enable
+						if (data.status === "already_syncing") {
+							{# MSG: Notice when Force Sync is clicked while another library sync is still running. #}
+							showNotification({{ _('A library sync is already running, so Force Sync did not run. Try again when it finishes.') | tojson }}, "is-warning");
+						}
 					}).fail(function() {
-						$btns.prop("disabled", false);
+						syncRequestFailed($btns);
 					});
 				}).fail(function() {
-					$btns.prop("disabled", false);
+					syncRequestFailed($btns);
 				});
 			});
 
@@ -179,13 +199,18 @@
 				$("#sync-library-btn").addClass("is-loading");
 				$("#sync-library-btn, #force-sync-library-btn").prop("disabled", true);
 			});
-			window.socket.on("sync_finished", function() {
+			window.socket.on("sync_finished", function(finished) {
 				$("#sync-library-btn").removeClass("is-loading");
 				$("#sync-library-btn, #force-sync-library-btn").prop("disabled", false);
 				$.getJSON("{{ url_for('admin.library_stats') }}", function(data) {
 					if (!data.error) $("#library-song-count").text(data.song_count);
 				});
-				showNotification("{{ _('Library sync complete') }}", "is-success");
+				var problem = finished && finished.problem;
+				if (problem) {
+					showNotification(syncProblems[problem] || syncProblems.failed, "is-danger", 10000);
+				} else {
+					showNotification("{{ _('Library sync complete') }}", "is-success");
+				}
 			});
 		});
 	</script>
