@@ -200,6 +200,19 @@ From the `library_tools` real-world run, 2026-10-20. Record: `library-tools.md`.
   read-only snapshot folder, or on Windows a backup open in an editor, leaves
   the song unrenamable until cleared. Not ruled. Record: same review.
 
+## Batch renamer suggestions (branch `batch_rename`)
+
+- **A film song can be given the other version's year.** When the library
+  names exactly one year for a film, `song_naming` gives that year to any
+  song from that film whose name carries none (naming rule 1, ratified). So
+  with only `Aladdin (2019) - ...` in the library, a 1992 `A Whole New World
+  (From "Aladdin")` is suggested as `Aladdin (2019) - ...`, and a 2020 Mulan
+  song as `Mulan (1998) - ...`. All 8 library songs that take a year this way
+  get the right one today; it needs a future download of the other version,
+  and every suggestion passes Ken before Accept. Dropping hinted years would
+  lose those 8. Not ruled. Record: review of `b394de0b`, 2026-12-03, finding 4
+  (`plans/batch-rename.md` log row 6r).
+
 ## Display tidy (on `dev`)
 
 - **A bracket with one junk word goes whole.** `(Official Live Video)`,
