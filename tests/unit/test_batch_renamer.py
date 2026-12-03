@@ -1,5 +1,6 @@
 """Unit tests for batch_song_renamer route-level logic."""
 
+import json
 from contextlib import contextmanager
 from unittest.mock import MagicMock, patch
 
@@ -231,3 +232,91 @@ def test_rename_refuses_a_song_still_processing(mock_get, _admin, client, reason
     assert result["success"] is False
     assert SONG in result["message"]
     k.song_manager.rename.assert_not_called()
+
+
+def _library(tmp_path, *stems, bundles=None):
+    """Song files named ``stems`` under ``tmp_path``; ``bundles`` maps a stem to its bundle."""
+    songs = [str(tmp_path / f"{stem}.mp4") for stem in stems]
+    (tmp_path / "alignment_debug").mkdir()
+    for stem, bundle in (bundles or {}).items():
+        (tmp_path / "alignment_debug" / f"{stem}.json").write_text(json.dumps(bundle), "utf-8")
+    return songs
+
+
+def _songs_to_rename(client, k, songs):
+    k.song_manager.songs = songs
+    with patch("pikaraoke.routes.batch_song_renamer.get_karaoke_instance", return_value=k):
+        return client.get("/batch-song-renamer/get-songs-to-rename?page=0&song_index=0").get_json()
+
+
+@patch("pikaraoke.routes.batch_song_renamer.is_admin", return_value=True)
+def test_a_name_that_differs_from_the_suggestion_is_flagged_and_a_match_is_not(
+    _admin, client, tmp_path
+):
+    songs = _library(
+        tmp_path,
+        "Artist - Song (Official Music Video)---abc123def45",
+        "Artist - Other---bcd234efg56",
+    )
+
+    html = _songs_to_rename(client, _admin_karaoke(), songs)["html"]
+
+    assert 'data-old-name="Artist - Song (Official Music Video)"' in html
+    assert 'data-new-name="Artist - Song"' in html
+    assert "Artist - Other" not in html
+
+
+@patch("pikaraoke.routes.batch_song_renamer.is_admin", return_value=True)
+def test_the_library_hints_give_a_film_song_its_year(_admin, client, tmp_path):
+    songs = _library(
+        tmp_path,
+        "Frozen (2013) - Let It Go---abc123def45",
+        "Frozen - Do You Want to Build a Snowman---bcd234efg56",
+    )
+
+    html = _songs_to_rename(client, _admin_karaoke(), songs)["html"]
+
+    assert 'data-new-name="Frozen (2013) - Do You Want to Build a Snowman"' in html
+
+
+@patch("pikaraoke.routes.batch_song_renamer.is_admin", return_value=True)
+def test_a_song_with_a_bundle_genius_pick_gets_its_artist(_admin, client, tmp_path):
+    stem = "Song Title---abc123def45"
+    songs = _library(
+        tmp_path,
+        stem,
+        bundles={stem: {"lyrics": {"genius": {"artist": "Some Band", "title": "Song Title"}}}},
+    )
+
+    html = _songs_to_rename(client, _admin_karaoke(), songs)["html"]
+
+    assert 'data-new-name="Some Band - Song Title"' in html
+
+
+@patch("pikaraoke.routes.batch_song_renamer.is_admin", return_value=True)
+def test_a_bundle_without_a_genius_pick_leaves_a_bare_title_alone(_admin, client, tmp_path):
+    stem = "Song Title---abc123def45"
+    songs = _library(tmp_path, stem, bundles={stem: {"lyrics": {"lines": ["la"]}}})
+
+    html = _songs_to_rename(client, _admin_karaoke(), songs)["html"]
+
+    assert "data-new-name" not in html
+
+
+@patch("pikaraoke.routes.batch_song_renamer.is_admin", return_value=True)
+@patch("pikaraoke.routes.batch_song_renamer.get_karaoke_instance")
+def test_accepting_a_suggestion_renames_through_the_id_keeping_path(
+    mock_get, _admin, client, tmp_path
+):
+    mock_get.return_value = k = _admin_karaoke()
+    songs = _library(tmp_path, "Artist - Song (Official Music Video)---abc123def45")
+    k.song_manager.songs = songs
+    k.song_manager.rename.return_value = str(tmp_path / "Artist - Song---abc123def45.mp4")
+
+    page = client.get("/batch-song-renamer/get-songs-to-rename?page=0&song_index=0").get_json()
+    suggestion = page["html"].split('data-new-name="')[1].split('"')[0]
+    client.post(
+        "/batch-song-renamer/rename-song", data={"old_name": songs[0], "new_name": suggestion}
+    )
+
+    k.song_manager.rename.assert_called_once_with(songs[0], "Artist - Song---abc123def45")

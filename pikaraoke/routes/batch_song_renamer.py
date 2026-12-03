@@ -3,6 +3,7 @@ import os
 import re
 import time
 import unicodedata
+from pathlib import Path
 
 import flask_babel
 from flask import (
@@ -18,11 +19,10 @@ from flask_smorest import Blueprint
 from marshmallow import Schema, fields
 
 from pikaraoke.lib.current_app import get_karaoke_instance, get_site_name, is_admin
-from pikaraoke.lib.metadata_parser import (
-    clear_song_name_cache,
-    get_song_correct_name,
-    youtube_id_suffix,
-)
+from pikaraoke.lib.library_regen import read_bundle
+from pikaraoke.lib.metadata_parser import youtube_id_suffix
+from pikaraoke.lib.song_manager import sanitize_filename
+from pikaraoke.lib.song_naming import GeniusPick, LibraryHints, suggest_name
 from pikaraoke.routes.files import song_held_for_change
 
 _ = flask_babel.gettext
@@ -49,7 +49,7 @@ table_lines_template = """
 {% for song in songs %}
 <tr>
     <td class="vertical-align-middle col-num px-2">{{ loop.index + skip }}</td>
-    <td class="vertical-align-middle col-old-name px-1 old-name">{{ filename_from_path(song.file) }}</td>
+    <td class="vertical-align-middle col-old-name px-1 old-name">{{ song.name }}</td>
     <td class="vertical-align-middle col-new-name pr-0"><input class="input new-name
         {% if song.correct_name and song.is_equal %}
             is-success
@@ -57,7 +57,7 @@ table_lines_template = """
             is-warning
         {% else %}
             is-danger
-        {% endif %}" type="text" value="{{ song.correct_name or 'N/A' }}" data-new-name="{{ song.correct_name or 'N/A' }}" data-old-name="{{ filename_from_path(song.file) }}" /></td>
+        {% endif %}" type="text" value="{{ song.correct_name or 'N/A' }}" data-new-name="{{ song.correct_name or 'N/A' }}" data-old-name="{{ song.name }}" /></td>
     <td class="vertical-align-middle col-btn pr-2">
     <div class="buttons are-small is-flex-wrap-nowrap">
 		  <a class="accept-change button has-text-weight-bold has-text-success is-small "
@@ -131,6 +131,41 @@ def _names_match(name: str, correct_name: str | None) -> bool:
     return normalized_name == normalized_correct
 
 
+def _genius_pick(song: str) -> GeniusPick | None:
+    """The Genius song the song's alignment bundle recorded, if it recorded one."""
+    path = Path(song)
+    lyrics = (read_bundle(path.parent, path.stem) or {}).get("lyrics") or {}
+    genius = lyrics.get("genius") or {}
+    artist, title = genius.get("artist"), genius.get("title")
+    if isinstance(artist, str) and isinstance(title, str) and artist and title:
+        return GeniusPick(artist, title)
+    return None
+
+
+def _library_hints(song_manager) -> LibraryHints:
+    """What the library's own names say about films and artists, read once per request."""
+    return LibraryHints.from_names(
+        song_manager.filename_from_path(song, tidy=False) for song in song_manager.songs
+    )
+
+
+def _row(song_manager, hints: LibraryHints, song: str) -> dict:
+    """One page row: the name on disk (ID removed, untidied) and the name it would get.
+
+    Both sides are untidied, so a file whose name carries "(Official Music Video)" is flagged,
+    and the suggestion is what the rename would write.
+    """
+    name = song_manager.filename_from_path(song, tidy=False)
+    suggestion = suggest_name(name, hints, _genius_pick(song))
+    correct_name = sanitize_filename(suggestion) if suggestion else None
+    return {
+        "file": song,
+        "name": name,
+        "correct_name": correct_name,
+        "is_equal": _names_match(name, correct_name),
+    }
+
+
 def _error_response(message: str) -> dict:
     return {"success": False, "message": message, "categoryClass": "is-danger"}
 
@@ -169,6 +204,7 @@ def get_all_songs(page):
 
     k = get_karaoke_instance()
     available_songs = k.song_manager.songs
+    hints = _library_hints(k.song_manager)
 
     pagination = Pagination(
         css_framework="bulma",
@@ -179,12 +215,10 @@ def get_all_songs(page):
         href="batch-song-renamer?show_all_songs=true&page={0}",
     )
 
-    songs = []
-    for song in available_songs[start_index : start_index + RESULTS_PER_PAGE]:
-        song_name = k.song_manager.filename_from_path(song)
-        correct_name = get_song_correct_name(song_name, raw_filename=song)
-        is_equal = _names_match(song_name, correct_name)
-        songs.append({"file": song, "correct_name": correct_name, "is_equal": is_equal})
+    songs = [
+        _row(k.song_manager, hints, song)
+        for song in available_songs[start_index : start_index + RESULTS_PER_PAGE]
+    ]
 
     table_lines_html = render_template_string(table_lines_template, songs=songs, skip=start_index)
     html = render_template_string(
@@ -206,20 +240,18 @@ def get_songs_to_rename(query):
 
     k = get_karaoke_instance()
     available_songs = k.song_manager.songs
+    hints = _library_hints(k.song_manager)
 
     songs = []
     display_offset = page * RESULTS_PER_PAGE
 
     while len(songs) < RESULTS_PER_PAGE and song_index < len(available_songs):
         song = available_songs[song_index]
-        song_name = k.song_manager.filename_from_path(song)
-        correct_name = get_song_correct_name(song_name, raw_filename=song)
+        row = _row(k.song_manager, hints, song)
         song_index += 1
 
-        if _names_match(song_name, correct_name):
-            continue
-
-        songs.append({"file": song, "correct_name": correct_name, "is_equal": False})
+        if not row["is_equal"]:
+            songs.append(row)
 
     table_lines_html = render_template_string(
         table_lines_template, songs=songs, skip=display_offset
