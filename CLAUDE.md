@@ -44,6 +44,8 @@ At a commit with its plan-log row written, or a phase/GATE boundary (never mid-c
 
 ## Review Triage
 
+**Production profile:** one admin (Ken); songs on a local disk on the Linux box, in one library folder that is not a drive root. Write it into every `/code-review` prompt. A finding whose scenario needs anything else (a network, removable or mounted drive, a second admin, two requests in the same second) is dropped in one line: not fixed, not logged.
+
 End every code review by sorting surviving findings, each with a one-line recommendation (fix now, fold into the next commit, or log in `plans/open-issues.md`):
 
 - **Critical** — wrong output, data loss, crash, or race; fix before anything else lands.
