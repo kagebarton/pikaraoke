@@ -251,6 +251,17 @@ def test_start_query_is_the_first_query_of_the_ladder(text, query):
     assert gq.start_query(text) == query
 
 
+def test_a_file_names_w_underscore_is_a_credit_not_a_pipe():
+    """yt-dlp writes 'w/' as 'w_'; the credit must not leak into the title."""
+    parsed = gq.parse(
+        "Bruno Mars, Anderson .Paak, Silk Sonic - After Last Night w_ Thundercat & Bootsy "
+        "[Official Audio]"
+    )
+
+    assert parsed.title == "After Last Night"
+    assert parsed.artist == "Bruno Mars, Anderson .Paak, Silk Sonic"
+
+
 def test_channel_name_keeps_an_act_and_drops_a_studio():
     assert gq.channel_name("BackstreetBoysVEVO") == "Backstreet Boys"
     assert gq.channel_name("Adele - Topic") == "Adele"

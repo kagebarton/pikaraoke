@@ -213,6 +213,7 @@ def _prepare(raw: str, draft: _Draft) -> str:
     """Emoji, hashtags and handles gone, pipes and slashes as file names store them made real."""
     t = EMOJI_PATTERN.sub("", re.sub(r"[│┃｜]", " | ", raw)).replace("\xad", "")
     t = re.sub(r"[#@]\w+:?", " ", t)
+    t = re.sub(r"\bw_(?=\s)", "w/", t)  # 'w_ Thundercat' is a file name's 'w/ Thundercat'
     t = re.sub(r"\s_\s|_\s|\s_|(?<=')_|\s//\s", " | ", t)
     # 'Stay Gold (Official Music Video) from The Outsiders – ...'
     loose_from = re.search(r"[)\]]\s+from\s+(.+)$", t)
