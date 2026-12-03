@@ -7,7 +7,8 @@ from unittest.mock import MagicMock
 import pytest
 
 from pikaraoke.karaoke import Karaoke
-from pikaraoke.lib.library_scanner import ScanResult
+from pikaraoke.lib.events import EventSystem
+from pikaraoke.lib.library_scanner import ScanHalt, ScanResult
 
 
 def make_karaoke():
@@ -21,7 +22,7 @@ def make_karaoke():
             db=MagicMock(),
             song_manager=song_manager,
             library_tools=library_tools,
-            events=MagicMock(),
+            events=EventSystem(),
             download_path="/songs",
         ),
         steps,
@@ -31,7 +32,7 @@ def make_karaoke():
 def test_the_sweep_starts_once_the_song_list_is_updated():
     karaoke, steps = make_karaoke()
 
-    Karaoke._apply_scan_result(karaoke, ScanResult(249, 0, 0, circuit_tripped=False))
+    Karaoke._apply_scan_result(karaoke, ScanResult(249, 0, 0))
 
     assert steps == ["songs", "sweep"]
 
@@ -39,17 +40,21 @@ def test_the_sweep_starts_once_the_song_list_is_updated():
 def test_a_scan_that_changed_nothing_still_starts_the_sweep():
     karaoke, steps = make_karaoke()
 
-    Karaoke._apply_scan_result(karaoke, ScanResult(0, 0, 0, circuit_tripped=False))
+    Karaoke._apply_scan_result(karaoke, ScanResult(0, 0, 0))
 
     assert steps == ["sweep"]
 
 
-def test_a_tripped_circuit_breaker_starts_no_sweep():
+def test_a_tripped_circuit_breaker_starts_no_sweep_and_says_so():
     karaoke, steps = make_karaoke()
+    notices = []
+    karaoke.events.on("notification", lambda *args: notices.append(args))
 
-    Karaoke._apply_scan_result(karaoke, ScanResult(0, 0, 0, circuit_tripped=True))
+    Karaoke._apply_scan_result(karaoke, ScanResult(0, 0, 0, halt=ScanHalt.BREAKER))
 
     assert "sweep" not in steps
+    assert [category for _message, category in notices] == ["danger"]
+    assert ScanHalt.BREAKER.value in notices[0][0]
 
 
 def make_syncing_karaoke(scan):

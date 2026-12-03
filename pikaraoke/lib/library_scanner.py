@@ -4,6 +4,7 @@ import logging
 import os
 from collections.abc import Callable
 from dataclasses import dataclass
+from enum import Enum
 
 from pikaraoke.lib.karaoke_database import KaraokeDatabase, detect_format
 from pikaraoke.lib.metadata_parser import extract_youtube_id
@@ -27,12 +28,19 @@ def build_song_record(file_path: str, *, pipeline_state: str = "skipped") -> dic
     }
 
 
+class ScanHalt(Enum):
+    """Why a scan kept the songs it found missing instead of deleting them."""
+
+    BREAKER = "more than half the library is missing"
+    EMPTY_DISK = "no songs were found in the song folder"
+
+
 @dataclass
 class ScanResult:
     added: int
     moved: int
     deleted: int
-    circuit_tripped: bool
+    halt: ScanHalt | None = None
 
 
 @dataclass
@@ -79,35 +87,18 @@ class LibraryScanner:
         1. Diff the disk against the DB (``_plan``): new and gone files, with
            unambiguous basename matches, then unambiguous YouTube ID matches
            (a rename), treated as moves rather than delete+insert.
-        2. Circuit-breaker check: if >50% of truly missing songs (after
-           accounting for moves), skip deletes — unless the scan directory
-           changed, in which case the breaker is bypassed.
+        2. Decide whether the gone songs may be deleted (``_halt``).
         3. Apply path updates (moves), inserts, and deletes to the DB.
 
-        ``force`` skips the breaker for songs renamed or deleted on purpose,
-        but still refuses to delete anything when no song is on disk: that is
-        an unmounted drive, never a rename.
+        ``force`` makes this a Force Sync: the admin confirmed the preview's
+        counts, so the gone songs are removed past the circuit breaker.
         """
         plan = self._plan(songs_dir)
         logging.info(f"Scan: found {plan.on_disk} song(s) on disk")
 
-        # Circuit breaker evaluates truly missing songs (after move detection),
-        # so relocated files don't falsely trip it.
-        # Bypass when the scan directory changed — the user intentionally moved.
-        if force:
-            circuit_tripped = plan.on_disk == 0 and bool(plan.to_delete)
-        elif plan.directory_changed:
-            circuit_tripped = False
-            if plan.to_delete:
-                logging.info(
-                    f"Scan directory changed ({plan.last_dir} -> {songs_dir}), "
-                    f"bypassing circuit breaker for {len(plan.to_delete)} deletion(s)"
-                )
-        else:
-            circuit_tripped = self._check_circuit_breaker(len(plan.to_delete), plan.db_count)
-
+        halt = self._halt(plan, songs_dir, force) if plan.to_delete else None
         records = [build_song_record(p) for p in plan.to_insert]
-        deletes = list(plan.to_delete) if plan.to_delete and not circuit_tripped else []
+        deletes = [] if halt else list(plan.to_delete)
 
         self._db.apply_scan_diff(plan.moves, records, deletes)
 
@@ -119,15 +110,38 @@ class LibraryScanner:
         if deleted:
             logging.info(f"Scan: deleted {deleted} song(s)")
 
-        if plan.last_dir != songs_dir:
+        # A halted scan leaves the old library in place, so the next sync must
+        # still see the directory change.
+        if plan.last_dir != songs_dir and halt is None:
             self._db.set_metadata(self._METADATA_KEY, songs_dir)
 
         return ScanResult(
             added=len(plan.to_insert),
             moved=len(plan.moves),
             deleted=deleted,
-            circuit_tripped=circuit_tripped,
+            halt=halt,
         )
+
+    def _halt(self, plan: _ScanPlan, songs_dir: str, force: bool) -> ScanHalt | None:
+        """Return why the gone songs must be kept, or None to delete them.
+
+        No song on disk means a wrong directory, never a rename, so even a
+        Force Sync keeps them. A Force Sync skips the breaker, and so does a
+        changed scan directory, a move the user made on purpose.
+        """
+        if plan.on_disk == 0:
+            return ScanHalt.EMPTY_DISK
+        if force:
+            return None
+        if plan.directory_changed:
+            logging.info(
+                f"Scan directory changed ({plan.last_dir} -> {songs_dir}), "
+                f"bypassing circuit breaker for {len(plan.to_delete)} deletion(s)"
+            )
+            return None
+        if self._check_circuit_breaker(len(plan.to_delete), plan.db_count):
+            return ScanHalt.BREAKER
+        return None
 
     def preview(self, songs_dir: str) -> ScanPreview:
         """Count what a scan would do, from the same diff ``scan`` applies."""

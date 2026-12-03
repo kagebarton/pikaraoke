@@ -363,17 +363,11 @@ class Karaoke:
             ]
             self.events.emit("notification", f"Library updated: {', '.join(parts)}", "success")
 
-        if result.circuit_tripped:
-            logging.error(
-                f"Circuit breaker tripped: >50% of songs missing. "
-                f"Drive may be unmounted: {self.download_path}"
-            )
+        if result.halt is not None:
             self.events.emit(
                 "notification",
-                f"Song scan halted: too many songs missing. "
-                f"Check your song directory: {self.download_path}. "
-                "Click 'Sync Now' to retry after fixing, or 'Force Sync' if the "
-                "songs were renamed or deleted on purpose.",
+                f"Song scan removed nothing: {result.halt.value}. "
+                f"Song folder: {self.download_path}",
                 "danger",
             )
             return
