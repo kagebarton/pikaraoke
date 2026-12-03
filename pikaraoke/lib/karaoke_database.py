@@ -7,6 +7,12 @@ from collections.abc import Iterable
 
 from pikaraoke.lib.get_platform import get_data_directory
 
+
+def detect_format(file_path: str) -> str:
+    """The ``format`` column's value for a song file: its extension, lowercased."""
+    return os.path.splitext(file_path)[1].lstrip(".").lower()
+
+
 _SCHEMA = """
 PRAGMA journal_mode = WAL;
 
@@ -155,8 +161,9 @@ class KaraokeDatabase:
         with self._lock, self._conn:
             if moves:
                 self._conn.executemany(
-                    "UPDATE songs SET file_path = ?, updated_at = CURRENT_TIMESTAMP WHERE file_path = ?",
-                    [(new, old) for old, new in moves],
+                    "UPDATE songs SET file_path = ?, format = ?, updated_at = CURRENT_TIMESTAMP"
+                    " WHERE file_path = ?",
+                    [(new, detect_format(new), old) for old, new in moves],
                 )
             if inserts:
                 self._conn.executemany(

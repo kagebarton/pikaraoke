@@ -1,9 +1,11 @@
 """Unit tests for LibraryScanner."""
 
+from unittest.mock import patch
+
 import pytest
 
 from pikaraoke.lib.karaoke_database import KaraokeDatabase
-from pikaraoke.lib.library_scanner import LibraryScanner, build_song_record
+from pikaraoke.lib.library_scanner import LibraryScanner, ScanHalt, build_song_record
 
 
 @pytest.fixture
@@ -40,7 +42,7 @@ class TestScanEmptyDirectory:
         assert result.added == 0
         assert result.moved == 0
         assert result.deleted == 0
-        assert result.circuit_tripped is False
+        assert result.halt is None
 
 
 class TestScanAddsFiles:
@@ -153,6 +155,91 @@ class TestMoveDetection:
         assert result.added == 1
 
 
+class TestRenameDetection:
+    """A renamed song that keeps its YouTube ID is a move, not a delete + insert."""
+
+    def test_renames_keeping_ids_are_moves_and_keep_their_state(self, scanner, db, tmp_path):
+        songs = _seed_songs(tmp_path, 4)
+        scanner.scan(str(tmp_path))
+        for s in songs[:3]:
+            db.set_pipeline_state(str(s), "failed")
+
+        renamed = []
+        for s in songs[:3]:
+            target = tmp_path / s.name.replace("Song", "Artist - Song")
+            s.rename(target)
+            renamed.append(target)
+
+        result = scanner.scan(str(tmp_path))
+
+        assert (result.moved, result.deleted, result.added) == (3, 0, 0)
+        assert result.halt is None
+        assert all(db.get_pipeline_state(str(t)) == "failed" for t in renamed)
+
+    def test_renames_dropping_ids_still_trip_the_breaker(self, scanner, db, tmp_path):
+        songs = _seed_songs(tmp_path, 4)
+        scanner.scan(str(tmp_path))
+        for i, s in enumerate(songs[:3]):
+            s.rename(tmp_path / f"Plain name {i}.mp4")
+
+        result = scanner.scan(str(tmp_path))
+
+        assert result.moved == 0
+        assert result.halt is ScanHalt.BREAKER
+        assert result.deleted == 0
+
+    def test_two_new_files_sharing_one_id_pair_with_nothing(self, scanner, db, tmp_path):
+        for i in range(3):
+            (tmp_path / f"Stable{i}---{'s' * 10}{i}.mp4").write_text("fake")
+        old = _make_song(tmp_path, "Old---dQw4w9WgXcQ.mp4")
+        scanner.scan(str(tmp_path))
+
+        old.unlink()
+        _make_song(tmp_path, "New A---dQw4w9WgXcQ.mp4")
+        _make_song(tmp_path, "New B [dQw4w9WgXcQ].mp4")
+        result = scanner.scan(str(tmp_path))
+
+        assert (result.moved, result.added, result.deleted) == (0, 2, 1)
+
+    def test_a_rename_plus_a_folder_move_pairs(self, scanner, db, tmp_path):
+        for i in range(3):
+            (tmp_path / f"Stable{i}---{'s' * 10}{i}.mp4").write_text("fake")
+        old = _make_song(tmp_path, "Old---dQw4w9WgXcQ.mp4")
+        scanner.scan(str(tmp_path))
+
+        (tmp_path / "Musicals").mkdir()
+        old.rename(tmp_path / "Musicals" / "Better [dQw4w9WgXcQ].mp4")
+        result = scanner.scan(str(tmp_path))
+
+        assert (result.moved, result.added, result.deleted) == (1, 0, 0)
+        assert str(tmp_path / "Musicals" / "Better [dQw4w9WgXcQ].mp4") in db.get_all_song_paths()
+
+    def test_a_rename_to_another_type_updates_the_format(self, scanner, db, tmp_path):
+        for i in range(3):
+            (tmp_path / f"Stable{i}---{'s' * 10}{i}.mp4").write_text("fake")
+        old = _make_song(tmp_path, "Foo---dQw4w9WgXcQ.zip")
+        scanner.scan(str(tmp_path))
+
+        old.rename(tmp_path / "Foo---dQw4w9WgXcQ.mp4")
+        result = scanner.scan(str(tmp_path))
+
+        new = str(tmp_path / "Foo---dQw4w9WgXcQ.mp4")
+        row = db._conn.execute("SELECT format FROM songs WHERE file_path = ?", (new,)).fetchone()
+        assert (result.moved, row[0]) == (1, "mp4")
+
+    def test_a_file_without_an_id_never_pairs_by_id(self, scanner, db, tmp_path):
+        for i in range(3):
+            (tmp_path / f"Stable{i}---{'s' * 10}{i}.mp4").write_text("fake")
+        old = _make_song(tmp_path, "Old name.mp4")
+        scanner.scan(str(tmp_path))
+
+        old.unlink()
+        _make_song(tmp_path, "New name.mp4")
+        result = scanner.scan(str(tmp_path))
+
+        assert (result.moved, result.added, result.deleted) == (0, 1, 1)
+
+
 class TestCircuitBreaker:
     def test_trips_when_over_half_missing(self, scanner, db, tmp_path):
         songs = _seed_songs(tmp_path)
@@ -163,7 +250,7 @@ class TestCircuitBreaker:
             s.unlink()
 
         result = scanner.scan(str(tmp_path))
-        assert result.circuit_tripped is True
+        assert result.halt is ScanHalt.BREAKER
         assert result.deleted == 0
         assert db.get_song_count() == 10  # nothing deleted
 
@@ -176,7 +263,7 @@ class TestCircuitBreaker:
             s.unlink()
 
         result = scanner.scan(str(tmp_path))
-        assert result.circuit_tripped is False
+        assert result.halt is None
         assert result.deleted == 4
         assert db.get_song_count() == 6
 
@@ -191,7 +278,7 @@ class TestCircuitBreaker:
         (tmp_path / "NewB---yyyyyyyyyyy.mp4").write_text("fake")
 
         result = scanner.scan(str(tmp_path))
-        assert result.circuit_tripped is True
+        assert result.halt is ScanHalt.BREAKER
         assert result.added == 2
         assert result.deleted == 0
 
@@ -207,13 +294,131 @@ class TestCircuitBreaker:
             s.rename(subdir / s.name)
 
         result = scanner.scan(str(tmp_path))
-        assert result.circuit_tripped is False
+        assert result.halt is None
         assert result.moved == 10
         assert result.deleted == 0
 
     def test_no_trip_when_db_empty(self, scanner, db, tmp_path):
         result = scanner.scan(str(tmp_path))
-        assert result.circuit_tripped is False
+        assert result.halt is None
+
+
+class TestForceSync:
+    def test_force_deletes_past_the_breaker(self, scanner, db, tmp_path):
+        songs = _seed_songs(tmp_path)
+        scanner.scan(str(tmp_path))
+        for s in songs[:6]:
+            s.unlink()
+
+        result = scanner.scan(str(tmp_path), force=True)
+
+        assert result.halt is None
+        assert result.deleted == 6
+        assert db.get_song_count() == 4
+
+    def test_force_with_nothing_on_disk_deletes_nothing(self, scanner, db, tmp_path):
+        songs = _seed_songs(tmp_path)
+        scanner.scan(str(tmp_path))
+        for s in songs:
+            s.unlink()
+
+        result = scanner.scan(str(tmp_path), force=True)
+
+        assert result.halt is ScanHalt.EMPTY_DISK
+        assert result.deleted == 0
+        assert db.get_song_count() == 10
+
+    def test_force_on_an_empty_library_is_not_a_refusal(self, scanner, tmp_path):
+        result = scanner.scan(str(tmp_path), force=True)
+
+        assert result.halt is None
+
+    def test_preview_counts_match_what_scan_then_does(self, scanner, db, tmp_path):
+        songs = _seed_songs(tmp_path, 8)
+        scanner.scan(str(tmp_path))
+        for s in songs[:5]:
+            s.unlink()
+        songs[5].rename(tmp_path / f"Renamed---{songs[5].stem[-11:]}.mp4")
+        (tmp_path / "NewA---zzzzzzzzzzz.mp4").write_text("fake")
+
+        preview = scanner.preview(str(tmp_path))
+        result = scanner.scan(str(tmp_path), force=True)
+
+        assert (preview.on_disk, preview.new, preview.moved, preview.missing) == (4, 1, 1, 5)
+        assert (result.added, result.moved, result.deleted) == (
+            preview.new,
+            preview.moved,
+            preview.missing,
+        )
+
+    def test_preview_writes_nothing(self, scanner, db, tmp_path):
+        songs = _seed_songs(tmp_path, 4)
+        scanner.scan(str(tmp_path))
+        songs[0].unlink()
+        (tmp_path / "NewA---zzzzzzzzzzz.mp4").write_text("fake")
+
+        scanner.preview(str(tmp_path))
+
+        assert db.get_song_count() == 4
+
+
+class TestNothingOnDisk:
+    def test_a_directory_change_to_an_empty_folder_deletes_nothing(self, scanner, db, tmp_path):
+        old_dir = tmp_path / "old"
+        new_dir = tmp_path / "new"
+        old_dir.mkdir()
+        new_dir.mkdir()
+        _seed_songs(old_dir)
+        scanner.scan(str(old_dir))
+
+        result = scanner.scan(str(new_dir))
+
+        assert (result.halt, result.deleted) == (ScanHalt.EMPTY_DISK, 0)
+        assert db.get_song_count() == 10
+
+    def test_a_halted_scan_keeps_the_directory_change_for_the_next_sync(
+        self, scanner, db, tmp_path
+    ):
+        old_dir = tmp_path / "old"
+        new_dir = tmp_path / "new"
+        old_dir.mkdir()
+        new_dir.mkdir()
+        _seed_songs(old_dir)
+        scanner.scan(str(old_dir))
+        scanner.scan(str(new_dir))
+        _make_song(new_dir, "New---bbbbbbbbbbb.mp4")
+
+        result = scanner.scan(str(new_dir))
+
+        assert (result.halt, result.deleted, result.added) == (None, 10, 1)
+
+    def test_a_missing_song_directory_says_nothing_is_on_disk(self, scanner, db, tmp_path):
+        _seed_songs(tmp_path)
+        scanner.scan(str(tmp_path))
+
+        result = scanner.scan(str(tmp_path / "unplugged"))
+
+        assert (result.halt, result.deleted) == (ScanHalt.EMPTY_DISK, 0)
+
+
+class TestScanDuringAppChanges:
+    def test_a_song_downloaded_during_the_walk_keeps_its_row(self, scanner, db, tmp_path):
+        _seed_songs(tmp_path, 4)
+        scanner.scan(str(tmp_path))
+        late = tmp_path / "Late---lllllllllll.mp4"
+        real_walk_disk = scanner._walk_disk
+
+        def walk_then_download(songs_dir):
+            found = real_walk_disk(songs_dir)
+            late.write_text("fake")
+            db.insert_songs([build_song_record(str(late), pipeline_state="pending")])
+            return found
+
+        with patch.object(scanner, "_walk_disk", walk_then_download):
+            result = scanner.scan(str(tmp_path))
+
+        assert result.deleted == 0
+        assert str(late) in db.get_all_song_paths()
 
 
 class TestDirectoryChange:
@@ -233,7 +438,7 @@ class TestDirectoryChange:
             (new_dir / f"NewSong{i}---{'b' * 10}{i}.mp4").write_text("fake")
         result = scanner.scan(str(new_dir))
 
-        assert result.circuit_tripped is False
+        assert result.halt is None
         assert result.deleted == 10
         assert result.added == 2
         assert db.get_song_count() == 2
@@ -248,7 +453,7 @@ class TestDirectoryChange:
             s.unlink()
 
         result = scanner.scan(str(tmp_path))
-        assert result.circuit_tripped is True
+        assert result.halt is ScanHalt.BREAKER
         assert result.deleted == 0
         assert db.get_song_count() == 10
 
@@ -302,7 +507,7 @@ class TestDirectoryChange:
 
         result = scanner.scan(str(new_dir))
 
-        assert result.circuit_tripped is False
+        assert result.halt is None
         assert result.deleted == 10
         assert result.added == 2
         assert db.get_song_count() == 2

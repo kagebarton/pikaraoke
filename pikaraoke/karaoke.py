@@ -25,7 +25,7 @@ from pikaraoke.lib.get_platform import (
     is_raspberry_pi,
 )
 from pikaraoke.lib.karaoke_database import KaraokeDatabase
-from pikaraoke.lib.library_scanner import LibraryScanner, ScanResult
+from pikaraoke.lib.library_scanner import LibraryScanner, ScanPreview, ScanResult
 from pikaraoke.lib.library_tools import LibraryTools
 from pikaraoke.lib.mpv_controller import MpvController
 from pikaraoke.lib.network import get_ip
@@ -256,10 +256,7 @@ class Karaoke:
             "sync_started",
             lambda: self.socketio.emit("sync_started", namespace="/") if self.socketio else None,
         )
-        self.events.on(
-            "sync_finished",
-            lambda: self.socketio.emit("sync_finished", namespace="/") if self.socketio else None,
-        )
+        self.events.on("sync_finished", self._send_sync_finished)
 
         # Initialize queue manager
         self._reveals = RevealCache()
@@ -385,16 +382,11 @@ class Karaoke:
             ]
             self.events.emit("notification", f"Library updated: {', '.join(parts)}", "success")
 
-        if result.circuit_tripped:
-            logging.error(
-                f"Circuit breaker tripped: >50% of songs missing. "
-                f"Drive may be unmounted: {self.download_path}"
-            )
+        if result.halt is not None:
             self.events.emit(
                 "notification",
-                f"Song scan halted: too many songs missing. "
-                f"Check your song directory: {self.download_path}. "
-                "Click 'Sync Now' to retry after fixing.",
+                f"Song scan removed nothing: {result.halt.value}. "
+                f"Song folder: {self.download_path}",
                 "danger",
             )
             return
@@ -402,27 +394,47 @@ class Karaoke:
         logging.info(f"Scan complete: {result}")
         self.library_tools.start_loudness_sweep()
 
-    def sync_library(self) -> bool:
+    def sync_library(self, force: bool = False) -> bool:
         """Trigger a background library scan.
 
-        Used for both warm startup reconciliation and admin 'Sync Now'.
+        Used for warm startup reconciliation, admin 'Sync Now' and, with
+        ``force``, 'Force Sync' (removes missing songs past the safety check).
         Returns False if a sync is already in progress.
         """
         if not self._sync_lock.acquire(blocking=False):
             return False
         self.events.emit("sync_started")
-        thread = threading.Thread(target=self._background_sync, daemon=True)
+        thread = threading.Thread(target=self._background_sync, args=(force,), daemon=True)
         thread.start()
         return True
 
-    def _background_sync(self) -> None:
+    def preview_library_sync(self) -> ScanPreview:
+        """What a sync would do now, for the Force Sync confirmation."""
+        return self._scanner.preview(self.download_path)
+
+    def _background_sync(self, force: bool = False) -> None:
+        # The lock is held until sync_finished is out, so a sync started next
+        # never sees this one's result arrive after its own sync_started.
+        problem: str | None = "failed"
         try:
             logging.info(f"Background library scan starting: {self.download_path}")
-            result = self._scanner.scan(self.download_path)
+            result = self._scanner.scan(self.download_path, force=force)
             self._apply_scan_result(result)
+            problem = result.halt.name.lower() if result.halt else None
         finally:
-            self._sync_lock.release()
-            self.events.emit("sync_finished")
+            try:
+                self.events.emit("sync_finished", problem)
+            finally:
+                self._sync_lock.release()
+
+    def _send_sync_finished(self, problem: str | None = None) -> None:
+        """Tell the admin page a sync ended, and what went wrong if anything did.
+
+        ``problem`` is a ``ScanHalt`` name in lower case, "failed", or None for
+        a clean run; the page turns it into its own translated message.
+        """
+        if self.socketio:
+            self.socketio.emit("sync_finished", {"problem": problem}, namespace="/")
 
     def _load_preferences(self, **cli_overrides: Any) -> None:
         """Load preference-driven attributes from config file.

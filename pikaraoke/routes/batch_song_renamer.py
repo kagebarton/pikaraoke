@@ -18,7 +18,11 @@ from flask_smorest import Blueprint
 from marshmallow import Schema, fields
 
 from pikaraoke.lib.current_app import get_karaoke_instance, get_site_name, is_admin
-from pikaraoke.lib.metadata_parser import clear_song_name_cache, get_song_correct_name
+from pikaraoke.lib.metadata_parser import (
+    clear_song_name_cache,
+    get_song_correct_name,
+    youtube_id_suffix,
+)
 from pikaraoke.routes.files import song_held_for_change
 
 _ = flask_babel.gettext
@@ -258,7 +262,13 @@ def rename_song(form):
 
 
 def _rename(k, old_name: str, new_name: str):
-    """Rename one song, both steps for a change of case only; the JSON reply."""
+    """Rename one song, both steps for a change of case only; the JSON reply.
+
+    The song's YouTube ID stays on the name: the page suggests names without it.
+    """
+    suffix = youtube_id_suffix(old_name)
+    if suffix and not new_name.endswith(suffix):
+        new_name += suffix
     file_extension = os.path.splitext(old_name)[1]
     old_filename = k.song_manager.filename_from_path(old_name, remove_youtube_id=False)
     is_case_only_rename = old_filename.lower() == new_name.lower() and old_filename != new_name

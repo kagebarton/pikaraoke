@@ -7,7 +7,8 @@ from unittest.mock import MagicMock
 import pytest
 
 from pikaraoke.karaoke import Karaoke
-from pikaraoke.lib.library_scanner import ScanResult
+from pikaraoke.lib.events import EventSystem
+from pikaraoke.lib.library_scanner import ScanHalt, ScanResult
 
 
 def make_karaoke():
@@ -21,7 +22,7 @@ def make_karaoke():
             db=MagicMock(),
             song_manager=song_manager,
             library_tools=library_tools,
-            events=MagicMock(),
+            events=EventSystem(),
             download_path="/songs",
         ),
         steps,
@@ -31,7 +32,7 @@ def make_karaoke():
 def test_the_sweep_starts_once_the_song_list_is_updated():
     karaoke, steps = make_karaoke()
 
-    Karaoke._apply_scan_result(karaoke, ScanResult(249, 0, 0, circuit_tripped=False))
+    Karaoke._apply_scan_result(karaoke, ScanResult(249, 0, 0))
 
     assert steps == ["songs", "sweep"]
 
@@ -39,44 +40,68 @@ def test_the_sweep_starts_once_the_song_list_is_updated():
 def test_a_scan_that_changed_nothing_still_starts_the_sweep():
     karaoke, steps = make_karaoke()
 
-    Karaoke._apply_scan_result(karaoke, ScanResult(0, 0, 0, circuit_tripped=False))
+    Karaoke._apply_scan_result(karaoke, ScanResult(0, 0, 0))
 
     assert steps == ["sweep"]
 
 
-def test_a_tripped_circuit_breaker_starts_no_sweep():
+def test_a_tripped_circuit_breaker_starts_no_sweep_and_says_so():
     karaoke, steps = make_karaoke()
+    notices = []
+    karaoke.events.on("notification", lambda *args: notices.append(args))
 
-    Karaoke._apply_scan_result(karaoke, ScanResult(0, 0, 0, circuit_tripped=True))
+    Karaoke._apply_scan_result(karaoke, ScanResult(0, 0, 0, halt=ScanHalt.BREAKER))
 
     assert "sweep" not in steps
+    assert [category for _message, category in notices] == ["danger"]
+    assert ScanHalt.BREAKER.value in notices[0][0]
 
 
 def make_syncing_karaoke(scan):
+    """A karaoke mid-sync, recording each sync_finished and whether the lock was held for it."""
     karaoke = SimpleNamespace(
         _scanner=MagicMock(),
         download_path="/songs",
         _apply_scan_result=MagicMock(),
         _sync_lock=threading.Lock(),
-        events=MagicMock(),
+        events=EventSystem(),
+        finished=[],
+    )
+    karaoke.events.on(
+        "sync_finished",
+        lambda problem: karaoke.finished.append((problem, karaoke._sync_lock.locked())),
     )
     karaoke._scanner.scan.side_effect = scan
     karaoke._sync_lock.acquire()  # sync_library() holds it for the thread
     return karaoke
 
 
-def test_a_background_sync_applies_the_scan_and_releases_the_lock():
-    karaoke = make_syncing_karaoke(lambda path: "result")
+def scan_returning(result):
+    return lambda path, force=False: result
+
+
+def test_a_background_sync_finishes_clean_and_releases_the_lock_after():
+    result = ScanResult(1, 0, 0)
+    karaoke = make_syncing_karaoke(scan_returning(result))
 
     Karaoke._background_sync(karaoke)
 
-    karaoke._apply_scan_result.assert_called_once_with("result")
-    karaoke.events.emit.assert_called_once_with("sync_finished")
+    karaoke._apply_scan_result.assert_called_once_with(result)
+    assert karaoke.finished == [(None, True)]
     assert not karaoke._sync_lock.locked()
 
 
+@pytest.mark.parametrize("halt", list(ScanHalt))
+def test_a_halted_sync_finishes_with_its_problem_key(halt):
+    karaoke = make_syncing_karaoke(scan_returning(ScanResult(0, 0, 0, halt=halt)))
+
+    Karaoke._background_sync(karaoke)
+
+    assert karaoke.finished == [(halt.name.lower(), True)]
+
+
 def test_a_failed_scan_applies_nothing_and_still_releases_the_lock():
-    def fail(path):
+    def fail(path, force=False):
         raise OSError("drive gone")
 
     karaoke = make_syncing_karaoke(fail)
@@ -85,4 +110,48 @@ def test_a_failed_scan_applies_nothing_and_still_releases_the_lock():
         Karaoke._background_sync(karaoke)
 
     karaoke._apply_scan_result.assert_not_called()
+    assert karaoke.finished == [("failed", True)]
     assert not karaoke._sync_lock.locked()
+
+
+def test_the_lock_is_released_even_if_sending_sync_finished_fails():
+    karaoke = make_syncing_karaoke(scan_returning(ScanResult(0, 0, 0)))
+    karaoke.events.on("sync_finished", MagicMock(side_effect=RuntimeError("socket gone")))
+
+    with pytest.raises(RuntimeError):
+        Karaoke._background_sync(karaoke)
+
+    assert not karaoke._sync_lock.locked()
+
+
+@pytest.mark.parametrize("problem", [None, "breaker", "failed"])
+def test_the_page_gets_the_problem_key(problem):
+    karaoke = SimpleNamespace(socketio=MagicMock())
+
+    Karaoke._send_sync_finished(karaoke, problem)
+
+    karaoke.socketio.emit.assert_called_once_with(
+        "sync_finished", {"problem": problem}, namespace="/"
+    )
+
+
+def test_a_forced_sync_forces_the_scan():
+    karaoke = make_syncing_karaoke(scan_returning(ScanResult(0, 0, 0)))
+
+    Karaoke._background_sync(karaoke, force=True)
+
+    karaoke._scanner.scan.assert_called_once_with("/songs", force=True)
+
+
+def test_a_plain_sync_does_not_force_the_scan():
+    karaoke = make_syncing_karaoke(scan_returning(ScanResult(0, 0, 0)))
+
+    Karaoke._background_sync(karaoke)
+
+    karaoke._scanner.scan.assert_called_once_with("/songs", force=False)
+
+
+def test_a_second_sync_is_refused_while_one_holds_the_lock():
+    karaoke = make_syncing_karaoke(scan_returning(ScanResult(0, 0, 0)))
+
+    assert Karaoke.sync_library(karaoke, force=True) is False

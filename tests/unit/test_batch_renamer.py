@@ -97,6 +97,55 @@ def test_rename_returns_the_path_the_manager_made(mock_get, _admin, client):
 
 @patch("pikaraoke.routes.batch_song_renamer.is_admin", return_value=True)
 @patch("pikaraoke.routes.batch_song_renamer.get_karaoke_instance")
+def test_a_rename_keeps_the_songs_youtube_id(mock_get, _admin, client):
+    mock_get.return_value = k = _admin_karaoke()
+    k.song_manager.rename.return_value = "/songs/Better---abc123def45.mp4"
+
+    _rename(client, "Better")
+
+    k.song_manager.rename.assert_called_once_with(SONG, "Better---abc123def45")
+
+
+@patch("pikaraoke.routes.batch_song_renamer.is_admin", return_value=True)
+@patch("pikaraoke.routes.batch_song_renamer.get_karaoke_instance")
+def test_a_rename_keeps_a_bracketed_youtube_id(mock_get, _admin, client):
+    mock_get.return_value = k = _admin_karaoke()
+    song = "/songs/Artist - Song [abc123def45].mp4"
+    k.song_manager.rename.return_value = "/songs/Better [abc123def45].mp4"
+
+    client.post("/batch-song-renamer/rename-song", data={"old_name": song, "new_name": "Better"})
+
+    k.song_manager.rename.assert_called_once_with(song, "Better [abc123def45]")
+
+
+@patch("pikaraoke.routes.batch_song_renamer.is_admin", return_value=True)
+@patch("pikaraoke.routes.batch_song_renamer.get_karaoke_instance")
+def test_a_case_only_rename_of_an_id_file_goes_through_the_temp_name(mock_get, _admin, client):
+    """The suggestion has no ID, so the case-only check needs the ID added first."""
+    mock_get.return_value = k = _admin_karaoke()
+    k.song_manager.rename.side_effect = ["/songs/tmp.mp4", "/songs/artist - song---abc123def45.mp4"]
+
+    _rename(client, "artist - song")
+
+    (_, first), (_, second) = (c.args for c in k.song_manager.rename.call_args_list)
+    assert first.startswith("artist - song---abc123def45_temp_")
+    assert second == "artist - song---abc123def45"
+
+
+@patch("pikaraoke.routes.batch_song_renamer.is_admin", return_value=True)
+@patch("pikaraoke.routes.batch_song_renamer.get_karaoke_instance")
+def test_a_rename_of_a_file_without_an_id_is_unchanged(mock_get, _admin, client):
+    mock_get.return_value = k = _admin_karaoke()
+    song = "/songs/Artist - Song.mp4"
+    k.song_manager.rename.return_value = "/songs/Better.mp4"
+
+    client.post("/batch-song-renamer/rename-song", data={"old_name": song, "new_name": "Better"})
+
+    k.song_manager.rename.assert_called_once_with(song, "Better")
+
+
+@patch("pikaraoke.routes.batch_song_renamer.is_admin", return_value=True)
+@patch("pikaraoke.routes.batch_song_renamer.get_karaoke_instance")
 def test_a_case_only_rename_goes_through_a_temp_name_the_manager_chose(mock_get, _admin, client):
     mock_get.return_value = k = _admin_karaoke()
     k.song_manager.rename.side_effect = ["/songs/Sub/tmp.mp4", "/songs/Sub/artist - song.mp4"]
