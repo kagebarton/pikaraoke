@@ -134,8 +134,10 @@ def _names_match(name: str, correct_name: str | None) -> bool:
 def _genius_pick(song: str) -> GeniusPick | None:
     """The Genius song the song's alignment bundle recorded, if it recorded one."""
     path = Path(song)
-    lyrics = (read_bundle(path.parent, path.stem) or {}).get("lyrics") or {}
-    genius = lyrics.get("genius") or {}
+    lyrics = (read_bundle(path.parent, path.stem) or {}).get("lyrics")
+    genius = lyrics.get("genius") if isinstance(lyrics, dict) else None
+    if not isinstance(genius, dict):
+        return None
     artist, title = genius.get("artist"), genius.get("title")
     if isinstance(artist, str) and isinstance(title, str) and artist and title:
         return GeniusPick(artist, title)
@@ -156,7 +158,7 @@ def _row(song_manager, hints: LibraryHints, song: str) -> dict:
     and the suggestion is what the rename would write.
     """
     name = song_manager.filename_from_path(song, tidy=False)
-    suggestion = suggest_name(name, hints, _genius_pick(song))
+    suggestion = suggest_name(name, hints, lambda: _genius_pick(song))
     correct_name = sanitize_filename(suggestion) if suggestion else None
     return {
         "file": song,

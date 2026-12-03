@@ -303,6 +303,22 @@ def test_a_bundle_without_a_genius_pick_leaves_a_bare_title_alone(_admin, client
     assert "data-new-name" not in html
 
 
+@pytest.mark.parametrize(
+    "content",
+    [b"[1, 2]", b'{"lyrics": "x"}', b'{"lyrics": {"genius": "x"}}', b"{not json", b'{"a": "\xe9"}'],
+    ids=["list", "lyrics-string", "genius-string", "bad-json", "not-utf8"],
+)
+@patch("pikaraoke.routes.batch_song_renamer.is_admin", return_value=True)
+def test_an_odd_bundle_leaves_the_page_working(_admin, client, tmp_path, content):
+    stem = "Song Title---abc123def45"
+    songs = _library(tmp_path, stem)
+    (tmp_path / "alignment_debug" / f"{stem}.json").write_bytes(content)
+
+    html = _songs_to_rename(client, _admin_karaoke(), songs)["html"]
+
+    assert "data-new-name" not in html
+
+
 @patch("pikaraoke.routes.batch_song_renamer.is_admin", return_value=True)
 @patch("pikaraoke.routes.batch_song_renamer.get_karaoke_instance")
 def test_accepting_a_suggestion_renames_through_the_id_keeping_path(

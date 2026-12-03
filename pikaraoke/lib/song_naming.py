@@ -11,8 +11,9 @@ every ``exact`` row still holds.
 
 import re
 import unicodedata
-from collections.abc import Iterable
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass
+from functools import cache
 
 from pikaraoke.lib.genius_query import CJK, CJK_RUN, Parsed, parse
 
@@ -31,6 +32,16 @@ END_TITLE = re.compile(r"\s*\(\s*end title\s*\)", re.I)
 CANTONESE = re.compile(r"\s*\(\s*粵語版\s*\)")
 UNSAFE = re.compile(r'[?*"<>:\\]')  # what Windows file names refuse; the library lives on one
 SEVERAL = re.compile(r"\s*,\s*|\s+&\s+")
+# '【官方MV】': a CJK bracket of upload words only. genius_query reads any 【...】 as the song title
+# ('周杰倫【雙截棍 Nunchucks】'), so these go before it parses.
+JUNK_LENTICULAR = re.compile(
+    r"\s*【(?:\s*(?:官方|official|music|video|mv|hd|4k|高清|完整版|歌詞|歌词|lyrics?|動態|动态"
+    r"|字幕|audio|首播|版)[\s_/-]*)+】",
+    re.I,
+)
+# 'Genius English Translations', 'Genius Romanizations': a Genius account's page, not the song's
+GENIUS_ACCOUNT = re.compile(r"^Genius\b", re.I)
+GENIUS_TAG = re.compile(r"\s+\([A-Z]{2,4}\)$")  # 'A-Lin (TWN)': Genius's disambiguation tag
 
 
 def _key(name: str) -> str:
@@ -95,12 +106,20 @@ def _latin_then_native(artist: str) -> str:
     return f"{latin} {native}".strip()
 
 
-def _translation(song: str, parsed: Parsed, genius: GeniusPick | None) -> str:
+def _usable_pick(genius: Callable[[], GeniusPick | None]) -> GeniusPick | None:
+    """The pick with Genius's own tag dropped from its artist; None for a Genius account's page."""
+    pick = genius()
+    if pick is None or GENIUS_ACCOUNT.match(pick.artist):
+        return None
+    return GeniusPick(GENIUS_TAG.sub("", pick.artist), pick.title)
+
+
+def _translation(song: str, parsed: Parsed, genius: Callable[[], GeniusPick | None]) -> str:
     """The English for a native ``song``: the video's own, else the Genius pick's '<native> (<Latin>)'."""
     if parsed.alts and song == parsed.title:
         return parsed.alts[0].strip("() ")
-    if genius and CJK.search(song):
-        match = re.fullmatch(rf"{re.escape(song)}\s*\((.+)\)", genius.title.strip())
+    if CJK.search(song) and (pick := genius()):
+        match = re.fullmatch(rf"{re.escape(song)}\s*\((.+)\)", pick.title.strip())
         if match:
             return match[1]
     return ""
@@ -141,16 +160,22 @@ def _compose(artist: str, song: str, film: str, year: int | None, singer_first: 
     if film and singer_first:
         return f"{_latin_then_native(artist)} - {song} ({film}, {year})"
     if film:
+        # 'Camp Rock 2 - The Final Jam - Song' would read back as artist 'Camp Rock 2'
+        film = film.replace(" - ", " ")
         return f"{film} ({year}) - {song}" if year else f"{film} - {song}"
     return f"{_latin_then_native(artist)} - {song}" if artist else song
 
 
-def suggest_name(title: str, hints: LibraryHints, genius: GeniusPick | None = None) -> str | None:
+def suggest_name(
+    title: str, hints: LibraryHints, genius: Callable[[], GeniusPick | None] = lambda: None
+) -> str | None:
     """The name the library's style gives a video title or file name; None when no song reads.
 
-    ``genius`` supplies the artist only when the title names neither an artist nor a film.
+    ``genius`` reads the song's Genius pick, at most once and only when the name needs it: for the
+    artist when the title names neither an artist nor a film, or for a native title's translation.
     """
-    text = re.sub(r"\bw_(?=\s)", "w/", title)
+    pick_once = cache(lambda: _usable_pick(genius))
+    text = JUNK_LENTICULAR.sub("", re.sub(r"\bw_(?=\s)", "w/", title))
     parsed = parse(text)
     artist, song = _read_sides(parsed, hints)
     if not song:
@@ -161,13 +186,13 @@ def suggest_name(title: str, hints: LibraryHints, genius: GeniusPick | None = No
     singer_first = bool(film and artist and CURATED_FILM.search(text))
     if film and not singer_first:
         artist = ""  # film songs go film-first, the singer dropped
-    elif not (artist or film) and genius:
-        artist = genius.artist
+    elif not (artist or film) and (pick := pick_once()):
+        artist = pick.artist
     year = year or (hints.year_of(film) if film else None)
 
     featured = FEATURED.search(text)
     extras = [
-        _translation(song, parsed, genius),
+        _translation(song, parsed, pick_once),
         f"feat. {featured['who']}" if featured else "",
         *_tags(text),
     ]
