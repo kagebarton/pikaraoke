@@ -252,10 +252,7 @@ class Karaoke:
             "sync_started",
             lambda: self.socketio.emit("sync_started", namespace="/") if self.socketio else None,
         )
-        self.events.on(
-            "sync_finished",
-            lambda: self.socketio.emit("sync_finished", namespace="/") if self.socketio else None,
-        )
+        self.events.on("sync_finished", self._send_sync_finished)
 
         # Initialize queue manager
         self.queue_manager = QueueManager(
@@ -394,13 +391,28 @@ class Karaoke:
         return self._scanner.preview(self.download_path)
 
     def _background_sync(self, force: bool = False) -> None:
+        # The lock is held until sync_finished is out, so a sync started next
+        # never sees this one's result arrive after its own sync_started.
+        problem: str | None = "failed"
         try:
             logging.info(f"Background library scan starting: {self.download_path}")
             result = self._scanner.scan(self.download_path, force=force)
             self._apply_scan_result(result)
+            problem = result.halt.name.lower() if result.halt else None
         finally:
-            self._sync_lock.release()
-            self.events.emit("sync_finished")
+            try:
+                self.events.emit("sync_finished", problem)
+            finally:
+                self._sync_lock.release()
+
+    def _send_sync_finished(self, problem: str | None = None) -> None:
+        """Tell the admin page a sync ended, and what went wrong if anything did.
+
+        ``problem`` is a ``ScanHalt`` name in lower case, "failed", or None for
+        a clean run; the page turns it into its own translated message.
+        """
+        if self.socketio:
+            self.socketio.emit("sync_finished", {"problem": problem}, namespace="/")
 
     def _load_preferences(self, **cli_overrides: Any) -> None:
         """Load preference-driven attributes from config file.
