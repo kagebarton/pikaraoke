@@ -5,7 +5,7 @@ import os
 from collections.abc import Callable
 from dataclasses import dataclass
 
-from pikaraoke.lib.karaoke_database import KaraokeDatabase
+from pikaraoke.lib.karaoke_database import KaraokeDatabase, detect_format
 from pikaraoke.lib.metadata_parser import extract_youtube_id
 from pikaraoke.lib.song_list import SongList
 
@@ -22,14 +22,9 @@ def build_song_record(file_path: str, *, pipeline_state: str = "skipped") -> dic
     return {
         "file_path": file_path,
         "youtube_id": extract_youtube_id(file_path),
-        "format": _detect_format(file_path),
+        "format": detect_format(file_path),
         "pipeline_state": pipeline_state,
     }
-
-
-def _detect_format(file_path: str) -> str:
-    """Detect the song format from its extension."""
-    return os.path.splitext(file_path)[1].lstrip(".").lower()
 
 
 @dataclass
