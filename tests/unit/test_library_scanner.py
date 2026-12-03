@@ -153,6 +153,78 @@ class TestMoveDetection:
         assert result.added == 1
 
 
+class TestRenameDetection:
+    """A renamed song that keeps its YouTube ID is a move, not a delete + insert."""
+
+    def test_renames_keeping_ids_are_moves_and_keep_their_state(self, scanner, db, tmp_path):
+        songs = _seed_songs(tmp_path, 4)
+        scanner.scan(str(tmp_path))
+        for s in songs[:3]:
+            db.set_pipeline_state(str(s), "failed")
+
+        renamed = []
+        for s in songs[:3]:
+            target = tmp_path / s.name.replace("Song", "Artist - Song")
+            s.rename(target)
+            renamed.append(target)
+
+        result = scanner.scan(str(tmp_path))
+
+        assert (result.moved, result.deleted, result.added) == (3, 0, 0)
+        assert result.circuit_tripped is False
+        assert all(db.get_pipeline_state(str(t)) == "failed" for t in renamed)
+
+    def test_renames_dropping_ids_still_trip_the_breaker(self, scanner, db, tmp_path):
+        songs = _seed_songs(tmp_path, 4)
+        scanner.scan(str(tmp_path))
+        for i, s in enumerate(songs[:3]):
+            s.rename(tmp_path / f"Plain name {i}.mp4")
+
+        result = scanner.scan(str(tmp_path))
+
+        assert result.moved == 0
+        assert result.circuit_tripped is True
+        assert result.deleted == 0
+
+    def test_two_new_files_sharing_one_id_pair_with_nothing(self, scanner, db, tmp_path):
+        for i in range(3):
+            (tmp_path / f"Stable{i}---{'s' * 10}{i}.mp4").write_text("fake")
+        old = _make_song(tmp_path, "Old---dQw4w9WgXcQ.mp4")
+        scanner.scan(str(tmp_path))
+
+        old.unlink()
+        _make_song(tmp_path, "New A---dQw4w9WgXcQ.mp4")
+        _make_song(tmp_path, "New B [dQw4w9WgXcQ].mp4")
+        result = scanner.scan(str(tmp_path))
+
+        assert (result.moved, result.added, result.deleted) == (0, 2, 1)
+
+    def test_a_rename_plus_a_folder_move_pairs(self, scanner, db, tmp_path):
+        for i in range(3):
+            (tmp_path / f"Stable{i}---{'s' * 10}{i}.mp4").write_text("fake")
+        old = _make_song(tmp_path, "Old---dQw4w9WgXcQ.mp4")
+        scanner.scan(str(tmp_path))
+
+        (tmp_path / "Musicals").mkdir()
+        old.rename(tmp_path / "Musicals" / "Better [dQw4w9WgXcQ].mp4")
+        result = scanner.scan(str(tmp_path))
+
+        assert (result.moved, result.added, result.deleted) == (1, 0, 0)
+        assert str(tmp_path / "Musicals" / "Better [dQw4w9WgXcQ].mp4") in db.get_all_song_paths()
+
+    def test_a_file_without_an_id_never_pairs_by_id(self, scanner, db, tmp_path):
+        for i in range(3):
+            (tmp_path / f"Stable{i}---{'s' * 10}{i}.mp4").write_text("fake")
+        old = _make_song(tmp_path, "Old name.mp4")
+        scanner.scan(str(tmp_path))
+
+        old.unlink()
+        _make_song(tmp_path, "New name.mp4")
+        result = scanner.scan(str(tmp_path))
+
+        assert (result.moved, result.added, result.deleted) == (0, 1, 1)
+
+
 class TestCircuitBreaker:
     def test_trips_when_over_half_missing(self, scanner, db, tmp_path):
         songs = _seed_songs(tmp_path)

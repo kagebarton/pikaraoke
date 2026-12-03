@@ -2,6 +2,7 @@
 
 import logging
 import os
+from collections.abc import Callable
 from dataclasses import dataclass
 
 from pikaraoke.lib.karaoke_database import KaraokeDatabase
@@ -42,8 +43,9 @@ class ScanResult:
 class LibraryScanner:
     """Scans the song directory and synchronises it with the KaraokeDatabase.
 
-    Handles filename-based move detection and a circuit breaker to protect
-    against mass deletion when the song drive is unmounted.
+    Handles move detection (by basename, then by YouTube ID so a renamed song
+    keeps its row) and a circuit breaker to protect against mass deletion
+    when the song drive is unmounted.
     """
 
     CIRCUIT_BREAKER_THRESHOLD = 0.5
@@ -58,8 +60,9 @@ class LibraryScanner:
         Algorithm:
         1. Walk disk to collect current paths.
         2. Diff against DB paths to find new and gone files.
-        3. Filename-based move detection: unambiguous basename matches are
-           treated as moves rather than delete+insert.
+        3. Move detection: unambiguous basename matches, then unambiguous
+           YouTube ID matches (a rename), are treated as moves rather than
+           delete+insert.
         4. Circuit-breaker check: if >50% of truly missing songs (after
            accounting for moves), skip deletes — unless the scan directory
            changed, in which case the breaker is bypassed.
@@ -138,25 +141,38 @@ class LibraryScanner:
         return found
 
     def _detect_moves(self, gone: set[str], new: set[str]) -> list[tuple[str, str]]:
-        """Match gone paths to new paths by basename (strict 1:1 only).
+        """Pair gone paths with new paths that are the same song (strict 1:1 only).
 
-        A match is only accepted when exactly one old path and exactly one new
-        path share the same basename. Karaoke filenames embed YouTube IDs so
-        collisions are extremely rare in practice.
+        Two passes: first by basename (a song moved between folders), then,
+        for what is left, by YouTube ID (a song renamed, here or on the other
+        machine sharing the library). A pair is only accepted when exactly one
+        gone and exactly one new path share the key. Paths without an ID take
+        no part in the second pass.
         """
-        new_by_basename: dict[str, list[str]] = {}
-        for path in new:
-            new_by_basename.setdefault(os.path.basename(path), []).append(path)
-        old_by_basename: dict[str, list[str]] = {}
-        for path in gone:
-            old_by_basename.setdefault(os.path.basename(path), []).append(path)
+        moves = self._pair_by_key(gone, new, os.path.basename)
+        gone = gone - {old for old, _ in moves}
+        new = new - {path for _, path in moves}
+        return moves + self._pair_by_key(gone, new, extract_youtube_id)
 
-        moves: list[tuple[str, str]] = []
-        for basename, old_paths in old_by_basename.items():
-            new_paths = new_by_basename.get(basename, [])
-            if len(old_paths) == 1 and len(new_paths) == 1:
-                moves.append((old_paths[0], new_paths[0]))
-        return moves
+    @staticmethod
+    def _pair_by_key(
+        gone: set[str], new: set[str], key: Callable[[str], str | None]
+    ) -> list[tuple[str, str]]:
+        """Pair gone and new paths that are alone on their side with the same key."""
+        old_by_key: dict[str, list[str]] = {}
+        for path in gone:
+            if (k := key(path)) is not None:
+                old_by_key.setdefault(k, []).append(path)
+        new_by_key: dict[str, list[str]] = {}
+        for path in new:
+            if (k := key(path)) is not None:
+                new_by_key.setdefault(k, []).append(path)
+
+        return [
+            (old_paths[0], new_by_key[k][0])
+            for k, old_paths in old_by_key.items()
+            if len(old_paths) == 1 and len(new_by_key.get(k, [])) == 1
+        ]
 
     def _check_circuit_breaker(self, gone_count: int, db_count: int) -> bool:
         """Return True if the deletion ratio exceeds the safe threshold."""
