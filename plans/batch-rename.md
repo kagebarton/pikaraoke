@@ -143,11 +143,12 @@ Stop here with the log written; no further commits until he answers.
 **GATE A result (Ken, 2026-12-03):** the list reads right except two rows, fixed in row 6r2: the
 Trolls tie-in (`(from DreamWorks Animation's 'TROLLS')` keeps the singer, drops both brackets) and
 `Take Me Or Leave Me - Rent (2005) (Subtitled)` (was N/A, now `Rent (2005) - Take Me Or Leave Me`).
-The UI items below wait until the core logic is done.
+Nothing lands on `dev` yet: Ken's UI items (Phase 6) come first, and the whole branch lands after them.
 
-### Phase 6: page usability (after the core logic; Ken's list from GATE A)
+### Phase 6: page usability (Ken's list from GATE A; landing waits for it)
 
-Not yet designed: ask Ken before planning the commits.
+Not yet designed: ask Ken before planning the commits. This is the last phase: when its commits
+are done and Ken has used the page, the branch lands (see Checkpoints).
 
 - The page shows 100 songs at a time.
 - An "Accept all" button.
@@ -256,8 +257,9 @@ row's own file, or the expected answer leaks in.
   - hints never leak a remake's year;
   - no dead Last.fm code is left.
 - Commits 1, 2 and 4: Self-Review covers them.
-- Landing on `dev` (after GATE A): copy commits 1-6 and the review fixes (rows 3s1-3s7, 6r1, 6r2) in order
-  with their messages; this plan stays on the branch.
+- Landing on `dev` (after Phase 6, not after GATE A): copy commits 1-6, Phase 6's commits and every
+  review fix (rows 3s1-3s7, 6r1, 6r2, and any Phase 6 fixes) in order with their messages; this plan
+  stays on the branch.
 
 ## Log
 
