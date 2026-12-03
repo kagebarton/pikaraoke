@@ -178,14 +178,19 @@ def bundle_path(folder: Path, stem: str) -> Path:
 
 
 def read_bundle(folder: Path, stem: str) -> dict | None:
+    """The song's alignment bundle; None when it is missing, unreadable or not a JSON object."""
     path = bundle_path(folder, stem)
     if not path.is_file():
         return None
     try:
-        return json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, json.JSONDecodeError) as e:
+        bundle = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError) as e:  # ValueError: bad JSON or bytes that are not UTF-8
         logger.warning("Ignoring unreadable bundle %s: %s", path, e)
         return None
+    if not isinstance(bundle, dict):
+        logger.warning("Ignoring bundle %s: not a JSON object", path)
+        return None
+    return bundle
 
 
 def list_videos(folder: Path) -> list[Path]:

@@ -7,7 +7,6 @@ import pytest
 from pikaraoke.lib.metadata_parser import (
     clean_search_query,
     extract_youtube_id,
-    has_youtube_id,
     regex_tidy,
     search_lastfm_tracks,
     youtube_id_suffix,
@@ -302,28 +301,6 @@ class TestYoutubeIdSuffix:
 
     def test_short_bracket_not_matched(self):
         assert youtube_id_suffix("/songs/Song [short].mp4") == ""
-
-
-class TestHasYoutubeId:
-    """Tests for the has_youtube_id function."""
-
-    def test_pikaraoke_format(self):
-        assert has_youtube_id("Artist - Song---dQw4w9WgXcQ.mp4") is True
-
-    def test_ytdlp_format(self):
-        assert has_youtube_id("Artist - Song [dQw4w9WgXcQ].mp4") is True
-
-    def test_no_id(self):
-        assert has_youtube_id("Artist - Song.mp4") is False
-
-    def test_short_id(self):
-        assert has_youtube_id("Artist - Song---short.mp4") is False
-
-    def test_full_path_pikaraoke(self):
-        assert has_youtube_id("/songs/Artist - Song---dQw4w9WgXcQ.mp4") is True
-
-    def test_full_path_ytdlp(self):
-        assert has_youtube_id("/songs/Artist - Song [dQw4w9WgXcQ].mp4") is True
 
 
 class TestExtractYoutubeId:

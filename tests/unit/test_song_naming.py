@@ -9,6 +9,7 @@ file names, so each row gets the hints the real library gives it, minus the row'
 """
 
 import json
+from collections.abc import Callable
 from pathlib import Path
 
 import pytest
@@ -31,8 +32,9 @@ def _hints_without(song_id: str) -> LibraryHints:
     )
 
 
-def _pick(row: dict) -> GeniusPick | None:
-    return GeniusPick(**row["genius"]) if row["genius"] else None
+def _pick(row: dict) -> Callable[[], GeniusPick | None]:
+    pick = GeniusPick(**row["genius"]) if row["genius"] else None
+    return lambda: pick
 
 
 def _ids(rows: list[dict]) -> list[str]:
@@ -117,18 +119,22 @@ class TestSuggestName:
     def test_the_genius_artist_fills_in_a_title_that_names_none(self):
         pick = GeniusPick(artist="The Lonely Island", title="Here I Go")
         assert (
-            suggest_name("Here I Go (ft. Charli xcx) - Uncensored Version", self.hints, pick)
+            suggest_name(
+                "Here I Go (ft. Charli xcx) - Uncensored Version", self.hints, lambda: pick
+            )
             == "The Lonely Island - Here I Go (feat. Charli xcx)"
         )
 
     def test_the_genius_artist_never_replaces_the_titles(self):
         pick = GeniusPick(artist="Someone Else", title="Perfect")
-        assert suggest_name("Ed Sheeran - Perfect", self.hints, pick) == "Ed Sheeran - Perfect"
+        assert (
+            suggest_name("Ed Sheeran - Perfect", self.hints, lambda: pick) == "Ed Sheeran - Perfect"
+        )
 
     def test_the_genius_title_supplies_a_missing_translation(self):
         pick = GeniusPick(artist="陳奕迅 (Eason Chan)", title="明年今日 (Next Year Today)")
         assert (
-            suggest_name("陳奕迅 Eason Chan《明年今日》[Official MV]", self.hints, pick)
+            suggest_name("陳奕迅 Eason Chan《明年今日》[Official MV]", self.hints, lambda: pick)
             == "Eason Chan 陳奕迅 - 明年今日 (Next Year Today)"
         )
 
@@ -158,3 +164,37 @@ class TestSuggestName:
             suggest_name("*NSYNC - Do You Want It? (Official Video)", self.hints)
             == "NSYNC - Do You Want It"
         )
+
+    def test_the_genius_pick_is_not_read_when_the_name_does_not_need_it(self):
+        def unread():
+            raise AssertionError("bundle read")
+
+        assert suggest_name("Ed Sheeran - Perfect", self.hints, unread) == "Ed Sheeran - Perfect"
+
+    def test_a_genius_tag_is_dropped_from_the_artist(self):
+        pick = GeniusPick(artist="A-Lin (TWN)", title="幸福在歌唱 (Happiness Is Singing)")
+        assert (
+            suggest_name("幸福在歌唱", self.hints, lambda: pick)
+            == "A-Lin - 幸福在歌唱 (Happiness Is Singing)"
+        )
+
+    def test_a_genius_translation_page_is_no_pick(self):
+        pick = GeniusPick(artist="Genius English Translations", title="Let It Go")
+        assert suggest_name("Let It Go (Official Video)", self.hints, lambda: pick) == "Let It Go"
+
+    def test_a_cjk_bracket_of_upload_words_is_dropped(self):
+        assert suggest_name("周杰倫 - 晴天【官方MV】", self.hints) == "周杰倫 - 晴天"
+
+    def test_a_film_whose_name_holds_a_dash_keeps_its_suggestion(self):
+        name = "Cast of Camp Rock 2 - It's On (From 'Camp Rock 2 - The Final Jam'_Sing-Along)"
+        suggestion = suggest_name(name, self.hints)
+        assert suggestion == "Camp Rock 2 The Final Jam - It's On (Sing-Along)"
+        assert suggest_name(suggestion, self.hints) == suggestion
+
+
+def test_every_library_suggestion_suggests_itself():
+    hints = LibraryHints.from_names(_display_name(stem) for stem in LIBRARY)
+    for stem in LIBRARY:
+        suggestion = suggest_name(_display_name(stem), hints)
+        if suggestion:
+            assert suggest_name(suggestion, hints) == suggestion, stem

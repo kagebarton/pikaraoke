@@ -62,9 +62,6 @@ LASTFM_RATE_LIMIT = 0.2  # seconds between requests (5 req/sec)
 _MAX_RETRIES = 3
 _BACKOFF_BASE = 1.0  # seconds: retries at 1s, 2s
 
-# Sentinel distinguishing "rate limited" (transient) from "no results" (definitive)
-_RATE_LIMITED = object()
-
 _last_api_request_time = 0.0
 
 # Attribution phrases that embed the artist name in karaoke filenames
@@ -130,12 +127,10 @@ def clean_search_query(song_name: str) -> str:
 # ---------------------------------------------------------------------------
 
 
-def _lastfm_track_search(cleaned_query: str, limit: int | None = None) -> list[dict] | object:
+def _lastfm_track_search(cleaned_query: str, limit: int | None = None) -> list[dict]:
     """Call Last.fm track.search with rate limiting and retry on rate limit errors.
 
-    Returns track list on success, empty list on definitive failure (no results,
-    API error), or _RATE_LIMITED sentinel on transient failures (timeout, network
-    error, rate limiting).
+    Returns the track list, or [] on any failure.
     """
     global _last_api_request_time
 
@@ -167,10 +162,10 @@ def _lastfm_track_search(cleaned_query: str, limit: int | None = None) -> list[d
             response = requests.get(LASTFM_API_URL, params=params, timeout=5)
         except requests.exceptions.Timeout:
             logging.warning(f"Last.fm API request timed out for query: {cleaned_query}")
-            return _RATE_LIMITED
+            return []
         except requests.exceptions.RequestException as e:
             logging.error(f"Last.fm API request failed for query: {cleaned_query}: {e}")
-            return _RATE_LIMITED
+            return []
         finally:
             _last_api_request_time = time.time()
 
@@ -206,7 +201,7 @@ def _lastfm_track_search(cleaned_query: str, limit: int | None = None) -> list[d
         return data.get("results", {}).get("trackmatches", {}).get("track", [])
 
     logging.warning(f"Last.fm rate limit retries exhausted for query: {cleaned_query}")
-    return _RATE_LIMITED
+    return []
 
 
 # ---------------------------------------------------------------------------
@@ -311,11 +306,6 @@ def extract_youtube_id(file_path: str) -> str | None:
     return suffix.strip(" []")
 
 
-def has_youtube_id(filename: str) -> bool:
-    """Detect if a filename contains a YouTube ID in PiKaraoke or yt-dlp format."""
-    return bool(youtube_id_suffix(filename))
-
-
 def search_lastfm_tracks(query: str, limit: int | None = None) -> list[dict]:
     """Search Last.fm for tracks matching a query.
 
@@ -323,6 +313,4 @@ def search_lastfm_tracks(query: str, limit: int | None = None) -> list[dict]:
     """
     cleaned = clean_search_query(query)
     results = _lastfm_track_search(cleaned, limit=limit)
-    if not isinstance(results, list):
-        return []
     return [{"name": r.get("name", ""), "artist": r.get("artist", "")} for r in results]
