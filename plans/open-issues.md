@@ -197,6 +197,13 @@ window; none was seen live. Record: web plan, the section named.
   library's list (8.1f).
 - A failed or cancelled playlist download leaves its id remembered for the
   session, so a later plain download of it is labelled "Playlist" (8.1f).
+- A song renamed while a library sync walks the disk can lose its DB row:
+  `SongManager.rename` moves the files before `update_path`, so the walk sees
+  the old path gone and the new one new. With a YouTube ID the ID pass pairs
+  them as a move; without one, the old row (pipeline state, loudness) is
+  deleted and the new path inserted with defaults. A real fix needs rename and
+  sync to share a lock. Record: `plans/batch-rename.md` on `batch_rename`,
+  review row 3r3, finding 3.
 
 ## Pipeline and Chinese lyrics (pre-existing on `dev`)
 
@@ -1658,13 +1665,6 @@ six open-issues commits as `17af9173`..`5fe32977`; 5243 passed). Retired as
 `archive/tv_screens`: the plan, its Results log and the design canvases are on the tag, and its
 "Landing" section maps the branch's hashes, which the entries below still cite, to `dev`'s.
 
-- **The translation catalogs lack the TV screens' two new labels.** `info.html` now says
-  "Overlay margin from screen edge (px)" and "Countdown before the next song (seconds)", and
-  no longer says "The delay in seconds before starting the next song". The branch never
-  regenerated the catalogs, so both new labels show in English in every locale and the old
-  label sits in each `.po` as live. Nothing breaks. Fix shape: `pybabel extract` / `update`
-  and `compile_translations.py`, as `7c14922d` did for the Processing page. Not done at
-  landing.
 - **A failed overlay send is never retried.** `OverlayManager.render_frame` and `_apply_qr`
   record the text and the QR placement as sent whether or not the mpv call worked:
   `osd_overlay` and `send_qr_bitmap` go through `_safe`, which logs and returns None, and
