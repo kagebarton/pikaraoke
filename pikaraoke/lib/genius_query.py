@@ -12,7 +12,8 @@ call, read on titles collected after the change.
 
 ``song_match`` (the similar-song flag) reuses ``FEAT``, ``JUNK``, ``TRAILING_YEAR`` (group 1 is
 the text kept) and ``strip_junk_tail``, so ``test_song_match.py`` must pass after any change to
-them or to the word lists.
+them or to the word lists. ``song_naming`` (the batch renamer's suggestions) reads ``parse`` and
+reuses ``CJK`` and ``CJK_RUN``, so ``test_song_naming.py`` must pass too.
 """
 
 import re

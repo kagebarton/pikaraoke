@@ -1,0 +1,178 @@
+"""Suggest a song's file name in the style the library already uses.
+
+``genius_query.parse`` reads a video title or file name into parts; this module rebuilds them as
+``Artist - Title (Translation) (feat. X) (Tag) (Film, Year)``, or ``Film (Year) - Title ...`` for a
+film song. The naming rules are in ``plans/batch-rename.md`` section 4; what the library knows
+(which films have which year, which names are artists) comes in as ``LibraryHints``.
+
+``tests/unit/data/song_naming`` pins the behaviour per song, so the rules may be rewritten while
+every ``exact`` row still holds.
+"""
+
+import re
+import unicodedata
+from collections.abc import Iterable
+from dataclasses import dataclass
+
+from pikaraoke.lib.genius_query import CJK, CJK_RUN, Parsed, parse
+
+# 'Frozen (2013) - Let It Go': a film-first name. Only these name a film's year; a '(Film, Year)'
+# suffix names the remake of a pop single ('Reflection (Mulan, 2020)' beside 'Mulan (1998)').
+FILM_FIRST = re.compile(r"^(?P<film>.+?) \((?P<year>(?:19|20)\d\d)\) - ")
+CURATED_FILM = re.compile(r"\(\s*[^()]+?,\s*(?:19|20)\d\d\s*\)\s*$")
+FEATURED = re.compile(
+    r"(?:[(\[]\s*)?(?:\b(?:feat|ft|featuring)\b\.?|\bw/)\s*(?P<who>[^()\[\]|]+?)\s*"
+    r"(?=[)\]|(\[]|\s[-–—]\s|$)",
+    re.I,
+)
+SING_ALONG = re.compile(r"(?<![a-z])sing-?along(?![a-z])", re.I)  # '_Sing-Along)' in a file name
+LIVE = re.compile(r"\(\s*live\s*\)|\blive\s+(?:performance|at)\b", re.I)
+END_TITLE = re.compile(r"\s*\(\s*end title\s*\)", re.I)
+CANTONESE = re.compile(r"\s*\(\s*粵語版\s*\)")
+UNSAFE = re.compile(r'[?*"<>:\\]')  # what Windows file names refuse; the library lives on one
+SEVERAL = re.compile(r"\s*,\s*|\s+&\s+")
+
+
+def _key(name: str) -> str:
+    return re.sub(r"\W+", "", unicodedata.normalize("NFKC", name).casefold())
+
+
+@dataclass(frozen=True)
+class GeniusPick:
+    """The Genius song a song's alignment bundle recorded at ``lyrics.genius``."""
+
+    artist: str
+    title: str
+
+
+@dataclass(frozen=True)
+class LibraryHints:
+    """What the library's own names say about films and artists."""
+
+    film_years: dict[str, frozenset[int]]
+    artists: frozenset[str]
+
+    @classmethod
+    def from_names(cls, names: Iterable[str]) -> "LibraryHints":
+        """Read the library's display names (ID stripped, untidied)."""
+        years: dict[str, set[int]] = {}
+        artists: set[str] = set()
+        for name in names:
+            film_first = FILM_FIRST.match(name)
+            if film_first:
+                years.setdefault(_key(film_first["film"]), set()).add(int(film_first["year"]))
+            elif " - " in name:
+                left = name.split(" - ", 1)[0]
+                artists.update(_key(a) for a in (left, *SEVERAL.split(left)))
+        return cls({film: frozenset(ys) for film, ys in years.items()}, frozenset(artists))
+
+    def is_film(self, name: str) -> bool:
+        return _key(name) in self.film_years
+
+    def is_artist(self, name: str) -> bool:
+        return _key(name) in self.artists
+
+    def year_of(self, film: str) -> int | None:
+        """The film's year when the library names exactly one."""
+        years = self.film_years.get(_key(film), frozenset())
+        return next(iter(years)) if len(years) == 1 else None
+
+
+def _several_artists(artist: str) -> str:
+    """'A, B, C' and 'A & B' both read 'A, B & C'; a bracket (an act's members) is left alone."""
+    if "(" in artist:
+        return artist
+    names = SEVERAL.split(artist)
+    return f"{', '.join(names[:-1])} & {names[-1]}" if len(names) > 1 else artist
+
+
+def _latin_then_native(artist: str) -> str:
+    """'周杰倫 Jay Chou' and '정국 (Jung Kook)' both read 'Jay Chou 周杰倫', 'Jung Kook 정국'."""
+    if not CJK.search(artist):
+        return _several_artists(artist)
+    native = " ".join(run.strip() for run in CJK_RUN.findall(artist))
+    latin = re.sub(r"\s+", " ", re.sub(r"[()\[\]]", " ", CJK_RUN.sub(" ", artist))).strip()
+    return f"{latin} {native}".strip()
+
+
+def _translation(song: str, parsed: Parsed, genius: GeniusPick | None) -> str:
+    """The English for a native ``song``: the video's own, else the Genius pick's '<native> (<Latin>)'."""
+    if parsed.alts and song == parsed.title:
+        return parsed.alts[0].strip("() ")
+    if genius and CJK.search(song):
+        match = re.fullmatch(rf"{re.escape(song)}\s*\((.+)\)", genius.title.strip())
+        if match:
+            return match[1]
+    return ""
+
+
+def _tags(text: str) -> list[str]:
+    """The version tags worth keeping, in the order the name writes them."""
+    tags = []
+    if SING_ALONG.search(text):
+        tags.append("Sing-Along")
+    if LIVE.search(text):
+        tags.append("Live")
+    if END_TITLE.search(text):
+        tags.append("End Title")
+    if CANTONESE.search(text):
+        tags.append("粵語版")
+    return tags
+
+
+def _dots_before(text: str, part: str) -> str:
+    """The run of dots that sits directly before ``part`` in ``text`` ('Artist - ...Title')."""
+    match = re.search(rf"(\.+){re.escape(part)}", text)
+    return match[1] if match else ""
+
+
+def _read_sides(parsed: Parsed, hints: LibraryHints) -> tuple[str, str]:
+    """(artist, title), turned round when the library knows the two sides the other way."""
+    artist, title = parsed.artist, parsed.title
+    if parsed.swap == "pipe" and hints.is_film(title):  # 'Mulan | I'll Make a Man Out of You'
+        return title, artist
+    if parsed.swap == "dash" and hints.is_artist(title) and not hints.is_artist(artist):
+        return title, artist  # 'You and I - Ingrid Michaelson'
+    return artist, title
+
+
+def _compose(artist: str, song: str, film: str, year: int | None, singer_first: bool) -> str:
+    """``Artist - Song (Film, Year)``, ``Film (Year) - Song`` or just ``Song``."""
+    if film and singer_first:
+        return f"{_latin_then_native(artist)} - {song} ({film}, {year})"
+    if film:
+        return f"{film} ({year}) - {song}" if year else f"{film} - {song}"
+    return f"{_latin_then_native(artist)} - {song}" if artist else song
+
+
+def suggest_name(title: str, hints: LibraryHints, genius: GeniusPick | None = None) -> str | None:
+    """The name the library's style gives a video title or file name; None when no song reads.
+
+    ``genius`` supplies the artist only when the title names neither an artist nor a film.
+    """
+    text = re.sub(r"\bw_(?=\s)", "w/", title)
+    parsed = parse(text)
+    artist, song = _read_sides(parsed, hints)
+    if not song:
+        return None
+    film, year = parsed.film, parsed.year
+    if not film and hints.is_film(artist):
+        film, artist = artist, ""
+    singer_first = bool(film and artist and CURATED_FILM.search(text))
+    if film and not singer_first:
+        artist = ""  # film songs go film-first, the singer dropped
+    elif not (artist or film) and genius:
+        artist = genius.artist
+    year = year or (hints.year_of(film) if film else None)
+
+    featured = FEATURED.search(text)
+    extras = [
+        _translation(song, parsed, genius),
+        f"feat. {featured['who']}" if featured else "",
+        *_tags(text),
+    ]
+    song = CANTONESE.sub("", END_TITLE.sub("", song))
+    song = " ".join([_dots_before(text, song) + song, *(f"({part})" for part in extras if part)])
+    name = _compose(artist, song, film, year, singer_first)
+    name = UNSAFE.sub("", name.replace("’", "'").replace("‘", "'"))
+    return re.sub(r"\s+", " ", name).strip()
