@@ -134,6 +134,41 @@
 				});
 			});
 
+			// Force Sync button: confirm against what the scan would remove
+			$("#force-sync-library-btn").click(function() {
+				var $btns = $("#sync-library-btn, #force-sync-library-btn");
+				$btns.prop("disabled", true);
+				$.getJSON("{{ url_for('admin.sync_library_preview') }}", function(preview) {
+					if (preview.on_disk === 0) {
+						$btns.prop("disabled", false);
+						{# MSG: Notice when Force Sync finds no songs on disk, which means the song drive is missing. #}
+						showNotification({{ _('No songs were found on disk. Check that the song drive is connected.') | tojson }}, "is-danger");
+						return;
+					}
+					if (preview.missing === 0) {
+						$btns.prop("disabled", false);
+						{# MSG: Notice when Force Sync has nothing to remove. #}
+						showNotification({{ _('No library entries are missing their files.') | tojson }}, "is-info");
+						return;
+					}
+					{# MSG: Confirmation before Force Sync; the two counts are filled in by the page. #}
+					var message = {{ _('%(found)s songs found on disk. %(missing)s library entries whose files are missing will be removed.', found='{found}', missing='{missing}') | tojson }}
+						.replace("{found}", preview.on_disk)
+						.replace("{missing}", preview.missing);
+					if (!confirm(message)) {
+						$btns.prop("disabled", false);
+						return;
+					}
+					$.post("{{ url_for('admin.force_sync_library') }}", function() {
+						// stays disabled -- sync_finished will re-enable
+					}).fail(function() {
+						$btns.prop("disabled", false);
+					});
+				}).fail(function() {
+					$btns.prop("disabled", false);
+				});
+			});
+
 			// SPA navigation re-executes this inline script on every visit, so
 			// detach any prior listeners before rebinding.
 			window.socket.off("sync_started");
@@ -141,10 +176,12 @@
 
 			// SocketIO: manage Sync Now button state
 			window.socket.on("sync_started", function() {
-				$("#sync-library-btn").addClass("is-loading").prop("disabled", true);
+				$("#sync-library-btn").addClass("is-loading");
+				$("#sync-library-btn, #force-sync-library-btn").prop("disabled", true);
 			});
 			window.socket.on("sync_finished", function() {
-				$("#sync-library-btn").removeClass("is-loading").prop("disabled", false);
+				$("#sync-library-btn").removeClass("is-loading");
+				$("#sync-library-btn, #force-sync-library-btn").prop("disabled", false);
 				$.getJSON("{{ url_for('admin.library_stats') }}", function(data) {
 					if (!data.error) $("#library-song-count").text(data.song_count);
 				});
@@ -228,9 +265,17 @@
 						{# MSG: Button to trigger a background library scan. #}
 						{% trans %}Sync Now{% endtrans %}
 					</button>
+					<button id="force-sync-library-btn" class="button is-danger is-outlined">
+						{# MSG: Button to run a library scan that removes missing songs without the safety check. #}
+						{% trans %}Force Sync{% endtrans %}
+					</button>
 					<p class="is-size-7 has-text-warning mt-3">
 						{# MSG: Help text explaining what Sync Now does. #}
 						{% trans %}Reconciles the library with the song directory in the background.{% endtrans %}
+					</p>
+					<p class="is-size-7 has-text-warning mt-1">
+						{# MSG: Help text explaining when to use Force Sync. #}
+						{% trans %}Use Force Sync after renaming or deleting songs outside this app: it removes every library entry whose file is missing.{% endtrans %}
 					</p>
 				</div>
 			</div>

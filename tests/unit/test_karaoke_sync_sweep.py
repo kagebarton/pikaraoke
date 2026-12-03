@@ -66,7 +66,7 @@ def make_syncing_karaoke(scan):
 
 
 def test_a_background_sync_applies_the_scan_and_releases_the_lock():
-    karaoke = make_syncing_karaoke(lambda path: "result")
+    karaoke = make_syncing_karaoke(lambda path, force=False: "result")
 
     Karaoke._background_sync(karaoke)
 
@@ -76,7 +76,7 @@ def test_a_background_sync_applies_the_scan_and_releases_the_lock():
 
 
 def test_a_failed_scan_applies_nothing_and_still_releases_the_lock():
-    def fail(path):
+    def fail(path, force=False):
         raise OSError("drive gone")
 
     karaoke = make_syncing_karaoke(fail)
@@ -86,3 +86,25 @@ def test_a_failed_scan_applies_nothing_and_still_releases_the_lock():
 
     karaoke._apply_scan_result.assert_not_called()
     assert not karaoke._sync_lock.locked()
+
+
+def test_a_forced_sync_forces_the_scan():
+    karaoke = make_syncing_karaoke(lambda path, force=False: "result")
+
+    Karaoke._background_sync(karaoke, force=True)
+
+    karaoke._scanner.scan.assert_called_once_with("/songs", force=True)
+
+
+def test_a_plain_sync_does_not_force_the_scan():
+    karaoke = make_syncing_karaoke(lambda path, force=False: "result")
+
+    Karaoke._background_sync(karaoke)
+
+    karaoke._scanner.scan.assert_called_once_with("/songs", force=False)
+
+
+def test_a_second_sync_is_refused_while_one_holds_the_lock():
+    karaoke = make_syncing_karaoke(lambda path, force=False: "result")
+
+    assert Karaoke.sync_library(karaoke, force=True) is False

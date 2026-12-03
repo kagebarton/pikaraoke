@@ -251,3 +251,4 @@ row's own file, or the expected answer leaks in.
 | # | commit | hash | notes |
 | --- | --- | --- | --- |
 | 1 | `fix(renamer): a batch rename keeps the song's YouTube ID` | 5d15d3c6 | `_rename` appends `youtube_id_suffix(old_name)` before the case-only check unless `new_name` already ends with it; 4 new tests (dashed ID, bracketed ID, case-only via temp name, no-ID file); `test_batch_renamer.py` 22 passed, pre-commit clean |
+| 2 | `feat(scanner): a renamed song that keeps its YouTube ID is a move` | 224f6b5d | `_detect_moves` runs `_pair_by_key` by basename then by `extract_youtube_id`; 5 new tests (3 of 4 renamed = 3 moves with state kept, IDs dropped still trips, shared ID pairs nothing, rename + folder move, no-ID file); `test_library_scanner.py` 29 passed, pre-commit clean |

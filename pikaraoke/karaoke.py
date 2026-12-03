@@ -25,7 +25,7 @@ from pikaraoke.lib.get_platform import (
     is_raspberry_pi,
 )
 from pikaraoke.lib.karaoke_database import KaraokeDatabase
-from pikaraoke.lib.library_scanner import LibraryScanner, ScanResult
+from pikaraoke.lib.library_scanner import LibraryScanner, ScanPreview, ScanResult
 from pikaraoke.lib.library_tools import LibraryTools
 from pikaraoke.lib.mpv_controller import MpvController
 from pikaraoke.lib.network import get_ip
@@ -372,7 +372,8 @@ class Karaoke:
                 "notification",
                 f"Song scan halted: too many songs missing. "
                 f"Check your song directory: {self.download_path}. "
-                "Click 'Sync Now' to retry after fixing.",
+                "Click 'Sync Now' to retry after fixing, or 'Force Sync' if the "
+                "songs were renamed or deleted on purpose.",
                 "danger",
             )
             return
@@ -380,23 +381,28 @@ class Karaoke:
         logging.info(f"Scan complete: {result}")
         self.library_tools.start_loudness_sweep()
 
-    def sync_library(self) -> bool:
+    def sync_library(self, force: bool = False) -> bool:
         """Trigger a background library scan.
 
-        Used for both warm startup reconciliation and admin 'Sync Now'.
+        Used for warm startup reconciliation, admin 'Sync Now' and, with
+        ``force``, 'Force Sync' (removes missing songs past the safety check).
         Returns False if a sync is already in progress.
         """
         if not self._sync_lock.acquire(blocking=False):
             return False
         self.events.emit("sync_started")
-        thread = threading.Thread(target=self._background_sync, daemon=True)
+        thread = threading.Thread(target=self._background_sync, args=(force,), daemon=True)
         thread.start()
         return True
 
-    def _background_sync(self) -> None:
+    def preview_library_sync(self) -> ScanPreview:
+        """What a sync would do now, for the Force Sync confirmation."""
+        return self._scanner.preview(self.download_path)
+
+    def _background_sync(self, force: bool = False) -> None:
         try:
             logging.info(f"Background library scan starting: {self.download_path}")
-            result = self._scanner.scan(self.download_path)
+            result = self._scanner.scan(self.download_path, force=force)
             self._apply_scan_result(result)
         finally:
             self._sync_lock.release()

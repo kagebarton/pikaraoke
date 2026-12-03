@@ -40,6 +40,29 @@ class ScanResult:
     circuit_tripped: bool
 
 
+@dataclass
+class ScanPreview:
+    """What a scan would do, for the Force Sync confirmation."""
+
+    on_disk: int
+    new: int
+    moved: int
+    missing: int
+
+
+@dataclass
+class _ScanPlan:
+    """The diff between the song directory and the database; nothing written yet."""
+
+    last_dir: str | None
+    directory_changed: bool
+    on_disk: int
+    db_count: int
+    moves: list[tuple[str, str]]
+    to_insert: set[str]
+    to_delete: set[str]
+
+
 class LibraryScanner:
     """Scans the song directory and synchronises it with the KaraokeDatabase.
 
@@ -54,24 +77,77 @@ class LibraryScanner:
     def __init__(self, db: KaraokeDatabase) -> None:
         self._db = db
 
-    def scan(self, songs_dir: str) -> ScanResult:
+    def scan(self, songs_dir: str, *, force: bool = False) -> ScanResult:
         """Synchronise the database with the filesystem.
 
         Algorithm:
-        1. Walk disk to collect current paths.
-        2. Diff against DB paths to find new and gone files.
-        3. Move detection: unambiguous basename matches, then unambiguous
-           YouTube ID matches (a rename), are treated as moves rather than
-           delete+insert.
-        4. Circuit-breaker check: if >50% of truly missing songs (after
+        1. Diff the disk against the DB (``_plan``): new and gone files, with
+           unambiguous basename matches, then unambiguous YouTube ID matches
+           (a rename), treated as moves rather than delete+insert.
+        2. Circuit-breaker check: if >50% of truly missing songs (after
            accounting for moves), skip deletes — unless the scan directory
            changed, in which case the breaker is bypassed.
-        5. Apply path updates (moves), inserts, and deletes to the DB.
-        """
-        last_dir = self._db.get_metadata(self._METADATA_KEY)
+        3. Apply path updates (moves), inserts, and deletes to the DB.
 
+        ``force`` skips the breaker for songs renamed or deleted on purpose,
+        but still refuses to delete anything when no song is on disk: that is
+        an unmounted drive, never a rename.
+        """
+        plan = self._plan(songs_dir)
+        logging.info(f"Scan: found {plan.on_disk} song(s) on disk")
+
+        # Circuit breaker evaluates truly missing songs (after move detection),
+        # so relocated files don't falsely trip it.
+        # Bypass when the scan directory changed — the user intentionally moved.
+        if force:
+            circuit_tripped = plan.on_disk == 0 and bool(plan.to_delete)
+        elif plan.directory_changed:
+            circuit_tripped = False
+            if plan.to_delete:
+                logging.info(
+                    f"Scan directory changed ({plan.last_dir} -> {songs_dir}), "
+                    f"bypassing circuit breaker for {len(plan.to_delete)} deletion(s)"
+                )
+        else:
+            circuit_tripped = self._check_circuit_breaker(len(plan.to_delete), plan.db_count)
+
+        records = [build_song_record(p) for p in plan.to_insert]
+        deletes = list(plan.to_delete) if plan.to_delete and not circuit_tripped else []
+
+        self._db.apply_scan_diff(plan.moves, records, deletes)
+
+        if plan.moves:
+            logging.info(f"Scan: moved {len(plan.moves)} song(s)")
+        if plan.to_insert:
+            logging.info(f"Scan: added {len(plan.to_insert)} song(s)")
+        deleted = len(deletes)
+        if deleted:
+            logging.info(f"Scan: deleted {deleted} song(s)")
+
+        if plan.last_dir != songs_dir:
+            self._db.set_metadata(self._METADATA_KEY, songs_dir)
+
+        return ScanResult(
+            added=len(plan.to_insert),
+            moved=len(plan.moves),
+            deleted=deleted,
+            circuit_tripped=circuit_tripped,
+        )
+
+    def preview(self, songs_dir: str) -> ScanPreview:
+        """Count what a scan would do, from the same diff ``scan`` applies."""
+        plan = self._plan(songs_dir)
+        return ScanPreview(
+            on_disk=plan.on_disk,
+            new=len(plan.to_insert),
+            moved=len(plan.moves),
+            missing=len(plan.to_delete),
+        )
+
+    def _plan(self, songs_dir: str) -> _ScanPlan:
+        """Walk the disk and read the DB; write nothing."""
+        last_dir = self._db.get_metadata(self._METADATA_KEY)
         disk_paths = self._walk_disk(songs_dir)
-        logging.info(f"Scan: found {len(disk_paths)} song(s) on disk")
         db_paths = set(self._db.get_all_song_paths())
 
         # Detect directory change. If metadata exists, compare directly.
@@ -87,48 +163,15 @@ class LibraryScanner:
 
         new_on_disk = disk_paths - db_paths
         gone_from_disk = db_paths - disk_paths
-
         moves = self._detect_moves(gone_from_disk, new_on_disk)
-        moved_old = {old for old, _ in moves}
-        moved_new = {new for _, new in moves}
-
-        to_insert = new_on_disk - moved_new
-        to_delete = gone_from_disk - moved_old
-
-        # Circuit breaker evaluates truly missing songs (after move detection),
-        # so relocated files don't falsely trigger it.
-        # Bypass when the scan directory changed — the user intentionally moved.
-        if directory_changed:
-            circuit_tripped = False
-            if to_delete:
-                logging.info(
-                    f"Scan directory changed ({last_dir} -> {songs_dir}), "
-                    f"bypassing circuit breaker for {len(to_delete)} deletion(s)"
-                )
-        else:
-            circuit_tripped = self._check_circuit_breaker(len(to_delete), len(db_paths))
-
-        records = [build_song_record(p) for p in to_insert]
-        deletes = list(to_delete) if to_delete and not circuit_tripped else []
-
-        self._db.apply_scan_diff(moves, records, deletes)
-
-        if moves:
-            logging.info(f"Scan: moved {len(moves)} song(s)")
-        if to_insert:
-            logging.info(f"Scan: added {len(to_insert)} song(s)")
-        deleted = len(deletes)
-        if deleted:
-            logging.info(f"Scan: deleted {deleted} song(s)")
-
-        if last_dir != songs_dir:
-            self._db.set_metadata(self._METADATA_KEY, songs_dir)
-
-        return ScanResult(
-            added=len(to_insert),
-            moved=len(moves),
-            deleted=deleted,
-            circuit_tripped=circuit_tripped,
+        return _ScanPlan(
+            last_dir=last_dir,
+            directory_changed=directory_changed,
+            on_disk=len(disk_paths),
+            db_count=len(db_paths),
+            moves=moves,
+            to_insert=new_on_disk - {new for _, new in moves},
+            to_delete=gone_from_disk - {old for old, _ in moves},
         )
 
     def _walk_disk(self, songs_dir: str) -> set[str]:
