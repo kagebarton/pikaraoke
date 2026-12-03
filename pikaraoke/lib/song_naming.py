@@ -30,6 +30,8 @@ SING_ALONG = re.compile(r"(?<![a-z])sing-?along(?![a-z])", re.I)  # '_Sing-Along
 LIVE = re.compile(r"\(\s*live\s*\)|\blive\s+(?:performance|at)\b", re.I)
 END_TITLE = re.compile(r"\s*\(\s*end title\s*\)", re.I)
 CANTONESE = re.compile(r"\s*\(\s*粵語版\s*\)")
+# "(from DreamWorks Animation's 'TROLLS')": a studio's tie-in on a pop single, not a film's cast song
+STUDIO_FILM = re.compile(r"\(\s*from\s+[^()'\"‘’“”]+?['’]s\s+['\"‘“]", re.I)
 UNSAFE = re.compile(r'[?*"<>:\\]')  # what Windows file names refuse; the library lives on one
 SEVERAL = re.compile(r"\s*,\s*|\s+&\s+")
 # '【官方MV】': a CJK bracket of upload words only. genius_query reads any 【...】 as the song title
@@ -150,7 +152,7 @@ def _read_sides(parsed: Parsed, hints: LibraryHints) -> tuple[str, str]:
     artist, title = parsed.artist, parsed.title
     if parsed.swap == "pipe" and hints.is_film(title):  # 'Mulan | I'll Make a Man Out of You'
         return title, artist
-    if parsed.swap == "dash" and hints.is_artist(title) and not hints.is_artist(artist):
+    if parsed.swap == "dash" and artist and hints.is_artist(title) and not hints.is_artist(artist):
         return title, artist  # 'You and I - Ingrid Michaelson'
     return artist, title
 
@@ -181,6 +183,8 @@ def suggest_name(
     if not song:
         return None
     film, year = parsed.film, parsed.year
+    if artist and STUDIO_FILM.search(text):
+        film = ""
     if not film and hints.is_film(artist):
         film, artist = artist, ""
     singer_first = bool(film and artist and CURATED_FILM.search(text))

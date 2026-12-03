@@ -106,6 +106,18 @@ class TestSuggestName:
     def test_a_film_with_no_known_year_leaves_it_out(self):
         assert suggest_name("Mandy Moore - Title (From 'Tangled')", self.hints) == "Tangled - Title"
 
+    def test_a_film_first_title_whose_own_name_is_in_the_library_is_not_swapped(self):
+        """The page's hints hold the song's own name, which reads 'Title' as an artist."""
+        hints = LibraryHints.from_names(["Take Me Or Leave Me - Rent (2005) (Subtitled)"])
+        assert (
+            suggest_name("Take Me Or Leave Me - Rent (2005) (Subtitled)", hints)
+            == "Rent (2005) - Take Me Or Leave Me"
+        )
+
+    def test_a_studio_tie_in_bracket_is_dropped_with_the_singer_kept(self):
+        name = "Justin Timberlake - CAN'T STOP THE FEELING! (from DreamWorks Animation's 'TROLLS') (Official Video)"
+        assert suggest_name(name, self.hints) == "Justin Timberlake - CAN'T STOP THE FEELING!"
+
     def test_a_curated_singer_first_name_keeps_its_film_and_year(self):
         name = "Céline Dion - My Heart Will Go On (Titanic, 1997)"
         assert suggest_name(name, self.hints) == name
