@@ -1,5 +1,6 @@
 """Admin routes for system control and authentication."""
 
+import dataclasses
 import datetime
 import os
 import subprocess
@@ -97,6 +98,26 @@ def sync_library():
     k = get_karaoke_instance()
     started = k.sync_library()
     if started:
+        return jsonify({"status": "started"})
+    return jsonify({"status": "already_syncing"})
+
+
+@admin_bp.route("/sync_library/preview")
+def sync_library_preview():
+    """Count what a sync would do, for the Force Sync confirmation."""
+    if not is_admin():
+        return jsonify({"error": "Unauthorized"}), 403
+    k = get_karaoke_instance()
+    return jsonify(dataclasses.asdict(k.preview_library_sync()))
+
+
+@admin_bp.route("/force_sync_library", methods=["POST"])
+def force_sync_library():
+    """Trigger a background library scan that removes missing songs past the safety check."""
+    if not is_admin():
+        return jsonify({"error": "Unauthorized"}), 403
+    k = get_karaoke_instance()
+    if k.sync_library(force=True):
         return jsonify({"status": "started"})
     return jsonify({"status": "already_syncing"})
 

@@ -288,6 +288,65 @@ class TestCircuitBreaker:
         assert result.circuit_tripped is False
 
 
+class TestForceSync:
+    def test_force_deletes_past_the_breaker(self, scanner, db, tmp_path):
+        songs = _seed_songs(tmp_path)
+        scanner.scan(str(tmp_path))
+        for s in songs[:6]:
+            s.unlink()
+
+        result = scanner.scan(str(tmp_path), force=True)
+
+        assert result.circuit_tripped is False
+        assert result.deleted == 6
+        assert db.get_song_count() == 4
+
+    def test_force_with_nothing_on_disk_deletes_nothing(self, scanner, db, tmp_path):
+        songs = _seed_songs(tmp_path)
+        scanner.scan(str(tmp_path))
+        for s in songs:
+            s.unlink()
+
+        result = scanner.scan(str(tmp_path), force=True)
+
+        assert result.circuit_tripped is True
+        assert result.deleted == 0
+        assert db.get_song_count() == 10
+
+    def test_force_on_an_empty_library_is_not_a_refusal(self, scanner, tmp_path):
+        result = scanner.scan(str(tmp_path), force=True)
+
+        assert result.circuit_tripped is False
+
+    def test_preview_counts_match_what_scan_then_does(self, scanner, db, tmp_path):
+        songs = _seed_songs(tmp_path, 8)
+        scanner.scan(str(tmp_path))
+        for s in songs[:5]:
+            s.unlink()
+        songs[5].rename(tmp_path / f"Renamed---{songs[5].stem[-11:]}.mp4")
+        (tmp_path / "NewA---zzzzzzzzzzz.mp4").write_text("fake")
+
+        preview = scanner.preview(str(tmp_path))
+        result = scanner.scan(str(tmp_path), force=True)
+
+        assert (preview.on_disk, preview.new, preview.moved, preview.missing) == (4, 1, 1, 5)
+        assert (result.added, result.moved, result.deleted) == (
+            preview.new,
+            preview.moved,
+            preview.missing,
+        )
+
+    def test_preview_writes_nothing(self, scanner, db, tmp_path):
+        songs = _seed_songs(tmp_path, 4)
+        scanner.scan(str(tmp_path))
+        songs[0].unlink()
+        (tmp_path / "NewA---zzzzzzzzzzz.mp4").write_text("fake")
+
+        scanner.preview(str(tmp_path))
+
+        assert db.get_song_count() == 4
+
+
 class TestDirectoryChange:
     def test_bypasses_circuit_breaker_on_directory_change(self, scanner, db, tmp_path):
         """When scan directory changes, all old songs should be deleted."""
