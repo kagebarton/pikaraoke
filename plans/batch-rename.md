@@ -140,6 +140,19 @@ Update genius_query's module docstring to name `song_naming` as a consumer (it a
 **GATE A (Ken):** Ken opens the Batch Song Renamer on his library and reads the flagged list.
 Stop here with the log written; no further commits until he answers.
 
+**GATE A result (Ken, 2026-12-03):** the list reads right except two rows, fixed in row 6r2: the
+Trolls tie-in (`(from DreamWorks Animation's 'TROLLS')` keeps the singer, drops both brackets) and
+`Take Me Or Leave Me - Rent (2005) (Subtitled)` (was N/A, now `Rent (2005) - Take Me Or Leave Me`).
+The UI items below wait until the core logic is done.
+
+### Phase 6: page usability (after the core logic; Ken's list from GATE A)
+
+Not yet designed: ask Ken before planning the commits.
+
+- The page shows 100 songs at a time.
+- An "Accept all" button.
+- Is the number column needed? Long titles get cut off because of it.
+
 ## 4. Naming rules (ratified by Ken, 2026-12-01)
 
 Derived from Ken's own renames (original YouTube titles in
@@ -243,7 +256,7 @@ row's own file, or the expected answer leaks in.
   - hints never leak a remake's year;
   - no dead Last.fm code is left.
 - Commits 1, 2 and 4: Self-Review covers them.
-- Landing on `dev` (after GATE A): copy commits 1-6 and the review fixes (rows 3s1-3s7) in order
+- Landing on `dev` (after GATE A): copy commits 1-6 and the review fixes (rows 3s1-3s7, 6r1, 6r2) in order
   with their messages; this plan stays on the branch.
 
 ## Log
@@ -278,3 +291,4 @@ row's own file, or the expected answer leaks in.
 | 6 | `feat(renamer): suggestions in the library's style, flagged against the real filename` | b394de0b | `routes/batch_song_renamer.py`: `_library_hints` (once per request, from every song's untidied name), `_genius_pick` (`read_bundle(parent, stem)` -> `lyrics.genius` `{artist, title}`, both non-empty strings or None), `_row` (untidied name, `suggest_name`, `sanitize_filename`, `_names_match` on the untidied name) shared by `get_all_songs` and `get_songs_to_rename`; the template's Old name column and `data-old-name` show the untidied name. A song with no suggestion still shows `N/A` and is flagged, as before. **Deleted:** `get_song_correct_name`, `lookup_lastfm`, `_song_name_cache`, `clear_song_name_cache`, `has_artist_title_separator`, and the Last.fm result scoring with every helper only it used (`score_result`, `get_best_result`, `_detect_artist_first`, `_preserve_original_artist`, `_strip_artist_from_track`, `_split_query_parts`, `_remove_accents`, `SPECIAL_VERSION_KEYWORDS`, ...); `metadata_parser` -361 lines. Kept: `search_lastfm_tracks`, `clean_search_query`, `regex_tidy` (callers: `metadata_api`, `library_regen`, `song_manager`). Tests: 5 new route tests (differing name flagged and match skipped, hints give a film its year, bundle Genius pick gives the artist, bundle without a pick leaves a bare title alone, accepting the suggestion posts through the ID-keeping path); `test_metadata_parser.py` loses the tests of deleted code and its rate-limit tests now call `search_lastfm_tracks`. Full `tests/unit` 5552 passed (5601 before: the deleted tests); pre-commit clean. Notes for the review: the page's hints include the song's own name (the fixture tests are leave-one-out); each row reads its bundle JSON, so "load more" over a long run of already-matching songs reads one bundle per song. No ui-check run. **Review due** (plan Checkpoints, 3 angles); then GATE A |
 | 6r | review of `b394de0b` (`/code-review high`, 3 plan angles) | — | 9 findings. Fixed in 6r1: 1 (non-dict bundle levels raise in `_genius_pick`), 2 (`read_bundle` let `UnicodeDecodeError` through), 3 (film name holding " - " re-flagged after accept: Camp Rock 2 x2 in the library; Ken took the spelling `Camp Rock 2 The Final Jam - ...`), 5 (Genius tag `(TWN)` and `Genius ... Translations` accounts in the artist), 6 (`【官方MV】` read as the title, suggestion starts with "- "), 7 (`has_youtube_id` dead), 8 (`_RATE_LIMITED` sentinel dead), 9 (every row reads its bundle). Not fixed: 4 (hinted year goes to the other version of a film; follows ratified rule 1; all 8 library songs that take a hinted year get the right one) logged in `plans/open-issues.md` "A film song can be given the other version's year". Not done from 5: preferring a library-known artist over the Genius pick (stripping the tag already gives the library's `A-Lin`) |
 | 6r1 | `fix(renamer): odd bundles, Genius tags, junk brackets and dashed films` | 02a27498 | `read_bundle` catches `ValueError` (bad JSON, non-UTF-8) and returns None for a non-dict; `_genius_pick` checks `lyrics` and `genius` are dicts. **`suggest_name`'s third argument is now `Callable[[], GeniusPick \| None]`** (section Phase 4's signature line is superseded), read at most once via `functools.cache` and only for the artist of a bare title or a native title's translation; the route passes `lambda: _genius_pick(song)`. `_usable_pick`: `GENIUS_ACCOUNT` (`^Genius\b`) gives no pick, `GENIUS_TAG` strips a trailing `([A-Z]{2,4})`. `JUNK_LENTICULAR` drops a `【...】` holding only upload words before `parse`. `_compose` writes a film-first film's inner " - " as a space. `has_youtube_id` + `TestHasYoutubeId` and `_RATE_LIMITED` removed. New tests: 5 odd-bundle shapes (route), pick not read when unneeded, tag dropped, translation account ignored, junk bracket, dashed film round-trip, every library suggestion suggests itself (all 249 names). Full `tests/unit` 5557 passed; pre-commit clean. No ui-check run. Next: GATE A |
+| 6r2 | `fix(renamer): a song's own name no longer swaps its sides; studio tie-ins are not films` | a1973c06 | GATE A's two rows. `_read_sides` swaps a dash pair only when the artist side is non-empty: the page's hints include the song's own name, so `Take Me Or Leave Me - Rent (2005) (Subtitled)` (no artist) read its title as a known artist, swapped, and came out empty (N/A); it now gives `Rent (2005) - Take Me Or Leave Me`. `STUDIO_FILM` (`(from <Studio>'s 'Film')`) clears the film when a singer is named, so `Justin Timberlake - CAN'T STOP THE FEELING! (from DreamWorks Animation's 'TROLLS') (Official Video)` gives `Justin Timberlake - CAN'T STOP THE FEELING!`; chosen over the broader "drop the film when its year is unknown", which would reverse the pinned `Tangled - Title` rule 1 behaviour. 2 new tests. Full `tests/unit` 5559 passed; pre-commit clean. No ui-check run. Phase 6 (page usability) added to the plan, not started |
