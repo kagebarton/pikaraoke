@@ -140,10 +140,16 @@ class LibraryScanner:
         )
 
     def _plan(self, songs_dir: str) -> _ScanPlan:
-        """Walk the disk and read the DB; write nothing."""
+        """Read the DB, then walk the disk; write nothing.
+
+        The DB is read first so a song the app downloads during the walk shows
+        up as a new path, never as a gone one. A rename during the walk can
+        still look like a gone path plus a new one, since the files move
+        before the DB row does.
+        """
         last_dir = self._db.get_metadata(self._METADATA_KEY)
-        disk_paths = self._walk_disk(songs_dir)
         db_paths = set(self._db.get_all_song_paths())
+        disk_paths = self._walk_disk(songs_dir)
 
         # Detect directory change. If metadata exists, compare directly.
         # If not (first scan after upgrade), infer from whether any DB paths
@@ -170,9 +176,13 @@ class LibraryScanner:
         )
 
     def _walk_disk(self, songs_dir: str) -> set[str]:
-        """Walk the directory tree and collect paths of valid song files."""
+        """Collect the song files under ``songs_dir``, logging any folder that could not be read."""
         found: set[str] = set()
-        for dirpath, _dirnames, filenames in os.walk(songs_dir):
+
+        def on_error(err: OSError) -> None:
+            logging.error(f"Scan: cannot read {err.filename}: {err.strerror}")
+
+        for dirpath, _dirnames, filenames in os.walk(songs_dir, onerror=on_error):
             for filename in filenames:
                 if os.path.splitext(filename)[1].lower() in _VALID_EXTENSIONS:
                     found.add(os.path.join(dirpath, filename))

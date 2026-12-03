@@ -1,5 +1,7 @@
 """Unit tests for LibraryScanner."""
 
+from unittest.mock import patch
+
 import pytest
 
 from pikaraoke.lib.karaoke_database import KaraokeDatabase
@@ -358,6 +360,26 @@ class TestForceSync:
         scanner.preview(str(tmp_path))
 
         assert db.get_song_count() == 4
+
+
+class TestScanDuringAppChanges:
+    def test_a_song_downloaded_during_the_walk_keeps_its_row(self, scanner, db, tmp_path):
+        _seed_songs(tmp_path, 4)
+        scanner.scan(str(tmp_path))
+        late = tmp_path / "Late---lllllllllll.mp4"
+        real_walk_disk = scanner._walk_disk
+
+        def walk_then_download(songs_dir):
+            found = real_walk_disk(songs_dir)
+            late.write_text("fake")
+            db.insert_songs([build_song_record(str(late), pipeline_state="pending")])
+            return found
+
+        with patch.object(scanner, "_walk_disk", walk_then_download):
+            result = scanner.scan(str(tmp_path))
+
+        assert result.deleted == 0
+        assert str(late) in db.get_all_song_paths()
 
 
 class TestDirectoryChange:
