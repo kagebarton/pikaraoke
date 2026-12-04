@@ -10,15 +10,16 @@
   .pr-warn { color: var(--dark-warning); }
 
   /* The pinned toggle and chips: second copies of Browse's .bp-toggle and .bp-letter values (a
-     third user extracts them). On Library tools only the toggle stays, with no gap under it. */
+     third user extracts them). The Jobs filter chips and the Library tools pills take the same
+     place under the toggle, one group shown per tab. */
   .pr-toggle { display: flex; gap: 4px; padding: 4px; margin: 0 20px 12px; border-radius: 10px; background: var(--dark-bg-secondary); }
   .pr-toggle button { flex: 1; height: 40px; border: 0; border-radius: 7px; background: transparent; color: var(--dark-text-light); font: inherit; font-size: 15px; cursor: pointer; }
   .pr-toggle button[aria-pressed="true"] { background: var(--dark-primary); color: var(--dark-text-primary); font-weight: 700; }
-  .pin-top.is-tools .pr-toggle { margin-bottom: 0; }
-  .pin-top.is-tools .pr-chips { display: none; }
-  .pr-chips { display: flex; flex-wrap: wrap; gap: 4px; padding: 0 20px; }
-  .pr-chip { flex: 1 1 auto; height: 44px; padding: 0 8px; border: 0; border-radius: 22px; background: var(--dark-bg-secondary); color: var(--dark-text-primary); font: inherit; font-size: 14px; font-weight: 700; white-space: nowrap; cursor: pointer; }
-  .pr-chip[aria-pressed="true"] { background: var(--dark-primary); }
+  .pr-chips, .pr-pills { display: flex; flex-wrap: wrap; gap: 4px; padding: 0 20px; }
+  .pr-pills, .pin-top.is-tools .pr-chips { display: none; }
+  .pin-top.is-tools .pr-pills { display: flex; }
+  .pr-chip, .pr-pill { flex: 1 1 auto; height: 44px; padding: 0 8px; border: 0; border-radius: 22px; background: var(--dark-bg-secondary); color: var(--dark-text-primary); font: inherit; font-size: 14px; font-weight: 700; white-space: nowrap; cursor: pointer; }
+  .pr-chip[aria-pressed="true"], .pr-pill[aria-pressed="true"] { background: var(--dark-primary); }
 
   /* A job row: a colour strip, then the body. The strip is the state in colour; line 3 says it in
      words. */
@@ -75,7 +76,7 @@
   .pr-step.is-current { font-weight: 700; color: var(--dark-text-primary); }
   .pr-step.is-current::before { background: var(--dark-info); }
 
-  /* Library tools: a header, then rows. A list is a row with its count in the slot; opened, it
+  /* Library tools: one pane per pill, each a header, then rows. A list is a row with its count in the slot; opened, it
      takes the frame an opened job takes and holds its songs. A count is dashed only when there is
      something to look at (the script sets .is-bad / .is-warn above 0). */
   .pr-sec { display: flex; align-items: center; gap: 2px; margin: 24px 0 8px; font-size: 13px; color: var(--dark-text-sub); }
@@ -120,6 +121,11 @@
       <button type="button" class="pr-chip" data-filter="attention" aria-pressed="false">{% trans %}Attention{% endtrans %} <span class="pr-chip-n">0</span></button>
       <button type="button" class="pr-chip" data-filter="finished" aria-pressed="false">{% trans %}Finished{% endtrans %} <span class="pr-chip-n">0</span></button>
     </div>
+    <div class="pr-pills" role="group" aria-label="{# MSG: Screen-reader name of the Songs / Files / Regenerate switch on Library tools. #}{% trans %}Library tools section{% endtrans %}">
+      <button type="button" class="pr-pill" data-pill="songs" aria-pressed="true">{% trans %}Songs{% endtrans %}</button>
+      <button type="button" class="pr-pill" data-pill="files" aria-pressed="false">{% trans %}Files{% endtrans %}</button>
+      <button type="button" class="pr-pill" data-pill="regen" aria-pressed="false">{% trans %}Regenerate{% endtrans %}</button>
+    </div>
   </div>
 
   <div id="pr-jobs">
@@ -144,6 +150,7 @@
     </div>
     {%- endmacro %}
 
+    <div class="pr-pane" data-pill="songs">
     <div class="pr-sec is-first"><span>{% trans %}Library{% endtrans %}</span> {% call info_tip() %}
       <span class="info-tip-line">{% trans share=poor_share %}Looks poor: {{ share }}% or more of the song's lines were guessed.{% endtrans %}</span>
       <span class="info-tip-line">{% trans %}No lyrics: the words come from what the singer is heard singing.{% endtrans %}</span>
@@ -168,8 +175,14 @@
       {{ tool_row('custom', lyric_sources['custom'], _('Joint')) }}
       {{ tool_row('no_timed_source', _('No timed source'), _('Nothing to align to'), 'warn') }}
     </div>
+    </div>
 
-    <div class="pr-sec"><span>{% trans %}Regenerate{% endtrans %}</span> {% call info_tip() %}{% trans %}Regen jobs wait behind new downloads. Each song's lyric files are backed up first.{% endtrans %}{% endcall %}</div>
+    <div class="pr-pane is-hidden" data-pill="files">
+    <div class="pr-sec is-first"><span>{% trans %}Library files{% endtrans %}</span></div>
+    </div>
+
+    <div class="pr-pane is-hidden" data-pill="regen">
+    <div class="pr-sec is-first"><span>{% trans %}Regenerate{% endtrans %}</span> {% call info_tip() %}{% trans %}Regen jobs wait behind new downloads. Each song's lyric files are backed up first.{% endtrans %}{% endcall %}</div>
     <div id="pr-run-banner" class="pr-box is-hidden">
       <b id="pr-run-text"></b>
       <div id="pr-run-buttons" class="pr-buttons">
@@ -205,6 +218,7 @@
       <input id="pr-playlist-url" class="input" type="url" autocomplete="off" placeholder="https://www.youtube.com/playlist?list=…">
       <button type="button" id="pr-playlist-check" class="button pr-btn is-fullwidth" disabled>{% trans %}Check playlist{% endtrans %}</button>
     </div>
+    </div>
   </div>
   {% else %}
   <p class="pr-muted">{% trans %}This page is for the host. Your songs show on Queue while they are prepared.{% endtrans %}</p>
@@ -219,7 +233,8 @@
 (function () {
 'use strict';
 
-// The tab the URL names (#tools): the SPA's init drops the hash before the page is ready.
+// The tab and pill the URL names (#tools-files): the SPA's init drops the hash before the page is
+// ready.
 var firstTab = window.location.hash.replace('#', '');
 
 var LOCALE = {{ locale | tojson }};
@@ -345,6 +360,8 @@ clearTimeout(page.poll);
 clearTimeout(page.soon);
 clearInterval(page.tick);
 
+var PILLS = ['songs', 'files', 'regen'];
+
 var state = {
   items: [],       // tracker rows, in the server's display order
   attention: [],   // songs the database says never finished
@@ -354,6 +371,7 @@ var state = {
   nowBase: null,   // {s, at}: elapsed seconds of the running job when last fetched
   run: null,       // the open bulk run, from the server, or null
   discarding: false, // the run's in-place discard confirm is showing
+  pill: 'songs',   // the Library tools section showing: songs, files or regen
   openList: null,  // the open Library tools list, or null
   listSeq: 0       // bumped on every list open and close; a stale answer is dropped
 };
@@ -958,20 +976,45 @@ $(document).on('click.processing', '.pr-toggle button', function () {
   showTab($(this).attr('data-tab'));
 });
 
-function showTab(name) {
-  if (name !== 'jobs' && name !== 'tools') name = 'jobs';
+// The hash is a tab name, then for Library tools an optional pill: tools, tools-files. A name or
+// pill it doesn't know falls back to Jobs, or to the pill already showing.
+function showTab(hash) {
+  var parts = hash.split('-');
+  var name = parts[0] === 'tools' ? 'tools' : 'jobs';
+  if (name === 'tools' && PILLS.indexOf(parts[1]) !== -1) state.pill = parts[1];
   $('.pr-toggle button').each(function () {
     $(this).attr('aria-pressed', String($(this).attr('data-tab') === name));
   });
   $('#pr-pin').toggleClass('is-tools', name === 'tools');
   $('#pr-jobs').toggleClass('is-hidden', name !== 'jobs');
   $('#pr-tools').toggleClass('is-hidden', name !== 'tools');
-  try { window.history.replaceState(window.history.state, '', '#' + name); } catch (err) {}
   if (name === 'tools') {
-    closeLists(); // a list shown again is fetched fresh, beside the fresh counts
+    showPill(state.pill);
     loadOverview();
     loadRun();
+  } else {
+    setHash(name);
   }
+}
+
+$(document).on('click.processing', '.pr-pill', function () {
+  showPill($(this).attr('data-pill'));
+});
+
+function showPill(name) {
+  state.pill = name;
+  $('.pr-pill').each(function () {
+    $(this).attr('aria-pressed', String($(this).attr('data-pill') === name));
+  });
+  $('.pr-pane').each(function () {
+    $(this).toggleClass('is-hidden', $(this).attr('data-pill') !== name);
+  });
+  closeLists(); // a list shown again is fetched fresh, beside the fresh counts
+  setHash('tools-' + name);
+}
+
+function setHash(hash) {
+  try { window.history.replaceState(window.history.state, '', '#' + hash); } catch (err) {}
 }
 
 page.tick = setInterval(function () {

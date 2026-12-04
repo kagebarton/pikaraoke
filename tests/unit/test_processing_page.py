@@ -106,7 +106,7 @@ def list_row(body: str, name: str) -> str:
 def section(body: str, heading: str) -> str:
     """The Library tools markup from one section header to the next."""
     start = body.index(f"<span>{heading}</span>")
-    nxt = body.find('<div class="pr-sec">', start)
+    nxt = body.find('<div class="pr-sec', start)
     return body[start : nxt if nxt != -1 else len(body)]
 
 
@@ -141,7 +141,8 @@ class TestProcessingPage:
         body = get(env, "/processing", admin=True).get_data(as_text=True)
 
         assert 'data-filter="all" aria-pressed="true"' in body
-        assert body.count('aria-pressed="false">') == 4  # three chips, and the toggle's tools
+        # three chips, the toggle's tools, and the Files and Regenerate pills
+        assert body.count('aria-pressed="false">') == 6
         assert "attr('aria-pressed', String(name === state.filter))" in body
 
     def test_the_library_tab_opens_the_song_lists_in_place(self, env):
@@ -310,6 +311,44 @@ class TestProcessingPage:
         for mode in ("stale", "all", "reset"):
             assert not classes(mode) & {"is-danger", "is-primary"}
 
+    def test_the_library_tools_pills_are_pinned_with_songs_pressed_and_no_counts(self, env):
+        body = get(env, "/processing", admin=True).get_data(as_text=True)
+
+        pin = body[body.index('<div class="pin-top"') : body.index('<div id="pr-jobs">')]
+        group = pin[pin.index('<div class="pr-pills"') :]
+        pills = re.findall(
+            r'<button type="button" class="pr-pill" data-pill="(\w+)" aria-pressed="(\w+)">([^<]*)</button>',
+            group,
+        )
+        assert pills == [
+            ("songs", "true", "Songs"),
+            ("files", "false", "Files"),
+            ("regen", "false", "Regenerate"),
+        ]
+        assert ".pin-top.is-tools .pr-pills { display: flex; }" in body
+
+    def test_each_library_tools_section_sits_in_its_pills_pane(self, env):
+        body = get(env, "/processing", admin=True).get_data(as_text=True)
+
+        def pane(name):
+            start = re.search(rf'<div class="pr-pane[^"]*" data-pill="{name}">', body).start()
+            nxt = body.find('<div class="pr-pane', start + 1)
+            return body[start : nxt if nxt != -1 else len(body)]
+
+        songs, files, regen = pane("songs"), pane("files"), pane("regen")
+        for name in LISTS[:11]:
+            assert f'data-list="{name}"' in songs
+        assert "<span>By lyric source</span>" in songs and "pr-run-banner" not in songs
+        assert "<span>Library files</span>" in files and "data-list" not in files
+        for text in ("pr-run-banner", "pr-run-card", "pr-playlist-url"):
+            assert text in regen
+        assert "data-list" not in regen
+        for html in (songs, files, regen):
+            assert html.count("pr-sec is-first") == 1
+        assert 'class="pr-pane" data-pill="songs"' in body
+        assert 'class="pr-pane is-hidden" data-pill="files"' in body
+        assert 'class="pr-pane is-hidden" data-pill="regen"' in body
+
     def test_the_tab_is_read_from_the_url_before_the_spa_drops_the_hash(self, env):
         """spa-navigation.js rewrites the URL without its hash when it starts, before the
         page's ready handler runs, so a link to /processing#tools must be read at once."""
@@ -318,6 +357,24 @@ class TestProcessingPage:
         assert "var firstTab = window.location.hash.replace('#', '');" in body
         assert "showTab(firstTab)" in body
         assert "showTab(window.location.hash" not in body
+
+    def test_the_hash_names_the_pill_and_a_pill_is_written_back_to_it(self, env):
+        body = get(env, "/processing", admin=True).get_data(as_text=True)
+
+        assert "var PILLS = ['songs', 'files', 'regen'];" in body
+        assert "var parts = hash.split('-');" in body
+        assert (
+            "if (name === 'tools' && PILLS.indexOf(parts[1]) !== -1) state.pill = parts[1];" in body
+        )
+        assert "setHash('tools-' + name);" in body
+        assert "pill: 'songs'," in body
+
+    def test_a_pill_closes_the_open_list_and_the_counts_load_once_per_tab_visit(self, env):
+        body = get(env, "/processing", admin=True).get_data(as_text=True)
+
+        pill = body[body.index("function showPill(") : body.index("function setHash(")]
+        assert "closeLists();" in pill
+        assert "loadOverview" not in pill and "loadRun" not in pill
 
     def test_the_library_tab_has_a_banner_for_an_open_run_with_an_in_place_discard(self, env):
         body = get(env, "/processing", admin=True).get_data(as_text=True)
