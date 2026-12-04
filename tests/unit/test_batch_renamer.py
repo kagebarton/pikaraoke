@@ -1,6 +1,8 @@
 """Unit tests for batch_song_renamer route-level logic."""
 
 import json
+import os
+import re
 from contextlib import contextmanager
 from unittest.mock import MagicMock, patch
 
@@ -12,16 +14,42 @@ from flask_babel import Babel
 if not hasattr(werkzeug, "__version__"):
     werkzeug.__version__ = "3.0.0"
 
+import pikaraoke
 from pikaraoke.lib.song_manager import SongManager
-from pikaraoke.routes.batch_song_renamer import _names_match, batch_song_renamer_bp
+from pikaraoke.routes.admin import admin_bp
+from pikaraoke.routes.batch_song_renamer import (
+    RESULTS_PER_PAGE,
+    _names_match,
+    batch_song_renamer_bp,
+)
 
 SONG = "/songs/Artist - Song---abc123def45.mp4"
+
+# Endpoints base.html and the renamer page resolve that these blueprints don't provide.
+_STUB_ENDPOINTS = (
+    "home.home",
+    "queue.queue",
+    "search.search",
+    "files.browse",
+    "info.info",
+    "processing.processing",
+)
 
 
 @pytest.fixture
 def client():
-    app = Flask(__name__)
+    pkg_dir = os.path.dirname(pikaraoke.__file__)
+    app = Flask(
+        __name__,
+        template_folder=os.path.join(pkg_dir, "templates"),
+        static_folder=os.path.join(pkg_dir, "static"),
+    )
+    app.config["ADMIN_PASSWORD"] = None  # admin_bp's context processor reads it
+    app.config["SITE_NAME"] = "PiKaraoke"
     app.register_blueprint(batch_song_renamer_bp)
+    app.register_blueprint(admin_bp)
+    for endpoint in _STUB_ENDPOINTS:
+        app.add_url_rule(f"/__stub/{endpoint}", endpoint=endpoint, view_func=lambda: "")
     Babel(app)
     return app.test_client()
 
@@ -93,7 +121,11 @@ def test_rename_returns_the_path_the_manager_made(mock_get, _admin, client):
     result = _rename(client, "Better---abc123def45")
 
     k.song_manager.rename.assert_called_once_with(SONG, "Better---abc123def45")
-    assert result == {"success": True, "new_file_name": "/songs/Musicals/Better---abc123def45.mp4"}
+    assert result == {
+        "success": True,
+        "new_file_name": "/songs/Musicals/Better---abc123def45.mp4",
+        "name": "Better",
+    }
 
 
 @patch("pikaraoke.routes.batch_song_renamer.is_admin", return_value=True)
@@ -243,10 +275,36 @@ def _library(tmp_path, *stems, bundles=None):
     return songs
 
 
-def _songs_to_rename(client, k, songs):
+VIEWS = {"to-rename": "get-songs-to-rename", "all": "get-all-songs"}
+
+
+def _load(client, k, songs, view="to-rename", next_index=0):
+    """One load of a view: the JSON the page's script reads."""
     k.song_manager.songs = songs
     with patch("pikaraoke.routes.batch_song_renamer.get_karaoke_instance", return_value=k):
-        return client.get("/batch-song-renamer/get-songs-to-rename?page=0&song_index=0").get_json()
+        url = f"/batch-song-renamer/{VIEWS[view]}?next_index={next_index}"
+        return client.get(url).get_json()
+
+
+def _songs_to_rename(client, k, songs):
+    return _load(client, k, songs)
+
+
+def _rows(html):
+    """Each row of a load as (class list, attributes, inner html)."""
+    return [
+        (cls.split(), dict(re.findall(r'data-([\w-]+)="([^"]*)"', attrs)), inner)
+        for cls, attrs, inner in re.findall(
+            r'<div class="(sr-row rn-row[^"]*)"([^>]*)>(.*?)\n</div>', html, flags=re.S
+        )
+    ]
+
+
+def _flagged_library(tmp_path, count):
+    """``count`` songs, every one flagged: its name carries a tag the suggestion drops."""
+    return _library(
+        tmp_path, *(f"Artist - Song {i} (Official Music Video)---{i:011d}" for i in range(count))
+    )
 
 
 @patch("pikaraoke.routes.batch_song_renamer.is_admin", return_value=True)
@@ -261,9 +319,163 @@ def test_a_name_that_differs_from_the_suggestion_is_flagged_and_a_match_is_not(
 
     html = _songs_to_rename(client, _admin_karaoke(), songs)["html"]
 
-    assert 'data-old-name="Artist - Song (Official Music Video)"' in html
-    assert 'data-new-name="Artist - Song"' in html
+    [(classes, attrs, inner)] = _rows(html)
+    assert attrs["suggestion"] == "Artist - Song"
+    assert '<span class="rn-old">Artist - Song (Official Music Video)</span>' in inner
+    assert 'value="Artist - Song"' in inner
     assert "Artist - Other" not in html
+
+
+@patch("pikaraoke.routes.batch_song_renamer.is_admin", return_value=True)
+def test_a_differing_row_has_a_name_box_and_a_check_button(_admin, client, tmp_path):
+    songs = _library(tmp_path, "Artist - Song (Official Music Video)---abc123def45")
+
+    [(classes, attrs, inner)] = _rows(_songs_to_rename(client, _admin_karaoke(), songs)["html"])
+
+    assert classes == ["sr-row", "rn-row"]
+    assert attrs["file"] == songs[0]
+    assert re.search(r'<input class="input rn-name"[^>]*value="Artist - Song"', inner)
+    assert 'placeholder="Type a new name"' in inner
+    assert 'aria-label="New name for Artist - Song (Official Music Video)"' in inner
+    button = re.search(r'<button[^>]*class="button sr-btn rn-accept"[^>]*>', inner).group(0)
+    assert 'aria-label="Accept new name"' in button and "disabled" not in button
+    assert 'class="icon icon-ok"' in inner
+
+
+@patch("pikaraoke.routes.batch_song_renamer.is_admin", return_value=True)
+def test_a_name_that_already_matches_shows_just_its_name_in_the_all_songs_view(
+    _admin, client, tmp_path
+):
+    songs = _library(tmp_path, "Artist - Other---bcd234efg56")
+
+    [(classes, _attrs, inner)] = _rows(_load(client, _admin_karaoke(), songs, "all")["html"])
+
+    assert classes == ["sr-row", "rn-row", "is-done"]
+    assert inner.strip() == '<span class="rn-final">Artist - Other</span>'
+
+
+@patch("pikaraoke.routes.batch_song_renamer.is_admin", return_value=True)
+def test_a_song_with_no_suggestion_gets_an_empty_box_and_a_disabled_check(_admin, client, tmp_path):
+    songs = _library(tmp_path, "Official Music Video---abc123def45")
+
+    [(classes, attrs, inner)] = _rows(_songs_to_rename(client, _admin_karaoke(), songs)["html"])
+
+    assert "is-none" in classes and attrs["suggestion"] == ""
+    assert 'value=""' in inner and "N/A" not in inner
+    assert re.search(r'<button[^>]*class="button sr-btn rn-accept"[^>]* disabled', inner)
+    assert "No suggestion: type a name to rename it" in inner
+
+
+@patch("pikaraoke.routes.batch_song_renamer.is_admin", return_value=True)
+def test_a_row_has_no_number_column(_admin, client, tmp_path):
+    songs = _library(tmp_path, "Artist - Song (Official Music Video)---abc123def45")
+
+    for view in VIEWS:
+        html = _load(client, _admin_karaoke(), songs, view)["html"]
+        assert "col-num" not in html and "<tr" not in html and "<table" not in html
+
+
+@pytest.mark.parametrize("view", list(VIEWS))
+@patch("pikaraoke.routes.batch_song_renamer.is_admin", return_value=True)
+def test_a_load_is_at_most_100_rows_and_says_where_the_next_starts(_admin, view, client, tmp_path):
+    songs = _flagged_library(tmp_path, 250)
+    k = _admin_karaoke()
+
+    first = _load(client, k, songs, view)
+    second = _load(client, k, songs, view, first["next_index"])
+    third = _load(client, k, songs, view, second["next_index"])
+
+    assert RESULTS_PER_PAGE == 100
+    assert [len(_rows(page["html"])) for page in (first, second, third)] == [100, 100, 50]
+    assert [page["next_index"] for page in (first, second, third)] == [100, 200, 250]
+    assert [page["done"] for page in (first, second, third)] == [False, False, True]
+    assert _rows(first["html"])[0][1]["file"] == songs[0]
+    assert _rows(third["html"])[0][1]["file"] == songs[200]
+
+
+@patch("pikaraoke.routes.batch_song_renamer.is_admin", return_value=True)
+def test_to_rename_scans_past_matching_songs_and_stops_at_100_flagged(_admin, client, tmp_path):
+    in_style = [f"Artist - Fine {i}---{i:011d}" for i in range(120)]
+    flagged = [f"Artist - Song {i} (Official Music Video)---{i + 500:011d}" for i in range(130)]
+    songs = _library(tmp_path, *in_style, *flagged)
+    k = _admin_karaoke()
+
+    first = _load(client, k, songs)
+    second = _load(client, k, songs, next_index=first["next_index"])
+
+    assert len(_rows(first["html"])) == 100
+    assert first["next_index"] == 220 and first["done"] is False  # 120 skipped, then 100 flagged
+    assert [len(_rows(second["html"])), second["done"]] == [30, True]
+
+
+@patch("pikaraoke.routes.batch_song_renamer.is_admin", return_value=True)
+def test_to_rename_with_nothing_flagged_is_empty_and_done(_admin, client, tmp_path):
+    songs = _library(tmp_path, "Artist - Other---bcd234efg56")
+
+    page = _songs_to_rename(client, _admin_karaoke(), songs)
+
+    assert _rows(page["html"]) == [] and page["done"] is True and page["next_index"] == 1
+
+
+@patch("pikaraoke.routes.batch_song_renamer.is_admin", return_value=True)
+def test_a_negative_start_is_refused(_admin, client):
+    assert client.get("/batch-song-renamer/get-all-songs?next_index=-1").status_code == 422
+
+
+@pytest.mark.parametrize("show_all", [False, True])
+@patch("pikaraoke.routes.admin.is_admin", return_value=True)
+@patch("pikaraoke.routes.batch_song_renamer.is_admin", return_value=True)
+def test_the_page_links_back_to_the_files_pill_and_no_longer_talks_about_going_online(
+    _admin, _admin2, show_all, client
+):
+    url = "/batch-song-renamer" + ("?show_all_songs=true" if show_all else "")
+
+    body = client.get(url).get_data(as_text=True)
+
+    assert re.search(
+        r'<a class="page-back no-spa" href="/__stub/processing.processing#tools-files">'
+        r"&lsaquo; Library tools</a>\s*<h1>Rename songs</h1>",
+        body,
+    )
+    assert "Batch Song Renamer" not in body
+    assert "online" not in body and "internet connection" not in body
+    assert "pagination" not in body and "Showing all songs" not in body
+    assert "alert(" not in body and "fecth" not in body
+
+
+@patch("pikaraoke.routes.admin.is_admin", return_value=True)
+@patch("pikaraoke.routes.batch_song_renamer.is_admin", return_value=True)
+def test_the_page_pins_a_to_rename_all_songs_toggle_and_a_load_more_button_per_view(
+    _admin, _admin2, client
+):
+    to_rename = client.get("/batch-song-renamer").get_data(as_text=True)
+    everything = client.get("/batch-song-renamer?show_all_songs=true").get_data(as_text=True)
+
+    for body, current in ((to_rename, "To rename"), (everything, "All songs")):
+        pin = body[body.index('<div class="pin-top"') : body.index('<div id="rn-rows">')]
+        assert 'class="sr-toggle"' in pin
+        assert re.findall(r'<a href="[^"]*"( aria-current="true")?>([^<]*)</a>', pin) == [
+            (' aria-current="true"' if current == "To rename" else "", "To rename"),
+            (' aria-current="true"' if current == "All songs" else "", "All songs"),
+        ]
+    assert "Look for more to rename" in to_rename and "Load the next 100" not in to_rename
+    assert "Load the next 100" in everything and "Look for more to rename" not in everything
+    assert '"/batch-song-renamer/get-songs-to-rename"' in to_rename
+    assert '"/batch-song-renamer/get-all-songs"' in everything
+
+
+@patch("pikaraoke.routes.admin.is_admin", return_value=True)
+@patch("pikaraoke.routes.batch_song_renamer.is_admin", return_value=True)
+def test_the_script_flips_a_rows_state_with_its_box_and_shows_errors_as_notices(
+    _admin, _admin2, client
+):
+    body = client.get("/batch-song-renamer").get_data(as_text=True)
+
+    assert "$row.toggleClass('is-none', value === '');" in body
+    assert "value !== $row.attr('data-suggestion')" in body
+    assert "$row.find('.rn-accept').prop('disabled', value === '');" in body
+    assert "showNotification(answer.message, answer.categoryClass || 'is-danger')" in body
+    assert "$('<span class=\"rn-final\">').text(answer.name)" in body  # the row shows the new name
 
 
 @patch("pikaraoke.routes.batch_song_renamer.is_admin", return_value=True)
@@ -276,7 +488,7 @@ def test_the_library_hints_give_a_film_song_its_year(_admin, client, tmp_path):
 
     html = _songs_to_rename(client, _admin_karaoke(), songs)["html"]
 
-    assert 'data-new-name="Frozen (2013) - Do You Want to Build a Snowman"' in html
+    assert 'data-suggestion="Frozen (2013) - Do You Want to Build a Snowman"' in html
 
 
 @patch("pikaraoke.routes.batch_song_renamer.is_admin", return_value=True)
@@ -290,7 +502,7 @@ def test_a_song_with_a_bundle_genius_pick_gets_its_artist(_admin, client, tmp_pa
 
     html = _songs_to_rename(client, _admin_karaoke(), songs)["html"]
 
-    assert 'data-new-name="Some Band - Song Title"' in html
+    assert 'data-suggestion="Some Band - Song Title"' in html
 
 
 @patch("pikaraoke.routes.batch_song_renamer.is_admin", return_value=True)
@@ -300,7 +512,7 @@ def test_a_bundle_without_a_genius_pick_leaves_a_bare_title_alone(_admin, client
 
     html = _songs_to_rename(client, _admin_karaoke(), songs)["html"]
 
-    assert "data-new-name" not in html
+    assert _rows(html) == []
 
 
 @pytest.mark.parametrize(
@@ -316,7 +528,7 @@ def test_an_odd_bundle_leaves_the_page_working(_admin, client, tmp_path, content
 
     html = _songs_to_rename(client, _admin_karaoke(), songs)["html"]
 
-    assert "data-new-name" not in html
+    assert _rows(html) == []
 
 
 @patch("pikaraoke.routes.batch_song_renamer.is_admin", return_value=True)
@@ -329,8 +541,8 @@ def test_accepting_a_suggestion_renames_through_the_id_keeping_path(
     k.song_manager.songs = songs
     k.song_manager.rename.return_value = str(tmp_path / "Artist - Song---abc123def45.mp4")
 
-    page = client.get("/batch-song-renamer/get-songs-to-rename?page=0&song_index=0").get_json()
-    suggestion = page["html"].split('data-new-name="')[1].split('"')[0]
+    page = client.get("/batch-song-renamer/get-songs-to-rename?next_index=0").get_json()
+    suggestion = page["html"].split('data-suggestion="')[1].split('"')[0]
     client.post(
         "/batch-song-renamer/rename-song", data={"old_name": songs[0], "new_name": suggestion}
     )

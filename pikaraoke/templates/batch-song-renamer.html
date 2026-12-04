@@ -1,239 +1,124 @@
-{% extends 'base.html' %} {% block scripts %}
+{% extends 'base.html' %}
 
-<script>
-	function fecthSongs(url){
-		$("#results-table").remove();
-		$("#loading").show();
+{% block styles %}
+<link rel="stylesheet" href="{{ url_for('static', filename='phone-rows.css') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='library-pages.css') }}">
+<style>
+  /* What only the renamer draws; the rows, the grey buttons, the toggle and the pin are
+     phone-rows.css. A row holds the name on disk, then a box and a check, or just a name. */
+  .rn-row { flex-direction: column; align-items: stretch; gap: 6px; padding: 10px 8px; }
+  .rn-old { font-size: 13px; line-height: 1.3; color: var(--dark-text-sub); overflow-wrap: anywhere; }
+  .rn-final { display: flex; align-items: center; min-height: 44px; font-size: 15px; font-weight: 700; line-height: 1.3; overflow-wrap: anywhere; }
+  .rn-edit { display: flex; align-items: center; gap: 8px; }
+  .rn-name { flex: 1; min-width: 0; height: 44px; padding: 0 10px; font-size: 15px; font-weight: 700; }
+  .rn-accept { width: 44px; height: 44px; }
+  .rn-note { display: none; font-size: 13px; line-height: 1.3; color: var(--dark-warning); }
+  .rn-row.is-edited .rn-note-edit, .rn-row.is-none .rn-note-none { display: block; }
+  .rn-row.is-edited .rn-name:not(:focus), .rn-row.is-none .rn-name:not(:focus) { border-color: var(--dark-warning); }
+  #rn-more { height: 44px; margin-top: 16px; background-color: transparent; color: var(--dark-text-light); font-weight: 400; }
+</style>
+{% endblock %}
 
-			fetch(url)
-				.then((response) => response.json())
-				.then((data) => {
-					// Esconde loading
-					$("#loading").remove();
+{% block header %}
+<a class="page-back no-spa" href="{{ url_for('processing.processing') }}#tools-files">&lsaquo; {# MSG: Link back from the song renamer to Processing's Library tools. #}{% trans %}Library tools{% endtrans %}</a>
+<h1>{% block title %}{{ title }}{% endblock %}</h1>
+{% endblock %}
 
-					// Mostra tabela e insere os dados
-					$("#content-area").html(data.html);
-				})
-				.catch((error) => {
-					$("#loading").hide();
-					alert("Erro: " + error);
-				});
-	}
-
-	function fecthMoreSongs(url){
-
-		$("#loading").show();
-
-			fetch(url)
-				.then((response) => response.json())
-				.then((data) => {
-
-					// Esconde loading
-					$("#loading").hide();
-
-					// Mostra tabela e insere os dados
-					$("#results-table tbody").append(data.html);
-
-					$("#load-more-songs").attr("data-page", data.page).attr("data-last-song-index", data["song_index"]).show()
-
-				})
-				.catch((error) => {
-					$("#loading").hide();
-					alert("Erro: " + error);
-				});
-	}
-
-
-	$(document).ready(function () {
-		if ({{ show_all_songs|lower }}) {
-			let url = "{{ url_for('batch_song_renamer.get_all_songs', page=page) }}"
-			fecthSongs(url);
-		} else {
-			let url = "{{ url_for('batch_song_renamer.get_songs_to_rename') }}"
-			fecthSongs(url);
-		}
-
-		$("#content-area").on("click", ".pagination-link", function(e){
-			e.preventDefault();
-			let page = $(this).text().trim();
-			let url = "{{ url_for('batch_song_renamer.get_all_songs', page=1) }}".replace(/\/\d+$/, "/" + page);
-			fecthSongs(url)
-		})
-
-		$("#content-area").on("click", "#load-more-songs", function(e){
-			$(this).hide()
-			let page = $(this).attr("data-page");
-			let lastSongIndex = $(this).attr("data-last-song-index");
-			let url = "{{ url_for('batch_song_renamer.get_songs_to_rename') }}?page=" + page + "&song_index=" + lastSongIndex
-			fecthMoreSongs(url)
-		})
-
-		$("#content-area").on("click", ".accept-change", function(e){
-			e.preventDefault();
-			let btn = $(this)
-			let newNameField = btn.closest('tr').find('.new-name')
-			let oldNameField = btn.closest('tr').find('.old-name')
-			let newName = newNameField.attr("data-new-name")
-
-			let newNameInputValue = newNameField.val();
-			let oldName = btn.attr("data-old-name");
-
-			$.post("{{ url_for('batch_song_renamer.rename_song') }}", {
-				new_name: newNameInputValue,
-				old_name: oldName,
-			})
-			.done(function(response) {
-				if (!response.success){
-					showNotification(response.message, response.categoryClass)
-				} else {
-					if (newNameInputValue == newName){
-						btn.attr("disabled", true);
-						newNameField.removeClass(["is-danger", "is-warning"]).addClass("is-success")
-					} else {
-						newNameField.addClass("success-border");
-					}
-					btn.attr("data-old-name", response["new_file_name"]);
-					oldNameField.text(newNameInputValue)
-					newNameField.val(newName)
-				}
-			})
-			.fail(function(error) {
-				console.error("Erro:", error);
-			});
-		})
-
-		$("#content-area").on("input", ".new-name", function(e){
-			let btn = $(this).closest('tr').find('.accept-change')
-			let input = $(this)
-
-			if (input.attr("data-new-name") == input.attr("data-old-name")){
-				if (input.val() != input.attr("data-new-name") && input.val() != input.attr("data-old-name")){
-					btn.attr("disabled", false);
-					input.removeClass(["is-success", "is-warning", "success-border"]).addClass("is-warning")
-				} else {
-					btn.attr("disabled", true);
-					input.removeClass(["is-danger", "is-warning"]).addClass("is-success")
-				}
-			}
-
-			if(input.attr("data-new-name") == "N/A" && input.val() != "N/A"){
-				input.removeClass(["is-danger"]).addClass("is-warning")
-				btn.attr("disabled", false);
-			} else if (input.attr("data-new-name") == "N/A"){
-				input.removeClass(["is-warning"]).addClass("is-danger")
-				btn.attr("disabled", true);
-			}
-		})
-
-
-	});
-</script>
-
-{% endblock %} {% block header %} {# MSG: Page title for the page where the user can batch rename songs. #}
-<h1>{% block title %}{% trans %}Batch Song Renamer{% endtrans %}{% endblock %}</h1>
-{% endblock %} {% block content %} {# MSG: Message about the wait for loading the songs #}
-<p class="is-italic has-text-warning">
-	{% trans %}The loading process may take a few seconds, as the song titles are compared online. Loading time may vary
-	based on your internet connection.{% endtrans %}
-</p>
-
-<p>
-	{% if show_all_songs == True %} {# MSG: Label which displays that all songs are being shown #} {% trans %}Showing all
-	songs{% endtrans %} |
-	<a href="{{ url_for('batch_song_renamer.browse') }}">
-		{# MSG: Button which changes to show only the songs to rename #} {% trans %}Show only songs to rename{% endtrans
-		%}
-	</a>
-	{% else %} {# MSG: Label which displays that only songs to rename are being shown. #} {% trans %}Showing only songs
-	to rename{% endtrans %} |
-	<a href="{{ url_for('batch_song_renamer.browse') }}?show_all_songs=true">
-		{# MSG: Button which changes to show all songs #} {% trans %}Show all songs{% endtrans %}
-	</a>
-	{% endif %}
-</p>
-
-<div id="loading" style="">
-	<div class="skeleton-block is-flex is-justify-content-center is-align-items-center mb-3" style="height: 10rem">
-		<p class="has-text-white">
-			{# MSG: Message displaying that the songs are currently being loaded #} {% trans %}Loading songs...{% endtrans
-			%}
-		</p>
-	</div>
+{% block content %}
+<div class="pin-top" id="rn-pin">
+  <div class="sr-toggle" role="group" aria-label="{# MSG: Screen-reader name of the To rename / All songs switch in the song renamer. #}{% trans %}Show{% endtrans %}">
+    <a href="{{ url_for('batch_song_renamer.browse') }}"{% if not show_all_songs %} aria-current="true"{% endif %}>{# MSG: Song renamer switch: only the songs whose name differs from the suggestion. #}{% trans %}To rename{% endtrans %}</a>
+    <a href="{{ url_for('batch_song_renamer.browse', show_all_songs='true') }}"{% if show_all_songs %} aria-current="true"{% endif %}>{# MSG: Song renamer switch: every song in the library. #}{% trans %}All songs{% endtrans %}</a>
+  </div>
 </div>
 
-<div id="content-area"></div>
+<div id="rn-rows"></div>
+<p id="rn-loading" class="has-text-centered">{# MSG: Message displaying that the songs are currently being loaded #}{% trans %}Loading songs...{% endtrans %}</p>
+<p id="rn-empty" class="has-text-centered is-hidden">{# MSG: Shown in the song renamer when no song is left to show. #}{% trans %}No songs to show.{% endtrans %}</p>
+<button type="button" id="rn-more" class="button is-fullwidth is-hidden">{% if show_all_songs %}{# MSG: Button that shows the next 100 songs of the library in the song renamer. #}{% trans %}Load the next 100{% endtrans %}{% else %}{# MSG: Button that scans on for more songs whose name differs from the suggestion. #}{% trans %}Look for more to rename{% endtrans %}{% endif %}</button>
+{% endblock %}
 
-<style>
-	table {
-		width: 100%;
-		table-layout: auto; /* Allows columns to adjust based on content */
-	}
-	td {
-		word-wrap: break-word; /* Ensures long words break to fit within the cell */
-	}
-	.break-word {
-		word-break: break-all; /* Ensures long words break to fit within the cell */
-	}
+{% block scripts %}
+<script>
+(function () {
+'use strict';
 
-	@media screen and (max-width: 768px) {
-		.songs-table thead {
-			display: none;
-		}
+var URLS = {
+  load: {{ (url_for('batch_song_renamer.get_all_songs') if show_all_songs else url_for('batch_song_renamer.get_songs_to_rename')) | tojson }},
+  rename: {{ url_for('batch_song_renamer.rename_song') | tojson }}
+};
 
-		.songs-table tr {
-			display: grid;
-			grid-template-columns: 40px 1fr auto; /* Nº | Conteúdo | ícone */
-			gap: 6px;
-			padding: 10px;
-			border: 1px solid #444;
-			border-radius: 6px;
-			margin-bottom: 12px;
-			background: #242424;
-		}
+var T = {
+  loadFailed: {{ _("Couldn't load the songs.") | tojson }},
+  renameFailed: {{ _('That did not work.') | tojson }}
+};
 
-		.songs-table td {
-			display: block;
-			border-bottom: none !important;
-			padding: 0px;
-		}
+var state = { next: 0, loading: false };
 
-		/* Número fixo à esquerda */
-		.songs-table td.col-num {
-			font-weight: bold;
-			align-self: center;
-			padding: 0px !important;
-		}
+// Load the next batch: the server says where the next one starts and when nothing is left.
+function loadMore() {
+  if (state.loading) return;
+  state.loading = true;
+  $('#rn-more').addClass('is-hidden');
+  $('#rn-loading').removeClass('is-hidden');
+  $.ajax({ url: URLS.load, data: { next_index: state.next }, dataType: 'json', cache: false })
+    .done(function (answer) {
+      $('#rn-rows').append(answer.html);
+      state.next = answer.next_index;
+      $('#rn-more').toggleClass('is-hidden', answer.done);
+      $('#rn-empty').toggleClass('is-hidden', $('#rn-rows').children().length > 0 || !answer.done);
+    })
+    .fail(function () {
+      showNotification(T.loadFailed, 'is-danger');
+      $('#rn-more').removeClass('is-hidden');
+    })
+    .always(function () {
+      state.loading = false;
+      $('#rn-loading').addClass('is-hidden');
+    });
+}
 
-		/* Nome e Corrigido empilhados na mesma coluna (span no grid) */
-		.songs-table td.col-old-name,
-		.songs-table td.col-new-name {
-			grid-column: 2 / span 1;
-			padding: 0px;
-		}
+// A row's state follows its box: blank is "no suggestion", anything but the suggestion is an edit.
+function refreshRow($row) {
+  var value = $.trim($row.find('.rn-name').val());
+  $row.toggleClass('is-none', value === '');
+  $row.toggleClass('is-edited', value !== '' && value !== $row.attr('data-suggestion'));
+  $row.find('.rn-accept').prop('disabled', value === '');
+}
 
-		/* Ações na última coluna alinhado */
-		.songs-table td.col-btn {
-			grid-column: 3;
-			align-self: center;
-			justify-self: end;
-			padding: 0px;
-		}
-	}
-	.vertical-align-middle {
-		vertical-align: middle !important;
-	}
-	.new-name {
-		height: 2rem;
-	}
-	.success-border {
-		border: 2px solid #2ba76f !important;
-	}
+// Rename one song to the name in its box; the row becomes its new name. Answers true or false.
+function renameRow($row) {
+  $row.find('.rn-accept').prop('disabled', true);
+  return $.post(URLS.rename, {
+    old_name: $row.attr('data-file'),
+    new_name: $.trim($row.find('.rn-name').val())
+  }).then(function (answer) {
+    if (answer.success) {
+      $row.removeClass('is-none is-edited').addClass('is-done').empty()
+        .append($('<span class="rn-final">').text(answer.name));
+      return true;
+    }
+    showNotification(answer.message, answer.categoryClass || 'is-danger');
+    refreshRow($row);
+    return false;
+  }, function () {
+    showNotification(T.renameFailed, 'is-danger');
+    refreshRow($row);
+    return false;
+  });
+}
 
-	@media screen and (min-width: 769px) {
-		.songs-table td.col-new-name {
-			width: 45%;
-		}
-	}
-</style>
+$(document).on('input', '.rn-name', function () {
+  refreshRow($(this).closest('.rn-row'));
+});
 
+$(document).on('click', '.rn-accept', function () {
+  renameRow($(this).closest('.rn-row'));
+});
+
+$(document).on('click', '#rn-more', loadMore);
+
+$(loadMore);
+})();
+</script>
 {% endblock %}
