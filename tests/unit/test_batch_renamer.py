@@ -548,3 +548,75 @@ def test_accepting_a_suggestion_renames_through_the_id_keeping_path(
     )
 
     k.song_manager.rename.assert_called_once_with(songs[0], "Artist - Song---abc123def45")
+
+
+@patch("pikaraoke.routes.admin.is_admin", return_value=True)
+@patch("pikaraoke.routes.batch_song_renamer.is_admin", return_value=True)
+def test_the_pinned_bar_holds_accept_all_that_turns_into_its_question_in_place(
+    _admin, _admin2, client
+):
+    body = client.get("/batch-song-renamer").get_data(as_text=True)
+
+    pin = body[body.index('<div class="pin-top"') : body.index('<div id="rn-rows">')]
+    assert pin.index('class="sr-toggle"') < pin.index('id="rn-all-ask"')
+    assert re.search(r'<button[^>]*id="rn-all-ask"[^>]* disabled>Nothing left to accept<', pin)
+    confirm = pin[pin.index('id="rn-all-confirm"') :]
+    assert 'class="rn-confirm is-hidden"' in pin
+    assert re.search(r'id="rn-all-yes" class="button is-primary"></button>', confirm)
+    assert re.search(r'id="rn-all-no" class="button is-outline">Cancel<', confirm)
+    for text in (
+        "Accept all {n} shown",
+        "Rename {n} songs to the names in their boxes?",
+        "Songs with an empty box are skipped.",
+        "Rename {n}",
+    ):
+        assert text in body
+
+
+@patch("pikaraoke.routes.admin.is_admin", return_value=True)
+@patch("pikaraoke.routes.batch_song_renamer.is_admin", return_value=True)
+def test_accept_all_counts_only_rows_with_a_name_in_their_box_and_skips_the_blank_ones(
+    _admin, _admin2, client
+):
+    script = client.get("/batch-song-renamer").get_data(as_text=True)
+
+    # rows with a box, of which the ready ones have a non-blank value; the rest are skipped
+    assert "return $('#rn-rows .rn-row').has('.rn-name');" in script
+    assert "$.trim($(this).find('.rn-name').val()) !== ''" in script
+    assert "var skipped = rowsWithBox().length - n;" in script
+    assert "(skipped ? ' ' + T.confirmSkipped : '')" in script
+    # recounted on every input, accept and load; disabled at zero or while the chain runs
+    for caller in ("function refreshRow(", "function loadMore(", "function renameRow("):
+        part = script[script.index(caller) :]
+        assert "recount();" in part[: part.index("\n}\n")]
+    assert "$('#rn-all-ask').prop('disabled', n === 0 || state.running)" in script
+    assert ".text(n ? fill(T.acceptAll, { n: n }) : T.nothingToAccept)" in script
+
+
+@patch("pikaraoke.routes.admin.is_admin", return_value=True)
+@patch("pikaraoke.routes.batch_song_renamer.is_admin", return_value=True)
+def test_accept_all_renames_one_row_at_a_time_in_page_order_and_stops_at_the_first_failure(
+    _admin, _admin2, client
+):
+    script = client.get("/batch-song-renamer").get_data(as_text=True)
+    chain = script[script.index("$(document).on('click', '#rn-all-yes'") :]
+    chain = chain[: chain.index("// Rename one song to the name")]
+
+    # the rows are taken in page order, and the next post starts only when the last one answered
+    assert "var rows = readyRows().toArray();" in chain
+    assert "renameRow($(rows.shift())).then(function (ok) {" in chain
+    assert "if (ok) next(); else setRunning(false);" in chain
+    assert chain.count("renameRow(") == 1  # a single chain, nothing posts in parallel
+    assert "$.each" not in chain and "forEach" not in chain and ".map(" not in chain
+    # buttons, boxes and the load button stand still from the click to the end
+    assert chain.index("setRunning(true)") < chain.index("renameRow(")
+    assert "if (!rows.length) return setRunning(false);" in chain
+    running = script[script.index("function setRunning(") : script.index("// One rename at a time")]
+    assert "$('.rn-name').prop('readonly', on)" in running
+    assert "$('#rn-more').prop('disabled', on)" in running
+    assert "if (on) $('.rn-accept').prop('disabled', true);" in running
+    # a failed post shows the server's message as a notice, and a success turns the row name-only
+    renamed = script[script.index("function renameRow(") : script.index("$(document).on('input'")]
+    assert "showNotification(answer.message, answer.categoryClass || 'is-danger')" in renamed
+    assert "return false;" in renamed and "return true;" in renamed
+    assert "library-pages.js" in script and "var fill = libraryPages.fill;" in script
