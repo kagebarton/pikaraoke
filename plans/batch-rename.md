@@ -147,12 +147,211 @@ Nothing lands on `dev` yet: Ken's UI items (Phase 6) come first, and the whole b
 
 ### Phase 6: page usability (Ken's list from GATE A; landing waits for it)
 
-Not yet designed: ask Ken before planning the commits. This is the last phase: when its commits
-are done and Ken has used the page, the branch lands (see Checkpoints).
+Designed by Opus 5.5 with Ken on 2026-12-04; executed by Sonnet 5.5. This is the last phase: when
+its commits are done and Ken has used the pages (GATE B), the branch lands (see Checkpoints).
 
-- The page shows 100 songs at a time.
-- An "Accept all" button.
-- Is the number column needed? Long titles get cut off because of it.
+Ken's three GATE A items, and what answers them: 100 songs at a time (commit 12); an "Accept all"
+button (commit 13); the number column cut long titles off, so it goes (commit 12).
+
+**Mockups.** The Phone UI reference canvas (https://claude.ai/artifact/RLxbcwiEeprw1MfaspcMkL),
+boards `ProcToolsFiles` (Library tools with the pills) and `RenameSongs` (the renamer); each has a
+blue note beside it. Read both boards and notes before commit 7 (artifact tools: `read_file` with
+slug `c524b8e6-c9ec-42ea-bb1d-20a7a3dd6489`, paths `project/ProcToolsFiles.dc.html`,
+`project/RenameSongs.dc.html`, `project/canvas.json` for the notes). The boards use the palette's
+literal hex values; the pages use the theme variables and `phone-rows.css` classes already on
+Processing and Browse. Where a board and this section differ, this section wins.
+
+**Ken's rulings (2026-12-04), not to reopen:**
+
+- Pills, not collapsible section headers. Songs is selected when the tab opens.
+- By lyric source stays as it is (seven rows), not folded into one row.
+- The renamer's accept button is a check icon only, so the name box gets the width.
+- A renamed or already-in-style row shows just its name: no "Renamed" / "In style" tag.
+
+**Correction to the agreed list:** the "Library sync removed nothing" notice was to link to the
+Files pill. After commit 9 that notice is shown on the Files pill itself (the page that started the
+sync), so no link is needed; the renamer's back link is the only deep link.
+
+**Rules for every commit in this phase:**
+
+- Markup and styles follow the existing Processing page (`templates/processing.html`): shared row
+  and slot styles from `static/phone-rows.css`, theme variables, the `.pr-btn` grey buttons, the
+  in-place confirm pattern of `#pr-run-confirm`. New styles go in the page's own `<style>` block,
+  named `pr-...` (Processing) or `rn-...` (renamer).
+- Every new user-facing string is marked for translation with a `{# MSG: ... #}` comment, as the
+  pages do now. Catalogs are regenerated once, in commit 13.
+- Delete what a commit replaces (old markup, scripts, styles, strings, routes and tests that lose
+  their only user). Never comment code out.
+- Tests: the page tests parse the rendered template (`tests/unit/test_processing_page.py`,
+  `test_files_routes.py`, `test_batch_renamer.py`); script behaviour is checked by asserting the
+  script holds the handler and strings, as those files already do. Server changes use a real
+  `EventSystem`.
+- Screenshots: no `ui-check` skill on this box. The stand-in Playwright harness for Processing is
+  in the main checkout at `.claude/ui-check/processing_phone/`; extend it for the pills, the Files
+  pill and the renamer, run it at 390 px wide after commits 9 and 12, and look at the shots before
+  calling the commit done. Not a blocker if the app can't start; say so in the log.
+
+#### Commit 7: `feat(processing): Library tools splits into Songs, Files and Regenerate pills`
+
+- `templates/processing.html`, pinned bar (`#pr-pin`): a second chip group, `.pr-pills`, shown only
+  on the Library tools tab, in the place and style of the Jobs chips (`.pr-chip`; the Jobs chips
+  stay hidden on tools as now). Three buttons with `aria-pressed`: Songs, Files, Regenerate. No
+  counts on them.
+- `#pr-tools` content in three containers, one per pill:
+  - Songs: the Library section (header and info tip unchanged) and By lyric source.
+  - Files: only its header "Library files" in this commit; commits 8 and 9 fill it.
+  - Regenerate: the Regenerate section (banner, run cards) and Add playlist.
+  - The first section header in each pill gets `.is-first` (no top margin).
+- Script: `state.pill` (`'songs'` by default). `showPill(name)` sets `aria-pressed`, shows one
+  container, calls `closeLists()`. The hash names the pill: `#tools` and `#tools-songs` give Songs,
+  `#tools-files` Files, `#tools-regen` Regenerate; `showTab` keeps writing `#tools` plus the pill
+  suffix through `history.replaceState`, as it writes `#tools` now. `firstTab` parsing accepts the
+  suffix; anything unknown falls back to Jobs / Songs as now.
+- Opening the tools tab keeps loading counts and the run once (`loadOverview`, `loadRun`), not per
+  pill.
+- Tests: the pills exist only for an admin, are inside the pinned bar, Songs is pressed by default;
+  each section sits in its pill's container; the script reads `tools-files` and `tools-regen` from
+  the hash (extend `test_the_tab_is_read_from_the_url_before_the_spa_drops_the_hash`).
+
+#### Commit 8: `feat(processing): the batch renamer opens from Library tools, not Browse`
+
+- Files pill, first row: a link row to `batch_song_renamer.browse`, class `no-spa` not needed (the
+  SPA already excludes `/batch-song-renamer`, `static/spa-navigation.js`). Layout as the board:
+  the 60 px slot holds a pencil icon (`icon-edit`, the icon Browse's link used) on the dark slot
+  background, title "Rename songs", sub "Suggests names in the library's style", a right-pointing
+  chevron in the 40 px grey button style (decorative inside the link; the link's accessible name is
+  its text).
+- `templates/files.html`: delete the `.bp-batch` link and its two CSS rules. Update
+  `test_files_routes.py` (the guest test's "Edit all songs" assertion goes; add that an admin's
+  Browse has no link to the renamer). Drop `batch_song_renamer.browse` from that file's stub list
+  if nothing else in it needs it.
+- Tests: an admin's Files pill links to the renamer.
+
+#### Commit 9: `feat(processing): Sync now and Force sync move from Info to Library tools`
+
+- Files pill, under the rename row, two cards in the Regenerate card style (`.pr-run`):
+  - "Sync now", sub "Picks up songs added, moved or renamed outside the app", grey filled button
+    "Sync" (`#pr-sync`).
+  - "Force sync", sub "Also removes songs whose file is gone", red outline button "Preview"
+    (`#pr-force`, same look as Reset all's button). Its confirmation opens inside the card, as
+    `#pr-run-confirm` does: "%(missing)s of %(total)s songs have no file. Remove them from the
+    library?", where `total` is the preview's `on_disk + missing`, with a red filled "Remove
+    %(n)s" and an outline "Keep them". Keep them closes it; Remove posts.
+- Move the script from `templates/info.html` into Processing's script, keeping its behaviour:
+  `syncProblems`, `syncRequestFailed`, Sync calling `admin.sync_library`, Force sync fetching
+  `admin.sync_library_preview` (missing 0: info notice; on_disk 0: the empty_disk notice; else the
+  in-card confirm instead of `confirm()`), the POST to `admin.force_sync_library` with its
+  `already_syncing` notice, and the `sync_started` / `sync_finished` socket handlers (detach with
+  `off` before `on`, as the page does for `pipeline_updated`). Both buttons are disabled from
+  `sync_started` to `sync_finished`; Sync shows the loading state. On `sync_finished` also call
+  `loadOverview()` so the counts are fresh.
+- Keep the existing msgids where the text is unchanged (the notices, the request-failed line), so
+  their catalog entries carry over. The `confirm()` text and the two help lines are replaced by the
+  card subs and the in-card question.
+- `templates/info.html`: delete the Song Library `<h1>`, its card and the whole sync / library
+  stats script. `routes/admin.py`: delete `library_stats` (its only callers were Info's) and its
+  tests if any. `sync_library`, `sync_library_preview`, `force_sync_library` stay.
+- Tests: Info has no sync buttons; the Files pill has both cards and the in-card confirm markup;
+  the script holds the three endpoints, the socket handlers and the problem strings; the confirm is
+  not `confirm(`.
+
+#### Commit 10: `feat(library): a finished sync tells the page what it changed`
+
+- `sync_finished` today carries only `problem`. Add the counts: `_background_sync` emits
+  `("sync_finished", problem, changes)` where `changes` is `{"added", "moved", "deleted"}` from the
+  `ScanResult` (None when the scan raised); `_send_sync_finished(problem, changes=None)` sends
+  `{"problem": ..., "changes": ...}`. Keep the emit inside the lock as now.
+- Files pill: a status line under the Sync now card (`#pr-sync-status`, 13 px, sub colour). On
+  `sync_started`: "Syncing…". On `sync_finished` with no problem: "Library sync: %(added)s added,
+  %(moved)s moved, %(removed)s removed", or "Library sync: nothing changed" when all are 0. With a
+  problem: the problem text, in the danger colour. The line stays until the next sync or a reload;
+  the toast notices stay too.
+- Tests (`test_karaoke_sync_sweep.py`, real `EventSystem`): a clean sync sends its counts, a halted
+  one sends the counts the halt left (deletes 0), a failed scan sends `changes` None; the socket
+  payload has both keys. Page test: the status line and its strings exist.
+
+#### Commit 11: `feat(processing): the stale list starts its own update`
+
+- When the opened "Behind current version" list (`data-list="behind"`) has rows, append after them
+  a full-width grey button "Update these %(n)s" with class `pr-run-open` and `data-mode="stale"`,
+  so the existing handler opens the same run as Regenerate's Update stale songs. Built in
+  `openList` for `name === 'behind'` only; the click is inside `.pr-songs`, which the row toggle
+  already ignores.
+- Tests: the script builds the button for the behind list only, with mode `stale`.
+
+#### Commit 12: `feat(renamer): the renamer in the phone row style, 100 songs at a time`
+
+Page, `templates/batch-song-renamer.html` (rewrite):
+
+- Above the title, a back link "Library tools" with a left chevron to
+  `url_for('processing.processing') + '#tools-files'`. Check in the running app that the hash
+  survives the SPA (Processing reads it before the SPA drops it); if it doesn't, add `no-spa` to the
+  link.
+- Title "Rename songs" (replaces "Batch Song Renamer" in the template and the route's `title`).
+- Pinned bar (`.pin-top`): the To rename / All songs toggle in Browse's `.bp-toggle` look (links
+  with `aria-current`, as Browse's sort toggle), then the Accept all slot (commit 13 fills it).
+- Rows (`#rn-rows`): one per song, alternating backgrounds as `.sr-row` does. Each row: the current
+  name (untidied, ID removed: today's `song.name`) in 13 px sub colour, wrapping; under it either
+  - the name box (`input.rn-name`, dark background, 44 px, 15 px bold) and a 44 x 44 grey check
+    button (`button.rn-accept`, `aria-label` "Accept new name", the `icon-ok` icon), or
+  - for a song whose name already matches its suggestion, just the name, 15 px bold, no box.
+- Box states, set by the server on load and by the script on input (a class on the row):
+  - suggestion: grey border;
+  - hand edit (value differs from `data-suggestion`): amber border and the line "Your edit, not the
+    suggestion" under the box;
+  - no suggestion: empty box with placeholder "Type a new name", amber border, the line "No
+    suggestion: type a name to rename it", check disabled until the box holds a non-blank name.
+    The old `N/A` value goes.
+- After a successful accept, the row becomes the name-only form showing the new name (from the
+  server's `new_file_name`, ID removed via the same `filename_from_path` the route uses, or the
+  submitted name if that is simpler to get right). Errors show the server's message as a notice, as
+  now.
+- Both views end with a full-width outline button: All songs "Load the next 100", To rename "Look
+  for more to rename". Hidden when nothing is left.
+- Delete: the "compared online / internet connection" paragraph, the "Showing all songs |" text
+  links, the table CSS and its Portuguese comments, `alert()` error handling (use
+  `showNotification`), and the misspelt `fecthSongs`/`fecthMoreSongs`.
+
+Route, `routes/batch_song_renamer.py`:
+
+- `RESULTS_PER_PAGE = 100`.
+- Replace the three inline template strings with one row partial, `templates/rename_rows.html`
+  (rendered with `render_template`), used by both endpoints. No number column, no `skip`.
+- All songs pages by "load more" like To rename: `get_all_songs` takes the start index and returns
+  `{"html", "next_index", "done"}`; To rename returns the same keys (its `song_index` cursor becomes
+  `next_index`). Drop the numbered pagination and `flask_paginate`'s import; remove
+  `flask-paginate` from `pyproject.toml` and `requirements.txt` if nothing else imports it (nothing
+  did on 2026-12-04).
+- Known and accepted: the song list is sorted by path, so a rename between two loads can shift the
+  next load by a row. One admin; a reload fixes it. Don't fix; no open-issues entry.
+- Tests (`test_batch_renamer.py`): rows render with the box and check for a differing name, the
+  name-only form for a match, the empty amber box for no suggestion; no number column; a load
+  returns at most 100 rows and the right `next_index` / `done` for both views; the page has the back
+  link to `#tools-files` and no "online" text. Keep the existing suggestion and rename tests passing.
+
+#### Commit 13: `feat(renamer): Accept all renames every shown song in turn`
+
+- Pinned bar: "Accept all %(n)s shown" (grey filled, full width), `n` = rows that still have a box
+  with a non-blank value; disabled at 0 ("Nothing left to accept"). Recount on every input, accept
+  and load.
+- Click: the bar shows an in-place confirm, "Rename %(n)s songs to the names in their boxes?",
+  plus " Songs with an empty box are skipped." when any are, with "Rename %(n)s" (primary) and
+  "Cancel".
+- Rename: posts each row's box value to `batch_song_renamer.rename_song` one at a time, in page
+  order (never in parallel: each rename moves files and updates the database). Each success turns
+  its row name-only. On the first failure, stop, show that row's server message as a notice, and
+  leave the rest as they are. Buttons stay disabled while it runs.
+- Tests: the script holds the sequential chain (a single in-flight post), the skip rule and the
+  stop-on-failure path; the confirm strings exist.
+
+#### Commit 14: `i18n: regenerate translation catalogs for Phase 6`
+
+`pybabel extract` / `update`, the pre-commit whitespace fix, `compile_translations.py`, as row 3s5
+did. Log the count of new and obsolete msgids.
+
+**GATE B (Ken):** Ken uses Library tools (all three pills, a sync, a Force sync preview) and renames
+songs with the renamer, including Accept all. His findings become Phase 6 fixes; then the branch
+lands.
 
 ## 4. Naming rules (ratified by Ken, 2026-12-01)
 
@@ -257,6 +456,15 @@ row's own file, or the expected answer leaks in.
   - hints never leak a remake's year;
   - no dead Last.fm code is left.
 - Commits 1, 2 and 4: Self-Review covers them.
+- **Review due** after commit 13 (the sync move, the new `sync_finished` payload and the renamer's
+  Accept all chain), over commits 7-13, with three finder angles:
+  - the moved sync keeps every behaviour Info had: buttons disabled from start to finish, every
+    problem key shown, Force sync posts only after the in-card confirm;
+  - Accept all renames only rows with a non-blank box, one at a time, and stops at the first
+    failure with the rows after it untouched;
+  - nothing the phase replaced is left: Info's card and script, `library_stats`, Browse's link,
+    the renamer's table, pagination and Last.fm text.
+  Commits 7, 8, 11 and 14: Self-Review covers them.
 - Landing on `dev` (after Phase 6, not after GATE A): copy commits 1-6, Phase 6's commits and every
   review fix (rows 3s1-3s7, 6r1, 6r2, and any Phase 6 fixes) in order with their messages; this plan
   stays on the branch.
