@@ -64,6 +64,10 @@ class SongList:
         self._sort_key = sort_key or (lambda f: browse_key(os.path.basename(f)))
         self._lock = threading.Lock()
 
+    def sort_key(self, song_path: str) -> str:
+        """Where ``song_path`` sorts in this list, so a reader can carry on past a song by name."""
+        return self._sort_key(song_path)
+
     def _invalidate_cache(self) -> None:
         """Mark the sorted cache as stale."""
         self._sorted_cache = None

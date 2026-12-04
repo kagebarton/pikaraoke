@@ -9,16 +9,14 @@
   .pr-muted { color: var(--dark-text-muted); font-size: 13px; }
   .pr-warn { color: var(--dark-warning); }
 
-  /* The pinned toggle and chips: second copies of Browse's .bp-toggle and .bp-letter values (a
-     third user extracts them). On Library tools only the toggle stays, with no gap under it. */
-  .pr-toggle { display: flex; gap: 4px; padding: 4px; margin: 0 20px 12px; border-radius: 10px; background: var(--dark-bg-secondary); }
-  .pr-toggle button { flex: 1; height: 40px; border: 0; border-radius: 7px; background: transparent; color: var(--dark-text-light); font: inherit; font-size: 15px; cursor: pointer; }
-  .pr-toggle button[aria-pressed="true"] { background: var(--dark-primary); color: var(--dark-text-primary); font-weight: 700; }
-  .pin-top.is-tools .pr-toggle { margin-bottom: 0; }
-  .pin-top.is-tools .pr-chips { display: none; }
-  .pr-chips { display: flex; flex-wrap: wrap; gap: 4px; padding: 0 20px; }
-  .pr-chip { flex: 1 1 auto; height: 44px; padding: 0 8px; border: 0; border-radius: 22px; background: var(--dark-bg-secondary); color: var(--dark-text-primary); font: inherit; font-size: 14px; font-weight: 700; white-space: nowrap; cursor: pointer; }
-  .pr-chip[aria-pressed="true"] { background: var(--dark-primary); }
+  /* The pinned chips: a second copy of Browse's .bp-letter values (a third user extracts them).
+     The Jobs filter chips and the Library tools pills take the same place under the toggle, one
+     group shown per tab. */
+  .pr-chips, .pr-pills { display: flex; flex-wrap: wrap; gap: 4px; padding: 0 20px; }
+  .pr-pills, .pin-top.is-tools .pr-chips { display: none; }
+  .pin-top.is-tools .pr-pills { display: flex; }
+  .pr-chip, .pr-pill { flex: 1 1 auto; height: 44px; padding: 0 8px; border: 0; border-radius: 22px; background: var(--dark-bg-secondary); color: var(--dark-text-primary); font: inherit; font-size: 14px; font-weight: 700; white-space: nowrap; cursor: pointer; }
+  .pr-chip[aria-pressed="true"], .pr-pill[aria-pressed="true"] { background: var(--dark-primary); }
 
   /* A job row: a colour strip, then the body. The strip is the state in colour; line 3 says it in
      words. */
@@ -75,7 +73,7 @@
   .pr-step.is-current { font-weight: 700; color: var(--dark-text-primary); }
   .pr-step.is-current::before { background: var(--dark-info); }
 
-  /* Library tools: a header, then rows. A list is a row with its count in the slot; opened, it
+  /* Library tools: one pane per pill, each a header, then rows. A list is a row with its count in the slot; opened, it
      takes the frame an opened job takes and holds its songs. A count is dashed only when there is
      something to look at (the script sets .is-bad / .is-warn above 0). */
   .pr-sec { display: flex; align-items: center; gap: 2px; margin: 24px 0 8px; font-size: 13px; color: var(--dark-text-sub); }
@@ -91,11 +89,20 @@
   .pr-song-sub { font-size: 12px; line-height: 1.3; color: var(--dark-text-sub); }
   .pr-repair { flex: none; display: inline-flex; align-items: center; height: 40px; padding: 0 12px; border: 1px solid var(--dark-border); border-radius: 6px; font-size: 14px; font-weight: 700; color: var(--dark-text-light); }
   .pr-songs-note { display: flex; align-items: center; min-height: 44px; }
+  .pr-songs .pr-run-open { width: 100%; margin-top: 12px; }
+
+  /* Files: a run card that is a link to another page; its button label is a decoration, the link's name is its text. */
+  .pr-go { margin-bottom: 8px; color: var(--dark-text-primary); }
 
   /* Regenerate: a card per run; the open-run banner and Add playlist share the box. */
   .pr-runs { display: flex; flex-direction: column; gap: 8px; }
   .pr-run { display: flex; align-items: center; gap: 12px; padding: 10px 12px; border-radius: 8px; background: var(--dark-bg-secondary); }
   .pr-run .pr-btn { flex: none; gap: 6px; padding: 0 16px; font-size: 15px; }
+  .pr-run.is-stacked { flex-direction: column; align-items: stretch; gap: 10px; }
+  .pr-run-line { display: flex; align-items: center; gap: 12px; }
+  .pr-run.is-stacked .pr-confirm { padding-top: 10px; border-top: 1px solid var(--dark-bg-tertiary); font-size: 15px; font-weight: 700; line-height: 1.3; }
+  .pr-sync-status { margin: 0; font-size: 13px; line-height: 1.3; color: var(--dark-text-sub); }
+  .pr-sync-status.is-bad { color: var(--dark-danger-text); }
   .pr-box { display: flex; flex-direction: column; gap: 10px; padding: 12px; border-radius: 8px; background: var(--dark-bg-secondary); }
   .pr-box label { font-size: 15px; color: var(--dark-text-light); }
   .pr-box .input { height: 44px; background-color: var(--dark-bg-primary); }
@@ -110,7 +117,7 @@
 <div id="pr-root">
   {% if admin %}
   <div class="pin-top" id="pr-pin">
-    <div class="pr-toggle" role="group" aria-label="{# MSG: Screen-reader name of the Jobs / Library tools switch on the Processing page. #}{% trans %}View{% endtrans %}">
+    <div class="sr-toggle" role="group" aria-label="{# MSG: Screen-reader name of the Jobs / Library tools switch on the Processing page. #}{% trans %}View{% endtrans %}">
       <button type="button" data-tab="jobs" aria-pressed="true">{% trans %}Jobs{% endtrans %}</button>
       <button type="button" data-tab="tools" aria-pressed="false">{% trans %}Library tools{% endtrans %}</button>
     </div>
@@ -119,6 +126,11 @@
       <button type="button" class="pr-chip" data-filter="active" aria-pressed="false">{% trans %}Active{% endtrans %} <span class="pr-chip-n">0</span></button>
       <button type="button" class="pr-chip" data-filter="attention" aria-pressed="false">{% trans %}Attention{% endtrans %} <span class="pr-chip-n">0</span></button>
       <button type="button" class="pr-chip" data-filter="finished" aria-pressed="false">{% trans %}Finished{% endtrans %} <span class="pr-chip-n">0</span></button>
+    </div>
+    <div class="pr-pills" role="group" aria-label="{# MSG: Screen-reader name of the Songs / Files / Regenerate switch on Library tools. #}{% trans %}Library tools section{% endtrans %}">
+      <button type="button" class="pr-pill" data-pill="songs" aria-pressed="true">{% trans %}Songs{% endtrans %}</button>
+      <button type="button" class="pr-pill" data-pill="files" aria-pressed="false">{% trans %}Files{% endtrans %}</button>
+      <button type="button" class="pr-pill" data-pill="regen" aria-pressed="false">{% trans %}Regenerate{% endtrans %}</button>
     </div>
   </div>
 
@@ -144,6 +156,7 @@
     </div>
     {%- endmacro %}
 
+    <div class="pr-pane" data-pill="songs">
     <div class="pr-sec is-first"><span>{% trans %}Library{% endtrans %}</span> {% call info_tip() %}
       <span class="info-tip-line">{% trans share=poor_share %}Looks poor: {{ share }}% or more of the song's lines were guessed.{% endtrans %}</span>
       <span class="info-tip-line">{% trans %}No lyrics: the words come from what the singer is heard singing.{% endtrans %}</span>
@@ -168,8 +181,38 @@
       {{ tool_row('custom', lyric_sources['custom'], _('Joint')) }}
       {{ tool_row('no_timed_source', _('No timed source'), _('Nothing to align to'), 'warn') }}
     </div>
+    </div>
 
-    <div class="pr-sec"><span>{% trans %}Regenerate{% endtrans %}</span> {% call info_tip() %}{% trans %}Regen jobs wait behind new downloads. Each song's lyric files are backed up first.{% endtrans %}{% endcall %}</div>
+    <div class="pr-pane is-hidden" data-pill="files">
+    <div class="pr-sec is-first"><span>{% trans %}Library files{% endtrans %}</span></div>
+    <a class="pr-run pr-go" href="{{ url_for('batch_song_renamer.browse') }}">
+      <span class="sr-main"><span class="sr-title">{# MSG: Library tools, Files: the row that opens the batch song renamer. #}{% trans %}Rename songs{% endtrans %}</span><span class="sr-sub">{% trans %}Suggests names in the library's style{% endtrans %}</span></span>
+      <span class="button pr-btn" aria-hidden="true">{# MSG: Library tools, Files: label on the button of the row that opens the batch song renamer. #}{% trans %}Open{% endtrans %}</span>
+    </a>
+    <div class="pr-runs">
+      <div class="pr-run">
+        <span class="sr-main"><span class="sr-title">{% trans %}Sync now{% endtrans %}</span><span class="sr-sub">{% trans %}Picks up songs added, moved or renamed outside the app{% endtrans %}</span></span>
+        <button type="button" id="pr-sync" class="button pr-btn">{% trans %}Sync{% endtrans %}</button>
+      </div>
+      <p id="pr-sync-status" class="pr-sync-status is-hidden" role="status"></p>
+      <div class="pr-run is-stacked">
+        <div class="pr-run-line">
+          <span class="sr-main"><span class="sr-title">{% trans %}Force sync{% endtrans %}</span><span class="sr-sub">{% trans %}Also removes songs whose file is gone{% endtrans %}</span></span>
+          <button type="button" id="pr-force" class="button pr-btn is-delete">{% trans %}Preview{% endtrans %}</button>
+        </div>
+        <div id="pr-force-confirm" class="pr-confirm is-hidden">
+          <span id="pr-force-text"></span>
+          <div class="pr-buttons">
+            <button type="button" id="pr-force-yes" class="button pr-btn is-danger"></button>
+            <button type="button" id="pr-force-no" class="button pr-btn is-outline">{% trans %}Keep them{% endtrans %}</button>
+          </div>
+        </div>
+      </div>
+    </div>
+    </div>
+
+    <div class="pr-pane is-hidden" data-pill="regen">
+    <div class="pr-sec is-first"><span>{% trans %}Regenerate{% endtrans %}</span> {% call info_tip() %}{% trans %}Regen jobs wait behind new downloads. Each song's lyric files are backed up first.{% endtrans %}{% endcall %}</div>
     <div id="pr-run-banner" class="pr-box is-hidden">
       <b id="pr-run-text"></b>
       <div id="pr-run-buttons" class="pr-buttons">
@@ -205,6 +248,7 @@
       <input id="pr-playlist-url" class="input" type="url" autocomplete="off" placeholder="https://www.youtube.com/playlist?list=…">
       <button type="button" id="pr-playlist-check" class="button pr-btn is-fullwidth" disabled>{% trans %}Check playlist{% endtrans %}</button>
     </div>
+    </div>
   </div>
   {% else %}
   <p class="pr-muted">{% trans %}This page is for the host. Your songs show on Queue while they are prepared.{% endtrans %}</p>
@@ -219,7 +263,8 @@
 (function () {
 'use strict';
 
-// The tab the URL names (#tools): the SPA's init drops the hash before the page is ready.
+// The tab and pill the URL names (#tools-files): the SPA's init drops the hash before the page is
+// ready.
 var firstTab = window.location.hash.replace('#', '');
 
 var LOCALE = {{ locale | tojson }};
@@ -309,7 +354,35 @@ var T = {
   toolsFailed: {{ _("Couldn't load Library tools.") | tojson }},
   listLoading: {{ _('Loading…') | tojson }},
   listEmpty: {{ _('No songs in this list.') | tojson }},
-  listFailed: {{ _("Couldn't load this list.") | tojson }}
+  {# MSG: Button under the list of songs on an older version; it opens the Update stale songs run. The count is filled in by the page. #}
+  updateThese: {{ _('Update these %(n)s', n='{n}') | tojson }},
+  listFailed: {{ _("Couldn't load this list.") | tojson }},
+  // What a sync that removed nothing says, by the problem key sync_finished sends.
+  syncProblems: {
+    {# MSG: Notice when a library sync removed nothing because more than half the songs are missing. #}
+    breaker: {{ _('Library sync removed nothing: more than half the songs are missing. Check your song folder, then click Sync Now, or Force Sync if the songs were renamed or deleted on purpose.') | tojson }},
+    {# MSG: Notice when a library sync or Force Sync finds no songs at all in the song folder. #}
+    empty_disk: {{ _('No songs were found in the song folder. Check the folder setting, or add a song if the folder is new.') | tojson }},
+    {# MSG: Notice when a library sync stopped with an error. #}
+    failed: {{ _('Library sync failed. Check the log.') | tojson }}
+  },
+  {# MSG: Notice when the server rejects or never answers a Sync Now or Force Sync request. #}
+  syncRequestFailed: {{ _('The server did not accept the sync request. Reload the page and try again.') | tojson }},
+  {# MSG: Notice when Force Sync has nothing to remove. #}
+  syncNothingMissing: {{ _('No library entries are missing their files.') | tojson }},
+  {# MSG: Notice when Force Sync is clicked while another library sync is still running. #}
+  forceAlreadySyncing: {{ _('A library sync is already running, so Force Sync did not run. Try again when it finishes.') | tojson }},
+  syncComplete: {{ _('Library sync complete') | tojson }},
+  {# MSG: Status line under Sync now while a library sync runs. #}
+  syncRunning: {{ _('Syncing…') | tojson }},
+  {# MSG: Status line under Sync now after a sync that changed the library; the counts are filled in by the page. #}
+  syncChanged: {{ _('Library sync: %(added)s added, %(moved)s moved, %(removed)s removed', added='{added}', moved='{moved}', removed='{removed}') | tojson }},
+  {# MSG: Status line under Sync now after a sync that found nothing to change. #}
+  syncUnchanged: {{ _('Library sync: nothing changed') | tojson }},
+  {# MSG: Question in the Force sync card; the counts are filled in by the page. #}
+  forceAsk: {{ _('%(missing)s of %(total)s songs have no file. Remove them from the library?', missing='{missing}', total='{total}') | tojson }},
+  {# MSG: Button that removes the songs whose files are gone; the count is filled in by the page. #}
+  forceRemove: {{ _('Remove %(n)s', n='{n}') | tojson }}
 };
 
 // Which of the three steps (Download 0, Vocals 1, Lyrics 2) each pipeline phase belongs to.
@@ -327,6 +400,9 @@ var URLS = {
   runPage: {{ url_for('library.run_preview') | tojson }},
   runStatus: {{ url_for('library.run_status') | tojson }},
   runDiscard: {{ url_for('library.run_discard') | tojson }},
+  sync: {{ url_for('admin.sync_library') | tojson }},
+  syncPreview: {{ url_for('admin.sync_library_preview') | tojson }},
+  forceSync: {{ url_for('admin.force_sync_library') | tojson }},
   clearFinished: {{ url_for('processing.clear_finished') | tojson }},
   retrySong: {{ url_for('processing.retry_song') | tojson }},
   picks: {{ url_for('library.picks_page') | tojson }},
@@ -345,6 +421,8 @@ clearTimeout(page.poll);
 clearTimeout(page.soon);
 clearInterval(page.tick);
 
+var PILLS = ['songs', 'files', 'regen'];
+
 var state = {
   items: [],       // tracker rows, in the server's display order
   attention: [],   // songs the database says never finished
@@ -354,6 +432,7 @@ var state = {
   nowBase: null,   // {s, at}: elapsed seconds of the running job when last fetched
   run: null,       // the open bulk run, from the server, or null
   discarding: false, // the run's in-place discard confirm is showing
+  pill: 'songs',   // the Library tools section showing: songs, files or regen
   openList: null,  // the open Library tools list, or null
   listSeq: 0       // bumped on every list open and close; a stale answer is dropped
 };
@@ -742,7 +821,7 @@ function loadOverview() {
       $slot.toggleClass('is-' + $slot.attr('data-tone'), n > 0);
     });
     // A run needs songs: its Preview button waits for the count.
-    $('.pr-run-open').each(function () {
+    $('#pr-run-card .pr-run-open').each(function () {
       $(this).prop('disabled', !counts[$(this).find('[data-count]').attr('data-count')]);
     });
   }).fail(function (xhr) {
@@ -789,6 +868,11 @@ function openList(name) {
       return;
     }
     answer.rows.forEach(function (row) { box.append(songRow(row, name)); });
+    // The stale list can start the run that brings these songs up to date, while none is open.
+    if (name === 'behind') {
+      box.append(libraryPages.el('button', 'button pr-btn pr-run-open', fill(T.updateThese, { n: answer.rows.length }))
+        .attr({ type: 'button', 'data-mode': 'stale' }).toggleClass('is-hidden', !!state.run));
+    }
   }).fail(function (xhr) {
     if (seq !== state.listSeq) return;
     box.empty().append(libraryPages.el('p', 'sr-reason pr-songs-note', libraryPages.errorOf(xhr, T.listFailed)));
@@ -798,6 +882,7 @@ function openList(name) {
 function renderRun() {
   var run = state.run;
   $('#pr-run-card').toggleClass('is-hidden', !!run);
+  $('.pr-songs .pr-run-open').toggleClass('is-hidden', !!run);
   $('#pr-run-banner').toggleClass('is-hidden', !run);
   if (!run) return;
   var vars = { mode: T.runNames[run.mode], k: run.picked, n: run.to_pick };
@@ -914,6 +999,65 @@ $(document).on('click.processing', '.pr-run-open', function () {
   });
 });
 
+// Sync now and Force sync: both are off from the click, or the server's sync_started, to its
+// sync_finished, so a second scan can't be asked for.
+function lockSync(locked, loading) {
+  $('#pr-sync, #pr-force').prop('disabled', locked);
+  $('#pr-sync').toggleClass('is-loading', !!loading);
+}
+
+// The line under Sync now: what the last sync did, until the next one or a reload.
+function setSyncStatus(text, bad) {
+  $('#pr-sync-status').text(text).toggleClass('is-bad', !!bad).removeClass('is-hidden');
+}
+
+function syncRequestFailed() {
+  lockSync(false);
+  $('#pr-force-confirm').addClass('is-hidden');
+  showNotification(T.syncRequestFailed, 'is-danger');
+}
+
+$(document).on('click.processing', '#pr-sync', function () {
+  lockSync(true, true); // sync_finished turns it back on
+  fetchJson(URLS.sync).fail(syncRequestFailed);
+});
+
+// The library's entries before the sync: on disk counts new files the library hasn't taken in.
+function libraryCount(preview) {
+  return preview.on_disk - preview.new + preview.missing;
+}
+
+// Force sync shows what the scan would remove and asks inside the card before it removes it.
+$(document).on('click.processing', '#pr-force', function () {
+  lockSync(true);
+  fetchJson(URLS.syncPreview).done(function (preview) {
+    if (preview.missing === 0) {
+      lockSync(false);
+      showNotification(T.syncNothingMissing, 'is-info');
+    } else if (preview.on_disk === 0) {
+      lockSync(false);
+      showNotification(T.syncProblems.empty_disk, 'is-danger');
+    } else {
+      $('#pr-force-text').text(fill(T.forceAsk, { missing: preview.missing, total: libraryCount(preview) }));
+      $('#pr-force-yes').text(fill(T.forceRemove, { n: preview.missing }));
+      $('#pr-force-confirm').removeClass('is-hidden');
+    }
+  }).fail(syncRequestFailed);
+});
+
+$(document).on('click.processing', '#pr-force-no', function () {
+  $('#pr-force-confirm').addClass('is-hidden');
+  lockSync(false);
+});
+
+$(document).on('click.processing', '#pr-force-yes', function () {
+  $('#pr-force-confirm').addClass('is-hidden');
+  // Stays off either way: sync_finished turns the buttons back on.
+  $.post(URLS.forceSync, function (answer) {
+    if (answer.status === 'already_syncing') showNotification(T.forceAlreadySyncing, 'is-warning');
+  }).fail(syncRequestFailed);
+});
+
 // The playlist page reads the link and says what adding it would do.
 function checkPlaylist() {
   var url = $.trim($('#pr-playlist-url').val());
@@ -954,24 +1098,49 @@ $(document).on('click.processing', '#pr-run-discard-yes', function () {
   });
 });
 
-$(document).on('click.processing', '.pr-toggle button', function () {
+$(document).on('click.processing', '.sr-toggle button', function () {
   showTab($(this).attr('data-tab'));
 });
 
-function showTab(name) {
-  if (name !== 'jobs' && name !== 'tools') name = 'jobs';
-  $('.pr-toggle button').each(function () {
+// The hash is a tab name, then for Library tools an optional pill: tools, tools-files. A name or
+// pill it doesn't know falls back to Jobs, or to the pill already showing.
+function showTab(hash) {
+  var parts = hash.split('-');
+  var name = parts[0] === 'tools' ? 'tools' : 'jobs';
+  if (name === 'tools' && PILLS.indexOf(parts[1]) !== -1) state.pill = parts[1];
+  $('.sr-toggle button').each(function () {
     $(this).attr('aria-pressed', String($(this).attr('data-tab') === name));
   });
   $('#pr-pin').toggleClass('is-tools', name === 'tools');
   $('#pr-jobs').toggleClass('is-hidden', name !== 'jobs');
   $('#pr-tools').toggleClass('is-hidden', name !== 'tools');
-  try { window.history.replaceState(window.history.state, '', '#' + name); } catch (err) {}
   if (name === 'tools') {
-    closeLists(); // a list shown again is fetched fresh, beside the fresh counts
+    showPill(state.pill);
     loadOverview();
     loadRun();
+  } else {
+    setHash(name);
   }
+}
+
+$(document).on('click.processing', '.pr-pill', function () {
+  showPill($(this).attr('data-pill'));
+});
+
+function showPill(name) {
+  state.pill = name;
+  $('.pr-pill').each(function () {
+    $(this).attr('aria-pressed', String($(this).attr('data-pill') === name));
+  });
+  $('.pr-pane').each(function () {
+    $(this).toggleClass('is-hidden', $(this).attr('data-pill') !== name);
+  });
+  closeLists(); // a list shown again is fetched fresh, beside the fresh counts
+  setHash('tools-' + name);
+}
+
+function setHash(hash) {
+  try { window.history.replaceState(window.history.state, '', '#' + hash); } catch (err) {}
 }
 
 page.tick = setInterval(function () {
@@ -987,6 +1156,29 @@ $(function () {
   // ready handler on, and the SPA re-runs this script each visit, so detach first.
   window.socket.off('pipeline_updated');
   window.socket.on('pipeline_updated', refreshSoon);
+  window.socket.off('sync_started');
+  window.socket.off('sync_finished');
+  window.socket.on('sync_started', function () {
+    $('#pr-force-confirm').addClass('is-hidden');
+    lockSync(true, true);
+    setSyncStatus(T.syncRunning);
+  });
+  window.socket.on('sync_finished', function (finished) {
+    lockSync(false);
+    loadOverview();
+    var problem = finished && finished.problem;
+    if (problem) {
+      var text = T.syncProblems[problem] || T.syncProblems.failed;
+      setSyncStatus(text, true);
+      showNotification(text, 'is-danger', 10000);
+    } else {
+      var c = finished.changes;
+      setSyncStatus(c.added || c.moved || c.deleted
+        ? fill(T.syncChanged, { added: c.added, moved: c.moved, removed: c.deleted })
+        : T.syncUnchanged);
+      showNotification(T.syncComplete, 'is-success');
+    }
+  });
   showTab(firstTab);
   refresh();
 });

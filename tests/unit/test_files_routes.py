@@ -63,7 +63,6 @@ def app():
         "info.info",
         "processing.processing",
         "queue.enqueue",
-        "batch_song_renamer.browse",
         "song_info.song_info",
     ):
         test_app.add_url_rule(f"/__stub/{endpoint}", endpoint=endpoint, view_func=lambda: "")
@@ -174,7 +173,7 @@ class _Page(HTMLParser):
 
     @property
     def chosen_mode(self) -> str:
-        [toggle] = self.find_all(cls="bp-toggle")
+        [toggle] = self.find_all(cls="sr-toggle")
         [chosen] = [a for a in toggle.find_all("a") if a.attrs.get("aria-current") == "true"]
         return chosen.text
 
@@ -313,7 +312,7 @@ def test_the_strip_links_letters_with_songs_and_disables_the_rest(browse):
 
 def test_the_toggle_keeps_the_letter(browse):
     page = browse(LIBRARY, query="?by=artist&letter=q")
-    [toggle] = page.find_all(cls="bp-toggle")
+    [toggle] = page.find_all(cls="sr-toggle")
 
     assert [a.attrs["href"] for a in toggle.find_all("a")] == [
         "/browse?by=artist&letter=q",
@@ -327,7 +326,7 @@ def test_the_toggle_and_the_strip_pin_together_through_the_shared_class(browse):
     page = browse(LIBRARY)
 
     [pin] = page.find_all(cls="pin-top")
-    assert pin.find_all(cls="bp-toggle")
+    assert pin.find_all(cls="sr-toggle")
     assert pin.find_all("nav", aria_label="Songs by letter")
     assert "bp-pin" not in page.html
 
@@ -456,12 +455,12 @@ def test_a_letter_holding_only_needs_fix_songs_is_disabled_for_a_guest_only(brow
     assert admin["S"].tag == "a" and admin["F"].tag == "a"
 
 
-def test_a_guest_has_no_gear_menu_info_or_batch_edit(browse):
+def test_a_guest_has_no_gear_menu_or_info(browse):
     page = browse(SONGS)
 
     assert not page.find_all(cls="sr-gear")
     assert not page.find_all(id="browse-options")
-    assert "Edit all songs" not in page.html and "Song info" not in page.html
+    assert "Song info" not in page.html
 
 
 def test_an_admin_has_a_gear_per_row_and_one_menu(browse):
@@ -473,7 +472,13 @@ def test_an_admin_has_a_gear_per_row_and_one_menu(browse):
     [info] = menu.find_all(id="browse-options-info")
     assert (edit.text, info.text) == ("Edit song", "Song info")
     assert "no-spa" in info.classes
-    assert "Edit all songs" in page.html
+
+
+def test_an_admins_browse_has_no_link_to_the_renamer(browse):
+    """The renamer opens from Processing's Library tools, Files pill, not from Browse."""
+    page = browse(LIBRARY, admin=True)
+
+    assert "Edit all songs" not in page.html and "batch-song-renamer" not in page.html
 
 
 def test_the_gear_carries_the_song_and_the_row_text_for_the_menu(browse):

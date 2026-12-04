@@ -992,18 +992,6 @@ wheels = [
 ]
 
 [[package]]
-name = "flask-paginate"
-version = "2024.4.12"
-source = { registry = "https://pypi.org/simple" }
-dependencies = [
-    { name = "flask" },
-]
-sdist = { url = "https://files.pythonhosted.org/packages/5c/d0/aca9153b109f0062eaadb497448f5e596f87cc89474d77347a1d931c8842/flask-paginate-2024.4.12.tar.gz", hash = "sha256:2de04606b061736f0fc8fbe73d9d4d6fc03664638eca70a57728b03b3e2c9577", size = 9727, upload-time = "2024-04-12T02:17:46.399Z" }
-wheels = [
-    { url = "https://files.pythonhosted.org/packages/39/a0/8d3948fc5b01d4c65bfadc794cfec6f75aeab375b4245b809607458d60b8/flask_paginate-2024.4.12-py2.py3-none-any.whl", hash = "sha256:2c5a19c851b07456b2bb354d2f5dc9d59fbad0b7241599f3450c86c2427e4da1", size = 7598, upload-time = "2024-04-12T02:17:43.675Z" },
-]
-
-[[package]]
 name = "flask-smorest"
 version = "0.46.2"
 source = { registry = "https://pypi.org/simple" }
@@ -2204,7 +2192,6 @@ dependencies = [
     { name = "faster-whisper" },
     { name = "flask" },
     { name = "flask-babel" },
-    { name = "flask-paginate" },
     { name = "flask-smorest" },
     { name = "flask-socketio" },
     { name = "lyricsgenius", version = "3.7.3", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.11'" },
@@ -2250,7 +2237,6 @@ requires-dist = [
     { name = "faster-whisper", specifier = ">=1.0.3" },
     { name = "flask", specifier = ">=3.1.0,<3.1.3" },
     { name = "flask-babel", specifier = "==4.0.0" },
-    { name = "flask-paginate", specifier = "==2024.4.12" },
     { name = "flask-smorest", specifier = ">=0.46.0" },
     { name = "flask-socketio", specifier = ">=5.5.0" },
     { name = "lyricsgenius", specifier = ">=3.0" },

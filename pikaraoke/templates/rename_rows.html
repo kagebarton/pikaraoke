@@ -1,0 +1,18 @@
+{# The renamer's rows, for both views and every load. A row's state is its class: is-done (just
+   its name), is-none (no suggestion, or the box cleared) or is-edited (the box differs from the
+   suggestion). The script flips the last two as the box changes; the notes show by class. #}
+{% for song in songs %}
+<div class="sr-row rn-row{% if song.is_equal %} is-done{% elif not song.correct_name %} is-none{% endif %}" data-file="{{ song.file }}" data-suggestion="{{ song.correct_name or '' }}">
+  {% if song.is_equal %}
+  <span class="rn-final">{{ song.name }}</span>
+  {% else %}
+  <span class="rn-old">{{ song.name }}</span>
+  <div class="rn-edit">
+    <input class="input rn-name" type="text" autocomplete="off" value="{{ song.correct_name or '' }}" placeholder="{# MSG: Placeholder of the new-name box in the song renamer. #}{% trans %}Type a new name{% endtrans %}" aria-label="{# MSG: Name of the new-name box of one song in the song renamer; the song's current name is filled in. #}{% trans name=song.name %}New name for {{ name }}{% endtrans %}">
+    <button type="button" class="button sr-btn rn-accept" aria-label="{# MSG: Name of the button that renames one song to the name in its box. #}{% trans %}Accept new name{% endtrans %}"{% if not song.correct_name %} disabled{% endif %}><i class="icon icon-ok" aria-hidden="true"></i></button>
+  </div>
+  <span class="rn-note rn-note-edit">{# MSG: Line under a new-name box the admin changed away from the suggestion. #}{% trans %}Your edit, not the suggestion{% endtrans %}</span>
+  <span class="rn-note rn-note-none">{# MSG: Line under an empty new-name box. #}{% trans %}No suggestion: type a name to rename it{% endtrans %}</span>
+  {% endif %}
+</div>
+{% endfor %}

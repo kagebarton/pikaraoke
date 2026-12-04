@@ -32,7 +32,14 @@ from pikaraoke.routes.song_info import song_info_bp
 ROUTE_PREFIX = "pikaraoke.routes.processing"
 
 # Endpoints base.html and the routes resolve that these blueprints don't provide.
-_STUB_ENDPOINTS = ("home.home", "queue.queue", "search.search", "files.browse", "info.info")
+_STUB_ENDPOINTS = (
+    "home.home",
+    "queue.queue",
+    "search.search",
+    "files.browse",
+    "info.info",
+    "batch_song_renamer.browse",
+)
 _STUB_RULES = {"files.delete_file": "/files/delete"}
 
 SONG = "/songs/Library Song---abcdefghijk.mp4"
@@ -106,7 +113,7 @@ def list_row(body: str, name: str) -> str:
 def section(body: str, heading: str) -> str:
     """The Library tools markup from one section header to the next."""
     start = body.index(f"<span>{heading}</span>")
-    nxt = body.find('<div class="pr-sec">', start)
+    nxt = body.find('<div class="pr-sec', start)
     return body[start : nxt if nxt != -1 else len(body)]
 
 
@@ -123,7 +130,9 @@ class TestProcessingPage:
         body = get(env, "/processing", admin=True).get_data(as_text=True)
 
         pin = body[body.index('<div class="pin-top"') : body.index('<div id="pr-jobs">')]
-        assert 'class="pr-toggle"' in pin and 'class="pr-chips"' in pin
+        assert 'class="sr-toggle"' in pin and 'class="pr-chips"' in pin
+        # the toggle's rule is phone-rows.css's, shared with Browse and the renamer
+        assert "pr-toggle" not in body and ".sr-toggle {" not in body
         assert body.index("<h1>") < body.index('<div class="pin-top"')
         assert "<h1>" not in pin
         assert 'rel="stylesheet" href="/static/phone-rows.css"' in body
@@ -141,7 +150,8 @@ class TestProcessingPage:
         body = get(env, "/processing", admin=True).get_data(as_text=True)
 
         assert 'data-filter="all" aria-pressed="true"' in body
-        assert body.count('aria-pressed="false">') == 4  # three chips, and the toggle's tools
+        # three chips, the toggle's tools, and the Files and Regenerate pills
+        assert body.count('aria-pressed="false">') == 6
         assert "attr('aria-pressed', String(name === state.filter))" in body
 
     def test_the_library_tab_opens_the_song_lists_in_place(self, env):
@@ -310,6 +320,153 @@ class TestProcessingPage:
         for mode in ("stale", "all", "reset"):
             assert not classes(mode) & {"is-danger", "is-primary"}
 
+    def test_the_library_tools_pills_are_pinned_with_songs_pressed_and_no_counts(self, env):
+        body = get(env, "/processing", admin=True).get_data(as_text=True)
+
+        pin = body[body.index('<div class="pin-top"') : body.index('<div id="pr-jobs">')]
+        group = pin[pin.index('<div class="pr-pills"') :]
+        pills = re.findall(
+            r'<button type="button" class="pr-pill" data-pill="(\w+)" aria-pressed="(\w+)">([^<]*)</button>',
+            group,
+        )
+        assert pills == [
+            ("songs", "true", "Songs"),
+            ("files", "false", "Files"),
+            ("regen", "false", "Regenerate"),
+        ]
+        assert ".pin-top.is-tools .pr-pills { display: flex; }" in body
+
+    def test_each_library_tools_section_sits_in_its_pills_pane(self, env):
+        body = get(env, "/processing", admin=True).get_data(as_text=True)
+
+        def pane(name):
+            start = re.search(rf'<div class="pr-pane[^"]*" data-pill="{name}">', body).start()
+            nxt = body.find('<div class="pr-pane', start + 1)
+            return body[start : nxt if nxt != -1 else len(body)]
+
+        songs, files, regen = pane("songs"), pane("files"), pane("regen")
+        for name in LISTS[:11]:
+            assert f'data-list="{name}"' in songs
+        assert "<span>By lyric source</span>" in songs and "pr-run-banner" not in songs
+        assert "<span>Library files</span>" in files and "data-list" not in files
+        for text in ("pr-run-banner", "pr-run-card", "pr-playlist-url"):
+            assert text in regen
+        assert "data-list" not in regen
+        for html in (songs, files, regen):
+            assert html.count("pr-sec is-first") == 1
+        assert 'class="pr-pane" data-pill="songs"' in body
+        assert 'class="pr-pane is-hidden" data-pill="files"' in body
+        assert 'class="pr-pane is-hidden" data-pill="regen"' in body
+
+    def test_the_files_pill_links_to_the_renamer_as_a_run_card_with_an_open_button(self, env):
+        body = get(env, "/processing", admin=True).get_data(as_text=True)
+
+        files = body[body.index('data-pill="files">') :]
+        link = files[: files.index("</a>")]
+        assert 'class="pr-run pr-go" href="/__stub/batch_song_renamer.browse"' in link
+        assert "icon-edit" not in link
+        assert "Rename songs" in link and "Suggests names in the library's style" in link
+        assert 'class="button pr-btn" aria-hidden="true">Open</span>' in link
+
+    def test_the_files_pill_has_the_sync_now_and_force_sync_cards_in_the_run_card_style(self, env):
+        body = get(env, "/processing", admin=True).get_data(as_text=True)
+
+        files = body[body.index('data-pill="files">') : body.index('data-pill="regen">')]
+        assert files.index("Rename songs") < files.index("Sync now") < files.index("Force sync")
+        assert "Picks up songs added, moved or renamed outside the app" in files
+        assert "Also removes songs whose file is gone" in files
+        assert len(re.findall(r'class="pr-run( is-stacked)?"', files)) == 2
+        sync = re.search(r'<button[^>]*id="pr-sync"[^>]*>([^<]*)</button>', files)
+        force = re.search(r'<button[^>]*id="pr-force"[^>]*>([^<]*)</button>', files)
+        assert sync.group(1) == "Sync" and "is-delete" not in sync.group(0)
+        assert force.group(1) == "Preview" and "is-delete" in force.group(0)
+
+    def test_force_sync_confirms_inside_its_card_with_a_red_remove_and_a_keep(self, env):
+        body = get(env, "/processing", admin=True).get_data(as_text=True)
+
+        card = body[body.index('<div id="pr-force-confirm"') :]
+        card = card[: card.index("</div>\n        </div>")]
+        assert 'class="pr-confirm is-hidden"' in card
+        assert re.search(r'id="pr-force-yes" class="button pr-btn is-danger"></button>', card)
+        assert re.search(r'id="pr-force-no" class="button pr-btn is-outline">Keep them<', card)
+        assert body.index('id="pr-force"') < body.index('id="pr-force-confirm"')
+
+    def test_the_sync_script_keeps_what_the_info_page_did_and_never_uses_a_browser_confirm(
+        self, env
+    ):
+        body = get(env, "/processing", admin=True).get_data(as_text=True)
+        script = body[body.index("function lockSync(") : body.index("function checkPlaylist(")]
+
+        for url in ("URLS.sync)", "URLS.syncPreview)", "URLS.forceSync,"):
+            assert url in script
+        urls = body[body.index("var URLS = {") :]
+        assert "sync: " in urls and "syncPreview: " in urls and "forceSync: " in urls
+        assert "/sync_library/preview" in urls and "/force_sync_library" in urls
+        assert "window.confirm" not in script and " confirm(" not in script
+        # the preview's answers, in Info's order, then the in-card question
+        assert script.index("preview.missing === 0") < script.index("preview.on_disk === 0")
+        # the library's own size: files on disk the library hasn't taken in yet don't count
+        assert "total: libraryCount(preview)" in script
+        assert "return preview.on_disk - preview.new + preview.missing;" in script
+        # the POST only follows the "Remove" tap, and the answer to a running sync is a warning
+        assert script.index("#pr-force-yes") < script.index("$.post(URLS.forceSync")
+        assert "answer.status === 'already_syncing'" in script
+        assert "T.forceAlreadySyncing, 'is-warning'" in script
+        # buttons off from the click to sync_finished; the request failing turns them back on
+        assert "$('#pr-sync, #pr-force').prop('disabled', locked)" in script
+        assert "fetchJson(URLS.sync).fail(syncRequestFailed)" in script
+        assert "$('#pr-sync').toggleClass('is-loading', !!loading)" in script
+
+    def test_a_finished_sync_shows_its_problem_or_success_and_refreshes_the_counts(self, env):
+        body = get(env, "/processing", admin=True).get_data(as_text=True)
+
+        handlers = body[body.index("window.socket.off('sync_started')") :]
+        handlers = handlers[: handlers.index("showNotification(T.syncComplete")]
+        assert "window.socket.off('sync_finished');" in handlers
+        assert "lockSync(true, true);" in handlers and "lockSync(false);" in handlers
+        assert "loadOverview();" in handlers
+        assert "T.syncProblems[problem] || T.syncProblems.failed" in handlers
+        for key in ("breaker", "empty_disk", "failed"):
+            assert f"{key}: " in body[body.index("syncProblems: {") :]
+
+    def test_a_status_line_under_sync_now_says_what_the_last_sync_did(self, env):
+        body = get(env, "/processing", admin=True).get_data(as_text=True)
+
+        files = body[body.index('data-pill="files">') : body.index('data-pill="regen">')]
+        assert files.index('id="pr-sync"') < files.index('id="pr-sync-status"')
+        assert files.index('id="pr-sync-status"') < files.index("Force sync")
+        assert 'id="pr-sync-status" class="pr-sync-status is-hidden" role="status"' in files
+        assert ".pr-sync-status { margin: 0; font-size: 13px;" in body
+        for text in (
+            "Syncing\\u2026",  # the page's strings go through tojson
+            "Library sync: {added} added, {moved} moved, {removed} removed",
+            "Library sync: nothing changed",
+        ):
+            assert text in body
+        handlers = body[body.index("window.socket.off('sync_started')") :]
+        started = handlers[: handlers.index("window.socket.on('sync_finished'")]
+        assert "setSyncStatus(T.syncRunning)" in started
+        assert "setSyncStatus(text, true)" in handlers  # a problem shows in the danger colour
+        assert "removed: c.deleted" in handlers
+
+    def test_the_behind_list_ends_in_a_button_that_opens_the_stale_run(self, env):
+        body = get(env, "/processing", admin=True).get_data(as_text=True)
+
+        opened = body[body.index("function openList(") : body.index("function renderRun(")]
+        assert "if (name === 'behind') {" in opened
+        assert opened.count("pr-run-open") == 1  # built for the one list only
+        assert "fill(T.updateThese, { n: answer.rows.length })" in opened
+        assert "'data-mode': 'stale'" in opened
+        # after the song rows, and not counted by the overview, which only sizes the run cards
+        assert opened.index("songRow(row, name)") < opened.index("pr-run-open")
+        assert "$('#pr-run-card .pr-run-open').each(" in body
+        assert "Update these {n}" in body
+        assert ".pr-songs .pr-run-open { width: 100%;" in body
+        # hidden while a run is open, both when the list loads and when a run opens or closes
+        assert ".toggleClass('is-hidden', !!state.run)" in opened
+        run = body[body.index("function renderRun(") : body.index("function loadRun(")]
+        assert "$('.pr-songs .pr-run-open').toggleClass('is-hidden', !!run);" in run
+
     def test_the_tab_is_read_from_the_url_before_the_spa_drops_the_hash(self, env):
         """spa-navigation.js rewrites the URL without its hash when it starts, before the
         page's ready handler runs, so a link to /processing#tools must be read at once."""
@@ -318,6 +475,24 @@ class TestProcessingPage:
         assert "var firstTab = window.location.hash.replace('#', '');" in body
         assert "showTab(firstTab)" in body
         assert "showTab(window.location.hash" not in body
+
+    def test_the_hash_names_the_pill_and_a_pill_is_written_back_to_it(self, env):
+        body = get(env, "/processing", admin=True).get_data(as_text=True)
+
+        assert "var PILLS = ['songs', 'files', 'regen'];" in body
+        assert "var parts = hash.split('-');" in body
+        assert (
+            "if (name === 'tools' && PILLS.indexOf(parts[1]) !== -1) state.pill = parts[1];" in body
+        )
+        assert "setHash('tools-' + name);" in body
+        assert "pill: 'songs'," in body
+
+    def test_a_pill_closes_the_open_list_and_the_counts_load_once_per_tab_visit(self, env):
+        body = get(env, "/processing", admin=True).get_data(as_text=True)
+
+        pill = body[body.index("function showPill(") : body.index("function setHash(")]
+        assert "closeLists();" in pill
+        assert "loadOverview" not in pill and "loadRun" not in pill
 
     def test_the_library_tab_has_a_banner_for_an_open_run_with_an_in_place_discard(self, env):
         body = get(env, "/processing", admin=True).get_data(as_text=True)

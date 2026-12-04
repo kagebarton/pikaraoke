@@ -81,15 +81,6 @@ def update_ytdl():
     return redirect(url_for("info.info"))
 
 
-@admin_bp.route("/library_stats")
-def library_stats():
-    """Return song count for the admin dashboard."""
-    if not is_admin():
-        return jsonify({"error": "Unauthorized"}), 403
-    k = get_karaoke_instance()
-    return jsonify({"song_count": len(k.song_manager.songs)})
-
-
 @admin_bp.route("/sync_library")
 def sync_library():
     """Trigger a background library scan."""
