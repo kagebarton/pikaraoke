@@ -15,6 +15,15 @@
   .rn-note { display: none; font-size: 13px; line-height: 1.3; color: var(--dark-warning); }
   .rn-row.is-edited .rn-note-edit, .rn-row.is-none .rn-note-none { display: block; }
   .rn-row.is-edited .rn-name:not(:focus), .rn-row.is-none .rn-name:not(:focus) { border-color: var(--dark-warning); }
+  /* Accept all: one grey button, which turns into its question in the same place. */
+  #rn-all { margin: 0 20px; }
+  .rn-all-btn { width: 100%; height: 44px; font-weight: 700; color: var(--dark-text-primary); }
+  .rn-confirm { display: flex; flex-direction: column; gap: 10px; padding: 10px 12px; border-radius: 8px; background: var(--dark-bg-secondary); }
+  .rn-confirm span { font-size: 15px; font-weight: 700; line-height: 1.3; }
+  .rn-confirm-buttons { display: flex; gap: 8px; }
+  .rn-confirm-buttons .button { flex: 1; height: 44px; font-size: 15px; }
+  .rn-confirm-buttons .is-primary { font-weight: 700; }
+  .rn-confirm-buttons .is-outline { background-color: transparent; font-weight: 400; color: var(--dark-text-light); }
   #rn-more { height: 44px; margin-top: 16px; background-color: transparent; color: var(--dark-text-light); font-weight: 400; }
 </style>
 {% endblock %}
@@ -30,6 +39,16 @@
     <a href="{{ url_for('batch_song_renamer.browse') }}"{% if not show_all_songs %} aria-current="true"{% endif %}>{# MSG: Song renamer switch: only the songs whose name differs from the suggestion. #}{% trans %}To rename{% endtrans %}</a>
     <a href="{{ url_for('batch_song_renamer.browse', show_all_songs='true') }}"{% if show_all_songs %} aria-current="true"{% endif %}>{# MSG: Song renamer switch: every song in the library. #}{% trans %}All songs{% endtrans %}</a>
   </div>
+  <div id="rn-all">
+    <button type="button" id="rn-all-ask" class="button rn-all-btn" disabled>{# MSG: Song renamer: nothing is left for the Accept all button to rename. #}{% trans %}Nothing left to accept{% endtrans %}</button>
+    <div id="rn-all-confirm" class="rn-confirm is-hidden">
+      <span id="rn-all-text"></span>
+      <div class="rn-confirm-buttons">
+        <button type="button" id="rn-all-yes" class="button is-primary"></button>
+        <button type="button" id="rn-all-no" class="button is-outline">{% trans %}Cancel{% endtrans %}</button>
+      </div>
+    </div>
+  </div>
 </div>
 
 <div id="rn-rows"></div>
@@ -39,6 +58,7 @@
 {% endblock %}
 
 {% block scripts %}
+<script src="{{ url_for('static', filename='library-pages.js') }}"></script>
 <script>
 (function () {
 'use strict';
@@ -50,10 +70,22 @@ var URLS = {
 
 var T = {
   loadFailed: {{ _("Couldn't load the songs.") | tojson }},
-  renameFailed: {{ _('That did not work.') | tojson }}
+  renameFailed: {{ _('That did not work.') | tojson }},
+  {# MSG: Song renamer's Accept all button; the number of songs it would rename is filled in by the page. #}
+  acceptAll: {{ _('Accept all %(n)s shown', n='{n}') | tojson }},
+  nothingToAccept: {{ _('Nothing left to accept') | tojson }},
+  {# MSG: Question before Accept all renames; the number of songs is filled in by the page. #}
+  confirmRename: {{ _('Rename %(n)s songs to the names in their boxes?', n='{n}') | tojson }},
+  {# MSG: Added to the Accept all question when some songs have an empty box. #}
+  confirmSkipped: {{ _('Songs with an empty box are skipped.') | tojson }},
+  {# MSG: Button that confirms Accept all; the number of songs is filled in by the page. #}
+  renameN: {{ _('Rename %(n)s', n='{n}') | tojson }}
 };
 
-var state = { next: 0, loading: false };
+var fill = libraryPages.fill;
+
+// loading: a load is in flight; running: Accept all is renaming rows one after another.
+var state = { next: 0, loading: false, running: false };
 
 // Load the next batch: the server says where the next one starts and when nothing is left.
 function loadMore() {
@@ -65,6 +97,7 @@ function loadMore() {
     .done(function (answer) {
       $('#rn-rows').append(answer.html);
       state.next = answer.next_index;
+      recount();
       $('#rn-more').toggleClass('is-hidden', answer.done);
       $('#rn-empty').toggleClass('is-hidden', $('#rn-rows').children().length > 0 || !answer.done);
     })
@@ -84,7 +117,65 @@ function refreshRow($row) {
   $row.toggleClass('is-none', value === '');
   $row.toggleClass('is-edited', value !== '' && value !== $row.attr('data-suggestion'));
   $row.find('.rn-accept').prop('disabled', value === '');
+  recount();
 }
+
+// The rows Accept all would rename: a box with a name in it. Rows with a blank box are skipped.
+function rowsWithBox() {
+  return $('#rn-rows .rn-row').has('.rn-name');
+}
+
+function readyRows() {
+  return rowsWithBox().filter(function () { return $.trim($(this).find('.rn-name').val()) !== ''; });
+}
+
+// Count again after any change, which also withdraws a question that is now out of date.
+function recount() {
+  var n = readyRows().length;
+  closeConfirm();
+  $('#rn-all-ask').prop('disabled', n === 0 || state.running)
+    .text(n ? fill(T.acceptAll, { n: n }) : T.nothingToAccept);
+}
+
+function closeConfirm() {
+  $('#rn-all-confirm').addClass('is-hidden');
+  $('#rn-all-ask').removeClass('is-hidden');
+}
+
+$(document).on('click', '#rn-all-ask', function () {
+  var n = readyRows().length;
+  var skipped = rowsWithBox().length - n;
+  $('#rn-all-text').text(fill(T.confirmRename, { n: n }) + (skipped ? ' ' + T.confirmSkipped : ''));
+  $('#rn-all-yes').text(fill(T.renameN, { n: n }));
+  $('#rn-all-ask').addClass('is-hidden');
+  $('#rn-all-confirm').removeClass('is-hidden');
+});
+
+$(document).on('click', '#rn-all-no', closeConfirm);
+
+// Boxes, checks and the load button stand still while the chain runs.
+function setRunning(on) {
+  state.running = on;
+  $('.rn-name').prop('readonly', on);
+  $('#rn-more').prop('disabled', on);
+  if (on) $('.rn-accept').prop('disabled', true);
+  else rowsWithBox().each(function () { refreshRow($(this)); });
+}
+
+// One rename at a time, in page order: each moves files and updates the database, so they never
+// overlap. The first failure stops the chain with its message shown; the rows after it stay as
+// they were.
+$(document).on('click', '#rn-all-yes', function () {
+  var rows = readyRows().toArray();
+  closeConfirm();
+  setRunning(true);
+  (function next() {
+    if (!rows.length) return setRunning(false);
+    renameRow($(rows.shift())).then(function (ok) {
+      if (ok) next(); else setRunning(false);
+    });
+  })();
+});
 
 // Rename one song to the name in its box; the row becomes its new name. Answers true or false.
 function renameRow($row) {
@@ -96,6 +187,7 @@ function renameRow($row) {
     if (answer.success) {
       $row.removeClass('is-none is-edited').addClass('is-done').empty()
         .append($('<span class="rn-final">').text(answer.name));
+      recount();
       return true;
     }
     showNotification(answer.message, answer.categoryClass || 'is-danger');
