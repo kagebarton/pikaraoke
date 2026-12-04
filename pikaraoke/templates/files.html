@@ -5,8 +5,6 @@
 <style>
   /* What only Browse draws; the rows are phone-rows.css. */
   .box { position: relative; }
-  .bp-batch { position: absolute; top: 12px; right: 20px; display: inline-flex; align-items: center; gap: 6px; font-size: 14px; }
-  .bp-batch .icon { font-size: 14px; }
   .bp-toggle { display: flex; gap: 4px; padding: 4px; margin: 0 20px 12px; border-radius: 10px; background: var(--dark-bg-secondary); }
   .bp-toggle a { flex: 1; display: flex; align-items: center; justify-content: center; height: 40px; border-radius: 7px; font-size: 15px; color: var(--dark-text-light); }
   .bp-toggle a[aria-current="true"] { background: var(--dark-primary); color: var(--dark-text-primary); font-weight: 700; }
@@ -87,12 +85,6 @@
 {% endblock %}
 
 {% block content %}
-{% if admin %}
-<a class="bp-batch" href="{{ url_for('batch_song_renamer.browse') }}">
-  <i class="icon icon-edit"></i>{# MSG: Button to open the batch song renamer page. #}{% trans %}Edit all songs{% endtrans %}
-</a>
-{% endif %}
-
 <div id="browse-page">
   <div class="pin-top">
     <div class="bp-toggle" role="group">
