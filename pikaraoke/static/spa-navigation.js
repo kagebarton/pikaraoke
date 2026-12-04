@@ -407,7 +407,7 @@
             '/expand_fs',
             '/clear_preferences',
             '/auth',
-            '/batch-song-renamer', // Edit all songs page
+            '/batch-song-renamer', // Rename songs page (Library tools > Files)
             '/files/edit', // Edit single song
             '/files/delete', // Delete song
             '/queue/edit' // Queue edit actions (move up/down/top/bottom/delete)

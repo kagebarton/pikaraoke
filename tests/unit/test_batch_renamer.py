@@ -15,6 +15,7 @@ if not hasattr(werkzeug, "__version__"):
     werkzeug.__version__ = "3.0.0"
 
 import pikaraoke
+from pikaraoke.lib.song_list import SongList
 from pikaraoke.lib.song_manager import SongManager
 from pikaraoke.routes.admin import admin_bp
 from pikaraoke.routes.batch_song_renamer import (
@@ -222,6 +223,18 @@ def test_rename_onto_a_taken_name_says_it_exists(mock_get, _admin, client):
 
 @patch("pikaraoke.routes.batch_song_renamer.is_admin", return_value=True)
 @patch("pikaraoke.routes.batch_song_renamer.get_karaoke_instance")
+def test_keeping_the_current_name_is_accepted_without_a_rename(mock_get, _admin, client):
+    """A box typed back to the song's own name is an accept, so Accept all doesn't stop there."""
+    mock_get.return_value = k = _admin_karaoke()
+
+    result = _rename(client, "Artist - Song")
+
+    k.song_manager.rename.assert_not_called()
+    assert result == {"success": True, "new_file_name": SONG, "name": "Artist - Song"}
+
+
+@patch("pikaraoke.routes.batch_song_renamer.is_admin", return_value=True)
+@patch("pikaraoke.routes.batch_song_renamer.get_karaoke_instance")
 def test_rename_to_a_blank_name_says_it_is_empty(mock_get, _admin, client):
     mock_get.return_value = k = _admin_karaoke()
     k.song_manager.rename.side_effect = ValueError("blank")
@@ -278,12 +291,18 @@ def _library(tmp_path, *stems, bundles=None):
 VIEWS = {"to-rename": "get-songs-to-rename", "all": "get-all-songs"}
 
 
-def _load(client, k, songs, view="to-rename", next_index=0):
+def _song_list(paths):
+    songs = SongList()
+    songs.update(paths)
+    return songs
+
+
+def _load(client, k, songs, view="to-rename", after=None):
     """One load of a view: the JSON the page's script reads."""
-    k.song_manager.songs = songs
+    k.song_manager.songs = songs if isinstance(songs, SongList) else _song_list(songs)
     with patch("pikaraoke.routes.batch_song_renamer.get_karaoke_instance", return_value=k):
-        url = f"/batch-song-renamer/{VIEWS[view]}?next_index={next_index}"
-        return client.get(url).get_json()
+        query = {} if after is None else {"after": after}
+        return client.get(f"/batch-song-renamer/{VIEWS[view]}", query_string=query).get_json()
 
 
 def _songs_to_rename(client, k, songs):
@@ -303,7 +322,8 @@ def _rows(html):
 def _flagged_library(tmp_path, count):
     """``count`` songs, every one flagged: its name carries a tag the suggestion drops."""
     return _library(
-        tmp_path, *(f"Artist - Song {i} (Official Music Video)---{i:011d}" for i in range(count))
+        tmp_path,
+        *(f"Artist - Song {i:03d} (Official Music Video)---{i:011d}" for i in range(count)),
     )
 
 
@@ -379,15 +399,18 @@ def test_a_row_has_no_number_column(_admin, client, tmp_path):
 @patch("pikaraoke.routes.batch_song_renamer.is_admin", return_value=True)
 def test_a_load_is_at_most_100_rows_and_says_where_the_next_starts(_admin, view, client, tmp_path):
     songs = _flagged_library(tmp_path, 250)
+    library = _song_list(songs)
     k = _admin_karaoke()
 
     first = _load(client, k, songs, view)
-    second = _load(client, k, songs, view, first["next_index"])
-    third = _load(client, k, songs, view, second["next_index"])
+    second = _load(client, k, songs, view, first["after"])
+    third = _load(client, k, songs, view, second["after"])
 
     assert RESULTS_PER_PAGE == 100
     assert [len(_rows(page["html"])) for page in (first, second, third)] == [100, 100, 50]
-    assert [page["next_index"] for page in (first, second, third)] == [100, 200, 250]
+    assert [page["after"] for page in (first, second, third)] == [
+        library.sort_key(songs[i]) for i in (99, 199, 249)
+    ]
     assert [page["done"] for page in (first, second, third)] == [False, False, True]
     assert _rows(first["html"])[0][1]["file"] == songs[0]
     assert _rows(third["html"])[0][1]["file"] == songs[200]
@@ -401,10 +424,12 @@ def test_to_rename_scans_past_matching_songs_and_stops_at_100_flagged(_admin, cl
     k = _admin_karaoke()
 
     first = _load(client, k, songs)
-    second = _load(client, k, songs, next_index=first["next_index"])
+    second = _load(client, k, songs, after=first["after"])
 
     assert len(_rows(first["html"])) == 100
-    assert first["next_index"] == 220 and first["done"] is False  # 120 skipped, then 100 flagged
+    # 120 in style skipped, then 100 flagged: the next load starts after the last flagged one
+    assert first["after"] == SongList().sort_key(_rows(first["html"])[-1][1]["file"])
+    assert first["done"] is False
     assert [len(_rows(second["html"])), second["done"]] == [30, True]
 
 
@@ -414,12 +439,38 @@ def test_to_rename_with_nothing_flagged_is_empty_and_done(_admin, client, tmp_pa
 
     page = _songs_to_rename(client, _admin_karaoke(), songs)
 
-    assert _rows(page["html"]) == [] and page["done"] is True and page["next_index"] == 1
+    assert _rows(page["html"]) == [] and page["done"] is True
+    assert page["after"] == SongList().sort_key(songs[0])
+
+
+@pytest.mark.parametrize("view", list(VIEWS))
+@patch("pikaraoke.routes.batch_song_renamer.is_admin", return_value=True)
+def test_a_rename_between_loads_never_makes_the_next_load_skip_a_song(
+    _admin, view, client, tmp_path
+):
+    """Renames re-sort the library: a song shown early renamed to sort late must not push an
+    unseen song back past where the next load starts."""
+    paths = _flagged_library(tmp_path, 150)
+    library = _song_list(paths)
+    k = _admin_karaoke()
+    first = _load(client, k, library, view)
+    shown = [attrs["file"] for _, attrs, _ in _rows(first["html"])]
+
+    library.remove(shown[0])  # "Artist - Song 000 ..." becomes "Zed - Song 000 ..."
+    library.add(str(tmp_path / "Zed - Song 000---00000000000.mp4"))
+    second = _load(client, k, library, view, first["after"])
+
+    unseen = {attrs["file"] for _, attrs, _ in _rows(second["html"])}
+    assert set(paths[100:]) <= unseen
 
 
 @patch("pikaraoke.routes.batch_song_renamer.is_admin", return_value=True)
-def test_a_negative_start_is_refused(_admin, client):
-    assert client.get("/batch-song-renamer/get-all-songs?next_index=-1").status_code == 422
+def test_a_start_past_every_song_is_an_empty_last_load(_admin, client, tmp_path):
+    songs = _library(tmp_path, "Artist - Other---bcd234efg56")
+
+    page = _load(client, _admin_karaoke(), songs, "all", after="zzz")
+
+    assert _rows(page["html"]) == [] and page["done"] is True and page["after"] == "zzz"
 
 
 @pytest.mark.parametrize("show_all", [False, True])
@@ -538,10 +589,10 @@ def test_accepting_a_suggestion_renames_through_the_id_keeping_path(
 ):
     mock_get.return_value = k = _admin_karaoke()
     songs = _library(tmp_path, "Artist - Song (Official Music Video)---abc123def45")
-    k.song_manager.songs = songs
+    k.song_manager.songs = _song_list(songs)
     k.song_manager.rename.return_value = str(tmp_path / "Artist - Song---abc123def45.mp4")
 
-    page = client.get("/batch-song-renamer/get-songs-to-rename?next_index=0").get_json()
+    page = client.get("/batch-song-renamer/get-songs-to-rename").get_json()
     suggestion = page["html"].split('data-suggestion="')[1].split('"')[0]
     client.post(
         "/batch-song-renamer/rename-song", data={"old_name": songs[0], "new_name": suggestion}
@@ -589,7 +640,12 @@ def test_accept_all_counts_only_rows_with_a_name_in_their_box_and_skips_the_blan
     for caller in ("function refreshRow(", "function loadMore(", "function renameRow("):
         part = script[script.index(caller) :]
         assert "recount();" in part[: part.index("\n}\n")]
-    assert "$('#rn-all-ask').prop('disabled', n === 0 || state.running)" in script
+    assert "$('#rn-all-ask').prop('disabled', n === 0 || state.running || state.loading)" in script
+    # a load in flight holds Accept all off until its rows are in, so none arrives mid-chain
+    load = script[script.index("function loadMore(") :]
+    load = load[: load.index("\n}\n")]
+    assert load.index("state.loading = true;") < load.index("recount();")
+    assert load.rindex("state.loading = false;") < load.rindex("recount();")
     assert ".text(n ? fill(T.acceptAll, { n: n }) : T.nothingToAccept)" in script
 
 

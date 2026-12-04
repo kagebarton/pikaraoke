@@ -869,10 +869,10 @@ function openList(name) {
       return;
     }
     answer.rows.forEach(function (row) { box.append(songRow(row, name)); });
-    // The stale list can start the run that brings these songs up to date.
+    // The stale list can start the run that brings these songs up to date, while none is open.
     if (name === 'behind') {
       box.append(libraryPages.el('button', 'button pr-btn pr-run-open', fill(T.updateThese, { n: answer.rows.length }))
-        .attr({ type: 'button', 'data-mode': 'stale' }));
+        .attr({ type: 'button', 'data-mode': 'stale' }).toggleClass('is-hidden', !!state.run));
     }
   }).fail(function (xhr) {
     if (seq !== state.listSeq) return;
@@ -883,6 +883,7 @@ function openList(name) {
 function renderRun() {
   var run = state.run;
   $('#pr-run-card').toggleClass('is-hidden', !!run);
+  $('.pr-songs .pr-run-open').toggleClass('is-hidden', !!run);
   $('#pr-run-banner').toggleClass('is-hidden', !run);
   if (!run) return;
   var vars = { mode: T.runNames[run.mode], k: run.picked, n: run.to_pick };
@@ -1022,6 +1023,11 @@ $(document).on('click.processing', '#pr-sync', function () {
   fetchJson(URLS.sync).fail(syncRequestFailed);
 });
 
+// The library's entries before the sync: on disk counts new files the library hasn't taken in.
+function libraryCount(preview) {
+  return preview.on_disk - preview.new + preview.missing;
+}
+
 // Force sync shows what the scan would remove and asks inside the card before it removes it.
 $(document).on('click.processing', '#pr-force', function () {
   lockSync(true);
@@ -1033,7 +1039,7 @@ $(document).on('click.processing', '#pr-force', function () {
       lockSync(false);
       showNotification(T.syncProblems.empty_disk, 'is-danger');
     } else {
-      $('#pr-force-text').text(fill(T.forceAsk, { missing: preview.missing, total: preview.on_disk + preview.missing }));
+      $('#pr-force-text').text(fill(T.forceAsk, { missing: preview.missing, total: libraryCount(preview) }));
       $('#pr-force-yes').text(fill(T.forceRemove, { n: preview.missing }));
       $('#pr-force-confirm').removeClass('is-hidden');
     }
