@@ -1135,14 +1135,21 @@ Checked 2026-12-01 on the Linux box: all four tests below pass here (10 passed),
 
 ## Future features
 
-- **Fold Edit Song (rename, delete) into Song Info.** They are two admin pages
-  for one song. Why they are apart: Edit refuses to open while the song is in
-  the singing queue (`files.edit_file`), and Song Info must not (web plan,
-  decisions 2 and 11); the web plan also touched upstream `edit.html` only for
-  its Song info link (4e). Nothing records a ruling against merging; the design
-  session's record (`i-am-contemplating-moving-jazzy-toucan.md`) is not on the
-  Linux box. Shape: rename and delete as Song Info actions, with the queue
-  refusal on those two actions only. Raised 2026-10-29; not ruled.
+- **Fold Edit Song (rename, delete) into Song Info.** Ruled by Ken 2026-12-04 and
+  planned: branch `song_info_fold`, `plans/song-info-fold.md`; mockups on the
+  Phone UI reference canvas (Song Info section). Raised 2026-10-29.
+- **Genius-backed name refinement.** The rename suggester (`song_naming`) could
+  fill in what a video title leaves out from the song's Genius pick: the
+  featured artists (Genius's artist line usually names them; not checked
+  across the library) and the release year. Today the bundle keeps only the
+  pick's id, title and artist (`library_regen`), so the year Genius search
+  returns (`GeniusHit.year`) is dropped, and the suggester reads the pick's
+  artist only when the title names no artist at all. Open: a year on an
+  ordinary song changes the naming convention (today only film songs carry
+  one, `Movie (Year) - Title`), so Ken rules the form first. Last.fm was
+  weighed and ruled out (Ken, 2026-12-04): its track search returns no year,
+  lists features inconsistently, and cannot strip junk words, which the
+  suggester already does. Raised 2026-12-04 scoping `song_info_fold`; not ruled.
 - **Flag finished-karaoke lines that are shifted, for an eyeball and a repair.**
   Raised by Ken 2026-11-12 after the Decision 30 listen (record:
   `plans/lrclib-shift-check.md` Results row 9 on tag `archive/lrclib_fit_pick`): on
