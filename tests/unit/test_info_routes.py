@@ -131,6 +131,16 @@ def test_info_renders(mock_get, _site, _pw, _admin, _plat, client):
     assert "genius" in body.lower()
     assert "hide_clock" in body  # clock toggle (no longer a separate page)
 
+    # Sync now and Force sync live in Processing's Library tools, Files pill.
+    for gone in (
+        "sync-library-btn",
+        "force-sync-library-btn",
+        "library-song-count",
+        "sync_started",
+    ):
+        assert gone not in body
+    assert "Song Library" not in body and "library_stats" not in body
+
 
 @patch("pikaraoke.routes.info.get_platform", return_value="linux")
 @patch("pikaraoke.routes.admin.is_admin", return_value=True)
