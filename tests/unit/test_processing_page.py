@@ -358,15 +358,15 @@ class TestProcessingPage:
         assert 'class="pr-pane is-hidden" data-pill="files"' in body
         assert 'class="pr-pane is-hidden" data-pill="regen"' in body
 
-    def test_the_files_pill_links_to_the_renamer_as_a_row_with_a_pencil_and_a_chevron(self, env):
+    def test_the_files_pill_links_to_the_renamer_as_a_run_card_with_an_open_button(self, env):
         body = get(env, "/processing", admin=True).get_data(as_text=True)
 
         files = body[body.index('data-pill="files">') :]
         link = files[: files.index("</a>")]
-        assert 'class="pr-go" href="/__stub/batch_song_renamer.browse"' in link
-        assert '<i class="icon icon-edit" aria-hidden="true"></i>' in link
+        assert 'class="pr-run pr-go" href="/__stub/batch_song_renamer.browse"' in link
+        assert "icon-edit" not in link
         assert "Rename songs" in link and "Suggests names in the library's style" in link
-        assert 'class="button sr-btn" aria-hidden="true"' in link
+        assert 'class="button pr-btn" aria-hidden="true">Open</span>' in link
 
     def test_the_files_pill_has_the_sync_now_and_force_sync_cards_in_the_run_card_style(self, env):
         body = get(env, "/processing", admin=True).get_data(as_text=True)
