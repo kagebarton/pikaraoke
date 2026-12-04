@@ -85,19 +85,20 @@ var T = {
 var fill = libraryPages.fill;
 
 // loading: a load is in flight; running: Accept all is renaming rows one after another.
-var state = { next: 0, loading: false, running: false };
+var state = { after: null, loading: false, running: false };
 
-// Load the next batch: the server says where the next one starts and when nothing is left.
+// Load the next batch: the server says which song the next one starts after, and when nothing
+// is left. It goes by name, not position, so renames on this page never make it skip a song.
 function loadMore() {
   if (state.loading) return;
   state.loading = true;
+  recount(); // Accept all waits for the load, so no row arrives editable mid-chain
   $('#rn-more').addClass('is-hidden');
   $('#rn-loading').removeClass('is-hidden');
-  $.ajax({ url: URLS.load, data: { next_index: state.next }, dataType: 'json', cache: false })
+  $.ajax({ url: URLS.load, data: state.after === null ? {} : { after: state.after }, dataType: 'json', cache: false })
     .done(function (answer) {
       $('#rn-rows').append(answer.html);
-      state.next = answer.next_index;
-      recount();
+      state.after = answer.after;
       $('#rn-more').toggleClass('is-hidden', answer.done);
       $('#rn-empty').toggleClass('is-hidden', $('#rn-rows').children().length > 0 || !answer.done);
     })
@@ -108,6 +109,7 @@ function loadMore() {
     .always(function () {
       state.loading = false;
       $('#rn-loading').addClass('is-hidden');
+      recount();
     });
 }
 
@@ -133,7 +135,7 @@ function readyRows() {
 function recount() {
   var n = readyRows().length;
   closeConfirm();
-  $('#rn-all-ask').prop('disabled', n === 0 || state.running)
+  $('#rn-all-ask').prop('disabled', n === 0 || state.running || state.loading)
     .text(n ? fill(T.acceptAll, { n: n }) : T.nothingToAccept);
 }
 

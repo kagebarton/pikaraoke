@@ -1,3 +1,4 @@
+import bisect
 import logging
 import os
 import re
@@ -8,11 +9,12 @@ from pathlib import Path
 import flask_babel
 from flask import jsonify, redirect, render_template, request, url_for
 from flask_smorest import Blueprint
-from marshmallow import Schema, fields, validate
+from marshmallow import Schema, fields
 
 from pikaraoke.lib.current_app import get_karaoke_instance, get_site_name, is_admin
 from pikaraoke.lib.library_regen import read_bundle
 from pikaraoke.lib.metadata_parser import youtube_id_suffix
+from pikaraoke.lib.song_list import SongList
 from pikaraoke.lib.song_manager import sanitize_filename
 from pikaraoke.lib.song_naming import GeniusPick, LibraryHints, suggest_name
 from pikaraoke.routes.files import song_held_for_change
@@ -23,8 +25,11 @@ batch_song_renamer_bp = Blueprint("batch_song_renamer", __name__)
 
 
 class SongsQuery(Schema):
-    next_index = fields.Integer(
-        load_default=0, validate=validate.Range(min=0), metadata={"description": "Song to start at"}
+    after = fields.String(
+        load_default=None,
+        metadata={
+            "description": "Sort key of the last song already scanned; the load starts after it"
+        },
     )
 
 
@@ -110,14 +115,26 @@ def browse():
     )
 
 
-def _rows_reply(rows: list[dict], next_index: int, total: int):
-    """The JSON a load answers with: the rows' markup, where the next load starts, and whether
-    anything is left."""
+def _songs_after(songs: SongList, after: str | None) -> list[str]:
+    """The library's songs that sort past ``after``, in library order.
+
+    Loads carry on from a sort key, not a position: a rename re-sorts the library, so a
+    position would skip the songs a rename pushed back past it.
+    """
+    snapshot = list(songs)
+    if after is None:
+        return snapshot
+    return snapshot[bisect.bisect_right(snapshot, after, key=songs.sort_key) :]
+
+
+def _rows_reply(rows: list[dict], after: str | None, done: bool):
+    """The JSON a load answers with: the rows' markup, the sort key the next load starts after,
+    and whether anything is left."""
     return jsonify(
         {
             "html": render_template("rename_rows.html", songs=rows),
-            "next_index": next_index,
-            "done": next_index >= total,
+            "after": after,
+            "done": done,
         }
     )
 
@@ -132,30 +149,33 @@ def get_all_songs(query):
     k = get_karaoke_instance()
     songs = k.song_manager.songs
     hints = _library_hints(k.song_manager)
-    start = query["next_index"]
-    chunk = songs[start : start + RESULTS_PER_PAGE]
+    remaining = _songs_after(songs, query["after"])
+    chunk = remaining[:RESULTS_PER_PAGE]
     rows = [_row(k.song_manager, hints, song) for song in chunk]
-    return _rows_reply(rows, start + len(chunk), len(songs))
+    after = songs.sort_key(chunk[-1]) if chunk else query["after"]
+    return _rows_reply(rows, after, len(chunk) == len(remaining))
 
 
 @batch_song_renamer_bp.route("/batch-song-renamer/get-songs-to-rename", methods=["GET"])
 @batch_song_renamer_bp.arguments(SongsQuery, location="query")
 def get_songs_to_rename(query):
-    """The next songs whose name differs from their suggestion, scanning on from a position."""
+    """The next songs whose name differs from their suggestion, scanning on past ``after``."""
     if not is_admin():
         return redirect(url_for("files.browse"))
 
     k = get_karaoke_instance()
     songs = k.song_manager.songs
     hints = _library_hints(k.song_manager)
-    index = query["next_index"]
+    remaining = _songs_after(songs, query["after"])
     rows: list[dict] = []
-    while len(rows) < RESULTS_PER_PAGE and index < len(songs):
-        row = _row(k.song_manager, hints, songs[index])
-        index += 1
+    scanned = 0
+    while len(rows) < RESULTS_PER_PAGE and scanned < len(remaining):
+        row = _row(k.song_manager, hints, remaining[scanned])
+        scanned += 1
         if not row["is_equal"]:
             rows.append(row)
-    return _rows_reply(rows, index, len(songs))
+    after = songs.sort_key(remaining[scanned - 1]) if scanned else query["after"]
+    return _rows_reply(rows, after, scanned == len(remaining))
 
 
 @batch_song_renamer_bp.route("/batch-song-renamer/rename-song", methods=["POST"])
@@ -198,6 +218,9 @@ def _rename(k, old_name: str, new_name: str):
         new_name += suffix
     file_extension = os.path.splitext(old_name)[1]
     old_filename = k.song_manager.filename_from_path(old_name, remove_youtube_id=False)
+    if new_name == old_filename:
+        # Keeping the name is accepting it; the manager would refuse it as already taken.
+        return _renamed(k, old_name)
     is_case_only_rename = old_filename.lower() == new_name.lower() and old_filename != new_name
 
     try:
@@ -230,10 +253,15 @@ def _rename(k, old_name: str, new_name: str):
             _error_response(_("Error renaming file: '%s' to '%s', %s") % (old_name, new_name, e))
         )
 
+    return _renamed(k, new_path)
+
+
+def _renamed(k, path: str):
+    """The JSON a rename that left the song at ``path`` answers with."""
     return jsonify(
         {
             "success": True,
-            "new_file_name": new_path,
-            "name": k.song_manager.filename_from_path(new_path, tidy=False),
+            "new_file_name": path,
+            "name": k.song_manager.filename_from_path(path, tidy=False),
         }
     )

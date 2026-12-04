@@ -405,7 +405,9 @@ class TestProcessingPage:
         assert "window.confirm" not in script and " confirm(" not in script
         # the preview's answers, in Info's order, then the in-card question
         assert script.index("preview.missing === 0") < script.index("preview.on_disk === 0")
-        assert "total: preview.on_disk + preview.missing" in script
+        # the library's own size: files on disk the library hasn't taken in yet don't count
+        assert "total: libraryCount(preview)" in script
+        assert "return preview.on_disk - preview.new + preview.missing;" in script
         # the POST only follows the "Remove" tap, and the answer to a running sync is a warning
         assert script.index("#pr-force-yes") < script.index("$.post(URLS.forceSync")
         assert "answer.status === 'already_syncing'" in script
@@ -460,6 +462,10 @@ class TestProcessingPage:
         assert "$('#pr-run-card .pr-run-open').each(" in body
         assert "Update these {n}" in body
         assert ".pr-songs .pr-run-open { width: 100%;" in body
+        # hidden while a run is open, both when the list loads and when a run opens or closes
+        assert ".toggleClass('is-hidden', !!state.run)" in opened
+        run = body[body.index("function renderRun(") : body.index("function loadRun(")]
+        assert "$('.pr-songs .pr-run-open').toggleClass('is-hidden', !!run);" in run
 
     def test_the_tab_is_read_from_the_url_before_the_spa_drops_the_hash(self, env):
         """spa-navigation.js rewrites the URL without its hash when it starts, before the
