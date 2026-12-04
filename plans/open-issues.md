@@ -333,6 +333,18 @@ From the `library_tools` real-world run, 2026-10-20. Record: `library-tools.md`.
   lose those 8. Not ruled. Record: review of `b394de0b`, 2026-12-03, finding 4
   (`plans/batch-rename.md` log row 6r).
 
+## Batch rename: review findings (branch `batch_rename`)
+
+- **Processing opened during a sync shows Sync and Force sync ready.** The
+  page learns of a sync only from `sync_started`, and never asks on load
+  whether one is running, so right after the app starts (the warm sync) the
+  buttons are enabled with no "Syncing..." line. Sync then answers
+  `already_syncing`; Force sync shows its question, then "already running".
+  Nothing is removed twice. Pre-existing: Info behaved the same before the
+  sync moved. Fix shape: pass whether a sync is running with the page or the
+  overview, and lock the buttons on load. Not ruled. Record: review of
+  `f04a4cf1^..3f082011`, 2026-12-04 (`plans/batch-rename.md` log row 13r).
+
 ## Display tidy (on `dev`)
 
 - **A bracket with one junk word goes whole.** `(Official Live Video)`,
