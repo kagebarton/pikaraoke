@@ -130,7 +130,9 @@ class TestProcessingPage:
         body = get(env, "/processing", admin=True).get_data(as_text=True)
 
         pin = body[body.index('<div class="pin-top"') : body.index('<div id="pr-jobs">')]
-        assert 'class="pr-toggle"' in pin and 'class="pr-chips"' in pin
+        assert 'class="sr-toggle"' in pin and 'class="pr-chips"' in pin
+        # the toggle's rule is phone-rows.css's, shared with Browse and the renamer
+        assert "pr-toggle" not in body and ".sr-toggle {" not in body
         assert body.index("<h1>") < body.index('<div class="pin-top"')
         assert "<h1>" not in pin
         assert 'rel="stylesheet" href="/static/phone-rows.css"' in body

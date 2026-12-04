@@ -9,12 +9,9 @@
   .pr-muted { color: var(--dark-text-muted); font-size: 13px; }
   .pr-warn { color: var(--dark-warning); }
 
-  /* The pinned toggle and chips: second copies of Browse's .bp-toggle and .bp-letter values (a
-     third user extracts them). The Jobs filter chips and the Library tools pills take the same
-     place under the toggle, one group shown per tab. */
-  .pr-toggle { display: flex; gap: 4px; padding: 4px; margin: 0 20px 12px; border-radius: 10px; background: var(--dark-bg-secondary); }
-  .pr-toggle button { flex: 1; height: 40px; border: 0; border-radius: 7px; background: transparent; color: var(--dark-text-light); font: inherit; font-size: 15px; cursor: pointer; }
-  .pr-toggle button[aria-pressed="true"] { background: var(--dark-primary); color: var(--dark-text-primary); font-weight: 700; }
+  /* The pinned chips: a second copy of Browse's .bp-letter values (a third user extracts them).
+     The Jobs filter chips and the Library tools pills take the same place under the toggle, one
+     group shown per tab. */
   .pr-chips, .pr-pills { display: flex; flex-wrap: wrap; gap: 4px; padding: 0 20px; }
   .pr-pills, .pin-top.is-tools .pr-chips { display: none; }
   .pin-top.is-tools .pr-pills { display: flex; }
@@ -120,7 +117,7 @@
 <div id="pr-root">
   {% if admin %}
   <div class="pin-top" id="pr-pin">
-    <div class="pr-toggle" role="group" aria-label="{# MSG: Screen-reader name of the Jobs / Library tools switch on the Processing page. #}{% trans %}View{% endtrans %}">
+    <div class="sr-toggle" role="group" aria-label="{# MSG: Screen-reader name of the Jobs / Library tools switch on the Processing page. #}{% trans %}View{% endtrans %}">
       <button type="button" data-tab="jobs" aria-pressed="true">{% trans %}Jobs{% endtrans %}</button>
       <button type="button" data-tab="tools" aria-pressed="false">{% trans %}Library tools{% endtrans %}</button>
     </div>
@@ -1096,7 +1093,7 @@ $(document).on('click.processing', '#pr-run-discard-yes', function () {
   });
 });
 
-$(document).on('click.processing', '.pr-toggle button', function () {
+$(document).on('click.processing', '.sr-toggle button', function () {
   showTab($(this).attr('data-tab'));
 });
 
@@ -1106,7 +1103,7 @@ function showTab(hash) {
   var parts = hash.split('-');
   var name = parts[0] === 'tools' ? 'tools' : 'jobs';
   if (name === 'tools' && PILLS.indexOf(parts[1]) !== -1) state.pill = parts[1];
-  $('.pr-toggle button').each(function () {
+  $('.sr-toggle button').each(function () {
     $(this).attr('aria-pressed', String($(this).attr('data-tab') === name));
   });
   $('#pr-pin').toggleClass('is-tools', name === 'tools');

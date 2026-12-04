@@ -173,7 +173,7 @@ class _Page(HTMLParser):
 
     @property
     def chosen_mode(self) -> str:
-        [toggle] = self.find_all(cls="bp-toggle")
+        [toggle] = self.find_all(cls="sr-toggle")
         [chosen] = [a for a in toggle.find_all("a") if a.attrs.get("aria-current") == "true"]
         return chosen.text
 
@@ -312,7 +312,7 @@ def test_the_strip_links_letters_with_songs_and_disables_the_rest(browse):
 
 def test_the_toggle_keeps_the_letter(browse):
     page = browse(LIBRARY, query="?by=artist&letter=q")
-    [toggle] = page.find_all(cls="bp-toggle")
+    [toggle] = page.find_all(cls="sr-toggle")
 
     assert [a.attrs["href"] for a in toggle.find_all("a")] == [
         "/browse?by=artist&letter=q",
@@ -326,7 +326,7 @@ def test_the_toggle_and_the_strip_pin_together_through_the_shared_class(browse):
     page = browse(LIBRARY)
 
     [pin] = page.find_all(cls="pin-top")
-    assert pin.find_all(cls="bp-toggle")
+    assert pin.find_all(cls="sr-toggle")
     assert pin.find_all("nav", aria_label="Songs by letter")
     assert "bp-pin" not in page.html
 

@@ -207,6 +207,40 @@
 	touch-action: none;
 }
 
+/* The two-way switch a page pins at the top of its list: Browse's By artist / By song, Processing's
+   Jobs / Library tools, the renamer's To rename / All songs. Its two children are links
+   (aria-current) or buttons (aria-pressed); the one showing is filled. */
+.sr-toggle {
+	display: flex;
+	gap: 4px;
+	padding: 4px;
+	margin: 0 20px 12px;
+	border-radius: 10px;
+	background: var(--dark-bg-secondary);
+}
+
+.sr-toggle > :is(a, button) {
+	flex: 1;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	height: 40px;
+	border: 0;
+	border-radius: 7px;
+	background: transparent;
+	color: var(--dark-text-light);
+	font: inherit;
+	font-size: 15px;
+	cursor: pointer;
+}
+
+.sr-toggle > :is(a, button)[aria-current="true"],
+.sr-toggle > :is(a, button)[aria-pressed="true"] {
+	background: var(--dark-primary);
+	color: var(--dark-text-primary);
+	font-weight: 700;
+}
+
 /* The block a page pins to the top while its list scrolls under it: Browse's toggle and letter
    strip, Search's search row. It bleeds to the card's edges and is the card's colour, so rows pass
    behind it; its 12px top padding is the gap above the content, and the matching negative margin
