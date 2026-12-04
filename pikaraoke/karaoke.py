@@ -416,25 +416,33 @@ class Karaoke:
         # The lock is held until sync_finished is out, so a sync started next
         # never sees this one's result arrive after its own sync_started.
         problem: str | None = "failed"
+        changes: dict[str, int] | None = None
         try:
             logging.info(f"Background library scan starting: {self.download_path}")
             result = self._scanner.scan(self.download_path, force=force)
+            changes = {"added": result.added, "moved": result.moved, "deleted": result.deleted}
             self._apply_scan_result(result)
             problem = result.halt.name.lower() if result.halt else None
         finally:
             try:
-                self.events.emit("sync_finished", problem)
+                self.events.emit("sync_finished", problem, changes)
             finally:
                 self._sync_lock.release()
 
-    def _send_sync_finished(self, problem: str | None = None) -> None:
-        """Tell the admin page a sync ended, and what went wrong if anything did.
+    def _send_sync_finished(
+        self, problem: str | None = None, changes: dict[str, int] | None = None
+    ) -> None:
+        """Tell the admin page a sync ended, what went wrong if anything did, and what it changed.
 
         ``problem`` is a ``ScanHalt`` name in lower case, "failed", or None for
         a clean run; the page turns it into its own translated message.
+        ``changes`` holds the scan's ``added``, ``moved`` and ``deleted`` counts
+        (what a halted scan left, deletes included), or None when the scan raised.
         """
         if self.socketio:
-            self.socketio.emit("sync_finished", {"problem": problem}, namespace="/")
+            self.socketio.emit(
+                "sync_finished", {"problem": problem, "changes": changes}, namespace="/"
+            )
 
     def _load_preferences(self, **cli_overrides: Any) -> None:
         """Load preference-driven attributes from config file.
