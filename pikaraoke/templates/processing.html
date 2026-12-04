@@ -91,8 +91,8 @@
   .pr-songs-note { display: flex; align-items: center; min-height: 44px; }
   .pr-songs .pr-run-open { width: 100%; margin-top: 12px; }
 
-  /* Files: a row that opens another page. Its chevron is a decoration; the link's name is its text. */
-  .pr-go { display: flex; align-items: center; gap: 10px; min-height: 60px; padding: 6px 8px; margin: 0 -8px 8px; color: var(--dark-text-primary); }
+  /* Files: a run card that is a link to another page; its button label is a decoration, the link's name is its text. */
+  .pr-go { margin-bottom: 8px; color: var(--dark-text-primary); }
 
   /* Regenerate: a card per run; the open-run banner and Add playlist share the box. */
   .pr-runs { display: flex; flex-direction: column; gap: 8px; }
@@ -185,10 +185,9 @@
 
     <div class="pr-pane is-hidden" data-pill="files">
     <div class="pr-sec is-first"><span>{% trans %}Library files{% endtrans %}</span></div>
-    <a class="pr-go" href="{{ url_for('batch_song_renamer.browse') }}">
-      <span class="sr-slot"><i class="icon icon-edit" aria-hidden="true"></i></span>
+    <a class="pr-run pr-go" href="{{ url_for('batch_song_renamer.browse') }}">
       <span class="sr-main"><span class="sr-title">{# MSG: Library tools, Files: the row that opens the batch song renamer. #}{% trans %}Rename songs{% endtrans %}</span><span class="sr-sub">{% trans %}Suggests names in the library's style{% endtrans %}</span></span>
-      <span class="button sr-btn" aria-hidden="true"><svg width="14" height="14" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 2l4 4-4 4"></path></svg></span>
+      <span class="button pr-btn" aria-hidden="true">{# MSG: Library tools, Files: label on the button of the row that opens the batch song renamer. #}{% trans %}Open{% endtrans %}</span>
     </a>
     <div class="pr-runs">
       <div class="pr-run">
