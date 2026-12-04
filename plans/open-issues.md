@@ -117,7 +117,7 @@ window; none was seen live. Record: web plan, the section named.
   the old path gone and the new one new. With a YouTube ID the ID pass pairs
   them as a move; without one, the old row (pipeline state, loudness) is
   deleted and the new path inserted with defaults. A real fix needs rename and
-  sync to share a lock. Record: `plans/batch-rename.md` on `batch_rename`,
+  sync to share a lock. Record: `plans/batch-rename.md` on `archive/batch_rename`,
   review row 3r3, finding 3.
 
 ## Pipeline and Chinese lyrics (pre-existing on `dev`)
@@ -200,7 +200,7 @@ From the `library_tools` real-world run, 2026-10-20. Record: `library-tools.md`.
   read-only snapshot folder, or on Windows a backup open in an editor, leaves
   the song unrenamable until cleared. Not ruled. Record: same review.
 
-## Batch renamer suggestions (branch `batch_rename`)
+## Batch renamer suggestions (on `dev`; plan on `archive/batch_rename`)
 
 - **A film song can be given the other version's year.** When the library
   names exactly one year for a film, `song_naming` gives that year to any
@@ -213,7 +213,7 @@ From the `library_tools` real-world run, 2026-10-20. Record: `library-tools.md`.
   lose those 8. Not ruled. Record: review of `b394de0b`, 2026-12-03, finding 4
   (`plans/batch-rename.md` log row 6r).
 
-## Batch rename: review findings (branch `batch_rename`)
+## Batch rename: review findings (on `dev`; plan on `archive/batch_rename`)
 
 - **Processing opened during a sync shows Sync and Force sync ready.** The
   page learns of a sync only from `sync_started`, and never asks on load
@@ -574,7 +574,6 @@ Record: `plans/queue-hold.md` on tag `archive/queue_hold`, the manual checks row
   landing candidate.
 - `whisper_input_fresh_vs_regen`: an experiment; its code commits are onset-loud-start's,
   already on `dev`. Nothing to land; retire when done.
-- `batch_rename`: no tag and no record here; check it before retiring.
 
 ## Processing page: review findings (on `dev`)
 
