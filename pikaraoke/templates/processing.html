@@ -92,6 +92,7 @@
   .pr-song-sub { font-size: 12px; line-height: 1.3; color: var(--dark-text-sub); }
   .pr-repair { flex: none; display: inline-flex; align-items: center; height: 40px; padding: 0 12px; border: 1px solid var(--dark-border); border-radius: 6px; font-size: 14px; font-weight: 700; color: var(--dark-text-light); }
   .pr-songs-note { display: flex; align-items: center; min-height: 44px; }
+  .pr-songs .pr-run-open { width: 100%; margin-top: 12px; }
 
   /* Files: a row that opens another page. Its chevron is a decoration; the link's name is its text. */
   .pr-go { display: flex; align-items: center; gap: 10px; min-height: 60px; padding: 6px 8px; margin: 0 -8px 8px; color: var(--dark-text-primary); }
@@ -357,6 +358,8 @@ var T = {
   toolsFailed: {{ _("Couldn't load Library tools.") | tojson }},
   listLoading: {{ _('Loading…') | tojson }},
   listEmpty: {{ _('No songs in this list.') | tojson }},
+  {# MSG: Button under the list of songs on an older version; it opens the Update stale songs run. The count is filled in by the page. #}
+  updateThese: {{ _('Update these %(n)s', n='{n}') | tojson }},
   listFailed: {{ _("Couldn't load this list.") | tojson }},
   // What a sync that removed nothing says, by the problem key sync_finished sends.
   syncProblems: {
@@ -822,7 +825,7 @@ function loadOverview() {
       $slot.toggleClass('is-' + $slot.attr('data-tone'), n > 0);
     });
     // A run needs songs: its Preview button waits for the count.
-    $('.pr-run-open').each(function () {
+    $('#pr-run-card .pr-run-open').each(function () {
       $(this).prop('disabled', !counts[$(this).find('[data-count]').attr('data-count')]);
     });
   }).fail(function (xhr) {
@@ -869,6 +872,11 @@ function openList(name) {
       return;
     }
     answer.rows.forEach(function (row) { box.append(songRow(row, name)); });
+    // The stale list can start the run that brings these songs up to date.
+    if (name === 'behind') {
+      box.append(libraryPages.el('button', 'button pr-btn pr-run-open', fill(T.updateThese, { n: answer.rows.length }))
+        .attr({ type: 'button', 'data-mode': 'stale' }));
+    }
   }).fail(function (xhr) {
     if (seq !== state.listSeq) return;
     box.empty().append(libraryPages.el('p', 'sr-reason pr-songs-note', libraryPages.errorOf(xhr, T.listFailed)));

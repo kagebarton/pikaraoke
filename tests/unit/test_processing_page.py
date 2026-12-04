@@ -445,6 +445,20 @@ class TestProcessingPage:
         assert "setSyncStatus(text, true)" in handlers  # a problem shows in the danger colour
         assert "removed: c.deleted" in handlers
 
+    def test_the_behind_list_ends_in_a_button_that_opens_the_stale_run(self, env):
+        body = get(env, "/processing", admin=True).get_data(as_text=True)
+
+        opened = body[body.index("function openList(") : body.index("function renderRun(")]
+        assert "if (name === 'behind') {" in opened
+        assert opened.count("pr-run-open") == 1  # built for the one list only
+        assert "fill(T.updateThese, { n: answer.rows.length })" in opened
+        assert "'data-mode': 'stale'" in opened
+        # after the song rows, and not counted by the overview, which only sizes the run cards
+        assert opened.index("songRow(row, name)") < opened.index("pr-run-open")
+        assert "$('#pr-run-card .pr-run-open').each(" in body
+        assert "Update these {n}" in body
+        assert ".pr-songs .pr-run-open { width: 100%;" in body
+
     def test_the_tab_is_read_from_the_url_before_the_spa_drops_the_hash(self, env):
         """spa-navigation.js rewrites the URL without its hash when it starts, before the
         page's ready handler runs, so a link to /processing#tools must be read at once."""
