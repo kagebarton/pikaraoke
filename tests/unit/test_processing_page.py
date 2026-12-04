@@ -425,6 +425,26 @@ class TestProcessingPage:
         for key in ("breaker", "empty_disk", "failed"):
             assert f"{key}: " in body[body.index("syncProblems: {") :]
 
+    def test_a_status_line_under_sync_now_says_what_the_last_sync_did(self, env):
+        body = get(env, "/processing", admin=True).get_data(as_text=True)
+
+        files = body[body.index('data-pill="files">') : body.index('data-pill="regen">')]
+        assert files.index('id="pr-sync"') < files.index('id="pr-sync-status"')
+        assert files.index('id="pr-sync-status"') < files.index("Force sync")
+        assert 'id="pr-sync-status" class="pr-sync-status is-hidden" role="status"' in files
+        assert ".pr-sync-status { margin: 0; font-size: 13px;" in body
+        for text in (
+            "Syncing\\u2026",  # the page's strings go through tojson
+            "Library sync: {added} added, {moved} moved, {removed} removed",
+            "Library sync: nothing changed",
+        ):
+            assert text in body
+        handlers = body[body.index("window.socket.off('sync_started')") :]
+        started = handlers[: handlers.index("window.socket.on('sync_finished'")]
+        assert "setSyncStatus(T.syncRunning)" in started
+        assert "setSyncStatus(text, true)" in handlers  # a problem shows in the danger colour
+        assert "removed: c.deleted" in handlers
+
     def test_the_tab_is_read_from_the_url_before_the_spa_drops_the_hash(self, env):
         """spa-navigation.js rewrites the URL without its hash when it starts, before the
         page's ready handler runs, so a link to /processing#tools must be read at once."""

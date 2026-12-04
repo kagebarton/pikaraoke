@@ -103,6 +103,8 @@
   .pr-run.is-stacked { flex-direction: column; align-items: stretch; gap: 10px; }
   .pr-run-line { display: flex; align-items: center; gap: 12px; }
   .pr-run.is-stacked .pr-confirm { padding-top: 10px; border-top: 1px solid var(--dark-bg-tertiary); font-size: 15px; font-weight: 700; line-height: 1.3; }
+  .pr-sync-status { margin: 0; font-size: 13px; line-height: 1.3; color: var(--dark-text-sub); }
+  .pr-sync-status.is-bad { color: var(--dark-danger-text); }
   .pr-box { display: flex; flex-direction: column; gap: 10px; padding: 12px; border-radius: 8px; background: var(--dark-bg-secondary); }
   .pr-box label { font-size: 15px; color: var(--dark-text-light); }
   .pr-box .input { height: 44px; background-color: var(--dark-bg-primary); }
@@ -195,6 +197,7 @@
         <span class="sr-main"><span class="sr-title">{% trans %}Sync now{% endtrans %}</span><span class="sr-sub">{% trans %}Picks up songs added, moved or renamed outside the app{% endtrans %}</span></span>
         <button type="button" id="pr-sync" class="button pr-btn">{% trans %}Sync{% endtrans %}</button>
       </div>
+      <p id="pr-sync-status" class="pr-sync-status is-hidden" role="status"></p>
       <div class="pr-run is-stacked">
         <div class="pr-run-line">
           <span class="sr-main"><span class="sr-title">{% trans %}Force sync{% endtrans %}</span><span class="sr-sub">{% trans %}Also removes songs whose file is gone{% endtrans %}</span></span>
@@ -371,6 +374,12 @@ var T = {
   {# MSG: Notice when Force Sync is clicked while another library sync is still running. #}
   forceAlreadySyncing: {{ _('A library sync is already running, so Force Sync did not run. Try again when it finishes.') | tojson }},
   syncComplete: {{ _('Library sync complete') | tojson }},
+  {# MSG: Status line under Sync now while a library sync runs. #}
+  syncRunning: {{ _('Syncing…') | tojson }},
+  {# MSG: Status line under Sync now after a sync that changed the library; the counts are filled in by the page. #}
+  syncChanged: {{ _('Library sync: %(added)s added, %(moved)s moved, %(removed)s removed', added='{added}', moved='{moved}', removed='{removed}') | tojson }},
+  {# MSG: Status line under Sync now after a sync that found nothing to change. #}
+  syncUnchanged: {{ _('Library sync: nothing changed') | tojson }},
   {# MSG: Question in the Force sync card; the counts are filled in by the page. #}
   forceAsk: {{ _('%(missing)s of %(total)s songs have no file. Remove them from the library?', missing='{missing}', total='{total}') | tojson }},
   {# MSG: Button that removes the songs whose files are gone; the count is filled in by the page. #}
@@ -992,6 +1001,11 @@ function lockSync(locked, loading) {
   $('#pr-sync').toggleClass('is-loading', !!loading);
 }
 
+// The line under Sync now: what the last sync did, until the next one or a reload.
+function setSyncStatus(text, bad) {
+  $('#pr-sync-status').text(text).toggleClass('is-bad', !!bad).removeClass('is-hidden');
+}
+
 function syncRequestFailed() {
   lockSync(false);
   $('#pr-force-confirm').addClass('is-hidden');
@@ -1137,13 +1151,23 @@ $(function () {
   window.socket.on('sync_started', function () {
     $('#pr-force-confirm').addClass('is-hidden');
     lockSync(true, true);
+    setSyncStatus(T.syncRunning);
   });
   window.socket.on('sync_finished', function (finished) {
     lockSync(false);
     loadOverview();
     var problem = finished && finished.problem;
-    if (problem) showNotification(T.syncProblems[problem] || T.syncProblems.failed, 'is-danger', 10000);
-    else showNotification(T.syncComplete, 'is-success');
+    if (problem) {
+      var text = T.syncProblems[problem] || T.syncProblems.failed;
+      setSyncStatus(text, true);
+      showNotification(text, 'is-danger', 10000);
+    } else {
+      var c = finished.changes;
+      setSyncStatus(c.added || c.moved || c.deleted
+        ? fill(T.syncChanged, { added: c.added, moved: c.moved, removed: c.deleted })
+        : T.syncUnchanged);
+      showNotification(T.syncComplete, 'is-success');
+    }
   });
   showTab(firstTab);
   refresh();

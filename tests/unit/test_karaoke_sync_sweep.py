@@ -69,7 +69,9 @@ def make_syncing_karaoke(scan):
     )
     karaoke.events.on(
         "sync_finished",
-        lambda problem: karaoke.finished.append((problem, karaoke._sync_lock.locked())),
+        lambda problem, changes: karaoke.finished.append(
+            (problem, changes, karaoke._sync_lock.locked())
+        ),
     )
     karaoke._scanner.scan.side_effect = scan
     karaoke._sync_lock.acquire()  # sync_library() holds it for the thread
@@ -81,23 +83,23 @@ def scan_returning(result):
 
 
 def test_a_background_sync_finishes_clean_and_releases_the_lock_after():
-    result = ScanResult(1, 0, 0)
+    result = ScanResult(1, 2, 3)
     karaoke = make_syncing_karaoke(scan_returning(result))
 
     Karaoke._background_sync(karaoke)
 
     karaoke._apply_scan_result.assert_called_once_with(result)
-    assert karaoke.finished == [(None, True)]
+    assert karaoke.finished == [(None, {"added": 1, "moved": 2, "deleted": 3}, True)]
     assert not karaoke._sync_lock.locked()
 
 
 @pytest.mark.parametrize("halt", list(ScanHalt))
-def test_a_halted_sync_finishes_with_its_problem_key(halt):
-    karaoke = make_syncing_karaoke(scan_returning(ScanResult(0, 0, 0, halt=halt)))
+def test_a_halted_sync_finishes_with_its_problem_key_and_the_counts_the_halt_left(halt):
+    karaoke = make_syncing_karaoke(scan_returning(ScanResult(4, 1, 0, halt=halt)))
 
     Karaoke._background_sync(karaoke)
 
-    assert karaoke.finished == [(halt.name.lower(), True)]
+    assert karaoke.finished == [(halt.name.lower(), {"added": 4, "moved": 1, "deleted": 0}, True)]
 
 
 def test_a_failed_scan_applies_nothing_and_still_releases_the_lock():
@@ -110,7 +112,7 @@ def test_a_failed_scan_applies_nothing_and_still_releases_the_lock():
         Karaoke._background_sync(karaoke)
 
     karaoke._apply_scan_result.assert_not_called()
-    assert karaoke.finished == [("failed", True)]
+    assert karaoke.finished == [("failed", None, True)]
     assert not karaoke._sync_lock.locked()
 
 
@@ -124,14 +126,21 @@ def test_the_lock_is_released_even_if_sending_sync_finished_fails():
     assert not karaoke._sync_lock.locked()
 
 
-@pytest.mark.parametrize("problem", [None, "breaker", "failed"])
-def test_the_page_gets_the_problem_key(problem):
+@pytest.mark.parametrize(
+    ("problem", "changes"),
+    [
+        (None, {"added": 0, "moved": 0, "deleted": 0}),
+        ("breaker", {"added": 1, "moved": 0, "deleted": 0}),
+        ("failed", None),
+    ],
+)
+def test_the_page_gets_the_problem_key_and_the_counts(problem, changes):
     karaoke = SimpleNamespace(socketio=MagicMock())
 
-    Karaoke._send_sync_finished(karaoke, problem)
+    Karaoke._send_sync_finished(karaoke, problem, changes)
 
     karaoke.socketio.emit.assert_called_once_with(
-        "sync_finished", {"problem": problem}, namespace="/"
+        "sync_finished", {"problem": problem, "changes": changes}, namespace="/"
     )
 
 
