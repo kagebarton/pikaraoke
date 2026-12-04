@@ -366,6 +366,65 @@ class TestProcessingPage:
         assert "Rename songs" in link and "Suggests names in the library's style" in link
         assert 'class="button sr-btn" aria-hidden="true"' in link
 
+    def test_the_files_pill_has_the_sync_now_and_force_sync_cards_in_the_run_card_style(self, env):
+        body = get(env, "/processing", admin=True).get_data(as_text=True)
+
+        files = body[body.index('data-pill="files">') : body.index('data-pill="regen">')]
+        assert files.index("Rename songs") < files.index("Sync now") < files.index("Force sync")
+        assert "Picks up songs added, moved or renamed outside the app" in files
+        assert "Also removes songs whose file is gone" in files
+        assert len(re.findall(r'class="pr-run( is-stacked)?"', files)) == 2
+        sync = re.search(r'<button[^>]*id="pr-sync"[^>]*>([^<]*)</button>', files)
+        force = re.search(r'<button[^>]*id="pr-force"[^>]*>([^<]*)</button>', files)
+        assert sync.group(1) == "Sync" and "is-delete" not in sync.group(0)
+        assert force.group(1) == "Preview" and "is-delete" in force.group(0)
+
+    def test_force_sync_confirms_inside_its_card_with_a_red_remove_and_a_keep(self, env):
+        body = get(env, "/processing", admin=True).get_data(as_text=True)
+
+        card = body[body.index('<div id="pr-force-confirm"') :]
+        card = card[: card.index("</div>\n        </div>")]
+        assert 'class="pr-confirm is-hidden"' in card
+        assert re.search(r'id="pr-force-yes" class="button pr-btn is-danger"></button>', card)
+        assert re.search(r'id="pr-force-no" class="button pr-btn is-outline">Keep them<', card)
+        assert body.index('id="pr-force"') < body.index('id="pr-force-confirm"')
+
+    def test_the_sync_script_keeps_what_the_info_page_did_and_never_uses_a_browser_confirm(
+        self, env
+    ):
+        body = get(env, "/processing", admin=True).get_data(as_text=True)
+        script = body[body.index("function lockSync(") : body.index("function checkPlaylist(")]
+
+        for url in ("URLS.sync)", "URLS.syncPreview)", "URLS.forceSync,"):
+            assert url in script
+        urls = body[body.index("var URLS = {") :]
+        assert "sync: " in urls and "syncPreview: " in urls and "forceSync: " in urls
+        assert "/sync_library/preview" in urls and "/force_sync_library" in urls
+        assert "window.confirm" not in script and " confirm(" not in script
+        # the preview's answers, in Info's order, then the in-card question
+        assert script.index("preview.missing === 0") < script.index("preview.on_disk === 0")
+        assert "total: preview.on_disk + preview.missing" in script
+        # the POST only follows the "Remove" tap, and the answer to a running sync is a warning
+        assert script.index("#pr-force-yes") < script.index("$.post(URLS.forceSync")
+        assert "answer.status === 'already_syncing'" in script
+        assert "T.forceAlreadySyncing, 'is-warning'" in script
+        # buttons off from the click to sync_finished; the request failing turns them back on
+        assert "$('#pr-sync, #pr-force').prop('disabled', locked)" in script
+        assert "fetchJson(URLS.sync).fail(syncRequestFailed)" in script
+        assert "$('#pr-sync').toggleClass('is-loading', !!loading)" in script
+
+    def test_a_finished_sync_shows_its_problem_or_success_and_refreshes_the_counts(self, env):
+        body = get(env, "/processing", admin=True).get_data(as_text=True)
+
+        handlers = body[body.index("window.socket.off('sync_started')") :]
+        handlers = handlers[: handlers.index("showNotification(T.syncComplete")]
+        assert "window.socket.off('sync_finished');" in handlers
+        assert "lockSync(true, true);" in handlers and "lockSync(false);" in handlers
+        assert "loadOverview();" in handlers
+        assert "T.syncProblems[problem] || T.syncProblems.failed" in handlers
+        for key in ("breaker", "empty_disk", "failed"):
+            assert f"{key}: " in body[body.index("syncProblems: {") :]
+
     def test_the_tab_is_read_from_the_url_before_the_spa_drops_the_hash(self, env):
         """spa-navigation.js rewrites the URL without its hash when it starts, before the
         page's ready handler runs, so a link to /processing#tools must be read at once."""

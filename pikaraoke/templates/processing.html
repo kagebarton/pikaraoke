@@ -100,6 +100,9 @@
   .pr-runs { display: flex; flex-direction: column; gap: 8px; }
   .pr-run { display: flex; align-items: center; gap: 12px; padding: 10px 12px; border-radius: 8px; background: var(--dark-bg-secondary); }
   .pr-run .pr-btn { flex: none; gap: 6px; padding: 0 16px; font-size: 15px; }
+  .pr-run.is-stacked { flex-direction: column; align-items: stretch; gap: 10px; }
+  .pr-run-line { display: flex; align-items: center; gap: 12px; }
+  .pr-run.is-stacked .pr-confirm { padding-top: 10px; border-top: 1px solid var(--dark-bg-tertiary); font-size: 15px; font-weight: 700; line-height: 1.3; }
   .pr-box { display: flex; flex-direction: column; gap: 10px; padding: 12px; border-radius: 8px; background: var(--dark-bg-secondary); }
   .pr-box label { font-size: 15px; color: var(--dark-text-light); }
   .pr-box .input { height: 44px; background-color: var(--dark-bg-primary); }
@@ -187,6 +190,25 @@
       <span class="sr-main"><span class="sr-title">{# MSG: Library tools, Files: the row that opens the batch song renamer. #}{% trans %}Rename songs{% endtrans %}</span><span class="sr-sub">{% trans %}Suggests names in the library's style{% endtrans %}</span></span>
       <span class="button sr-btn" aria-hidden="true"><svg width="14" height="14" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 2l4 4-4 4"></path></svg></span>
     </a>
+    <div class="pr-runs">
+      <div class="pr-run">
+        <span class="sr-main"><span class="sr-title">{% trans %}Sync now{% endtrans %}</span><span class="sr-sub">{% trans %}Picks up songs added, moved or renamed outside the app{% endtrans %}</span></span>
+        <button type="button" id="pr-sync" class="button pr-btn">{% trans %}Sync{% endtrans %}</button>
+      </div>
+      <div class="pr-run is-stacked">
+        <div class="pr-run-line">
+          <span class="sr-main"><span class="sr-title">{% trans %}Force sync{% endtrans %}</span><span class="sr-sub">{% trans %}Also removes songs whose file is gone{% endtrans %}</span></span>
+          <button type="button" id="pr-force" class="button pr-btn is-delete">{% trans %}Preview{% endtrans %}</button>
+        </div>
+        <div id="pr-force-confirm" class="pr-confirm is-hidden">
+          <span id="pr-force-text"></span>
+          <div class="pr-buttons">
+            <button type="button" id="pr-force-yes" class="button pr-btn is-danger"></button>
+            <button type="button" id="pr-force-no" class="button pr-btn is-outline">{% trans %}Keep them{% endtrans %}</button>
+          </div>
+        </div>
+      </div>
+    </div>
     </div>
 
     <div class="pr-pane is-hidden" data-pill="regen">
@@ -332,7 +354,27 @@ var T = {
   toolsFailed: {{ _("Couldn't load Library tools.") | tojson }},
   listLoading: {{ _('Loading…') | tojson }},
   listEmpty: {{ _('No songs in this list.') | tojson }},
-  listFailed: {{ _("Couldn't load this list.") | tojson }}
+  listFailed: {{ _("Couldn't load this list.") | tojson }},
+  // What a sync that removed nothing says, by the problem key sync_finished sends.
+  syncProblems: {
+    {# MSG: Notice when a library sync removed nothing because more than half the songs are missing. #}
+    breaker: {{ _('Library sync removed nothing: more than half the songs are missing. Check your song folder, then click Sync Now, or Force Sync if the songs were renamed or deleted on purpose.') | tojson }},
+    {# MSG: Notice when a library sync or Force Sync finds no songs at all in the song folder. #}
+    empty_disk: {{ _('No songs were found in the song folder. Check the folder setting, or add a song if the folder is new.') | tojson }},
+    {# MSG: Notice when a library sync stopped with an error. #}
+    failed: {{ _('Library sync failed. Check the log.') | tojson }}
+  },
+  {# MSG: Notice when the server rejects or never answers a Sync Now or Force Sync request. #}
+  syncRequestFailed: {{ _('The server did not accept the sync request. Reload the page and try again.') | tojson }},
+  {# MSG: Notice when Force Sync has nothing to remove. #}
+  syncNothingMissing: {{ _('No library entries are missing their files.') | tojson }},
+  {# MSG: Notice when Force Sync is clicked while another library sync is still running. #}
+  forceAlreadySyncing: {{ _('A library sync is already running, so Force Sync did not run. Try again when it finishes.') | tojson }},
+  syncComplete: {{ _('Library sync complete') | tojson }},
+  {# MSG: Question in the Force sync card; the counts are filled in by the page. #}
+  forceAsk: {{ _('%(missing)s of %(total)s songs have no file. Remove them from the library?', missing='{missing}', total='{total}') | tojson }},
+  {# MSG: Button that removes the songs whose files are gone; the count is filled in by the page. #}
+  forceRemove: {{ _('Remove %(n)s', n='{n}') | tojson }}
 };
 
 // Which of the three steps (Download 0, Vocals 1, Lyrics 2) each pipeline phase belongs to.
@@ -350,6 +392,9 @@ var URLS = {
   runPage: {{ url_for('library.run_preview') | tojson }},
   runStatus: {{ url_for('library.run_status') | tojson }},
   runDiscard: {{ url_for('library.run_discard') | tojson }},
+  sync: {{ url_for('admin.sync_library') | tojson }},
+  syncPreview: {{ url_for('admin.sync_library_preview') | tojson }},
+  forceSync: {{ url_for('admin.force_sync_library') | tojson }},
   clearFinished: {{ url_for('processing.clear_finished') | tojson }},
   retrySong: {{ url_for('processing.retry_song') | tojson }},
   picks: {{ url_for('library.picks_page') | tojson }},
@@ -940,6 +985,55 @@ $(document).on('click.processing', '.pr-run-open', function () {
   });
 });
 
+// Sync now and Force sync: both are off from the click, or the server's sync_started, to its
+// sync_finished, so a second scan can't be asked for.
+function lockSync(locked, loading) {
+  $('#pr-sync, #pr-force').prop('disabled', locked);
+  $('#pr-sync').toggleClass('is-loading', !!loading);
+}
+
+function syncRequestFailed() {
+  lockSync(false);
+  $('#pr-force-confirm').addClass('is-hidden');
+  showNotification(T.syncRequestFailed, 'is-danger');
+}
+
+$(document).on('click.processing', '#pr-sync', function () {
+  lockSync(true, true); // sync_finished turns it back on
+  fetchJson(URLS.sync).fail(syncRequestFailed);
+});
+
+// Force sync shows what the scan would remove and asks inside the card before it removes it.
+$(document).on('click.processing', '#pr-force', function () {
+  lockSync(true);
+  fetchJson(URLS.syncPreview).done(function (preview) {
+    if (preview.missing === 0) {
+      lockSync(false);
+      showNotification(T.syncNothingMissing, 'is-info');
+    } else if (preview.on_disk === 0) {
+      lockSync(false);
+      showNotification(T.syncProblems.empty_disk, 'is-danger');
+    } else {
+      $('#pr-force-text').text(fill(T.forceAsk, { missing: preview.missing, total: preview.on_disk + preview.missing }));
+      $('#pr-force-yes').text(fill(T.forceRemove, { n: preview.missing }));
+      $('#pr-force-confirm').removeClass('is-hidden');
+    }
+  }).fail(syncRequestFailed);
+});
+
+$(document).on('click.processing', '#pr-force-no', function () {
+  $('#pr-force-confirm').addClass('is-hidden');
+  lockSync(false);
+});
+
+$(document).on('click.processing', '#pr-force-yes', function () {
+  $('#pr-force-confirm').addClass('is-hidden');
+  // Stays off either way: sync_finished turns the buttons back on.
+  $.post(URLS.forceSync, function (answer) {
+    if (answer.status === 'already_syncing') showNotification(T.forceAlreadySyncing, 'is-warning');
+  }).fail(syncRequestFailed);
+});
+
 // The playlist page reads the link and says what adding it would do.
 function checkPlaylist() {
   var url = $.trim($('#pr-playlist-url').val());
@@ -1038,6 +1132,19 @@ $(function () {
   // ready handler on, and the SPA re-runs this script each visit, so detach first.
   window.socket.off('pipeline_updated');
   window.socket.on('pipeline_updated', refreshSoon);
+  window.socket.off('sync_started');
+  window.socket.off('sync_finished');
+  window.socket.on('sync_started', function () {
+    $('#pr-force-confirm').addClass('is-hidden');
+    lockSync(true, true);
+  });
+  window.socket.on('sync_finished', function (finished) {
+    lockSync(false);
+    loadOverview();
+    var problem = finished && finished.problem;
+    if (problem) showNotification(T.syncProblems[problem] || T.syncProblems.failed, 'is-danger', 10000);
+    else showNotification(T.syncComplete, 'is-success');
+  });
   showTab(firstTab);
   refresh();
 });
