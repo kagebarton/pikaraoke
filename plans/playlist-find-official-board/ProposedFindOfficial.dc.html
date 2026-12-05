@@ -1,0 +1,323 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Add playlist (proposed, v2 look)</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Lato:wght@400;700&amp;display=swap">
+<style>
+body{margin:0}
+a{color:#1abc9c;text-decoration:none}a:hover{color:#1dd2af}
+@keyframes spin{to{transform:rotate(360deg)}}
+</style>
+</helmet>
+<div style="width: 390px; height: 3400px; box-sizing: border-box; padding: 5px; background: #1f2424; color: #ffffff; font-family: Lato, system-ui, sans-serif; font-size: 16px; line-height: 1.4; overflow: hidden">
+<nav aria-label="main navigation" style="height: 52px; background: #375a7f; border-radius: 6px; display: flex; align-items: center; padding: 0 10px">
+<a href="#" aria-label="Home" style="width: 44px; height: 52px; display: flex; align-items: center; justify-content: center; color: #ffffff"><svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 3l9 8h-3v9h-4v-6h-4v6H6v-9H3z"></path></svg></a>
+<a href="#" aria-label="Queue" style="width: 44px; height: 52px; display: flex; align-items: center; justify-content: center; color: #ffffff"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M9 6h12M9 12h12M9 18h12M4 5v3M3.5 12h2l-2 2h2M3.5 17h2v3h-2"></path></svg></a>
+<a href="#" aria-label="Search" style="width: 44px; height: 52px; display: flex; align-items: center; justify-content: center; color: #ffffff"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" aria-hidden="true"><circle cx="10" cy="10" r="6"></circle><path d="M15 15l6 6"></path></svg></a>
+<a href="#" aria-label="Browse" style="width: 44px; height: 52px; display: flex; align-items: center; justify-content: center; color: #ffffff"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M3 6h6l2 2h8v3M3 6v12h15l3-7H6l-3 7"></path></svg></a>
+<a href="#" aria-label="Processing" aria-current="page" style="width: 44px; height: 52px; display: flex; align-items: center; justify-content: center; color: #1abc9c"><svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="12" cy="3.5" r="2"></circle><circle cx="18" cy="6" r="1.8"></circle><circle cx="20.5" cy="12" r="1.6"></circle><circle cx="18" cy="18" r="1.5"></circle><circle cx="12" cy="20.5" r="1.4"></circle><circle cx="6" cy="18" r="1.3"></circle><circle cx="3.5" cy="12" r="1.2"></circle><circle cx="6" cy="6" r="1.1"></circle></svg></a>
+<button type="button" aria-label="Your singer settings" style="margin-left: auto; height: 44px; padding: 0; background: none; border: none; color: #ffffff; display: flex; align-items: center; font-family: Lato, system-ui, sans-serif; font-size: 15px; font-weight: 700"><span style="max-width: 106px; height: 32px; box-sizing: border-box; padding: 0 8px; border: 1px solid rgba(255, 255, 255, 0.55); border-radius: 16px; display: flex; align-items: center; gap: 6px"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true" style="flex: none"><path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12"></path><circle cx="16" cy="6" r="2"></circle><circle cx="10" cy="12" r="2"></circle><circle cx="18" cy="18" r="2"></circle></svg><span style="min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap">Ken</span></span></button><a href="#" aria-label="Info" style="margin-right: -10px; width: 44px; height: 52px; display: flex; align-items: center; justify-content: center; color: #ffffff"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9.5"></circle><path d="M12 11v6"></path><path d="M12 7.5v.01"></path></svg></a>
+</nav>
+<div style="margin-top: 5px; background: #343c3d; border-radius: 6px; padding: 20px">
+<a href="#" style="display: inline-flex; align-items: center; gap: 4px; height: 44px; margin: -12px 0 -4px; font-size: 14px"><svg width="14" height="14" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M8 2L4 6l4 4"></path></svg>Library tools</a>
+<h1 style="margin: 0 0 12px; font-size: 32px; font-weight: 400; line-height: 1.2">Add playlist</h1>
+
+<div style="display: flex; gap: 8px">
+<label for="pl-url2" style="position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0)">YouTube playlist link</label>
+<input id="pl-url2" type="url" value="https://www.youtube.com/playlist?list=PLx8kq2Vb1Ru4mZ" style="flex: 1; min-width: 0; height: 44px; box-sizing: border-box; padding: 0 10px; border: 1px solid #5e6d6f; border-radius: 6px; background: #282f2f; color: #ffffff; font: inherit; font-size: 15px">
+<button type="button" style="flex: none; height: 44px; padding: 0 16px; border: 1px solid #5e6d6f; border-radius: 6px; background: #434d4e; color: #ffffff; font: inherit; font-size: 15px; font-weight: 700">Check</button>
+</div>
+<p style="margin: 10px 0 0; font-size: 13px; color: #b5bfc0">Party singalongs · 24 videos</p>
+
+<sc-for list="{{ sections }}" as="s" hint-placeholder-count="5">
+<div>
+<div style="display: flex; align-items: center; gap: 2px; margin: 24px 0 8px"><span style="font-size: 13px; color: #b5bfc0">{{ s.label }}</span>
+<sc-if value="{{ s.hasTip }}" hint-placeholder-val="{{ false }}"><button type="button" aria-label="{{ s.tipLabel }}" style="width: 36px; height: 36px; margin: -8px 0; border: none; background: none; padding: 0; display: flex; align-items: center; justify-content: center"><svg width="16" height="16" viewBox="0 0 18 18" aria-hidden="true"><circle cx="9" cy="9" r="7.5" fill="none" stroke="#8c9b9d" stroke-width="1.5"></circle><path d="M9 8v5" stroke="#8c9b9d" stroke-width="1.8" stroke-linecap="round"></path><circle cx="9" cy="5.3" r="1.1" fill="#8c9b9d"></circle></svg></button></sc-if>
+</div>
+<div style="display: flex; flex-direction: column; gap: 8px">
+<sc-for list="{{ s.boxes }}" as="b" hint-placeholder-count="1">
+<div style="padding: {{ b.pad }}; border-radius: 8px; background: {{ b.bg }}">
+<sc-if value="{{ b.hasHead }}" hint-placeholder-val="{{ false }}"><p style="margin: 0; padding: 4px 0 2px; font-size: 15px; font-weight: 700">{{ b.head }}</p></sc-if>
+<sc-for list="{{ b.rows }}" as="r" hint-placeholder-count="3">
+<div style="margin: 0 -8px; background: {{ r.bg }}">
+<div style="display: flex; align-items: center; gap: 10px; min-height: 60px; padding: 6px 8px; box-sizing: border-box">
+<sc-if value="{{ r.selectable }}" hint-placeholder-val="{{ true }}">
+<label style="flex: 1; min-width: 0; align-self: stretch; display: flex; align-items: center; gap: 10px">
+<span aria-hidden="true" style="flex: none; align-self: stretch; width: 6px; border-radius: 3px; background: {{ r.strip }}; opacity: {{ r.fade }}"></span>
+<input type="checkbox" checked="{{ r.checked }}" onChange="{{ r.toggle }}" style="flex: none; width: 22px; height: 22px; margin: 0; accent-color: #375a7f">
+<span style="flex: 1; min-width: 0; display: flex; flex-direction: column; opacity: {{ r.fade }}">
+<span style="font-size: 17px; font-weight: 700; line-height: 1.25; overflow-wrap: anywhere">{{ r.title }}</span>
+<span style="font-size: 13px; line-height: 1.3; color: #b5bfc0">{{ r.facts }} · <a href="#">YouTube ↗</a></span>
+<sc-if value="{{ r.left }}" hint-placeholder-val="{{ false }}"><span style="font-size: 13px; line-height: 1.3; color: #b5bfc0">Left out</span></sc-if>
+</span>
+</label>
+<sc-if value="{{ r.showFind }}" hint-placeholder-val="{{ true }}">
+<button type="button" onClick="{{ r.find }}" aria-label="Find official uploads" aria-expanded="{{ r.isOpen }}" disabled="{{ r.searching }}" style="flex: none; width: 40px; height: 40px; padding: 0; border: 1px solid {{ r.findBorder }}; border-radius: 6px; background: {{ r.findBg }}; color: {{ r.findFg }}; display: flex; align-items: center; justify-content: center">
+<sc-if value="{{ r.searching }}" hint-placeholder-val="{{ false }}"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#3298dc" stroke-width="2.5" stroke-linecap="round" aria-hidden="true" style="animation: spin .9s linear infinite"><path d="M12 3a9 9 0 1 0 9 9"></path></svg></sc-if>
+<sc-if value="{{ r.notSearching }}" hint-placeholder-val="{{ true }}"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="10" cy="10" r="7"></circle><path d="M15.2 15.2L21 21"></path><path d="M6.8 10.2l2.2 2.2 4-4.2"></path></svg></sc-if>
+</button>
+</sc-if>
+</sc-if>
+<sc-if value="{{ r.plain }}" hint-placeholder-val="{{ false }}">
+<span aria-hidden="true" style="flex: none; align-self: stretch; width: 6px; border-radius: 3px; background: {{ r.strip }}"></span>
+<span style="flex: 1; min-width: 0; display: flex; flex-direction: column">
+<span style="font-size: 17px; font-weight: 700; line-height: 1.25; overflow-wrap: anywhere">{{ r.title }}</span>
+<sc-if value="{{ r.inLibrary }}" hint-placeholder-val="{{ false }}"><span style="display: flex; align-items: center; gap: 5px; font-size: 13px; line-height: 1.3; color: #b5bfc0"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#2ecc71" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h6l2 2h10v11H3z"></path></svg>In library</span></sc-if>
+</span>
+</sc-if>
+</div>
+<sc-if value="{{ r.hasLine }}" hint-placeholder-val="{{ false }}">
+<div style="display: flex; align-items: center; gap: 4px; margin: -10px 8px 2px 56px; font-size: 13px; color: #b5bfc0">
+<span>{{ r.line }}</span>
+<sc-if value="{{ r.canUndo }}" hint-placeholder-val="{{ false }}"><button type="button" onClick="{{ r.undo }}" style="height: 44px; padding: 0 6px; border: 0; background: none; color: #1abc9c; font: inherit; font-size: 13px; font-weight: 700">Undo</button></sc-if>
+</div>
+</sc-if>
+<sc-if value="{{ r.isOpen }}" hint-placeholder-val="{{ false }}">
+<div style="margin: 0 8px 10px; padding: 0 12px; border-radius: 8px; background: #282f2f">
+<div style="display: flex; align-items: center; justify-content: space-between">
+<span style="font-size: 13px; color: #b5bfc0">Official uploads</span>
+<button type="button" onClick="{{ r.keep }}" style="height: 44px; margin-right: -6px; padding: 0 6px; border: 0; background: none; color: #1abc9c; font: inherit; font-size: 13px; font-weight: 700">Keep mine</button>
+</div>
+<sc-for list="{{ r.options }}" as="o" hint-placeholder-count="3">
+<div style="display: flex; gap: 10px; align-items: center; padding: 10px 0; border-top: 1px solid #3d4647">
+<div style="flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px">
+<span style="font-size: 15px; font-weight: 700; line-height: 1.3; overflow-wrap: anywhere">{{ o.title }}</span>
+<span style="font-size: 13px; line-height: 1.3; color: #b5bfc0">{{ o.facts }} · <a href="#">YouTube ↗</a></span>
+<span style="display: flex; flex-wrap: wrap; align-items: center; gap: 5px; font-size: 13px; color: #dbdee0">
+<svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"><path fill="#3298dc" d="M3.85 8.62a4 4 0 0 1 4.78-4.77 4 4 0 0 1 6.74 0 4 4 0 0 1 4.78 4.78 4 4 0 0 1 0 6.74 4 4 0 0 1-4.77 4.78 4 4 0 0 1-6.75 0 4 4 0 0 1-4.78-4.77 4 4 0 0 1 0-6.76z"></path><path d="M8.5 12l2.5 2.5 4.5-5" fill="none" stroke="#ffffff" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"></path></svg><span>{{ o.kindLabel }}</span>
+<sc-if value="{{ o.isThis }}" hint-placeholder-val="{{ false }}"><span>· This video</span></sc-if>
+<sc-if value="{{ o.isHeld }}" hint-placeholder-val="{{ false }}"><span style="display: inline-flex; align-items: center; gap: 5px">·<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#2ecc71" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h6l2 2h10v11H3z"></path></svg>{{ o.held }}</span></sc-if>
+</span>
+</div>
+<sc-if value="{{ o.canUse }}" hint-placeholder-val="{{ true }}">
+<button type="button" onClick="{{ o.use }}" style="flex: none; height: 44px; padding: 0 14px; border: 1px solid #5e6d6f; border-radius: 6px; background: #434d4e; color: #ffffff; font: inherit; font-size: 15px; font-weight: 700">Use</button>
+</sc-if>
+<sc-if value="{{ o.canSkip }}" hint-placeholder-val="{{ false }}">
+<button type="button" onClick="{{ o.skip }}" aria-label="Skip the playlist's video" style="flex: none; height: 44px; padding: 0 14px; border: 1px solid #5e6d6f; border-radius: 6px; background: transparent; color: #dbdee0; font: inherit; font-size: 15px">Skip</button>
+</sc-if>
+</div>
+</sc-for>
+</div>
+</sc-if>
+</div>
+</sc-for>
+</div>
+</sc-for>
+</div>
+<sc-if value="{{ s.hasMore }}" hint-placeholder-val="{{ false }}">
+<button type="button" style="width: 100%; margin-top: 8px; height: 44px; border: 1px solid #5e6d6f; border-radius: 6px; background: transparent; color: #dbdee0; font: inherit; font-size: 15px">{{ s.more }}</button>
+</sc-if>
+</div>
+</sc-for>
+
+<div style="display: flex; flex-direction: column; gap: 10px; margin-top: 24px">
+<div style="display: flex; align-items: center; gap: 4px">
+<button type="button" disabled="{{ goDisabled }}" style="flex: 1; height: 44px; border: 1px solid {{ goBorder }}; border-radius: 6px; background: {{ goBg }}; color: {{ goFg }}; font: inherit; font-size: 15px; font-weight: 700">{{ goLabel }}</button>
+<button type="button" aria-label="How adding works" style="flex: none; width: 44px; height: 44px; padding: 0; border: none; background: none; display: flex; align-items: center; justify-content: center"><svg width="16" height="16" viewBox="0 0 18 18" aria-hidden="true"><circle cx="9" cy="9" r="7.5" fill="none" stroke="#8c9b9d" stroke-width="1.5"></circle><path d="M9 8v5" stroke="#8c9b9d" stroke-width="1.8" stroke-linecap="round"></path><circle cx="9" cy="5.3" r="1.1" fill="#8c9b9d"></circle></svg></button>
+</div>
+<a href="#" style="display: flex; align-items: center; justify-content: center; height: 44px; border: 1px solid #5e6d6f; border-radius: 6px; background: transparent; color: #dbdee0; font-size: 15px">Cancel</a>
+</div>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":3400}}'>
+class Component extends DCLogic {
+  constructor(props) {
+    super(props);
+    // Find official state per video: idle, searching, open, swapped, none.
+    // Possible duplicates start unticked; the admin ticks the ones to keep.
+    this.state = {
+      left: { n4: true, g1: true, g2: true, g3: true },
+      look: { n1: 'open', n3: 'open', n5: 'open' },
+      searched: { n1: true, n3: true, n5: true },
+      picked: {},
+    };
+  }
+
+  clock(s) {
+    const m = Math.floor(s / 60);
+    const r = s % 60;
+    return m + ':' + (r < 10 ? '0' : '') + r;
+  }
+
+  put(key, id, value) {
+    const next = Object.assign({}, this.state[key]);
+    if (value === undefined) delete next[id]; else next[id] = value;
+    this.setState({ [key]: next });
+  }
+
+  renderVals() {
+    const { left, look, searched, picked } = this.state;
+    const GREY = '#5e6d6f', AMBER = '#f1b70e', GREEN = '#2ecc71';
+    // What a search answers for each video: the official uploads in the ranking's order, at most 3.
+    const answers = {
+      g1: [
+        { title: 'Idina Menzel - Let It Go (from Frozen) (Official Video)', channel: 'DisneyMusicVEVO', d: 225, kind: 'video' },
+        { title: 'Demi Lovato - Let It Go (from Frozen) (Official Video)', channel: 'DisneyMusicVEVO', d: 230, kind: 'video' },
+        { title: 'Let It Go (From "Frozen"/Soundtrack Version)', channel: 'Idina Menzel - Topic', d: 224, kind: 'audio' },
+      ],
+      g2: [
+        { isThis: true, kind: 'video' },
+        { title: 'Bohemian Rhapsody (Remastered 2011)', channel: 'Queen - Topic', d: 355, kind: 'audio' },
+      ],
+      g3: [
+        { title: 'Queen – Bohemian Rhapsody (Official Video Remastered)', channel: 'Queen Official', d: 360, kind: 'video', held: 'In this playlist' },
+        { title: 'Bohemian Rhapsody (Remastered 2011)', channel: 'Queen - Topic', d: 355, kind: 'audio' },
+      ],
+      n1: [
+        { title: 'The Killers - Mr. Brightside (Official Music Video)', channel: 'The Killers', d: 228, kind: 'video' },
+        { title: 'The Killers - Mr. Brightside (Official Video) [Remastered]', channel: 'TheKillersVEVO', d: 224, kind: 'video' },
+        { title: 'Mr. Brightside', channel: 'The Killers - Topic', d: 222, kind: 'audio' },
+      ],
+      n2: [
+        { title: 'Journey - Don’t Stop Believin’ (Official HD Video - 1981)', channel: 'JourneyVEVO', d: 250, kind: 'video' },
+        { isThis: true, kind: 'audio' },
+      ],
+      n3: [
+        { title: 'ABBA - Dancing Queen (Official Music Video Remastered)', channel: 'ABBA', d: 231, kind: 'video', held: 'In library' },
+        { title: 'Dancing Queen', channel: 'ABBA - Topic', d: 231, kind: 'audio' },
+      ],
+      n4: [],
+      n5: [
+        { isThis: true, kind: 'video' },
+        { title: 'Shake It Off', channel: 'Taylor Swift - Topic', d: 219, kind: 'audio' },
+      ],
+      n6: [
+        { isThis: true, kind: 'video' },
+        { title: 'Wannabe (Radio Edit)', channel: 'Spice Girls - Topic', d: 173, kind: 'audio' },
+      ],
+    };
+
+    // A new video: a tickable row with the Find official square.
+    const video = (v, strip, shaded) => {
+      const st = look[v.id] || 'idle';
+      const opts = answers[v.id];
+      const chosen = st === 'swapped' ? opts[picked[v.id]] : null;
+      const lines = { swapped: 'Swapped for an official upload.', none: 'No official upload found.' };
+      const open = st === 'open';
+      return {
+        selectable: true, plain: false, inLibrary: false,
+        strip, bg: shaded ? 'rgb(50, 55, 55)' : 'transparent',
+        title: chosen ? chosen.title : v.title,
+        facts: chosen ? chosen.channel + ' · ' + this.clock(chosen.d) : v.channel + ' · ' + this.clock(v.duration),
+        checked: !left[v.id],
+        left: Boolean(left[v.id]),
+        fade: left[v.id] ? 0.55 : 1,
+        toggle: () => this.put('left', v.id, left[v.id] ? undefined : true),
+        showFind: st === 'idle' || st === 'searching' || open,
+        searching: st === 'searching',
+        notSearching: st !== 'searching',
+        isOpen: open,
+        findBg: open ? '#375a7f' : '#434d4e',
+        findBorder: open ? '#375a7f' : '#5e6d6f',
+        findFg: open ? '#ffffff' : '#dbdee0',
+        find: () => {
+          if (open) { this.put('look', v.id, 'idle'); return; }
+          if (searched[v.id]) { this.put('look', v.id, 'open'); return; }
+          this.put('look', v.id, 'searching');
+          setTimeout(() => {
+            this.setState({
+              look: Object.assign({}, this.state.look, { [v.id]: opts.length ? 'open' : 'none' }),
+              searched: Object.assign({}, this.state.searched, { [v.id]: true }),
+            });
+          }, 900);
+        },
+        keep: () => this.put('look', v.id, 'idle'),
+        options: opts.map((o, j) => ({
+          title: o.isThis ? v.title : o.title,
+          facts: o.isThis ? v.channel + ' · ' + this.clock(v.duration) : o.channel + ' · ' + this.clock(o.d),
+          kindLabel: o.kind === 'video' ? 'Official video' : 'Official audio',
+          isThis: Boolean(o.isThis),
+          isHeld: Boolean(o.held),
+          held: o.held || '',
+          canUse: !o.isThis && !o.held,
+          canSkip: Boolean(o.held) && !left[v.id],
+          use: () => this.setState({
+            look: Object.assign({}, look, { [v.id]: 'swapped' }),
+            picked: Object.assign({}, picked, { [v.id]: j }),
+          }),
+          skip: () => this.setState({
+            left: Object.assign({}, left, { [v.id]: true }),
+            look: Object.assign({}, look, { [v.id]: 'idle' }),
+          }),
+        })),
+        hasLine: Boolean(lines[st]),
+        line: lines[st] || '',
+        canUndo: st === 'swapped',
+        undo: () => this.put('look', v.id, 'open'),
+      };
+    };
+    // A listed song: strip and title, nothing to tick.
+    const listed = (title, strip, shaded, inLibrary) => ({
+      selectable: false, plain: true, inLibrary: Boolean(inLibrary),
+      strip, bg: shaded ? 'rgb(50, 55, 55)' : 'transparent', title,
+      showFind: false, isOpen: false, hasLine: false, options: [],
+    });
+    const plainBox = (rows) => ({ hasHead: false, head: '', pad: '0 8px', bg: 'transparent', rows });
+
+    const groups = [
+      { head: 'Let It Go', songs: ['Frozen (2013) - Let It Go'], videos: [
+        { id: 'g1', title: 'Let It Go (From "Frozen") - Lyrics', channel: '7clouds', duration: 224 },
+      ] },
+      { head: 'Bohemian Rhapsody', songs: [], videos: [
+        { id: 'g2', title: 'Queen – Bohemian Rhapsody (Official Video Remastered)', channel: 'Queen Official', duration: 360 },
+        { id: 'g3', title: 'Bohemian Rhapsody - Queen (Lyrics)', channel: 'Lyrics Vault', duration: 355 },
+      ] },
+    ];
+    const fresh = [
+      { id: 'n1', title: 'The Killers - Mr. Brightside (Lyrics)', channel: '7clouds', duration: 223 },
+      { id: 'n2', title: 'Journey - Don’t Stop Believin’ (Official Audio)', channel: 'Journey', duration: 251 },
+      { id: 'n3', title: 'ABBA - Dancing Queen (Lyrics)', channel: 'Lyrics Vault', duration: 231 },
+      { id: 'n4', title: 'Neil Diamond - Sweet Caroline (Karaoke Version)', channel: 'Sing King', duration: 204 },
+      { id: 'n5', title: 'Taylor Swift - Shake It Off', channel: 'Taylor Swift', duration: 242 },
+      { id: 'n6', title: 'Spice Girls - Wannabe (Official Music Video)', channel: 'Spice Girls', duration: 236 },
+    ];
+    const library = [
+      'Whitney Houston - I Wanna Dance with Somebody (Official Video)',
+      'a-ha - Take On Me (Official Video) [Remastered in 4K]',
+      'Queen - Don’t Stop Me Now (Official Video)',
+      'Gloria Gaynor - I Will Survive',
+      'Backstreet Boys - I Want It That Way (Official HD Video)',
+    ];
+
+    const sections = [
+      {
+        label: 'Possible duplicates · 3', hasTip: true, tipLabel: 'About possible duplicates', hasMore: false, more: '',
+        boxes: groups.map((g) => ({
+          hasHead: true, head: g.head, pad: '6px 8px 4px', bg: '#282f2f',
+          rows: g.songs.map((t) => listed(t, GREEN, false, true)).concat(g.videos.map((v) => video(v, AMBER, false))),
+        })),
+      },
+      { label: 'New, will download · 6', hasTip: false, hasMore: false, more: '',
+        boxes: [plainBox(fresh.map((v, i) => video(v, GREY, i % 2 === 1)))] },
+      { label: 'In library, not processed · 1', hasTip: true, tipLabel: 'About not processed', hasMore: false, more: '',
+        boxes: [plainBox([listed('TOTO - Africa (Official HD Video)', AMBER, false)])] },
+      { label: 'Already waiting · 1', hasTip: true, tipLabel: 'About already waiting', hasMore: false, more: '',
+        boxes: [plainBox([listed('Bon Jovi - Livin’ On A Prayer (Official Music Video)', GREY, false)])] },
+      { label: 'Already in library · 13', hasTip: false, hasMore: true, more: 'Show 8 more',
+        boxes: [plainBox(library.map((t, i) => listed(t, GREEN, i % 2 === 1)))] },
+    ];
+
+    const allNew = groups.reduce((acc, g) => acc.concat(g.videos), []).concat(fresh);
+    const k = allNew.filter((v) => !left[v.id]).length;
+    const m = 1;
+    const none = k + m === 0;
+    return {
+      sections,
+      goLabel: k && m ? 'Download ' + k + ' and process ' + m : (k ? 'Download ' + k : 'Process ' + m),
+      goDisabled: none,
+      goBg: none ? 'transparent' : '#434d4e',
+      goBorder: none ? 'rgba(94, 109, 111, 0.5)' : '#5e6d6f',
+      goFg: none ? '#8c9b9d' : '#ffffff',
+    };
+  }
+}
+</script>
+</body>
+</html>

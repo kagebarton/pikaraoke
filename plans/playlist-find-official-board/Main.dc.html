@@ -1,0 +1,182 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Add playlist (current)</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Lato:wght@400;700&amp;display=swap">
+<style>
+body{margin:0}
+a{color:#1abc9c;text-decoration:none}a:hover{color:#1dd2af}
+</style>
+</helmet>
+<div style="width: 390px; height: 1880px; box-sizing: border-box; padding: 5px; background: #1f2424; color: #ffffff; font-family: Lato, system-ui, sans-serif; font-size: 16px; line-height: 1.4; overflow: hidden">
+<nav aria-label="main navigation" style="height: 52px; background: #375a7f; border-radius: 6px; display: flex; align-items: center; padding: 0 10px">
+<a href="#" aria-label="Home" style="width: 44px; height: 52px; display: flex; align-items: center; justify-content: center; color: #ffffff"><svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 3l9 8h-3v9h-4v-6h-4v6H6v-9H3z"></path></svg></a>
+<a href="#" aria-label="Queue" style="width: 44px; height: 52px; display: flex; align-items: center; justify-content: center; color: #ffffff"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M9 6h12M9 12h12M9 18h12M4 5v3M3.5 12h2l-2 2h2M3.5 17h2v3h-2"></path></svg></a>
+<a href="#" aria-label="Search" style="width: 44px; height: 52px; display: flex; align-items: center; justify-content: center; color: #ffffff"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" aria-hidden="true"><circle cx="10" cy="10" r="6"></circle><path d="M15 15l6 6"></path></svg></a>
+<a href="#" aria-label="Browse" style="width: 44px; height: 52px; display: flex; align-items: center; justify-content: center; color: #ffffff"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M3 6h6l2 2h8v3M3 6v12h15l3-7H6l-3 7"></path></svg></a>
+<a href="#" aria-label="Processing" style="width: 44px; height: 52px; display: flex; align-items: center; justify-content: center; color: #1abc9c"><svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="12" cy="3.5" r="2"></circle><circle cx="18" cy="6" r="1.8"></circle><circle cx="20.5" cy="12" r="1.6"></circle><circle cx="18" cy="18" r="1.5"></circle><circle cx="12" cy="20.5" r="1.4"></circle><circle cx="6" cy="18" r="1.3"></circle><circle cx="3.5" cy="12" r="1.2"></circle><circle cx="6" cy="6" r="1.1"></circle></svg></a>
+<a href="#" aria-label="Info" style="margin-left: auto; margin-right: -10px; width: 44px; height: 52px; display: flex; align-items: center; justify-content: center; color: #ffffff"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9.5"></circle><path d="M12 11v6"></path><path d="M12 7.5v.01"></path></svg></a>
+</nav>
+<div style="margin-top: 5px; background: #343c3d; border-radius: 6px; padding: 20px">
+<a href="#" style="display: flex; width: fit-content; align-items: center; gap: 4px; padding: 12px 0; margin: -12px 0 -8px; font-size: 13px; line-height: 20px">‹ Processing</a>
+<h1 style="margin: 0 0 16px; font-size: 32px; font-weight: 400; line-height: 1.2">Add playlist</h1>
+
+<div style="display: flex; gap: 8px">
+<label for="pl-url" style="position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0)">YouTube playlist link</label>
+<input id="pl-url" type="url" value="https://www.youtube.com/playlist?list=PLx8kq2Vb1Ru4mZ" style="flex: 1; min-width: 0; height: 44px; box-sizing: border-box; padding: 0 10px; border: 1px solid #5e6d6f; border-radius: 6px; background: #282f2f; color: #ffffff; font: inherit; font-size: 15px">
+<button type="button" style="min-width: 64px; height: 44px; padding: 0 14px; border: none; border-radius: 6px; background: #375a7f; color: #ffffff; font: inherit; font-weight: 700">Check</button>
+</div>
+
+<div style="display: flex; gap: 8px; flex-wrap: wrap; margin-top: 14px; font-size: 12px">
+<span style="height: 24px; padding: 0 9px; border-radius: 12px; display: inline-flex; align-items: center; background: #282f2f; color: #ffffff">Party singalongs · 24 videos</span>
+<span style="height: 24px; padding: 0 9px; border-radius: 12px; display: inline-flex; align-items: center; background: #3298dc; color: #ffffff">6 new</span>
+<span style="height: 24px; padding: 0 9px; border-radius: 12px; display: inline-flex; align-items: center; background: #f1b70e; color: rgba(0, 0, 0, 0.7)">3 possible duplicates</span>
+<span style="height: 24px; padding: 0 9px; border-radius: 12px; display: inline-flex; align-items: center; background: #f1b70e; color: rgba(0, 0, 0, 0.7)">1 not processed</span>
+<span style="height: 24px; padding: 0 9px; border-radius: 12px; display: inline-flex; align-items: center; background: #2ecc71; color: #ffffff">13 in library</span>
+</div>
+
+<div style="margin: 22px 0 8px; font-size: 13px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: #8c9b9d; display: flex; align-items: center; gap: 4px">Possible duplicates (3)<button type="button" aria-label="About this list" style="width: 36px; height: 36px; margin: -8px -4px; padding: 0; background: none; border: 0; color: #8c9b9d; display: inline-flex; align-items: center; justify-content: center"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9.5"></circle><path d="M12 11v6"></path><path d="M12 7.5v.01"></path></svg></button></div>
+<div style="display: flex; flex-direction: column; gap: 10px">
+<sc-for list="{{ groups }}" as="g" hint-placeholder-count="2">
+<div style="background: #343c3d; border: 1px solid #282f2f; border-radius: 8px; overflow: hidden">
+<div style="padding: 10px 12px 6px; font-weight: 700; border-bottom: 1px solid #5e6d6f">{{ g.part }}</div>
+<sc-for list="{{ g.songs }}" as="s" hint-placeholder-count="1">
+<div style="display: flex; gap: 12px; align-items: center; padding: 8px 12px; min-height: 44px; box-sizing: border-box; border-bottom: 1px solid #5e6d6f">
+<span style="flex: 1; min-width: 0; font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap">{{ s.title }}</span>
+<span style="flex: none; height: 24px; padding: 0 9px; border-radius: 12px; display: inline-flex; align-items: center; background: #2ecc71; color: #ffffff; font-size: 12px">In library</span>
+</div>
+</sc-for>
+<sc-for list="{{ g.videos }}" as="v" hint-placeholder-count="2">
+<label style="display: flex; gap: 12px; align-items: center; padding: 8px 12px; min-height: 44px; box-sizing: border-box; border-top: {{ v.rule }}">
+<input type="checkbox" checked="{{ v.checked }}" onChange="{{ v.toggle }}" style="width: 20px; height: 20px; margin: 0; flex: none; accent-color: #1abc9c">
+<span style="flex: 1; min-width: 0; display: flex; flex-direction: column">
+<span style="font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap">{{ v.title }}</span>
+<span style="color: #8c9b9d; font-size: 13px">{{ v.facts }} · <a href="#">YouTube ↗</a></span>
+<sc-if value="{{ v.left }}" hint-placeholder-val="{{ false }}"><span style="color: #8c9b9d; font-size: 13px">Left out</span></sc-if>
+</span>
+</label>
+</sc-for>
+</div>
+</sc-for>
+</div>
+
+<div style="margin: 22px 0 8px; font-size: 13px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: #8c9b9d">New: will download (6)</div>
+<div style="background: #343c3d; border: 1px solid #282f2f; border-radius: 8px; overflow: hidden">
+<sc-for list="{{ fresh }}" as="v" hint-placeholder-count="6">
+<label style="display: flex; gap: 12px; align-items: center; padding: 8px 12px; min-height: 44px; box-sizing: border-box; border-top: {{ v.rule }}">
+<input type="checkbox" checked="{{ v.checked }}" onChange="{{ v.toggle }}" style="width: 20px; height: 20px; margin: 0; flex: none; accent-color: #1abc9c">
+<span style="flex: 1; min-width: 0; display: flex; flex-direction: column">
+<span style="font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap">{{ v.title }}</span>
+<sc-if value="{{ v.left }}" hint-placeholder-val="{{ false }}"><span style="color: #8c9b9d; font-size: 13px">Left out</span></sc-if>
+</span>
+</label>
+</sc-for>
+</div>
+
+<div style="margin: 22px 0 8px; font-size: 13px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: #8c9b9d; display: flex; align-items: center; gap: 4px">In library, not processed (1)<button type="button" aria-label="About this list" style="width: 36px; height: 36px; margin: -8px -4px; padding: 0; background: none; border: 0; color: #8c9b9d; display: inline-flex; align-items: center; justify-content: center"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9.5"></circle><path d="M12 11v6"></path><path d="M12 7.5v.01"></path></svg></button></div>
+<div style="background: #343c3d; border: 1px solid #282f2f; border-radius: 8px; overflow: hidden">
+<div style="display: flex; align-items: center; padding: 8px 12px; min-height: 44px; box-sizing: border-box"><span style="flex: 1; min-width: 0; font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap">TOTO - Africa (Official HD Video)</span></div>
+</div>
+
+<div style="margin: 22px 0 8px; font-size: 13px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: #8c9b9d; display: flex; align-items: center; gap: 4px">Already waiting (1)<button type="button" aria-label="About this list" style="width: 36px; height: 36px; margin: -8px -4px; padding: 0; background: none; border: 0; color: #8c9b9d; display: inline-flex; align-items: center; justify-content: center"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9.5"></circle><path d="M12 11v6"></path><path d="M12 7.5v.01"></path></svg></button></div>
+<div style="background: #343c3d; border: 1px solid #282f2f; border-radius: 8px; overflow: hidden">
+<div style="display: flex; align-items: center; padding: 8px 12px; min-height: 44px; box-sizing: border-box"><span style="flex: 1; min-width: 0; font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap">Bon Jovi - Livin’ On A Prayer (Official Music Video)</span></div>
+</div>
+
+<div style="margin: 22px 0 8px; font-size: 13px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: #8c9b9d">Already in library (13)</div>
+<div style="background: #343c3d; border: 1px solid #282f2f; border-radius: 8px; overflow: hidden">
+<sc-for list="{{ library }}" as="t" hint-placeholder-count="5">
+<div style="display: flex; gap: 12px; align-items: center; padding: 8px 12px; min-height: 44px; box-sizing: border-box; border-top: {{ t.rule }}">
+<span style="flex: 1; min-width: 0; font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap">{{ t.title }}</span>
+<span style="flex: none; height: 24px; padding: 0 9px; border-radius: 12px; display: inline-flex; align-items: center; background: #2ecc71; color: #ffffff; font-size: 12px">Skip</span>
+</div>
+</sc-for>
+<button type="button" style="display: flex; align-items: center; justify-content: center; width: 100%; min-height: 44px; border: 0; border-top: 1px solid #5e6d6f; background: none; color: inherit; font: inherit; font-weight: 700">Show 8 more</button>
+</div>
+
+<div style="display: flex; flex-direction: column; gap: 10px; margin-top: 14px">
+<div style="display: flex; align-items: center; gap: 4px">
+<button type="button" disabled="{{ goDisabled }}" style="flex: 1; min-height: 44px; border: none; border-radius: 6px; background: #375a7f; color: #ffffff; font: inherit; font-weight: 700">{{ goLabel }}</button>
+<button type="button" aria-label="How adding works" style="width: 44px; height: 44px; padding: 0; background: none; border: 0; color: #8c9b9d; display: inline-flex; align-items: center; justify-content: center"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9.5"></circle><path d="M12 11v6"></path><path d="M12 7.5v.01"></path></svg></button>
+</div>
+<a href="#" style="display: flex; align-items: center; justify-content: center; min-height: 44px; border: 1px solid #5e6d6f; border-radius: 6px; background: #434d4e; color: #ffffff">Cancel</a>
+</div>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":1880}}'>
+class Component extends DCLogic {
+  constructor(props) {
+    super(props);
+    this.state = { left: { n4: true } };
+  }
+
+  clock(s) {
+    const m = Math.floor(s / 60);
+    const r = s % 60;
+    return m + ':' + (r < 10 ? '0' : '') + r;
+  }
+
+  renderVals() {
+    const left = this.state.left;
+    const row = (v, i) => ({
+      title: v.title,
+      facts: v.channel ? v.channel + ' · ' + this.clock(v.duration) : '',
+      checked: !left[v.id],
+      left: Boolean(left[v.id]),
+      rule: i === 0 ? '0' : '1px solid #5e6d6f',
+      toggle: () => {
+        const next = Object.assign({}, this.state.left);
+        if (next[v.id]) delete next[v.id]; else next[v.id] = true;
+        this.setState({ left: next });
+      },
+    });
+
+    const grouped = [
+      { part: 'Let It Go', songs: [{ title: 'Frozen (2013) - Let It Go' }], videos: [
+        { id: 'g1', title: 'Let It Go (From "Frozen") - Lyrics', channel: '7clouds', duration: 224 },
+      ] },
+      { part: 'Bohemian Rhapsody', songs: [], videos: [
+        { id: 'g2', title: 'Queen – Bohemian Rhapsody (Official Video Remastered)', channel: 'Queen Official', duration: 360 },
+        { id: 'g3', title: 'Bohemian Rhapsody - Queen (Lyrics)', channel: 'Lyrics Vault', duration: 355 },
+      ] },
+    ];
+    const fresh = [
+      { id: 'n1', title: 'The Killers - Mr. Brightside (Lyrics)' },
+      { id: 'n2', title: 'Journey - Don’t Stop Believin’ (Official Audio)' },
+      { id: 'n3', title: 'ABBA - Dancing Queen (Lyrics)' },
+      { id: 'n4', title: 'Neil Diamond - Sweet Caroline (Karaoke Version)' },
+      { id: 'n5', title: 'Taylor Swift - Shake It Off' },
+      { id: 'n6', title: 'Spice Girls - Wannabe (Official Music Video)' },
+    ];
+    const library = [
+      'Whitney Houston - I Wanna Dance with Somebody (Official Video)',
+      'a-ha - Take On Me (Official Video) [Remastered in 4K]',
+      'Queen - Don’t Stop Me Now (Official Video)',
+      'Gloria Gaynor - I Will Survive',
+      'Backstreet Boys - I Want It That Way (Official HD Video)',
+    ];
+
+    const allNew = grouped.reduce((acc, g) => acc.concat(g.videos), []).concat(fresh);
+    const k = allNew.filter((v) => !left[v.id]).length;
+    const m = 1;
+    const goLabel = k && m ? 'Download ' + k + ' and process ' + m : (k ? 'Download ' + k : 'Process ' + m);
+
+    return {
+      groups: grouped.map((g) => ({ part: g.part, songs: g.songs, videos: g.videos.map(row) })),
+      fresh: fresh.map(row),
+      library: library.map((title, i) => ({ title, rule: i === 0 ? '0' : '1px solid #5e6d6f' })),
+      goLabel,
+      goDisabled: k + m === 0,
+    };
+  }
+}
+</script>
+</body>
+</html>

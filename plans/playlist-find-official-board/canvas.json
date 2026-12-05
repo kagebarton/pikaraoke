@@ -1,0 +1,53 @@
+{
+  "v": 3,
+  "createdOnFiles": {
+    "v": 1,
+    "at": "2026-12-05T12:00:00Z"
+  },
+  "title": "Add playlist: current page",
+  "launch": {
+    "view": "canvas"
+  },
+  "pages": [],
+  "boards": {
+    "Main.dc.html": {
+      "x": 0,
+      "y": 0,
+      "w": 390,
+      "h": 1880,
+      "title": "Add playlist, after Check (as built)",
+      "is_interactive": true
+    },
+    "ProposedFindOfficial.dc.html": {
+      "x": 1070,
+      "y": 0,
+      "w": 390,
+      "h": 3400,
+      "title": "Proposed: v2 look, channel on every row, Find official",
+      "is_interactive": true
+    }
+  },
+  "order": [
+    "Main.dc.html",
+    "ProposedFindOfficial.dc.html"
+  ],
+  "notes": {
+    "shown": {
+      "x": 470,
+      "y": 0,
+      "w": 520,
+      "fill": "gray",
+      "size": "m",
+      "text": "What each row shows today (templates/playlist.html)\n\n- Possible duplicates: the title, then channel · length · YouTube ↗ on a second line. These are the only rows that show the channel.\n\n- New: will download: title only, with a checkbox. The Check answer already carries every video's channel and length; this list just doesn't draw them.\n\n- In library, not processed / Already waiting / Already in library: title only (the YouTube title, not the library name). No checkbox.\n\n- The pills count each list. 'Already waiting' has no pill.\n\nThe playlist is made up. The layout, words and colours are the page's own."
+    },
+    "proposed": {
+      "x": 1540,
+      "y": 0,
+      "w": 520,
+      "fill": "blue",
+      "size": "m",
+      "text": "Proposed, not built (no branch yet, 2026-12-05). The whole page moves to the v2 look (Ken, 2026-12-05).\n\nFind official\n- Every new video shows channel · length · YouTube ↗ (the Check answer already has the data).\n- The grey 40 px square at the end of each new row runs one search with the search page's ranking; nothing is searched until tapped. Blue while its list is open (chosen); info-blue spinner while searching.\n- Up to 3 official uploads, best first, each with the search page's Official video / Official audio check. Use (filled grey) swaps the download, Undo reopens. 'This video' marks the playlist's own upload. In library / In this playlist (green folder) offers Skip (grey outline). Keep mine closes. Nothing found: one line.\n\nv2 look\n- Rows: a 6 px state strip as on Processing: amber possible duplicate and not processed, grey new and waiting, green in library. The section label says the state in words.\n- 17 px bold titles that wrap, 13 px #b5bfc0 sub-lines, alternate row shading, no dividers. Section labels 13 px #b5bfc0 with counts; the coloured count pills go for one grey summary line.\n- Duplicate groups sit in #282f2f inset boxes; the library copy shows the green folder 'In library'.\n- Checkbox on the left, Info's blue and 22 px. Check and Download are filled grey (blue is never an action); Cancel and Show more are grey outlines. Back link to Library tools.\n- Possible duplicates start unticked; their (i) note changes to match.\n\nKen's rulings, 2026-12-05: at most 3 options; a swap doesn't regroup the duplicates; no caption info; whole-page restyle; keep YouTube links; checkbox left; Download grey."
+    }
+  },
+  "designSystems": []
+}
