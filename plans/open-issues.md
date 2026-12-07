@@ -258,6 +258,9 @@ on `dev` 2026-11-24 with the rest of its Parts 1-2b (`64d7d657`..`4c260de3`,
 as copies); the entries below that say "the rewrite" describe it. Rules, "Not doing" and the
 measurements: `plans/search-official-captions.md` on the tag.
 
+- **Find official can't judge a title outside ASCII.** The ranking refuses a query with
+  CJK, Cyrillic or Greek letters, so Find official on such a playlist video always says
+  "No official upload found." Found landing `playlist_find_official`, 2026-12-07. Not ruled.
 - **A restored search page shows the library as it was at that render.** After Show more, the
   page saves the cards so coming back to Search restores them. A song downloaded from the page
   since still offers Queue… (the download dialog) on its card, not the in-library Queue, and no
@@ -410,7 +413,8 @@ measurements: `plans/search-official-captions.md` on the tag.
   are covered only by the plan's ui-check runs (Playwright scripts kept in session
   scratchpads, not the repo), so a regression in any of them passes the suite. Closing it
   needs a JavaScript test setup in the repo, its own plan. Found in the same review
-  (finding 13). Not ruled. Now Playing's script has the same gap (see "Now Playing remote:
+  (finding 13). The playlist page's Find official script (swap, Undo, Skip, the dropped late
+  answer) has the same gap. Not ruled. Now Playing's script has the same gap (see "Now Playing remote:
   review findings"); one setup would close both.
 - **Leaving Search mid-preview keeps the clip loaded** (from `search_official_captions`, now
   `archive/search_official_captions`, Part 2b commits 10-12). An SPA move swaps the page
