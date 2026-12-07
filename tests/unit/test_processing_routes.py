@@ -1,6 +1,7 @@
 """Tests for the processing routes and the pipeline tracker behind them."""
 
 import json
+from contextlib import contextmanager
 from pathlib import Path
 from unittest.mock import MagicMock, patch
 
@@ -134,27 +135,94 @@ class TestAdminRemoveEndpoint:
         data = json.loads(response.data)
         assert data["success"] is False
 
-    @patch(f"{ROUTE_PREFIX}._", side_effect=lambda x: x)
-    @patch(f"{ROUTE_PREFIX}.is_admin", return_value=True)
-    @patch(f"{ROUTE_PREFIX}.get_karaoke_instance")
-    def test_admin_can_remove(self, mock_get_instance, mock_is_admin, mock_gettext, client):
-        """Admin can remove any item via the admin endpoint."""
+    SONG = "/songs/test.mp4"
+
+    def finished_row(self, status: str = "complete"):
+        """A tracker with one finished download row, and an idle karaoke around it whose
+        hold records whether the song was held when the tracker deleted it."""
         tracker = _make_tracker()
         item = PipelineItem(title="Test", url="https://example.com", user="Alice")
         item.download_status = "complete"
-        item.processing_status = "complete"
-        item.song_path = "/songs/test.mp4"
+        item.processing_status = status
+        item.song_path = self.SONG
         tracker._items.append(item)
 
-        mock_karaoke = MagicMock()
-        mock_karaoke.pipeline_tracker = tracker
-        mock_get_instance.return_value = mock_karaoke
+        k = MagicMock()
+        k.pipeline_tracker = tracker
+        k.playback_controller.now_playing_filename = None
+        k.queue_manager.is_song_in_queue.return_value = False
+        k.library_tools.is_busy.return_value = False
+        held = set()
+
+        @contextmanager
+        def hold(song):
+            held.add(song)
+            try:
+                yield True
+            finally:
+                held.discard(song)
+
+        k.processing_manager.hold = hold
+        deleted_while_held = []
+        tracker._song_manager.delete.side_effect = lambda song: deleted_while_held.append(
+            song in held
+        )
+        return k, item, deleted_while_held
+
+    @pytest.mark.parametrize("status", ["complete", "error", "needs_pick"])
+    @patch(f"{ROUTE_PREFIX}.is_admin", return_value=True)
+    @patch(f"{ROUTE_PREFIX}.get_karaoke_instance")
+    def test_a_finished_row_deletes_its_song_under_the_hold(
+        self, mock_get_instance, _admin, client, status
+    ):
+        """A song waiting for its lyrics pick goes too: its pick is dropped on song_deleted."""
+        k, item, deleted_while_held = self.finished_row(status)
+        k.library_tools.is_waiting_for_pick.return_value = status == "needs_pick"
+        mock_get_instance.return_value = k
 
         response = client.post(f"/processing/{item.id}/remove")
 
         assert response.status_code == 200
-        data = json.loads(response.data)
+        assert json.loads(response.data)["success"] is True
+        assert deleted_while_held == [True]
+        assert k.pipeline_tracker.get_status() == []
+
+    @pytest.mark.parametrize("reason", ["playing", "queued", "processing"])
+    @patch("pikaraoke.routes.files._", new=lambda text: text)
+    @patch(f"{ROUTE_PREFIX}.is_admin", return_value=True)
+    @patch(f"{ROUTE_PREFIX}.get_karaoke_instance")
+    def test_a_song_playing_queued_or_processing_is_refused_and_keeps_its_row(
+        self, mock_get_instance, _admin, client, reason
+    ):
+        k, item, deleted_while_held = self.finished_row()
+        if reason == "playing":
+            k.playback_controller.now_playing_filename = self.SONG
+        elif reason == "queued":
+            k.queue_manager.is_song_in_queue.return_value = True
+        else:
+            k.library_tools.is_busy.return_value = True
+        mock_get_instance.return_value = k
+
+        data = json.loads(client.post(f"/processing/{item.id}/remove").data)
+
+        assert data["success"] is False
+        assert data["error"].endswith(": " + self.SONG)
+        assert deleted_while_held == []
+        assert [row["id"] for row in k.pipeline_tracker.get_status()] == [item.id]
+
+    @patch(f"{ROUTE_PREFIX}.is_admin", return_value=True)
+    @patch(f"{ROUTE_PREFIX}.get_karaoke_instance")
+    def test_a_running_row_is_cancelled_without_a_hold(self, mock_get_instance, _admin, client):
+        """Its job has the song, so a hold would be refused; cancel winds the job down."""
+        k, item, _deleted = self.finished_row()
+        item.processing_status = "active"
+        k.processing_manager.hold = MagicMock(side_effect=AssertionError("no hold"))
+        mock_get_instance.return_value = k
+
+        data = json.loads(client.post(f"/processing/{item.id}/remove").data)
+
         assert data["success"] is True
+        assert item.cancelling is True
 
 
 class TestProcessingSkippedEvent:

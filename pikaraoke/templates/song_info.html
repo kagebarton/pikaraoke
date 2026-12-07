@@ -95,7 +95,8 @@
         data: { old_name: {{ song | tojson }}, new_name: $('#new-name').val().replace(/[\r\n]+/g, ' ') }
       }).done(function (data) {
         if (data.success) {
-          window.location.href = data.info_url;
+          // Replace, so Back skips the old name's page.
+          window.location.replace(data.info_url);
         } else {
           renameFailed(data.message);
         }
@@ -122,6 +123,8 @@
         data: JSON.stringify({ song: {{ song | tojson }} })
       }).done(function () {
         $('#regen-note').text({{ _('Queued. It runs after any new downloads.') | tojson }}).removeClass('is-hidden');
+        $('#rename-open, #delete-open').prop('disabled', true);
+        $('#file-refusal').text({{ busy_refusal | tojson }}).removeClass('is-hidden');
       }).fail(function (xhr) {
         var message = '';
         try { message = JSON.parse(xhr.responseText).error; } catch (err) {}
@@ -286,10 +289,11 @@
   {# MSG: Label above the Rename and Delete buttons on Song Info, for the song's file. #}
   <span class="si-muted">{% trans %}Song file{% endtrans %}</span>
   <div class="si-file-row">
-    <button type="button" id="rename-open" class="button si-btn"{% if file_refusal %} disabled{% endif %}>{% trans %}Rename{% endtrans %}</button>
-    <button type="button" id="delete-open" class="button is-danger is-outlined si-btn"{% if file_refusal %} disabled{% endif %}>{% trans %}Delete{% endtrans %}</button>
+    <button type="button" id="rename-open" class="button si-btn"{% if rename_refusal %} disabled{% endif %}>{% trans %}Rename{% endtrans %}</button>
+    <button type="button" id="delete-open" class="button is-danger is-outlined si-btn"{% if delete_refusal %} disabled{% endif %}>{% trans %}Delete{% endtrans %}</button>
   </div>
-  {% if file_refusal %}<span class="si-muted">{{ file_refusal }}</span>{% endif %}
+  {# Rename is refused whenever Delete is, so its reason covers both buttons. #}
+  <span id="file-refusal" class="si-muted{% if not rename_refusal %} is-hidden{% endif %}">{{ rename_refusal or '' }}</span>
 </div>
 
 <div class="modal si-dialog" id="rename-dialog">

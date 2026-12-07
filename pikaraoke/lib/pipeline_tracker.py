@@ -79,6 +79,11 @@ class PipelineItem:
         return self.processing_status in ("complete", "error")
 
 
+def _deletes_at_once(item: PipelineItem) -> bool:
+    """A row Remove deletes straight away: nothing is processing its song to wind down."""
+    return item.processing_status in ("complete", "error", "needs_pick")
+
+
 class PipelineTracker:
     """Tracks songs through the download and stem-separation pipeline.
 
@@ -363,7 +368,7 @@ class PipelineTracker:
                     return False
                 if item.cancelling:
                     return False
-                if item.processing_status not in ("complete", "error", "needs_pick"):
+                if not _deletes_at_once(item):
                     # Release lock before calling cancel(), which acquires it.
                     is_terminal = False
                 else:
@@ -384,6 +389,18 @@ class PipelineTracker:
                 return True
 
         return False
+
+    def song_removed_at_once(self, item_id: str) -> str | None:
+        """The song :meth:`remove` would delete without a cancel first, else None.
+
+        The caller holds that song for the delete (``song_held_for_change``); a
+        row still running is cancelled instead, and its job has the song.
+        """
+        with self._lock:
+            item = self._find_item(item_id)
+            if item is None or item.kind != "download" or item.cancelling:
+                return None
+            return item.song_path if _deletes_at_once(item) else None
 
     def dismiss(self, item_id: str) -> bool:
         """Drop a finished row from the list. Never touches files."""

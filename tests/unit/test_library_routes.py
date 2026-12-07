@@ -287,13 +287,15 @@ class TestSongInfoAccess:
         assert response.status_code == 302
         assert response.headers["Location"].endswith("/__stub/files.browse")
 
-    def test_a_path_outside_the_library_is_rejected(self, env):
+    def test_a_path_outside_the_library_goes_to_browse(self, env):
+        """Back from a renamed or deleted song's page lands here too."""
         env.add_song("A---aaaaaaaaaaa.mp4", poor_genius_bundle())
         outside = env.folder / "elsewhere.mp4"
         outside.write_bytes(b"")
 
-        assert env.page(str(outside)).status_code == 400
-        assert env.client.get("/song_info").status_code == 400
+        for response in (env.page(str(outside)), env.client.get("/song_info")):
+            assert response.status_code == 302
+            assert response.headers["Location"].endswith("/__stub/files.browse")
 
 
 class TestSongInfoPage:
@@ -707,7 +709,7 @@ class TestSongInfoFileRow:
         [
             ("playing", "This song is playing now"),
             ("queued", "This song is in the queue"),
-            ("processing", "while it is processing"),
+            ("processing", "This song is processing, so"),
         ],
     )
     def test_a_refused_song_has_both_buttons_disabled_and_says_why(self, env, reason, line):
@@ -724,6 +726,24 @@ class TestSongInfoFileRow:
         assert "disabled" in self.button(html, "rename-open")
         assert "disabled" in self.button(html, "delete-open")
         assert line in html
+
+    def test_a_song_waiting_for_a_pick_can_be_deleted_but_not_renamed(self, env, monkeypatch):
+        song = env.add_song("A---aaaaaaaaaaa.mp4", poor_genius_bundle())
+        monkeypatch.setattr(env.k.library_tools, "is_waiting_for_pick", lambda path: path == song)
+
+        html = text(env.page(song))
+
+        assert "disabled" in self.button(html, "rename-open")
+        assert "disabled" not in self.button(html, "delete-open")
+        assert "This song is waiting for a lyrics pick, so it can&#39;t be renamed<" in html
+
+    def test_a_queued_regeneration_refuses_rename_and_delete_on_the_page(self, env):
+        """The server refuses them from then on; the page says so without a reload."""
+        html = text(env.page(env.add_song("A---aaaaaaaaaaa.mp4", poor_genius_bundle())))
+        done = html.split("$('#regenerate').on('click'")[1].split(".fail(")[0]
+
+        assert "$('#rename-open, #delete-open').prop('disabled', true);" in done
+        assert "$('#file-refusal').text(" in done and "This song is processing, so" in done
 
     def test_the_rename_box_holds_the_name_without_the_id(self, env):
         song = env.add_song("Mulan - I'll Make a Man---aaaaaaaaaaa.mp4", caption_bundle())
@@ -760,7 +780,7 @@ class TestSongInfoFileRow:
         html = text(env.page(song))
 
         assert '"/__stub/batch_song_renamer.rename_song"' in html
-        assert "data.info_url" in html and "data.message" in html
+        assert "window.location.replace(data.info_url)" in html and "data.message" in html
         assert "Could not rename the song." in html
 
 

@@ -528,11 +528,6 @@ def test_delete_that_fails_flashes_an_error_not_success(mock_get, _admin, client
     assert "disk full" in message
 
 
-BUSY_REASONS = ["is_busy", "is_waiting_for_pick"]
-# A rename or delete also needs the song's hold (the loudness sweep may have it).
-CHANGE_BUSY_REASONS = [*BUSY_REASONS, "held"]
-
-
 @contextmanager
 def _refused_hold(_song):
     yield False
@@ -548,7 +543,8 @@ def _busy_karaoke(reason):
     return k
 
 
-@pytest.mark.parametrize("reason", CHANGE_BUSY_REASONS)
+# A delete also needs the song's hold (the loudness sweep may have it).
+@pytest.mark.parametrize("reason", ["is_busy", "held"])
 @patch("pikaraoke.routes.files.is_admin", return_value=True)
 @patch("pikaraoke.routes.files.get_karaoke_instance")
 def test_delete_refuses_a_song_still_processing(mock_get, _admin, client, reason):
@@ -597,7 +593,7 @@ def test_delete_refuses_a_song_that_is_playing_or_queued(mock_get, _admin, clien
     k.song_manager.delete.assert_not_called()
     ((category, message),) = _flashes(client)
     assert category == "is-danger"
-    assert message.endswith(": " + SONGS[0])
+    assert message.endswith(" deleted: " + SONGS[0])
     assert ("playing now" in message, "in the queue" in message) == (
         reason == "playing",
         reason == "queued",
@@ -612,3 +608,52 @@ def test_delete_acts_on_a_song_that_is_not_processing(mock_get, _admin, client):
     client.get("/files/delete", query_string={"song": SONGS[0]})
 
     k.song_manager.delete.assert_called_once_with(SONGS[0])
+
+
+@patch("pikaraoke.routes.files.is_admin", return_value=True)
+@patch("pikaraoke.routes.files.get_karaoke_instance")
+def test_delete_acts_on_a_song_waiting_for_a_lyrics_pick(mock_get, _admin, client):
+    """Its pick goes with it (``song_deleted``); only a rename leaves the pick behind."""
+    mock_get.return_value = k = _admin_karaoke()
+    k.library_tools.is_waiting_for_pick.return_value = True
+
+    client.get("/files/delete", query_string={"song": SONGS[0]})
+
+    k.song_manager.delete.assert_called_once_with(SONGS[0])
+
+
+@patch("pikaraoke.routes.files.is_admin", return_value=True)
+@patch("pikaraoke.routes.files.get_karaoke_instance")
+def test_delete_of_a_path_outside_the_library_says_not_found(mock_get, _admin, client):
+    """A link that names no library song (a file name that isn't UTF-8 reads back as
+    ``%E9``) deletes nothing and says so, rather than "Song deleted"."""
+    mock_get.return_value = k = _admin_karaoke()
+    missing = "/songs/Caf%E9---dQw4w9WgXcQ.mp4"
+
+    client.get("/files/delete", query_string={"song": missing})
+
+    k.song_manager.delete.assert_not_called()
+    ((category, message),) = _flashes(client)
+    assert category == "is-danger"
+    assert missing in message
+
+
+@pytest.mark.parametrize(
+    "referrer, lands",
+    [
+        ("/processing", "/processing"),
+        (None, "/browse"),
+        ("https://evil.example/", "/browse"),
+        ("//evil.example/", "/browse"),
+        ("/\\evil.example/", "/browse"),
+    ],
+)
+@patch("pikaraoke.routes.files.is_admin", return_value=True)
+@patch("pikaraoke.routes.files.get_karaoke_instance")
+def test_delete_returns_only_to_a_page_of_this_app(mock_get, _admin, client, referrer, lands):
+    mock_get.return_value = _admin_karaoke()
+    query = {"song": SONGS[0]} | ({"referrer": referrer} if referrer else {})
+
+    response = client.get("/files/delete", query_string=query)
+
+    assert response.headers["Location"] == lands
