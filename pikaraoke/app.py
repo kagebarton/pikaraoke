@@ -28,7 +28,6 @@ from pikaraoke.routes.home import home_bp
 from pikaraoke.routes.images import images_bp
 from pikaraoke.routes.info import info_bp
 from pikaraoke.routes.library import library_bp
-from pikaraoke.routes.metadata_api import metadata_bp
 from pikaraoke.routes.now_playing import nowplaying_bp
 from pikaraoke.routes.preferences import preferences_bp
 from pikaraoke.routes.processing import processing_bp
@@ -90,7 +89,6 @@ _api_blueprints = [
     controller_bp,
     images_bp,
     nowplaying_bp,
-    metadata_bp,
 ]
 
 # Blueprints hidden from /apidocs (internal UI routes)
