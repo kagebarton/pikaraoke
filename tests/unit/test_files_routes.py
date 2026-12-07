@@ -552,6 +552,7 @@ def _flashes(client):
 def _admin_karaoke():
     k = _mock_karaoke(SONGS)
     k.queue_manager.is_song_in_queue.return_value = False
+    k.playback_controller.now_playing_filename = None
     return k
 
 
@@ -682,6 +683,39 @@ def test_rename_refuses_a_song_still_processing(mock_get, _admin, client, reason
     ((category, message),) = _flashes(client)
     assert category == "is-danger"
     assert SONGS[0] in message
+
+
+def _playing_or_queued_karaoke(reason):
+    k = _admin_karaoke()
+    if reason == "playing":
+        k.playback_controller.now_playing_filename = SONGS[0]
+    else:
+        k.queue_manager.is_song_in_queue.return_value = True
+    return k
+
+
+@pytest.mark.parametrize("reason", ["playing", "queued"])
+@patch("pikaraoke.routes.files._", new=lambda text: text)
+@patch("pikaraoke.routes.files.is_admin", return_value=True)
+@patch("pikaraoke.routes.files.get_karaoke_instance")
+def test_delete_and_rename_refuse_a_song_that_is_playing_or_queued(
+    mock_get, _admin, client, reason
+):
+    mock_get.return_value = k = _playing_or_queued_karaoke(reason)
+
+    client.get("/files/delete", query_string={"song": SONGS[0]})
+    client.post("/files/edit", data={"old_file_name": SONGS[0], "new_file_name": "Better Name"})
+
+    k.song_manager.delete.assert_not_called()
+    k.song_manager.rename.assert_not_called()
+    flashes = _flashes(client)
+    assert [category for category, _message in flashes] == ["is-danger", "is-danger"]
+    for _category, message in flashes:
+        assert message.endswith(": " + SONGS[0])
+        assert ("playing now" in message, "in the queue" in message) == (
+            reason == "playing",
+            reason == "queued",
+        )
 
 
 @patch("pikaraoke.routes.files.is_admin", return_value=True)
