@@ -7,7 +7,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: PROJECT VERSION\n"
 "Report-Msgid-Bugs-To: EMAIL@ADDRESS\n"
-"POT-Creation-Date: 2026-12-04 16:05-0500\n"
+"POT-Creation-Date: 2026-12-07 11:21-0500\n"
 "PO-Revision-Date: 2025-11-09 03:26+0300\n"
 "Last-Translator: \n"
 "Language: ru_RU\n"
@@ -19,46 +19,46 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Generated-By: Babel 2.17.0\n"
 
-#: karaoke.py:540
+#: karaoke.py:562
 #, python-format
 msgid "Transposing by %s semitones: %s"
 msgstr "Транспозиция на  %s полутонов: %s"
 
-#: karaoke.py:573
+#: karaoke.py:595
 #, python-format
 msgid "Volume: %s"
 msgstr "Громкость: %s"
 
-#: karaoke.py:585
+#: karaoke.py:607
 #, python-format
 msgid "Subtitle delay: %s seconds"
 msgstr ""
 
 #. Message shown on the TV when the original vocals level changes
-#: karaoke.py:596
+#: karaoke.py:618
 #, python-format
 msgid "Original vocals: %s%%"
 msgstr ""
 
 #. Lyric style where each word lights up as it is sung
-#: karaoke.py:608 templates/singer_tips.html:34
+#: karaoke.py:630 templates/singer_tips.html:34
 #, fuzzy
 msgid "Karaoke"
 msgstr "Выход из Pikaraoke"
 
 #. Lyric style that shows the song's words a whole line at a time
-#: karaoke.py:610 templates/singer_tips.html:36
+#: karaoke.py:632 templates/singer_tips.html:36
 msgid "Subtitles"
 msgstr ""
 
 #. Lyric style that shows no words
-#: karaoke.py:612 templates/singer_tips.html:38
+#: karaoke.py:634 templates/singer_tips.html:38
 msgid "Off"
 msgstr ""
 
 #. Message shown on the TV when the lyric style changes. %s is Karaoke,
 #. Subtitles or Off
-#: karaoke.py:615
+#: karaoke.py:637
 #, fuzzy, python-format
 msgid "Lyrics: %s"
 msgstr "Сейчас играет"
@@ -90,7 +90,7 @@ msgstr "Скачано: %s"
 msgid "Error downloading song: "
 msgstr "Ошибка при скачивании песни: "
 
-#: lib/playback_controller.py:134
+#: lib/playback_controller.py:134 routes/files.py:190 routes/song_info.py:506
 #, fuzzy, python-format
 msgid "Song file not found: %s"
 msgstr "Песня удалена: %s"
@@ -115,76 +115,77 @@ msgstr "Громкость: %s"
 msgid "Resume: %s"
 msgstr "Возобновить: %s"
 
-#: lib/preference_manager.py:161 lib/preference_manager.py:166
+#: lib/preference_manager.py:163 lib/preference_manager.py:168
 msgid "Your preferences were changed successfully"
 msgstr "Ваши настройки были успешно изменены"
 
-#: lib/preference_manager.py:169
+#: lib/preference_manager.py:171
 msgid "Something went wrong! Your preferences were not changed"
 msgstr "Что-то пошло не так! Ваши настройки остались без изменений"
 
-#: lib/preference_manager.py:187
+#: lib/preference_manager.py:189
 msgid "Your preferences were cleared successfully"
 msgstr "Ваши настройки были успешно сброшены"
 
-#: lib/preference_manager.py:190
+#: lib/preference_manager.py:192
 msgid "Something went wrong! Your preferences were not cleared"
 msgstr "Что-то пошло не так! Ваши настройки не были сброшены"
 
-#: lib/queue_hold.py:151
-#, fuzzy, python-format
-msgid "Already in the queue: %s"
-msgstr "Песня добавлена в очередь: %s"
-
-#: lib/queue_hold.py:180
+#: lib/queue_hold.py:179
 #, python-format
 msgid "%s couldn't be processed"
 msgstr ""
 
-#: lib/queue_manager.py:139
+#. Shown when a guest tries to queue a song that is a hidden random pick
+#: lib/queue_manager.py:87
+#, python-format
+msgid "Can't add this song right now: %s"
+msgstr ""
+
+#: lib/queue_manager.py:88
 #, fuzzy, python-format
 msgid "Song is already in the queue: %s"
 msgstr "Песня добавлена в очередь: %s"
 
-#: lib/queue_manager.py:147
+#: lib/queue_manager.py:185
 #, python-format
 msgid "You reached the limit of %s song(s) from an user in queue!"
 msgstr "Вы достигли предела %s песен от одного пользователя в очереди!"
 
-#: lib/queue_manager.py:161
+#: lib/queue_manager.py:202
 #, python-format
 msgid "%s added to top of queue: %s"
 msgstr "%s добавлено в начало очереди: %s"
 
-#: lib/queue_manager.py:170
+#: lib/queue_manager.py:211
 #, python-format
 msgid "%s added to the queue: %s"
 msgstr "%s добавлено в очередь: %s"
 
-#: lib/queue_manager.py:182
+#: lib/queue_manager.py:223
 #, python-format
 msgid "Song added to the queue: %s"
 msgstr "Песня добавлена в очередь: %s"
 
 #. Message shown after the queue is cleared
-#: lib/queue_manager.py:223
+#: lib/queue_manager.py:337
 msgid "Clear queue"
 msgstr "Очистить очередь"
 
 #. Shown when a user pauses/unpauses all their queued songs
-#: lib/queue_manager.py:372
+#: lib/queue_manager.py:495
 #, python-format
 msgid "%s paused their songs"
 msgstr ""
 
-#: lib/queue_manager.py:372
+#: lib/queue_manager.py:495
 #, python-format
 msgid "%s is back"
 msgstr ""
 
 #. Shown on the join form when the name is reserved or another guest already
 #. uses it
-#: lib/singers.py:182
+#: lib/singers.py:190
 msgid "That name is already taken. Please choose another."
 msgstr ""
 
@@ -192,18 +193,18 @@ msgstr ""
 msgid "Genius"
 msgstr ""
 
-#: lib/source_names.py:20 routes/song_info.py:463
+#: lib/source_names.py:20 routes/song_info.py:464
 #: templates/song_repair.html:891 templates/song_repair.html:922
 msgid "Custom lyrics"
 msgstr ""
 
-#: lib/source_names.py:21 routes/song_info.py:465
+#: lib/source_names.py:21 routes/song_info.py:466
 #: templates/song_repair.html:895 templates/song_repair.html:950
 #: templates/song_repair.html:951
 msgid "Movie subtitles"
 msgstr ""
 
-#: lib/source_names.py:24 routes/song_info.py:317 routes/song_info.py:467
+#: lib/source_names.py:24 routes/song_info.py:318 routes/song_info.py:468
 msgid "YouTube captions"
 msgstr ""
 
@@ -302,7 +303,7 @@ msgstr "Выход из режима администратора!"
 msgid "Rename songs"
 msgstr "Следующая песня"
 
-#: routes/batch_song_renamer.py:188 routes/files.py:239 routes/files.py:271
+#: routes/batch_song_renamer.py:188
 #, fuzzy
 msgid "You don't have permission to edit songs"
 msgstr "У вас не хватает прапв для выхода"
@@ -312,76 +313,75 @@ msgstr "У вас не хватает прапв для выхода"
 msgid "Error: No filename parameters were specified!"
 msgstr "Ошибка: Не указан параметр имя файла!"
 
-#: routes/batch_song_renamer.py:201 routes/files.py:244 routes/files.py:279
-msgid "Error: Can't edit this song because it is in the current queue: "
-msgstr ""
-"Ошибка: Нельзя отредактировать песню,  поскольку она стоит в текущей "
-"очереди: "
-
 #. Message shown after trying to rename a song to a blank name.
-#: routes/batch_song_renamer.py:241 routes/files.py:296
-msgid "Error: The new name can't be empty"
+#: routes/batch_song_renamer.py:234
+msgid "The new name can't be empty"
 msgstr ""
 
-#. Message shown after trying to rename a file to a name that already exists.
-#: routes/batch_song_renamer.py:246 routes/files.py:300
+#: routes/batch_song_renamer.py:239
 #, python-format
 msgid "Error renaming file: '%s' to '%s', Filename already exists"
 msgstr "Ошибка переименования файла из '%s' в '%s', Такое имя файла уже есть"
 
-#: routes/batch_song_renamer.py:253 routes/files.py:307
+#: routes/batch_song_renamer.py:246
 #, fuzzy, python-format
 msgid "Error renaming file: '%s' to '%s', %s"
 msgstr "Ошибка переименования файла из '%s' в '%s', %s"
 
-#: routes/files.py:57
-msgid ""
-"Error: Can't change this song while it is processing or waiting for a "
-"lyrics pick"
+#. Message shown after trying to rename or delete the song that is playing.
+#: routes/files.py:41
+msgid "This song is playing now, so it can't be renamed or deleted"
 msgstr ""
 
-#. Error when a rename, delete or loudness measurement has the song's files.
-#: routes/files.py:65 routes/processing.py:101
-msgid "This song's files are in use right now. Try again in a moment."
+#. Message shown after trying to rename or delete a song that is in the queue.
+#: routes/files.py:44
+msgid "This song is in the queue, so it can't be renamed or deleted"
+msgstr ""
+
+#. Message shown after trying to rename a song that is waiting for a lyrics
+#. pick.
+#: routes/files.py:49
+msgid "This song is waiting for a lyrics pick, so it can't be renamed"
+msgstr ""
+
+#. Message shown after trying to rename or delete a song that is still
+#. processing.
+#: routes/files.py:56
+msgid "This song is processing, so it can't be renamed or deleted"
+msgstr ""
+
+#. Message shown when another task has a song's files. Followed by the song
+#. path
+#: routes/files.py:76
+msgid "This song's files are in use right now; try again in a moment"
 msgstr ""
 
 #. Title of the files page.
 #. Navigation link for the page where the user can add existing songs to the
 #. queue.
 #. Page title for the page showing how a song's lyrics were made.
-#: routes/files.py:170 templates/base.html:176 templates/song_info.html:88
+#: routes/files.py:162 templates/base.html:174 templates/song_info.html:145
 msgid "Browse"
 msgstr "Просмотр"
 
-#: routes/files.py:196
+#: routes/files.py:187
 #, fuzzy
 msgid "You don't have permission to delete songs"
 msgstr "Вам не хватает прав для обновления списка песен"
 
-#. Message shown after trying to delete a song that is in the queue.
-#: routes/files.py:201
-msgid "Error: Can't delete this song because it is in the current queue"
-msgstr "Ошибка: Нельзя удалить данную песню, потому что она  в текущей очереди"
-
-#. Message shown when a song could not be deleted. Followed by the path and the
-#. reason
-#: routes/files.py:221
-#, fuzzy, python-format
-msgid "Error deleting file: '%s', %s"
-msgstr "Ошибка переименования файла из '%s' в '%s', %s"
-
-#: routes/files.py:225
+#: routes/files.py:199
 #, python-format
 msgid "Song deleted: %s"
 msgstr "Песня удалена: %s"
 
-#. Message shown after renaming a file.
-#: routes/files.py:313
-#, python-format
-msgid "Renamed file: %s to %s"
-msgstr "Файл переименован из  %s в %s"
+#. Message shown when a song could not be deleted. Followed by the path and the
+#. reason
+#: routes/files.py:219
+#, fuzzy, python-format
+msgid "Error deleting file: '%s', %s"
+msgstr "Ошибка переименования файла из '%s' в '%s', %s"
 
-#: routes/info.py:114
+#: routes/info.py:116
 msgid "CPU usage query unsupported"
 msgstr "Запрос использования процессора не поддерживается"
 
@@ -447,13 +447,13 @@ msgstr ""
 msgid "Up to date"
 msgstr "Обновление"
 
-#: routes/library.py:62 routes/song_info.py:219 templates/processing.html:168
+#: routes/library.py:62 routes/song_info.py:220 templates/processing.html:168
 #: templates/processing.html:324
 #, fuzzy
 msgid "No lyrics"
 msgstr "Сейчас играет"
 
-#: routes/library.py:63 routes/song_info.py:221
+#: routes/library.py:63 routes/song_info.py:222
 msgid "Not processed"
 msgstr ""
 
@@ -461,12 +461,12 @@ msgstr ""
 #: routes/library.py:247 routes/library.py:256 routes/library.py:273
 #: routes/library.py:286 routes/library.py:299 routes/library.py:323
 #: routes/library.py:365 routes/library.py:395 routes/library.py:409
-#: routes/processing.py:89 routes/processing.py:111 routes/processing.py:122
-#: routes/processing.py:132 routes/processing.py:142 routes/processing.py:152
-#: routes/song_info.py:536 routes/song_info.py:660 routes/song_info.py:676
-#: routes/song_info.py:708 routes/song_info.py:729 routes/song_info.py:1095
-#: routes/song_info.py:1124 routes/song_info.py:1147 routes/song_info.py:1170
-#: routes/song_info.py:1208
+#: routes/processing.py:90 routes/processing.py:112 routes/processing.py:128
+#: routes/processing.py:144 routes/processing.py:154 routes/processing.py:164
+#: routes/song_info.py:549 routes/song_info.py:673 routes/song_info.py:689
+#: routes/song_info.py:721 routes/song_info.py:742 routes/song_info.py:1108
+#: routes/song_info.py:1137 routes/song_info.py:1160 routes/song_info.py:1183
+#: routes/song_info.py:1221
 msgid "Admin only"
 msgstr ""
 
@@ -584,7 +584,7 @@ msgstr ""
 
 #. Button label for the direct download form's submit button.
 #: routes/library.py:330 templates/processing.html:308
-#: templates/search.html:1660
+#: templates/search.html:1661
 msgid "Download"
 msgstr "Загрузить"
 
@@ -643,169 +643,189 @@ msgid "Nothing to add: those songs are already in the library or waiting."
 msgstr ""
 
 #. Message shown after trying to change preferences without admin permissions.
-#: routes/preferences.py:57
+#: routes/preferences.py:62
 msgid "You don't have permission to change preferences"
 msgstr "У вас не хватает прав, чтобы менять настройки"
 
 #. Message shown after trying to clear preferences without admin permissions.
-#: routes/preferences.py:74
+#: routes/preferences.py:79
 msgid "You don't have permission to clear preferences"
 msgstr "У вас нет прав на сброс настроек"
 
-#: routes/processing.py:93 routes/song_info.py:540 routes/song_info.py:664
-#: routes/song_info.py:712 routes/song_info.py:733 routes/song_info.py:1099
-#: routes/song_info.py:1128 routes/song_info.py:1151 routes/song_info.py:1174
-#: routes/song_info.py:1212
+#: routes/processing.py:94 routes/song_info.py:553 routes/song_info.py:677
+#: routes/song_info.py:725 routes/song_info.py:746 routes/song_info.py:1112
+#: routes/song_info.py:1141 routes/song_info.py:1164 routes/song_info.py:1187
+#: routes/song_info.py:1225
 #, fuzzy
 msgid "Not a song in the library"
 msgstr "Песни из локальной библиотеки"
 
-#: routes/processing.py:96
+#: routes/processing.py:97
 msgid "This song is already waiting or running."
 msgstr ""
 
-#: routes/queue.py:85
+#. Error when a rename, delete or loudness measurement has the song's files.
+#: routes/processing.py:102
+msgid "This song's files are in use right now. Try again in a moment."
+msgstr ""
+
+#: routes/queue.py:98
 #, fuzzy
 msgid "You don't have permission to add random songs"
 msgstr "У вас не хватает прав на перезагрузку"
 
 #. Message shown after adding random tracks
-#: routes/queue.py:91
+#: routes/queue.py:107
 #, python-format
 msgid "Added %s random tracks"
 msgstr "Добавлено %s случайных треков"
 
 #. Message shown after running out songs to add during random track addition
-#: routes/queue.py:94
+#: routes/queue.py:110
 msgid "Ran out of songs!"
 msgstr "Вышли за пределы списка песен!"
 
 #. Message shown when non-admin tries to edit queue
-#: routes/queue.py:126
+#: routes/queue.py:154
 msgid "Unauthorized"
 msgstr ""
 
-#: routes/queue.py:136
+#: routes/queue.py:164
 msgid "Cleared the queue!"
 msgstr "Очередь очищена!"
 
-#: routes/queue.py:149
+#: routes/queue.py:177
 #, fuzzy
 msgid "Moved to top of queue"
 msgstr "%s добавлено в начало очереди: %s"
 
-#: routes/queue.py:150
+#: routes/queue.py:178
 #, fuzzy
 msgid "Moved to bottom of queue"
 msgstr "%s добавлено в начало очереди: %s"
 
-#: routes/queue.py:151
+#: routes/queue.py:179
 msgid "Moved up in queue"
 msgstr "Перемещено в начало очереди"
 
-#: routes/queue.py:152
+#: routes/queue.py:180
 msgid "Moved down in queue"
 msgstr "Перемещено в конец очереди"
 
-#: routes/queue.py:153
+#: routes/queue.py:181
 msgid "Deleted from queue"
 msgstr "Удалено из очереди"
 
-#: routes/queue.py:154
+#: routes/queue.py:182
 msgid "Toggled pause on queue item"
 msgstr ""
 
-#: routes/queue.py:157
+#. Message shown after the admin swapped a random pick for another song
+#: routes/queue.py:184
+msgid "Re-rolled"
+msgstr ""
+
+#: routes/queue.py:187
 #, fuzzy
 msgid "Error moving to top of queue"
 msgstr "Ошибка перемещения в начало очереди"
 
-#: routes/queue.py:158
+#: routes/queue.py:188
 #, fuzzy
 msgid "Error moving to bottom of queue"
 msgstr "%s добавлено в начало очереди: %s"
 
-#: routes/queue.py:159
+#: routes/queue.py:189
 msgid "Error moving up in queue"
 msgstr "Ошибка перемещения в начало очереди"
 
-#: routes/queue.py:160
+#: routes/queue.py:190
 msgid "Error moving down in queue"
 msgstr "Ошибка перемещения в конец очереди"
 
-#: routes/queue.py:161
+#: routes/queue.py:191
 msgid "Error deleting from queue"
 msgstr "Ошибка удаления из очереди"
 
-#: routes/queue.py:162
+#: routes/queue.py:192
 #, fuzzy
 msgid "Error toggling pause"
 msgstr "Ошибка при скачивании песни: "
 
-#: routes/song_info.py:160
-#, python-format
-msgid "%(n)d s longer"
+#. Message shown when no song is left to swap a random pick for
+#: routes/queue.py:194
+msgid "No more songs to re-roll to, kept"
+msgstr ""
+
+#. Shown when the random pick to re-roll started playing or left the queue
+#: routes/queue.py:209
+msgid "No longer in the queue, not re-rolled"
 msgstr ""
 
 #: routes/song_info.py:161
 #, python-format
-msgid "%(n)d s shorter"
+msgid "%(n)d s longer"
 msgstr ""
 
-#: routes/song_info.py:168
+#: routes/song_info.py:162
 #, python-format
-msgid "The match is %(match)s; this video is %(video)s."
+msgid "%(n)d s shorter"
 msgstr ""
 
 #: routes/song_info.py:169
 #, python-format
+msgid "The match is %(match)s; this video is %(video)s."
+msgstr ""
+
+#: routes/song_info.py:170
+#, python-format
 msgid "The match is %(match)s; this video is %(video)s (%(gap)s)."
 msgstr ""
 
-#: routes/song_info.py:183
+#: routes/song_info.py:184
 msgid "within a few s"
 msgstr ""
 
-#: routes/song_info.py:191
+#: routes/song_info.py:192
 msgid "lines didn't line up"
 msgstr ""
 
-#: routes/song_info.py:193
+#: routes/song_info.py:194
 msgid ""
 "Not used: its line times didn't line up with this video. Usually a "
 "different recording."
 msgstr ""
 
-#: routes/song_info.py:198
+#: routes/song_info.py:199
 msgid "lyrics didn't match"
 msgstr ""
 
-#: routes/song_info.py:198
+#: routes/song_info.py:199
 msgid "Not used: its lines didn't match these lyrics."
 msgstr ""
 
-#: routes/song_info.py:200
+#: routes/song_info.py:201
 msgid "starts too early"
 msgstr ""
 
-#: routes/song_info.py:200
+#: routes/song_info.py:201
 msgid "Not used: its timing starts before this video does."
 msgstr ""
 
-#: routes/song_info.py:201
+#: routes/song_info.py:202
 msgid "not checked"
 msgstr ""
 
-#: routes/song_info.py:201
+#: routes/song_info.py:202
 msgid "Not checked on the last run."
 msgstr ""
 
-#: routes/song_info.py:229
+#: routes/song_info.py:230
 #, python-format
 msgid "behind (v%(v)d)"
 msgstr ""
 
-#: routes/song_info.py:231
+#: routes/song_info.py:232
 #, fuzzy
 msgid "up to date"
 msgstr "Обновление"
@@ -816,22 +836,22 @@ msgstr "Обновление"
 #. words on screen
 #. Name of a step in the running job's progress bar: the words are timed to the
 #. singing.
-#: routes/song_info.py:232 templates/base.html:280 templates/home.html:413
-#: templates/processing.html:312 templates/search.html:1727
+#: routes/song_info.py:233 templates/base.html:278 templates/home.html:413
+#: templates/processing.html:312 templates/search.html:1728
 msgid "Lyrics"
 msgstr ""
 
-#: routes/song_info.py:237 routes/song_info.py:243 routes/song_info.py:327
-#: templates/song_info.html:206
+#: routes/song_info.py:238 routes/song_info.py:244 routes/song_info.py:328
+#: templates/song_info.html:263
 msgid "Timed"
 msgstr ""
 
-#: routes/song_info.py:239
+#: routes/song_info.py:240
 #, python-format
 msgid "%(n)d guessed"
 msgstr ""
 
-#: routes/song_info.py:242 routes/song_info.py:370
+#: routes/song_info.py:243 routes/song_info.py:371
 #, python-format
 msgid "%(num)d word"
 msgid_plural "%(num)d words"
@@ -839,25 +859,25 @@ msgstr[0] ""
 msgstr[1] ""
 msgstr[2] ""
 
-#: routes/song_info.py:249
+#: routes/song_info.py:250
 msgid "Timing"
 msgstr ""
 
-#: routes/song_info.py:249
+#: routes/song_info.py:250
 #, fuzzy
 msgid "times this song"
 msgstr "Удалить эту песню"
 
-#: routes/song_info.py:251
+#: routes/song_info.py:252
 msgid "Genius or custom lyrics only"
 msgstr ""
 
-#: routes/song_info.py:255
+#: routes/song_info.py:256
 #, fuzzy
 msgid "Used"
 msgstr "Пауза"
 
-#: routes/song_info.py:255
+#: routes/song_info.py:256
 #, python-format
 msgid "fills %(num)d line"
 msgid_plural "fills %(num)d lines"
@@ -865,95 +885,95 @@ msgstr[0] ""
 msgstr[1] ""
 msgstr[2] ""
 
-#: routes/song_info.py:257
+#: routes/song_info.py:258
 msgid "skipped by you"
 msgstr ""
 
-#: routes/song_info.py:257 routes/song_info.py:276
+#: routes/song_info.py:258 routes/song_info.py:277
 #: templates/library_run.html:51
 msgid "Skipped"
 msgstr ""
 
-#: routes/song_info.py:259
+#: routes/song_info.py:260
 msgid "Unreadable"
 msgstr ""
 
-#: routes/song_info.py:259
+#: routes/song_info.py:260
 msgid "the .lrc file can't be read"
 msgstr ""
 
-#: routes/song_info.py:266
+#: routes/song_info.py:267
 msgid "Not used"
 msgstr ""
 
-#: routes/song_info.py:267
+#: routes/song_info.py:268
 msgid "no match found"
 msgstr ""
 
-#: routes/song_info.py:267 routes/song_info.py:281
+#: routes/song_info.py:268 routes/song_info.py:282
 #: templates/song_repair.html:156
 msgid "None"
 msgstr ""
 
-#: routes/song_info.py:278
+#: routes/song_info.py:279
 msgid "Unreadable .lrc"
 msgstr ""
 
-#: routes/song_info.py:294
+#: routes/song_info.py:295
 msgid "Checked at download: no LRCLIB record passed the timing check."
 msgstr ""
 
-#: routes/song_info.py:297
+#: routes/song_info.py:298
 msgid ""
 "LRCLIB could not be checked at download. Repair lyrics can time this song"
 " from LRCLIB by hand."
 msgstr ""
 
-#: routes/song_info.py:315
+#: routes/song_info.py:316
 msgid "Lyric aligner"
 msgstr ""
 
-#: routes/song_info.py:316
+#: routes/song_info.py:317
 msgid "Transcription"
 msgstr ""
 
-#: routes/song_info.py:318
+#: routes/song_info.py:319
 msgid "LRCLIB fill"
 msgstr ""
 
-#: routes/song_info.py:323
+#: routes/song_info.py:324
 msgid "Aligned"
 msgstr ""
 
-#: routes/song_info.py:324
+#: routes/song_info.py:325
 msgid "Re-aligned"
 msgstr ""
 
-#: routes/song_info.py:328
+#: routes/song_info.py:329
 msgid "Spaced from caption"
 msgstr ""
 
-#: routes/song_info.py:328
+#: routes/song_info.py:329
 #, fuzzy
 msgid "Guessed"
 msgstr "Пауза"
 
-#: routes/song_info.py:358
+#: routes/song_info.py:359
 #, python-format
 msgid "Missing from the screen: %(count)s. Regenerate to show them."
 msgstr ""
 
-#: routes/song_info.py:363
+#: routes/song_info.py:364
 #, python-format
 msgid "Guessed timing: %(count)s."
 msgstr ""
 
-#: routes/song_info.py:369
+#: routes/song_info.py:370
 #, python-format
 msgid "%(words)s in %(lines)s"
 msgstr ""
 
-#: routes/song_info.py:371
+#: routes/song_info.py:372
 #, python-format
 msgid "%(num)d line"
 msgid_plural "%(num)d lines"
@@ -961,7 +981,7 @@ msgstr[0] ""
 msgstr[1] ""
 msgstr[2] ""
 
-#: routes/song_info.py:385
+#: routes/song_info.py:386
 #, python-format
 msgid "Used: it filled %(num)d line."
 msgid_plural "Used: it filled %(num)d lines."
@@ -969,164 +989,164 @@ msgstr[0] ""
 msgstr[1] ""
 msgstr[2] ""
 
-#: routes/song_info.py:388
+#: routes/song_info.py:389
 msgid "Skipped: you chose no match."
 msgstr ""
 
-#: routes/song_info.py:391
+#: routes/song_info.py:392
 msgid "No LRCLIB match was found."
 msgstr ""
 
-#: routes/song_info.py:396
+#: routes/song_info.py:397
 msgid ""
 "Lyrics from the movie's subtitles, timed against the subtitles' own line "
 "times."
 msgstr ""
 
-#: routes/song_info.py:398
+#: routes/song_info.py:399
 msgid "Lyrics from an LRCLIB match, timed against its own line times."
 msgstr ""
 
-#: routes/song_info.py:401
+#: routes/song_info.py:402
 msgid ""
 "Lyrics from an LRCLIB match picked at download, timed against its own "
 "line times."
 msgstr ""
 
-#: routes/song_info.py:403
+#: routes/song_info.py:404
 msgid ""
 "Lyrics from the YouTube caption, timed against the caption's own line "
 "times."
 msgstr ""
 
-#: routes/song_info.py:409
+#: routes/song_info.py:410
 msgid "The words were edited here."
 msgstr ""
 
-#: routes/song_info.py:414
+#: routes/song_info.py:415
 msgid ""
 "Custom lyrics, timed by combining the lyric aligner, a transcription and "
 "YouTube's auto-captions."
 msgstr ""
 
-#: routes/song_info.py:417
+#: routes/song_info.py:418
 msgid "Custom lyrics, timed by combining the lyric aligner and a transcription."
 msgstr ""
 
-#: routes/song_info.py:420
+#: routes/song_info.py:421
 msgid ""
 "Genius lyrics, timed by combining the lyric aligner, a transcription and "
 "YouTube's auto-captions."
 msgstr ""
 
-#: routes/song_info.py:423
+#: routes/song_info.py:424
 msgid "Genius lyrics, timed by combining the lyric aligner and a transcription."
 msgstr ""
 
-#: routes/song_info.py:437
+#: routes/song_info.py:438
 msgid "no LRCLIB"
 msgstr ""
 
-#: routes/song_info.py:440
+#: routes/song_info.py:441
 #, python-format
 msgid "LRCLIB %(length)s"
 msgstr ""
 
-#: routes/song_info.py:458 templates/song_repair.html:899
+#: routes/song_info.py:459 templates/song_repair.html:899
 #: templates/song_repair.html:930
 msgid "LRCLIB timing"
 msgstr ""
 
-#: routes/song_info.py:460
+#: routes/song_info.py:461
 #, python-format
 msgid "Genius · %(artist)s"
 msgstr ""
 
-#: routes/song_info.py:472
+#: routes/song_info.py:473
 #, fuzzy
 msgid "added"
 msgstr "Продвинутое"
 
-#: routes/song_info.py:472
+#: routes/song_info.py:473
 #, fuzzy
 msgid "changed"
 msgstr "Поменять высоту"
 
-#: routes/song_info.py:482
+#: routes/song_info.py:483
 #, python-format
 msgid "%(timed)d of %(n)d lines"
 msgstr ""
 
-#: routes/song_info.py:499
+#: routes/song_info.py:500
 #, fuzzy
 msgid "You don't have permission to view song info"
 msgstr "У вас не хватает прапв для выхода"
 
-#: routes/song_info.py:512 templates/song_info.html:89
+#: routes/song_info.py:519 templates/song_info.html:146
 #, fuzzy
 msgid "Song Info"
 msgstr "Информация о системе"
 
-#: routes/song_info.py:519 templates/song_repair.html:887
+#: routes/song_info.py:526 templates/song_repair.html:887
 msgid "Genius lyrics"
 msgstr ""
 
-#: routes/song_info.py:563 templates/pick_pass.html:78
+#: routes/song_info.py:576 templates/pick_pass.html:78
 #: templates/song_repair.html:142
 #, fuzzy
 msgid "current"
 msgstr "Следующий певец"
 
-#: routes/song_info.py:592
+#: routes/song_info.py:605
 #, fuzzy
 msgid "You don't have permission to repair lyrics"
 msgstr "У вас нет прав на сброс настроек"
 
-#: routes/song_info.py:607 templates/song_edit_words.html:62
-#: templates/song_info.html:220 templates/song_repair.html:871
+#: routes/song_info.py:620 templates/song_edit_words.html:62
+#: templates/song_info.html:277 templates/song_repair.html:871
 msgid "Repair lyrics"
 msgstr ""
 
-#: routes/song_info.py:628
+#: routes/song_info.py:641
 #, fuzzy
 msgid "You don't have permission to edit words"
 msgstr "У вас не хватает прапв для выхода"
 
-#: routes/song_info.py:645 templates/song_edit_words.html:261
-#: templates/song_info.html:222
+#: routes/song_info.py:658 templates/song_edit_words.html:261
+#: templates/song_info.html:279
 #, fuzzy
 msgid "Edit words"
 msgstr "Редактировать песню"
 
-#: routes/song_info.py:679 routes/song_info.py:715
+#: routes/song_info.py:692 routes/song_info.py:728
 msgid "Not a Genius song"
 msgstr ""
 
-#: routes/song_info.py:684 routes/song_info.py:721
+#: routes/song_info.py:697 routes/song_info.py:734
 msgid "Genius didn't return that song's lyrics. Try again."
 msgstr ""
 
-#: routes/song_info.py:694 routes/song_info.py:1156
+#: routes/song_info.py:707 routes/song_info.py:1169
 msgid "LRCLIB can't be reached right now. Try again."
 msgstr ""
 
-#: routes/song_info.py:699 routes/song_info.py:1162
+#: routes/song_info.py:712 routes/song_info.py:1175
 #, python-format
 msgid "video is %(length)s"
 msgstr ""
 
-#: routes/song_info.py:791 routes/song_info.py:1001
+#: routes/song_info.py:804 routes/song_info.py:1014
 #: templates/song_repair.html:154
 #, python-format
 msgid "matches %(n)s of %(m)s lines"
 msgstr ""
 
-#: routes/song_info.py:799
+#: routes/song_info.py:812
 #, python-format
 msgid "Speed adjusted by %(pct)s%%."
 msgstr ""
 
-#: routes/song_info.py:805
+#: routes/song_info.py:818
 #, python-format
 msgid "%(num)d line falls outside the clip and is dropped."
 msgid_plural "%(num)d lines fall outside the clip and are dropped."
@@ -1134,105 +1154,105 @@ msgstr[0] ""
 msgstr[1] ""
 msgstr[2] ""
 
-#: routes/song_info.py:819
+#: routes/song_info.py:832
 #, python-format
 msgid "Subtitle times move %(time)s earlier."
 msgstr ""
 
-#: routes/song_info.py:820
+#: routes/song_info.py:833
 #, python-format
 msgid "Subtitle times move %(time)s later."
 msgstr ""
 
-#: routes/song_info.py:822
+#: routes/song_info.py:835
 msgid ""
 "The subtitles run at a different speed than the clip. That happens when "
 "they were made for a different frame rate, or when the clip was sped up "
 "or slowed down."
 msgstr ""
 
-#: routes/song_info.py:827
+#: routes/song_info.py:840
 msgid "Fits. The timing already matches the clip."
 msgstr ""
 
-#: routes/song_info.py:829
+#: routes/song_info.py:842
 msgid "Fits. These subtitles can time this song."
 msgstr ""
 
-#: routes/song_info.py:842
+#: routes/song_info.py:855
 msgid "Not an SRT file."
 msgstr ""
 
-#: routes/song_info.py:844
+#: routes/song_info.py:857
 msgid ""
 "SRT subtitles are numbered cues with times, like 00:01:02,500 --> "
 "00:01:05,000."
 msgstr ""
 
-#: routes/song_info.py:851
+#: routes/song_info.py:864
 #, python-format
 msgid "These subtitles have more than %(n)s lines."
 msgstr ""
 
-#: routes/song_info.py:852
+#: routes/song_info.py:865
 msgid "Paste only the part of the movie with the song."
 msgstr ""
 
-#: routes/song_info.py:857
+#: routes/song_info.py:870
 msgid ""
 "This song has no heard words to compare the subtitles with, and a song "
 "whose lyrics were transcribed doesn't keep them yet."
 msgstr ""
 
-#: routes/song_info.py:861
+#: routes/song_info.py:874
 msgid ""
 "This song has no heard words yet, so there is nothing to compare the "
 "subtitles with."
 msgstr ""
 
-#: routes/song_info.py:863
+#: routes/song_info.py:876
 msgid "These subtitles have no lines to check."
 msgstr ""
 
-#: routes/song_info.py:865
+#: routes/song_info.py:878
 msgid ""
 "The clip may be cut from several scenes, or these subtitles are for a "
 "different release."
 msgstr ""
 
-#: routes/song_info.py:869
+#: routes/song_info.py:882
 msgid ""
 "Check that these subtitles are from this movie and cover the part this "
 "clip shows."
 msgstr ""
 
-#: routes/song_info.py:898
+#: routes/song_info.py:911
 msgid "Regenerate the song from Song info first, then come back and check."
 msgstr ""
 
-#: routes/song_info.py:908
+#: routes/song_info.py:921
 #, python-format
 msgid "Found %(n)d of %(m)d lines, but they don't agree on one timing."
 msgstr ""
 
-#: routes/song_info.py:912
+#: routes/song_info.py:925
 #, python-format
 msgid "Only %(n)d of %(m)d lines were found in the clip."
 msgstr ""
 
-#: routes/song_info.py:920
+#: routes/song_info.py:933
 msgid "Doesn't fit."
 msgstr ""
 
-#: routes/song_info.py:921
+#: routes/song_info.py:934
 msgid "Can't check yet."
 msgstr ""
 
-#: routes/song_info.py:921
+#: routes/song_info.py:934
 msgid "Can't check."
 msgstr ""
 
-#: routes/song_info.py:935
+#: routes/song_info.py:948
 #, python-format
 msgid "%(first)s–%(last)s · %(num)d line"
 msgid_plural "%(first)s–%(last)s · %(num)d lines"
@@ -1240,7 +1260,7 @@ msgstr[0] ""
 msgstr[1] ""
 msgstr[2] ""
 
-#: routes/song_info.py:955
+#: routes/song_info.py:968
 #, python-format
 msgid "%(num)d line is heard far from its time."
 msgid_plural "%(num)d lines are heard far from their time."
@@ -1248,108 +1268,108 @@ msgstr[0] ""
 msgstr[1] ""
 msgstr[2] ""
 
-#: routes/song_info.py:961
+#: routes/song_info.py:974
 #, python-format
 msgid ""
 "The clip has %(num)d words in a row that no line of this match has. The "
 "video may have a section this match lacks."
 msgstr ""
 
-#: routes/song_info.py:966
+#: routes/song_info.py:979
 #, python-format
 msgid ""
 "%(num)d lines in a row are heard a few seconds off their time. The video "
 "may be a different cut here."
 msgstr ""
 
-#: routes/song_info.py:980
+#: routes/song_info.py:993
 msgid "Fits, but read the warning first."
 msgstr ""
 
-#: routes/song_info.py:981
+#: routes/song_info.py:994
 msgid "Fits. This match can time this song."
 msgstr ""
 
-#: routes/song_info.py:983
+#: routes/song_info.py:996
 #, python-format
 msgid "This match has more than %(n)s lines."
 msgstr ""
 
-#: routes/song_info.py:991
+#: routes/song_info.py:1004
 msgid "fits"
 msgstr ""
 
-#: routes/song_info.py:993
+#: routes/song_info.py:1006
 msgid "can't check"
 msgstr ""
 
-#: routes/song_info.py:995
+#: routes/song_info.py:1008
 msgid "fits, check first"
 msgstr ""
 
-#: routes/song_info.py:997
+#: routes/song_info.py:1010
 msgid "doesn't fit"
 msgstr ""
 
-#: routes/song_info.py:1017
+#: routes/song_info.py:1030
 msgid ""
 "The match runs at a different speed than the clip. That happens when it "
 "was made for a different frame rate, or when the video is sped up or "
 "slowed down."
 msgstr ""
 
-#: routes/song_info.py:1022
+#: routes/song_info.py:1035
 #, python-format
 msgid "Line times move %(time)s earlier."
 msgstr ""
 
-#: routes/song_info.py:1023
+#: routes/song_info.py:1036
 #, python-format
 msgid "Line times move %(time)s later."
 msgstr ""
 
-#: routes/song_info.py:1033
+#: routes/song_info.py:1046
 msgid "No line was heard far from its time."
 msgstr ""
 
-#: routes/song_info.py:1043
+#: routes/song_info.py:1056
 msgid "This match has no timed lines."
 msgstr ""
 
-#: routes/song_info.py:1049
+#: routes/song_info.py:1062
 msgid ""
 "This song has no heard words to compare the match with, and a song whose "
 "lyrics were transcribed doesn't keep them yet."
 msgstr ""
 
-#: routes/song_info.py:1053
+#: routes/song_info.py:1066
 msgid ""
 "This song has no heard words yet, so there is nothing to compare the "
 "match with."
 msgstr ""
 
-#: routes/song_info.py:1055
+#: routes/song_info.py:1068
 msgid "This match has no lines to check."
 msgstr ""
 
-#: routes/song_info.py:1057
+#: routes/song_info.py:1070
 msgid ""
 "The video may be a different edit of the song, with a section this match "
 "lacks or repeats."
 msgstr ""
 
-#: routes/song_info.py:1061
+#: routes/song_info.py:1074
 msgid ""
 "Check that this match is the same song as the video. A cover, a live take"
 " or another language won't match the words heard."
 msgstr ""
 
-#: routes/song_info.py:1131 routes/song_info.py:1177
+#: routes/song_info.py:1144 routes/song_info.py:1190
 #, python-format
 msgid "%(key)s must be a number"
 msgstr ""
 
-#: routes/song_info.py:1180
+#: routes/song_info.py:1193
 msgid "lrclib_skip must be true or false"
 msgstr ""
 
@@ -1384,20 +1404,15 @@ msgstr "Вы уверены, что хотите очистить свои на�
 msgid "Are you sure you want to delete SONG_TITLE from the queue?"
 msgstr "Вы уверены, что хотите удалить эту песню из библиотеки?"
 
-#. Confirmation dialog when permanently deleting a song file from the library
-#: templates/base.html:67
-msgid "Are you sure you want to delete this song from the library?"
-msgstr "Вы уверены, что хотите удалить эту песню из библиотеки?"
-
 #. Navigation link for the home page.
-#: templates/base.html:160
+#: templates/base.html:158
 msgid "Home"
 msgstr "Домой"
 
 #. Navigation link for the queue page.
 #. Title text for the queue settings section of preferences
-#: templates/base.html:166 templates/files.html:122 templates/info.html:316
-#: templates/queue.html:480 templates/search.html:922
+#: templates/base.html:164 templates/files.html:103 templates/info.html:316
+#: templates/queue.html:492 templates/search.html:923
 #: templates/search_result.html:44 templates/search_result.html:60
 msgid "Queue"
 msgstr "Очередь"
@@ -1405,39 +1420,39 @@ msgstr "Очередь"
 #. Navigation link for the search page add songs to the queue.
 #. Title for the search page.
 #. Submit button on the search form for searching YouTube.
-#: templates/base.html:171 templates/search.html:1607
-#: templates/search.html:1624 templates/search.html:1751
+#: templates/base.html:169 templates/search.html:1608
+#: templates/search.html:1625 templates/search.html:1752
 msgid "Search"
 msgstr "Поиск"
 
 #. Navigation link for the processing pipeline monitoring page.
-#: templates/base.html:184 templates/library_run.html:257
+#: templates/base.html:182 templates/library_run.html:257
 #: templates/pick_pass.html:356 templates/playlist.html:288
 #: templates/processing.html:113 templates/processing.html:293
-#: templates/song_edit_words.html:268 templates/song_info.html:229
+#: templates/song_edit_words.html:268 templates/song_info.html:286
 msgid "Processing"
 msgstr ""
 
 #. Title of the form a guest fills in the first time they open the app
-#: templates/base.html:240
+#: templates/base.html:238
 msgid "Join the party"
 msgstr ""
 
 #. Title of the form a guest opens by tapping their name at the top of the
 #. page, to change their name, original vocals level, key and lyric style
-#: templates/base.html:242
+#: templates/base.html:240
 msgid "Your singer settings"
 msgstr ""
 
 #. Label of the field where a guest types their name
-#: templates/base.html:248
+#: templates/base.html:246
 #, fuzzy
 msgid "Your name"
 msgstr "Ваши баллы"
 
 #. Help under the name field of the guest form. It explains where the name
 #. shows up
-#: templates/base.html:255
+#: templates/base.html:253
 #, fuzzy
 msgid "This will show up next to the songs you queue up from this device."
 msgstr ""
@@ -1448,35 +1463,34 @@ msgstr ""
 #. guest's own microphone
 #. Heading of Now Playing's slider for how loud the original recording's singer
 #. is. Not the guest's own microphone
-#: templates/base.html:262 templates/home.html:397
+#: templates/base.html:260 templates/home.html:397
 msgid "Original vocals"
 msgstr ""
 
 #. Label of the control where a guest picks the key their songs start at
 #. Heading of Now Playing's slider that moves the playing song up or down in
 #. pitch
-#: templates/base.html:272 templates/home.html:405
+#: templates/base.html:270 templates/home.html:405
 msgid "Key"
 msgstr ""
 
 #. Line at the bottom of the first-visit form. It says where a guest changes
 #. these settings later: the icon stands for the button with their name at the
 #. top of the page
-#: templates/base.html:289
+#: templates/base.html:287
 #, python-format
 msgid "Change these any time from %(icon)s your name at the top of the page."
 msgstr ""
 
-#. Label on button which saves the changes.
-#: templates/base.html:292 templates/edit.html:89
+#: templates/base.html:290 templates/song_info.html:320
 msgid "Save"
 msgstr "Сохранить"
 
-#: templates/base.html:293 templates/batch-song-renamer.html:48
-#: templates/edit.html:94 templates/library_run.html:74
-#: templates/library_run.html:284 templates/playlist.html:315
-#: templates/processing.html:335 templates/song_edit_words.html:295
-#: templates/song_repair.html:959
+#: templates/base.html:291 templates/batch-song-renamer.html:48
+#: templates/library_run.html:74 templates/library_run.html:284
+#: templates/playlist.html:315 templates/processing.html:335
+#: templates/song_edit_words.html:295 templates/song_info.html:319
+#: templates/song_info.html:337 templates/song_repair.html:959
 msgid "Cancel"
 msgstr ""
 
@@ -1565,81 +1579,40 @@ msgstr ""
 msgid "Rename %(n)s"
 msgstr "Возобновить: %s"
 
-#. Warning when no suggested tracks are found for a search.
-#: templates/edit.html:30
-msgid "No suggestion!"
-msgstr "Нет подходящих!"
-
-#. Page title for the page where a song can be edited.
-#: templates/edit.html:55
-msgid "Edit Song"
-msgstr "Редактировать песню"
-
-#. Label on the control to edit the song's name
-#: templates/edit.html:69
-msgid "Edit Song Name"
-msgstr "Переименовать песню"
-
-#. Label on button which auto formats the song's title.
-#: templates/edit.html:76
-msgid "Auto-format"
-msgstr "Автоформат"
-
-#. Label on button which swaps the order of the artist and song in the title.
-#: templates/edit.html:78
-msgid "Swap artist/song order"
-msgstr "Поменять порядок артист/песня"
-
-#. Label on link which opens the page showing how the song's lyrics were made.
-#. Title of the page where an admin fixes the words of a song's lyrics line by
-#. line.
-#. Title of the page where an admin replaces a song's lyric source.
-#: templates/edit.html:104 templates/files.html:158
-#: templates/processing.html:334 templates/song_edit_words.html:260
-#: templates/song_repair.html:869
-#, fuzzy
-msgid "Song info"
-msgstr "Информация о системе"
-
-#. Label on button which deletes the current song.
-#: templates/edit.html:109
-msgid "Delete this song"
-msgstr "Удалить эту песню"
-
-#: templates/files.html:59
+#: templates/files.html:53
 #, fuzzy
 msgid "Could not add song to the queue."
 msgstr "В очереди нет песен."
 
 #. Browse sort toggle: list by the artist's name.
-#: templates/files.html:87
+#: templates/files.html:68
 msgid "By artist"
 msgstr ""
 
 #. Browse sort toggle: list by the song's title.
-#: templates/files.html:88
+#: templates/files.html:69
 #, fuzzy
 msgid "By song"
 msgstr "Ваши баллы"
 
 #. Screen-reader name of the row of letters on the Browse page.
-#: templates/files.html:92
+#: templates/files.html:73
 msgid "Songs by letter"
 msgstr ""
 
 #. Label over the Browse list: the letter, then "artists".
-#: templates/files.html:107
+#: templates/files.html:88
 #, python-format
 msgid "%(letter)s artists"
 msgstr ""
 
 #. Label over the Browse list: the letter, then "songs".
-#: templates/files.html:108
+#: templates/files.html:89
 #, fuzzy, python-format
 msgid "%(letter)s songs"
 msgstr "Удалить эту песню"
 
-#: templates/files.html:111 templates/pick_pass.html:64
+#: templates/files.html:92 templates/pick_pass.html:64
 #: templates/pick_pass.html:376 templates/processing.html:141
 #: templates/processing.html:356
 #, fuzzy
@@ -1647,23 +1620,22 @@ msgid "No songs in this list."
 msgstr "В очереди нет песен."
 
 #. A song in Browse that cannot be queued until the host repairs it.
-#: templates/files.html:118
+#: templates/files.html:99
 msgid "needs fix"
 msgstr ""
 
-#: templates/files.html:122 templates/queue.html:48
+#: templates/files.html:103 templates/queue.html:48
 msgid "processing"
 msgstr ""
 
-#: templates/files.html:133 templates/queue.html:55
-msgid "Options"
-msgstr ""
-
-#. Menu entry in Browse: rename this song's file.
-#: templates/files.html:154
+#. Title of the page where an admin fixes the words of a song's lyrics line by
+#. line.
+#. Title of the page where an admin replaces a song's lyric source.
+#: templates/files.html:114 templates/processing.html:334
+#: templates/song_edit_words.html:260 templates/song_repair.html:869
 #, fuzzy
-msgid "Edit song"
-msgstr "Редактировать песню"
+msgid "Song info"
+msgstr "Информация о системе"
 
 #: templates/home.html:185
 #, fuzzy
@@ -1715,15 +1687,15 @@ msgid "Next Song"
 msgstr "Следующая песня"
 
 #. Button that starts the playing song over from its beginning (Now Playing)
-#: templates/home.html:376 templates/queue.html:551
+#: templates/home.html:376 templates/queue.html:570
 #, fuzzy
 msgid "Restart"
 msgstr "Рестарт песни"
 
 #. Button that pauses the playing song. It reads "Resume" while the song is
 #. paused (Now Playing)
-#: templates/home.html:378 templates/queue.html:61 templates/queue.html:531
-#: templates/queue.html:555 templates/search.html:935
+#: templates/home.html:378 templates/queue.html:61 templates/queue.html:545
+#: templates/queue.html:574 templates/search.html:936
 msgid "Pause"
 msgstr "Пауза"
 
@@ -1735,7 +1707,7 @@ msgid "Resume"
 msgstr "Возобновить: %s"
 
 #. Button that skips the playing song and starts the next (Now Playing)
-#: templates/home.html:383 templates/playlist.html:54 templates/queue.html:559
+#: templates/home.html:383 templates/playlist.html:54 templates/queue.html:578
 msgid "Skip"
 msgstr ""
 
@@ -1806,7 +1778,7 @@ msgid "Handy URL QR code to share with a pal:"
 msgstr "Простой УРЛ QR код чтобы поделиться с другими:"
 
 #. Title of the admin section.
-#: templates/info.html:151 templates/info.html:492
+#: templates/info.html:151 templates/info.html:518
 msgid "Admin"
 msgstr ""
 
@@ -1938,106 +1910,158 @@ msgstr ""
 "Предел количества песен от одного пользователя, которые  можно добавить в"
 " очередь (0 = анлим)"
 
+#. Choice in the random songs dropdown: songs with at least 100 million YouTube
+#. views
+#: templates/info.html:343
+msgid "Well known songs (100M+ views)"
+msgstr ""
+
+#. Choice in the random songs dropdown: songs with at least 300 million YouTube
+#. views
+#: templates/info.html:344
+msgid "Very well known songs (300M+ views)"
+msgstr ""
+
+#. Choice in the random songs dropdown: songs with at least 1 billion YouTube
+#. views
+#: templates/info.html:345
+msgid "The biggest songs only (1B+ views)"
+msgstr ""
+
+#. Label for the dropdown that sets how well known the admin's random songs
+#. must be
+#: templates/info.html:349
+#, fuzzy
+msgid "Random songs come from"
+msgstr "Добавлено %s случайных треков"
+
+#. Choice in the random songs hiding dropdown: nothing about a random pick is
+#. hidden
+#: templates/info.html:356
+#, fuzzy
+msgid "Show all"
+msgstr "Выключить"
+
+#. Choice in the random songs hiding dropdown: guests and the TV don't see a
+#. random pick's song until it plays
+#: templates/info.html:357
+#, fuzzy
+msgid "Hide song"
+msgstr "Удалить эту песню"
+
+#. Choice in the random songs hiding dropdown: guests and the TV see neither
+#. the song nor the singer of a random pick until it plays
+#: templates/info.html:358
+msgid "Hide song and singer"
+msgstr ""
+
+#. Label for the dropdown that sets how much of a random pick is hidden until
+#. it plays
+#: templates/info.html:362
+#, fuzzy
+msgid "Random songs"
+msgstr "Добавлено %s случайных треков"
+
 #. Title text for the advanced settings section of preferences
 #. Checkbox label which enables more options when searching.
-#: templates/info.html:346 templates/search.html:1633
+#: templates/info.html:372 templates/search.html:1634
 msgid "Advanced"
 msgstr "Продвинутое"
 
 #. Checkbox label which enable/disables high quality video downloads
-#: templates/info.html:352
+#: templates/info.html:378
 msgid "Download high quality videos"
 msgstr "Скачивать видео высокого качества"
 
 #. Label for the blocked processing words preference. Comma-separated list.
-#: templates/info.html:365
+#: templates/info.html:391
 msgid ""
 "Skip processing for titles containing these words (comma-separated, blank"
 " = none)"
 msgstr ""
 
 #. Label for language selection dropdown
-#: templates/info.html:379
+#: templates/info.html:405
 msgid "Preferred language (requires restart)"
 msgstr "Выбор языка (требуется рестарт)"
 
 #. Text for the link where the user can clear all user preferences
-#: templates/info.html:385
+#: templates/info.html:411
 msgid "Clear preferences"
 msgstr "Сбросить настройки"
 
 #. Title of the system data section.
-#: templates/info.html:392
+#: templates/info.html:418
 msgid "System Data"
 msgstr "Статистика системы"
 
 #. Header of the information section about the computer running Pikaraoke.
-#: templates/info.html:397
+#: templates/info.html:423
 msgid "System Info"
 msgstr "Информация о системе"
 
 #. The hardware platform
-#: templates/info.html:403
+#: templates/info.html:429
 msgid "Platform:"
 msgstr "Платформа:"
 
 #. The os version
-#: templates/info.html:405
+#: templates/info.html:431
 msgid "OS Version:"
 msgstr "Версия ОС:"
 
 #. The version of the program "Youtube-dl".
-#: templates/info.html:407
+#: templates/info.html:433
 msgid "Youtube-dl (yt-dlp) version:"
 msgstr "Версия Youtube-dl (yt-dlp):"
 
 #. The version of the program "ffmpeg".
-#: templates/info.html:409
+#: templates/info.html:435
 msgid "FFmpeg version:"
 msgstr "Версия FFmpeg:"
 
 #. The version of Pikaraoke running right now.
-#: templates/info.html:411
+#: templates/info.html:437
 msgid "Pikaraoke version:"
 msgstr "Версия Pikaraoke:"
 
 #. Header of the information section about the System stats.
-#: templates/info.html:417
+#: templates/info.html:443
 msgid "System stats"
 msgstr "Статистика системы"
 
 #. The CPU usage of the computer running Pikaraoke.
-#: templates/info.html:423
+#: templates/info.html:449
 msgid "CPU:"
 msgstr ""
 
-#: templates/info.html:423 templates/info.html:425 templates/info.html:427
+#: templates/info.html:449 templates/info.html:451 templates/info.html:453
 #, fuzzy
 msgid "Loading..."
 msgstr "Загрузка песен..."
 
 #. The disk usage of the computer running Pikaraoke. Used by downloaded songs.
-#: templates/info.html:425
+#: templates/info.html:451
 msgid "Disk Usage:"
 msgstr ""
 
 #. The memory (RAM) usage of the computer running Pikaraoke.
-#: templates/info.html:427
+#: templates/info.html:453
 msgid "Memory:"
 msgstr ""
 
 #. Title of the updates section.
-#: templates/info.html:434
+#: templates/info.html:460
 msgid "Updates"
 msgstr "Обновление"
 
 #. Label for the YT-DLP update on the updates section
-#: templates/info.html:439
+#: templates/info.html:465
 msgid "YT-DLP update"
 msgstr ""
 
 #. Text explaining why you might want to update youtube-dl.
-#: templates/info.html:444
+#: templates/info.html:470
 #, python-format
 msgid ""
 "\n"
@@ -2052,13 +2076,13 @@ msgstr ""
 
 #. Text for the link which will try and update youtube-dl on the machine
 #. running Pikaraoke.
-#: templates/info.html:450
+#: templates/info.html:476
 msgid "Update youtube-dl"
 msgstr "Обновить youtube-dl"
 
 #. Help text which explains why updating youtube-dl can fail. The log is a file
 #. on the machine running Pikaraoke.
-#: templates/info.html:454
+#: templates/info.html:480
 msgid ""
 "* This update link above may fail if you don't have proper file "
 "permissions.\n"
@@ -2069,19 +2093,19 @@ msgstr ""
 "    Смотрите ошибки в логах pikaraoke."
 
 #. Title of the updates section.
-#: templates/info.html:466
+#: templates/info.html:492
 msgid "Other"
 msgstr "Иное"
 
 #. Title for section containing a few other options on the Info page.
 #. Text for button
-#: templates/info.html:471 templates/info.html:483
+#: templates/info.html:497 templates/info.html:509
 msgid "Expand Raspberry Pi filesystem"
 msgstr "Раскрыть файловую систему Raspberry Pi"
 
 #. Explainitory text which explains why you might want to expand the
 #. filesystem.
-#: templates/info.html:476
+#: templates/info.html:502
 msgid ""
 "If you just installed the pre-built pikaraoke pi image and your SD card "
 "is larger than 4GB,\n"
@@ -2096,23 +2120,23 @@ msgstr ""
 "    Система будет перезагружена."
 
 #. Message for the log out user from admin mode button.
-#: templates/info.html:498
+#: templates/info.html:524
 msgid "Click here to logout from admin mode."
 msgstr ""
 
 #. Link which will log out the user from admin mode.
-#: templates/info.html:500
+#: templates/info.html:526
 msgid "Log out"
 msgstr ""
 
 #. Title of the section on shutting down / turning off the machine running
 #. Pikaraoke.
-#: templates/info.html:507
+#: templates/info.html:533
 msgid "Shutdown"
 msgstr "Выключить"
 
 #. Explainitory text which explains why to use the shutdown link.
-#: templates/info.html:514
+#: templates/info.html:540
 msgid ""
 "Don't just pull the plug! Always shut down your server properly to avoid "
 "data corruption."
@@ -2122,17 +2146,17 @@ msgstr ""
 
 #. Text for button which turns off Pikaraoke for everyone using it at your
 #. house.
-#: templates/info.html:521
+#: templates/info.html:547
 msgid "Quit Pikaraoke"
 msgstr "Выход из Pikaraoke"
 
 #. Text for button which reboots the machine running Pikaraoke.
-#: templates/info.html:524
+#: templates/info.html:550
 msgid "Reboot System"
 msgstr "Перезагрузить систему"
 
 #. Text for button which turn soff the machine running Pikaraoke.
-#: templates/info.html:527
+#: templates/info.html:553
 msgid "Shutdown System"
 msgstr "Выключить систему"
 
@@ -2270,7 +2294,7 @@ msgstr ""
 
 #: templates/library_run.html:77 templates/library_run.html:289
 #: templates/processing.html:226 templates/processing.html:338
-#: templates/queue.html:581
+#: templates/queue.html:600
 msgid "Keep it"
 msgstr ""
 
@@ -2340,7 +2364,8 @@ msgstr ""
 msgid "Change"
 msgstr "Поменять высоту"
 
-#: templates/pick_pass.html:67 templates/search.html:1706
+#: templates/pick_pass.html:67 templates/search.html:1707
+#: templates/song_info.html:307 templates/song_info.html:330
 #, fuzzy
 msgid "Close"
 msgstr "Очистить"
@@ -2490,7 +2515,7 @@ msgstr ""
 #. video.
 #. Small label over a library song's file name, in a row under a search result
 #. that looks like it: the library has this song under another upload.
-#: templates/playlist.html:52 templates/search.html:927
+#: templates/playlist.html:52 templates/search.html:928
 #: templates/search_result.html:19 templates/search_result.html:57
 #, fuzzy
 msgid "In library"
@@ -2599,7 +2624,7 @@ msgid "Files"
 msgstr "Логин"
 
 #: templates/processing.html:133 templates/processing.html:215
-#: templates/processing.html:278 templates/song_info.html:225
+#: templates/processing.html:278 templates/song_info.html:282
 msgid "Regenerate"
 msgstr ""
 
@@ -3110,7 +3135,11 @@ msgstr "Ошибка помещения песни в очередь: "
 msgid "Up next · %(n)s songs"
 msgstr "Ошибка помещения песни в очередь: "
 
-#: templates/queue.html:56 templates/queue.html:535
+#: templates/queue.html:55
+msgid "Options"
+msgstr ""
+
+#: templates/queue.html:56 templates/queue.html:554
 #, fuzzy
 msgid "Remove from Queue"
 msgstr "Удалено из очереди"
@@ -3132,7 +3161,7 @@ msgstr ""
 msgid "Unpause"
 msgstr "Пауза"
 
-#: templates/queue.html:63 templates/search.html:934 templates/search.html:1770
+#: templates/queue.html:63 templates/search.html:935 templates/search.html:1771
 msgid "Play"
 msgstr ""
 
@@ -3141,51 +3170,63 @@ msgstr ""
 msgid "%(song)s will come out of the queue."
 msgstr "Песня добавлена в очередь: %s"
 
-#: templates/queue.html:489
+#: templates/queue.html:501
 msgid "The queue is empty"
 msgstr "Очередь пуста"
 
-#: templates/queue.html:494
+#: templates/queue.html:506
 #, fuzzy
 msgid "Add random songs"
 msgstr "Добавлено %s случайных треков"
 
-#: templates/queue.html:495
+#: templates/queue.html:507
 msgid "How many"
 msgstr ""
 
-#: templates/queue.html:499
+#. Admin button on the Queue page that lets the waiting random songs start
+#. playing
+#: templates/queue.html:512
+#, fuzzy
+msgid "Start the random songs"
+msgstr "Добавлено %s случайных треков"
+
+#: templates/queue.html:513
 #, fuzzy
 msgid "Clear the whole queue"
 msgstr "Очередь очищена!"
 
-#: templates/queue.html:515
+#: templates/queue.html:529
 #, fuzzy
 msgid "Play Next"
 msgstr "Следующая:"
 
-#: templates/queue.html:515
+#: templates/queue.html:529
 msgid "Move to Top"
 msgstr ""
 
-#: templates/queue.html:519
+#: templates/queue.html:533
 msgid "Move Up"
 msgstr ""
 
-#: templates/queue.html:523
+#: templates/queue.html:537
 msgid "Move Down"
 msgstr ""
 
-#: templates/queue.html:527
+#: templates/queue.html:541
 msgid "Move to Bottom"
 msgstr ""
 
-#: templates/queue.html:577
+#. Admin's song menu item that swaps a random pick for another well-known song
+#: templates/queue.html:550
+msgid "Re-roll"
+msgstr ""
+
+#: templates/queue.html:596
 #, fuzzy
 msgid "Remove this song?"
 msgstr "Удалить эту песню"
 
-#: templates/queue.html:582
+#: templates/queue.html:601
 msgid "Remove"
 msgstr ""
 
@@ -3217,116 +3258,116 @@ msgstr "Нет подходящих!"
 msgid "No suggestion: type a name to rename it"
 msgstr ""
 
-#: templates/search.html:916
+#: templates/search.html:917
 msgid "Checking YouTube for captions…"
 msgstr ""
 
-#: templates/search.html:917
+#: templates/search.html:918
 #, fuzzy
 msgid "Searching Genius for lyrics…"
 msgstr "Поиск"
 
-#: templates/search.html:918
+#: templates/search.html:919
 #, fuzzy
 msgid "Choose the lyrics"
 msgstr "Сейчас играет"
 
-#: templates/search.html:919
+#: templates/search.html:920
 #, fuzzy
 msgid "YouTube"
 msgstr "Иное"
 
-#: templates/search.html:920
+#: templates/search.html:921
 msgid "YouTube captions (recommended)"
 msgstr ""
 
-#: templates/search.html:921
+#: templates/search.html:922
 #, fuzzy
 msgid "Genius.com"
 msgstr "Поиск"
 
-#: templates/search.html:923
+#: templates/search.html:924
 #, fuzzy
 msgid "Add to library"
 msgstr "Песни из локальной библиотеки"
 
-#: templates/search.html:924
+#: templates/search.html:925
 #, fuzzy
 msgid "Queued"
 msgstr "Очередь"
 
-#: templates/search.html:925
+#: templates/search.html:926
 #, fuzzy
 msgid "Added"
 msgstr "Продвинутое"
 
 #. What a button shows for a moment when the song is in the queue already.
-#: templates/search.html:929
+#: templates/search.html:930
 #, fuzzy
 msgid "Already queued"
 msgstr "Очистить очередь"
 
 #. Shown when adding a library song to the queue failed.
-#: templates/search.html:931
+#: templates/search.html:932
 #, fuzzy
 msgid "Could not add to the queue."
 msgstr "Песня добавлена в очередь: %s"
 
-#: templates/search.html:932
+#: templates/search.html:933
 msgid "Could not save the lyric choice, so the song was not downloaded."
 msgstr ""
 
-#: templates/search.html:933
+#: templates/search.html:934
 msgid "Could not start the download."
 msgstr ""
 
 #. Accessible name of the speaker button under a search result's video preview
 #. while it has sound: it turns the sound off.
-#: templates/search.html:937
+#: templates/search.html:938
 #, fuzzy
 msgid "Mute"
 msgstr "Иное"
 
 #. Accessible name of the speaker button under a search result's video preview
 #. while it is muted: it turns the sound on.
-#: templates/search.html:938 templates/search.html:1778
+#: templates/search.html:939 templates/search.html:1779
 #, fuzzy
 msgid "Unmute"
 msgstr "Пауза"
 
 #. Shown under the search results when Show more found nothing new.
-#: templates/search.html:940
+#: templates/search.html:941
 msgid "No more results"
 msgstr ""
 
 #. Shown when the Show more button could not load the next page of search
 #. results.
-#: templates/search.html:942
+#: templates/search.html:943
 msgid "Couldn't load more results."
 msgstr ""
 
 #. Link which clears the text from the search box.
-#: templates/search.html:1629
+#: templates/search.html:1630
 msgid "Clear"
 msgstr "Очистить"
 
 #. Checkbox label, in Advanced, for every download started from the search page
 #. (a picked result or a typed link): whether the song is added to the queue as
 #. part of the download.
-#: templates/search.html:1642
+#: templates/search.html:1643
 #, fuzzy
 msgid "Add to queue after download"
 msgstr "Добавить в очередь"
 
 #. Label for an input which takes a YouTube url directly instead of searching
 #. titles.
-#: templates/search.html:1648
+#: templates/search.html:1649
 msgid "Direct download YouTube url:"
 msgstr "Прямая ссылка на скачивание с YouTube:"
 
 #. Html text which displays what was searched for, in quotes while the page is
 #. loading.
-#: templates/search.html:1673
+#: templates/search.html:1674
 #, python-format
 msgid ""
 "Searching YouTube for\n"
@@ -3336,7 +3377,7 @@ msgstr ""
 "    <small><i>'%(search_term)s'</i></small>"
 
 #. Html text which displays what was searched for, in quotes.
-#: templates/search.html:1680
+#: templates/search.html:1681
 #, fuzzy, python-format
 msgid ""
 "Search results for\n"
@@ -3346,87 +3387,87 @@ msgstr ""
 "        <small><i>'%(search_string)s'</i></small>"
 
 #. Button under the search results which loads the next page of results.
-#: templates/search.html:1691
+#: templates/search.html:1692
 #, fuzzy
 msgid "Show more"
 msgstr "Домой"
 
-#: templates/search.html:1712 templates/search_result.html:11
+#: templates/search.html:1713 templates/search_result.html:11
 msgid "Play preview"
 msgstr ""
 
-#: templates/search.html:1715 templates/search_result.html:13
+#: templates/search.html:1716 templates/search_result.html:13
 msgid "Preview unavailable"
 msgstr ""
 
-#: templates/search.html:1720
+#: templates/search.html:1721
 msgid "Lyrics: <strong>YouTube captions</strong>"
 msgstr ""
 
-#: templates/search.html:1722 templates/search.html:1729
+#: templates/search.html:1723 templates/search.html:1730
 msgid ""
 "This video has its own lyric captions, written for it rather than made by"
 " YouTube's speech recognition. They usually give the best timing."
 msgstr ""
 
-#: templates/search.html:1730
+#: templates/search.html:1731
 msgid "This video's captions are too sparse to be lyrics."
 msgstr ""
 
-#: templates/search.html:1731
+#: templates/search.html:1732
 msgid "Could not check this video's captions."
 msgstr ""
 
-#: templates/search.html:1732
+#: templates/search.html:1733
 msgid "This video has no captions of its own."
 msgstr ""
 
-#: templates/search.html:1733
+#: templates/search.html:1734
 msgid ""
 "These are Genius lyrics found from the video's title. Wrong song? Pick "
 "another, or search for other lyrics."
 msgstr ""
 
-#: templates/search.html:1734
+#: templates/search.html:1735
 msgid "Genius found nothing for the video's title."
 msgstr ""
 
-#: templates/search.html:1735
+#: templates/search.html:1736
 msgid ""
 "These are Genius lyrics found for what you typed. Pick the one that "
 "matches this video."
 msgstr ""
 
-#: templates/search.html:1736
+#: templates/search.html:1737
 msgid ""
 "A song needs lyrics to become karaoke: search by title and artist, or "
 "pick another video."
 msgstr ""
 
-#: templates/search.html:1742
+#: templates/search.html:1743
 msgid "No lyrics found for this video."
 msgstr ""
 
-#: templates/search.html:1745
+#: templates/search.html:1746
 msgid "Search for other lyrics…"
 msgstr ""
 
-#: templates/search.html:1748 templates/song_repair.html:909
+#: templates/search.html:1749 templates/song_repair.html:909
 #: templates/song_repair.html:932 templates/song_repair.html:971
 msgid "Type the song title and artist"
 msgstr ""
 
-#: templates/search.html:1753
+#: templates/search.html:1754
 msgid "Nothing found for that search."
 msgstr ""
 
-#: templates/search.html:1759
+#: templates/search.html:1760
 #, fuzzy
 msgid "Other lyrics…"
 msgstr "Сейчас играет"
 
 #. Accessible name of the seek bar under a search result's video preview.
-#: templates/search.html:1776
+#: templates/search.html:1777
 msgid "Seek"
 msgstr ""
 
@@ -3555,7 +3596,7 @@ msgid ""
 "marked Cleaned show what is left."
 msgstr ""
 
-#: templates/song_edit_words.html:64 templates/song_info.html:77
+#: templates/song_edit_words.html:64 templates/song_info.html:134
 #: templates/song_repair.html:160
 msgid "Could not queue the regeneration."
 msgstr ""
@@ -3568,7 +3609,7 @@ msgstr[0] ""
 msgstr[1] ""
 msgstr[2] ""
 
-#: templates/song_edit_words.html:268 templates/song_info.html:229
+#: templates/song_edit_words.html:268 templates/song_info.html:286
 msgid "This song has a regen waiting or running."
 msgstr ""
 
@@ -3610,98 +3651,160 @@ msgid ""
 "behind new downloads, and waits if the song is playing."
 msgstr ""
 
-#: templates/song_info.html:73
+#. Error in the rename dialog when the request to rename a song failed.
+#: templates/song_info.html:105
+#, fuzzy
+msgid "Could not rename the song."
+msgstr "Песня добавлена в очередь: %s"
+
+#: templates/song_info.html:125
 msgid "Queued. It runs after any new downloads."
 msgstr ""
 
-#: templates/song_info.html:104
+#: templates/song_info.html:161
 msgid "Lyrics tools work on video songs only."
 msgstr ""
 
-#: templates/song_info.html:119 templates/song_info.html:205
+#: templates/song_info.html:176 templates/song_info.html:262
 msgid "Picks"
 msgstr ""
 
-#: templates/song_info.html:121
+#: templates/song_info.html:178
 msgid "Alignment"
 msgstr ""
 
-#: templates/song_info.html:123
+#: templates/song_info.html:180
 msgid "History"
 msgstr ""
 
-#: templates/song_info.html:123
+#: templates/song_info.html:180
 msgid ""
 "A version saved in several backups is listed once, under its newest "
 "folder."
 msgstr ""
 
-#: templates/song_info.html:129
+#: templates/song_info.html:186
 msgid "Source"
 msgstr ""
 
-#: templates/song_info.html:137
+#: templates/song_info.html:194
 msgid "View on Genius"
 msgstr ""
 
-#: templates/song_info.html:148
+#: templates/song_info.html:205
 msgid "Captions"
 msgstr ""
 
-#: templates/song_info.html:149
+#: templates/song_info.html:206
 msgid "YouTube auto-captions used"
 msgstr ""
 
-#: templates/song_info.html:149
+#: templates/song_info.html:206
 msgid "not used"
 msgstr ""
 
-#: templates/song_info.html:159
+#: templates/song_info.html:216
 #, python-format
 msgid "of %(lines)s lines timed word by word"
 msgstr ""
 
-#: templates/song_info.html:162
+#: templates/song_info.html:219
 #, python-format
 msgid "The other %(guessed)s are spaced evenly across their captions."
 msgstr ""
 
-#: templates/song_info.html:164
+#: templates/song_info.html:221
 #, python-format
 msgid "The other %(guessed)s are placed between their neighbours."
 msgstr ""
 
-#: templates/song_info.html:181
+#: templates/song_info.html:238
 msgid "LRCLIB fit"
 msgstr ""
 
-#: templates/song_info.html:188
+#: templates/song_info.html:245
 #, fuzzy
 msgid "Route"
 msgstr "Иное"
 
-#: templates/song_info.html:203
+#: templates/song_info.html:260
 #, fuzzy
 msgid "Current"
 msgstr "Следующий певец"
 
-#: templates/song_info.html:203
+#: templates/song_info.html:260
 msgid "Backup"
 msgstr ""
 
-#: templates/song_info.html:207
+#: templates/song_info.html:264
 #, fuzzy
 msgid "Version"
 msgstr "Версия ОС:"
 
-#: templates/song_info.html:208
+#: templates/song_info.html:265
 msgid "Folder"
 msgstr ""
 
-#: templates/song_info.html:214
+#: templates/song_info.html:271
 msgid ""
 "No earlier versions yet. Versions appear here once a regen has backed "
 "this song up."
+msgstr ""
+
+#. Label above the Rename and Delete buttons on Song Info, for the song's file.
+#: templates/song_info.html:293
+#, fuzzy
+msgid "Song file"
+msgstr "Информация о системе"
+
+#: templates/song_info.html:295
+#, fuzzy
+msgid "Rename"
+msgstr "Ваши баллы"
+
+#: templates/song_info.html:296 templates/song_info.html:338
+#, fuzzy
+msgid "Delete"
+msgstr "Удалить эту песню"
+
+#. Title of the dialog that renames a song's file.
+#: templates/song_info.html:306
+#, fuzzy
+msgid "Rename song"
+msgstr "Следующая песня"
+
+#. Label of the box holding a song's new file name.
+#: templates/song_info.html:310
+#, fuzzy
+msgid "New name"
+msgstr "Переименовать песню"
+
+#. Rename dialog note: what stays on the end of the name when the song has no
+#. YouTube ID.
+#: templates/song_info.html:313
+msgid "The YouTube ID and the file type stay on the end."
+msgstr ""
+
+#: templates/song_info.html:313
+msgid "The file type stays on the end."
+msgstr ""
+
+#. Rename dialog note: the lyric files and History versions follow the rename.
+#: templates/song_info.html:314
+msgid "The lyric files and the History versions move with the song."
+msgstr ""
+
+#. Title of the dialog that asks before deleting a song.
+#: templates/song_info.html:329
+#, fuzzy
+msgid "Delete this song?"
+msgstr "Удалить эту песню"
+
+#. Delete dialog note: what deleting a song does to its video and lyric files.
+#: templates/song_info.html:334
+msgid ""
+"The video is deleted for good. Its lyric files are copied to a backup "
+"folder first."
 msgstr ""
 
 #: templates/song_repair.html:27
@@ -4644,4 +4747,49 @@ msgstr "Рестарт песни"
 #~ "removes every library entry whose file"
 #~ " is missing."
 #~ msgstr ""
+
+#~ msgid "Already in the queue: %s"
+#~ msgstr "Песня добавлена в очередь: %s"
+
+#~ msgid "Error: Can't edit this song because it is in the current queue: "
+#~ msgstr ""
+#~ "Ошибка: Нельзя отредактировать песню,  "
+#~ "поскольку она стоит в текущей очереди:"
+#~ " "
+
+#~ msgid "Error: The new name can't be empty"
+#~ msgstr ""
+
+#~ msgid ""
+#~ "Error: Can't change this song while "
+#~ "it is processing or waiting for a"
+#~ " lyrics pick"
+#~ msgstr ""
+
+#~ msgid "Error: Can't delete this song because it is in the current queue"
+#~ msgstr "Ошибка: Нельзя удалить данную песню, потому что она  в текущей очереди"
+
+#~ msgid "Renamed file: %s to %s"
+#~ msgstr "Файл переименован из  %s в %s"
+
+#~ msgid "Are you sure you want to delete this song from the library?"
+#~ msgstr "Вы уверены, что хотите удалить эту песню из библиотеки?"
+
+#~ msgid "No suggestion!"
+#~ msgstr "Нет подходящих!"
+
+#~ msgid "Edit Song"
+#~ msgstr "Редактировать песню"
+
+#~ msgid "Edit Song Name"
+#~ msgstr "Переименовать песню"
+
+#~ msgid "Auto-format"
+#~ msgstr "Автоформат"
+
+#~ msgid "Swap artist/song order"
+#~ msgstr "Поменять порядок артист/песня"
+
+#~ msgid "Edit song"
+#~ msgstr "Редактировать песню"
 
