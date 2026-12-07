@@ -40,6 +40,17 @@
   .si-kv code { color: var(--dark-text-light); word-break: break-all; }
   .si-actions { margin-top: 18px; padding-top: 14px; border-top: 1px solid var(--dark-border); display: flex; gap: 8px; }
   .si-btn { flex: 1; min-height: 44px; font-weight: 700; padding-left: 0.5em; padding-right: 0.5em; }
+  .si-file { margin-top: 16px; display: flex; flex-direction: column; gap: 8px; }
+  .si-file-row { display: flex; gap: 8px; }
+  /* The dialogs take the Download dialog's look: content on the card, the X inside it. */
+  .si-dialog .modal-content { width: 95vw; max-width: 480px; max-height: none; margin: 20px auto; padding: 16px; overflow: visible; border-radius: 8px; background-color: var(--dark-bg-tertiary); }
+  .si-dialog-head { display: flex; align-items: flex-start; gap: 8px; margin-bottom: 0.5rem; }
+  .si-dialog-title { flex: 1; min-width: 0; margin: 0; font-size: 18px; font-weight: 700; color: #fff; }
+  .si-close { flex: none; display: flex; align-items: center; justify-content: center; width: 44px; height: 44px; margin: -12px -12px 0 0; padding: 0; border: 0; border-radius: 6px; background: none; color: var(--dark-text-primary); cursor: pointer; }
+  .si-dialog-body { display: flex; flex-direction: column; gap: 10px; }
+  .si-dialog-body label { font-weight: 700; font-size: 14px; }
+  .si-dialog-body textarea { resize: none; font-size: 16px; }
+  .si-error { color: var(--dark-danger-text); font-size: 13px; line-height: 1.4; }
 </style>
 {% endblock %}
 
@@ -58,6 +69,46 @@
 
     $('#repair, #edit-words').on('click', function () {
       window.location.href = $(this).data('href');
+    });
+
+    function openDialog(id, focusSelector) {
+      $('#' + id).addClass('is-active');
+      $(focusSelector).trigger('focus');
+    }
+    $('#rename-open').on('click', function () { openDialog('rename-dialog', '#new-name'); });
+    $('#delete-open').on('click', function () { openDialog('delete-dialog', '#delete-cancel'); });
+    $('.si-dialog .modal-background, .si-dialog [data-close]').on('click', function () {
+      $(this).closest('.si-dialog').removeClass('is-active');
+    });
+
+    function renameFailed(message) {
+      $('#rename-error').text(message).removeClass('is-hidden');
+      $('#rename-save').prop('disabled', false);
+    }
+    $('#rename-save').on('click', function () {
+      $(this).prop('disabled', true);
+      $('#rename-error').addClass('is-hidden');
+      $.ajax({
+        url: {{ rename_url | tojson }},
+        method: 'POST',
+        dataType: 'json',
+        data: { old_name: {{ song | tojson }}, new_name: $('#new-name').val().replace(/[\r\n]+/g, ' ') }
+      }).done(function (data) {
+        if (data.success) {
+          window.location.href = data.info_url;
+        } else {
+          renameFailed(data.message);
+        }
+      }).fail(function () {
+        {# MSG: Error in the rename dialog when the request to rename a song failed. #}
+        renameFailed({{ _('Could not rename the song.') | tojson }});
+      });
+    });
+    $('#new-name').on('keydown', function (e) {
+      if (e.key === 'Enter' && !e.originalEvent.isComposing) {
+        e.preventDefault();
+        $('#rename-save').trigger('click');
+      }
     });
 
     $('#regenerate').on('click', function () {
@@ -230,4 +281,55 @@
 </p>
 
 {% endif %}
+
+<div class="si-file">
+  {# MSG: Label above the Rename and Delete buttons on Song Info, for the song's file. #}
+  <span class="si-muted">{% trans %}Song file{% endtrans %}</span>
+  <div class="si-file-row">
+    <button type="button" id="rename-open" class="button si-btn"{% if file_refusal %} disabled{% endif %}>{% trans %}Rename{% endtrans %}</button>
+    <button type="button" id="delete-open" class="button is-danger is-outlined si-btn"{% if file_refusal %} disabled{% endif %}>{% trans %}Delete{% endtrans %}</button>
+  </div>
+  {% if file_refusal %}<span class="si-muted">{{ file_refusal }}</span>{% endif %}
+</div>
+
+<div class="modal si-dialog" id="rename-dialog">
+  <div class="modal-background"></div>
+  <div class="modal-content">
+    <div class="si-dialog-head">
+      <h2 class="si-dialog-title">{# MSG: Title of the dialog that renames a song's file. #}{% trans %}Rename song{% endtrans %}</h2>
+      <button type="button" class="si-close" data-close aria-label="{% trans %}Close{% endtrans %}"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M5 5l14 14M19 5L5 19"></path></svg></button>
+    </div>
+    <div class="si-dialog-body">
+      <label for="new-name">{# MSG: Label of the box holding a song's new file name. #}{% trans %}New name{% endtrans %}</label>
+      <textarea id="new-name" class="textarea" rows="3">{{ raw_name }}</textarea>
+      <span class="si-muted">
+        {% if status.youtube_id %}{# MSG: Rename dialog note: what stays on the end of the name when the song has a YouTube ID. #}{% trans %}The YouTube ID and the file type stay on the end.{% endtrans %}{% else %}{# MSG: Rename dialog note: what stays on the end of the name when the song has no YouTube ID. #}{% trans %}The file type stays on the end.{% endtrans %}{% endif %}
+        {# MSG: Rename dialog note: the lyric files and History versions follow the rename. #}{% trans %}The lyric files and the History versions move with the song.{% endtrans %}
+      </span>
+      <span id="rename-error" class="si-error is-hidden" role="alert"></span>
+    </div>
+    <div class="si-file-row mt-4">
+      <button type="button" class="button si-btn" data-close>{% trans %}Cancel{% endtrans %}</button>
+      <button type="button" id="rename-save" class="button is-primary si-btn">{% trans %}Save{% endtrans %}</button>
+    </div>
+  </div>
+</div>
+
+<div class="modal si-dialog" id="delete-dialog">
+  <div class="modal-background"></div>
+  <div class="modal-content">
+    <div class="si-dialog-head">
+      <h2 class="si-dialog-title">{# MSG: Title of the dialog that asks before deleting a song. #}{% trans %}Delete this song?{% endtrans %}</h2>
+      <button type="button" class="si-close" data-close aria-label="{% trans %}Close{% endtrans %}"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M5 5l14 14M19 5L5 19"></path></svg></button>
+    </div>
+    <div class="si-dialog-body">
+      <b>{{ name }}</b>
+      <span class="si-muted">{# MSG: Delete dialog note: what deleting a song does to its video and lyric files. #}{% trans %}The video is deleted for good. Its lyric files are copied to a backup folder first.{% endtrans %}</span>
+    </div>
+    <div class="si-file-row mt-4">
+      <button type="button" id="delete-cancel" class="button si-btn" data-close>{% trans %}Cancel{% endtrans %}</button>
+      <a class="button is-danger si-btn" href="{{ delete_url }}">{% trans %}Delete{% endtrans %}</a>
+    </div>
+  </div>
+</div>
 {% endblock %}

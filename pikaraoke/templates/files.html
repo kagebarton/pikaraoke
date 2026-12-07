@@ -26,12 +26,6 @@
     // #browse-list: Queue's rows share the .sr-* classes.
     $(document).off('click.browse');
 
-    var urls = {
-      edit: {{ url_for('files.edit_file') | tojson }},
-      info: {{ url_for('song_info.song_info') | tojson }},
-      here: {{ url_escape(current_url) | tojson }}
-    };
-
     // The strip: the chosen letter in the middle, and a fade at each edge with letters past it.
     var row = document.querySelector('.bp-strip-row');
     function fades() {
@@ -58,19 +52,6 @@
         try { msg = JSON.parse(xhr.responseText).error; } catch (err) {}
         showNotification(msg || {{ _('Could not add song to the queue.') | tojson }}, "is-danger");
       });
-    });
-
-    // The admin's menu, one for the page: filled from the tapped row's gear.
-    $(document).on('click.browse', '#browse-list .sr-gear', function (e) {
-      e.preventDefault();
-      var song = $(this).attr('data-song');
-      $('#browse-options-title').text($(this).attr('data-title'));
-      $('#browse-options-edit').attr('href', urls.edit + '?song=' + song + '&referrer=' + urls.here);
-      $('#browse-options-info').attr('href', urls.info + '?song=' + song);
-      $('#browse-options').addClass('is-active');
-    });
-    $(document).on('click.browse', '#browse-options .modal-background, #browse-options .delete', function () {
-      $('#browse-options').removeClass('is-active');
     });
   });
 </script>
@@ -130,35 +111,12 @@
       {% endif %}
     </div>
     {% if admin %}
-    <button type="button" class="button sr-btn sr-gear" aria-label="{% trans %}Options{% endtrans %}"
-      data-song="{{ url_escape(song.path.encode('utf-8', 'surrogateescape')) }}"
-      data-title="{{ song.top }}{% if song.bottom %} · {{ song.bottom }}{% endif %}"
-    ><i class="icon icon-cog"></i></button>
+    <a class="button sr-btn sr-gear no-spa" aria-label="{% trans %}Song info{% endtrans %}"
+      href="{{ url_for('song_info.song_info') }}?song={{ url_escape(song.path.encode('utf-8', 'surrogateescape')) }}"
+    ><i class="icon icon-cog"></i></a>
     {% endif %}
   </div>
   {% endfor %}
   </div>
 </div>
-
-{% if admin %}
-<div class="modal" id="browse-options">
-  <div class="modal-background"></div>
-  <div class="modal-card" style="width: 90%; max-width: 400px;">
-    <header class="modal-card-head" style="padding: 15px;">
-      <p class="modal-card-title is-size-6" id="browse-options-title" style="max-width: 95%"></p>
-      <button class="delete" aria-label="close"></button>
-    </header>
-    <section class="modal-card-body" style="padding: 0;">
-      <a id="browse-options-edit" class="panel-block py-3" href="#">
-        <span class="icon mr-2"><i class="icon-edit-1"></i></span>
-        {# MSG: Menu entry in Browse: rename this song's file. #}{% trans %}Edit song{% endtrans %}
-      </a>
-      <a id="browse-options-info" class="panel-block py-3 no-spa" href="#">
-        <span class="icon mr-2"><i class="icon-info-circled"></i></span>
-        {% trans %}Song info{% endtrans %}
-      </a>
-    </section>
-  </div>
-</div>
-{% endif %}
 {% endblock %}

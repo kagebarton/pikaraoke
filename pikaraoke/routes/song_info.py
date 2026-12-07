@@ -59,6 +59,7 @@ from pikaraoke.lib.srt_slice_fit import (
     unheard_runs,
 )
 from pikaraoke.lib.word_edit import EDIT_LINE_MAX_CHARS, WordsCleaned, WordSheet
+from pikaraoke.routes.files import song_change_refusal
 
 logger = logging.getLogger(__name__)
 
@@ -506,6 +507,8 @@ def song_info():
     status = tools.status(song)
     video = tools.is_video(song)
     history = _versions(tools.history(song)) if video else []
+    # Built from the path's bytes, so a file name that isn't UTF-8 still makes a link.
+    raw = song.encode("utf-8", "surrogateescape")
     return render_template(
         "song_info.html",
         site_title=get_site_name(),
@@ -526,6 +529,10 @@ def song_info():
         can_regenerate=video and tools.can_regenerate(song),
         can_edit_words=video and tools.can_edit_words(song),
         busy=video and tools.is_busy(song),
+        file_refusal=song_change_refusal(k, song),
+        raw_name=k.song_manager.filename_from_path(song, tidy=False),
+        rename_url=url_for("batch_song_renamer.rename_song"),
+        delete_url=url_for("files.delete_file", song=raw, referrer=url_for("files.browse")),
     )
 
 

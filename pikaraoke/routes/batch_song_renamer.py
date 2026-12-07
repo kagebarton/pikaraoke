@@ -255,5 +255,8 @@ def _renamed(k, path: str):
             "success": True,
             "new_file_name": path,
             "name": k.song_manager.filename_from_path(path, tidy=False),
+            "info_url": url_for(
+                "song_info.song_info", song=path.encode("utf-8", "surrogateescape")
+            ),
         }
     )

@@ -5,6 +5,7 @@ import os
 import re
 from contextlib import contextmanager
 from unittest.mock import MagicMock, patch
+from urllib.parse import parse_qs, urlsplit
 
 import pytest
 import werkzeug
@@ -34,6 +35,7 @@ _STUB_ENDPOINTS = (
     "files.browse",
     "info.info",
     "processing.processing",
+    "song_info.song_info",
 )
 
 
@@ -127,7 +129,21 @@ def test_rename_returns_the_path_the_manager_made(mock_get, _admin, client):
         "success": True,
         "new_file_name": "/songs/Musicals/Better---abc123def45.mp4",
         "name": "Better",
+        "info_url": "/__stub/song_info.song_info?song=/songs/Musicals/Better---abc123def45.mp4",
     }
+
+
+@patch("pikaraoke.routes.batch_song_renamer.is_admin", return_value=True)
+@patch("pikaraoke.routes.batch_song_renamer.get_karaoke_instance")
+def test_the_info_url_survives_a_name_with_url_characters(mock_get, _admin, client):
+    mock_get.return_value = k = _admin_karaoke()
+    new_path = "/songs/Rock & Roll #1 100% Caf\u00e9---abc123def45.mp4"
+    k.song_manager.rename.return_value = new_path
+
+    result = _rename(client, "Rock & Roll #1 100% Caf\u00e9")
+
+    query = parse_qs(urlsplit(result["info_url"]).query)
+    assert query["song"] == [new_path]
 
 
 @patch("pikaraoke.routes.batch_song_renamer.is_admin", return_value=True)
@@ -231,7 +247,11 @@ def test_keeping_the_current_name_is_accepted_without_a_rename(mock_get, _admin,
     result = _rename(client, "Artist - Song")
 
     k.song_manager.rename.assert_not_called()
-    assert result == {"success": True, "new_file_name": SONG, "name": "Artist - Song"}
+    assert (result["success"], result["new_file_name"], result["name"]) == (
+        True,
+        SONG,
+        "Artist - Song",
+    )
 
 
 @patch("pikaraoke.routes.batch_song_renamer.is_admin", return_value=True)
