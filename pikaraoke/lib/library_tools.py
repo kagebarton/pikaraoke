@@ -79,6 +79,12 @@ from pikaraoke.lib.library_status import (
 )
 from pikaraoke.lib.loudness_sweep import LoudnessSweep
 from pikaraoke.lib.metadata_parser import extract_youtube_id
+from pikaraoke.lib.official_rank import (
+    FIRST_PAGE,
+    official_first,
+    read_first_page,
+    song_query,
+)
 from pikaraoke.lib.processing_manager import ProcessingManager
 from pikaraoke.lib.song_manager import SongManager
 from pikaraoke.lib.song_match import SongIndex, similar_groups
@@ -91,7 +97,7 @@ from pikaraoke.lib.srt_slice_fit import (
     lrc_to_srt,
 )
 from pikaraoke.lib.word_edit import WordSheet, edited_srt
-from pikaraoke.lib.youtube_dl import ASR_JSON3_SUFFIX
+from pikaraoke.lib.youtube_dl import ASR_JSON3_SUFFIX, get_search_results
 
 logger = logging.getLogger(__name__)
 
@@ -162,6 +168,11 @@ PLAYLIST_VIDEO_IN_LIST = (
     "Paste the playlist page link (youtube.com/playlist?list=…) to add the whole list."
 )
 PLAYLIST_UNREADABLE = "Couldn't read that playlist."
+
+# Find official on a playlist video: the uploads offered, and what the box says when it can't.
+OFFICIAL_LISTED = 3
+FIND_NOT_A_TITLE = "Not a playlist video."
+FIND_UNSEARCHABLE = "Couldn't search YouTube."
 
 # Who a playlist's downloads are attributed to on the Processing page.
 PLAYLIST_USER = "Playlist"
@@ -1206,6 +1217,40 @@ class LibraryTools:
             "videos": videos,
             "groups": self._similar_groups(videos),
         }
+
+    def find_official(self, title: object) -> list[dict]:
+        """The official uploads of a playlist video's song, for the admin to use in its place.
+
+        One YouTube search, ranked as the search page ranks it: the first three uploads that get
+        an Official badge, in that order. Only the first page is read, as the ranking's vote is
+        measured on it. Each is ``id``, ``title``, ``channel``, ``duration`` ("M:SS" or ""),
+        ``kind`` and ``in_library``; an empty list means the page holds none. Raises
+        :class:`RegenError` for a title that is not text and for a search that fails.
+        """
+        title = pick_text(title)
+        if not title:
+            raise RegenError(FIND_NOT_A_TITLE)
+        query = song_query(title)
+        try:
+            results = get_search_results(query, FIRST_PAGE)
+        except (subprocess.SubprocessError, OSError, ValueError) as e:
+            logger.warning("Could not search YouTube for %r: %s", query, e)
+            raise RegenError(FIND_UNSEARCHABLE) from e
+        videos = [result for result in results if result.is_video]
+        ranked = official_first(videos, query, read_first_page(videos, query))
+        badged = [(result, kind) for result, kind in ranked if kind][:OFFICIAL_LISTED]
+        files = library_files(self._folder)
+        return [
+            {
+                "id": result.id,
+                "title": result.title,
+                "channel": result.channel,
+                "duration": result.duration,
+                "kind": kind,
+                "in_library": result.id in files,
+            }
+            for result, kind in badged
+        ]
 
     def _similar_groups(self, videos: list[dict]) -> list[dict]:
         """Groups of new videos that look like each other or like a song already in the library.

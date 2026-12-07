@@ -13,18 +13,17 @@ from pathlib import Path
 import pytest
 
 from pikaraoke.lib.official_rank import (
+    FIRST_PAGE,
     Acts,
     _named_song,
     official_first,
     official_kind,
     read_first_page,
+    song_query,
 )
 from pikaraoke.lib.youtube_dl import SearchResult, _parse_search_line
 
 _FIXTURES = Path(__file__).parent / "data" / "youtube_search"
-
-# The first page of every capture: the rows the app ranks and votes over.
-_FIRST_PAGE = 30
 
 # query, the originals the vote picks, official videos in lifted order, official audio in
 # YouTube's order (it is lifted only when no video is)
@@ -381,7 +380,7 @@ def _titles(ranked) -> list[str]:
 def test_lifts_the_official_videos_and_badges_every_official_upload(
     query, originals, videos, audio
 ):
-    results = _load(query)[:_FIRST_PAGE]
+    results = _load(query)[:FIRST_PAGE]
     others = _OTHER_ACTS_VIDEOS.get(query, [])
     acts = read_first_page(results, query)
 
@@ -401,7 +400,7 @@ def test_lifts_the_official_videos_and_badges_every_official_upload(
     "query, originals, videos, audio", _LIFTED, ids=[query for query, *_ in _LIFTED]
 )
 def test_everything_not_lifted_keeps_youtubes_order(query, originals, videos, audio):
-    results = _load(query)[:_FIRST_PAGE]
+    results = _load(query)[:FIRST_PAGE]
     lifted = videos + _OTHER_ACTS_VIDEOS.get(query, []) or audio
 
     ranked = official_first(results, query, read_first_page(results, query))
@@ -412,7 +411,7 @@ def test_everything_not_lifted_keeps_youtubes_order(query, originals, videos, au
 @pytest.mark.parametrize("query, video_id", _STAYS_PUT)
 def test_an_upload_that_is_not_the_acts_record_is_not_badged(query, video_id):
     results = _load(query)
-    acts = read_first_page(results[:_FIRST_PAGE], query)
+    acts = read_first_page(results[:FIRST_PAGE], query)
     assert acts.originals  # else None would pass vacuously
     row = next(r for r in results if r.id == video_id)
 
@@ -422,10 +421,10 @@ def test_an_upload_that_is_not_the_acts_record_is_not_badged(query, video_id):
 @pytest.mark.parametrize("query", _SIXTY_ROW_FIXTURES)
 def test_a_second_page_is_ranked_by_the_first_pages_vote_and_lifts_nothing(query):
     results = _load(query)
-    assert len(results) == 2 * _FIRST_PAGE
-    second_page = results[_FIRST_PAGE:]
+    assert len(results) == 2 * FIRST_PAGE
+    second_page = results[FIRST_PAGE:]
 
-    acts = read_first_page(results[:_FIRST_PAGE], query)
+    acts = read_first_page(results[:FIRST_PAGE], query)
 
     assert acts.originals
     assert official_first(second_page, query, acts) == [(r, None) for r in second_page]
@@ -443,7 +442,7 @@ def test_the_vote_over_sixty_rows_drifts_so_it_is_taken_over_the_first_page(
 ):
     results = _load(query)
 
-    assert read_first_page(results[:_FIRST_PAGE], query).originals == first_page_originals
+    assert read_first_page(results[:FIRST_PAGE], query).originals == first_page_originals
     assert read_first_page(results, query).originals == all_rows_originals
 
 
@@ -968,7 +967,7 @@ def test_accented_latin_is_still_read():
 def test_an_artist_search_lifts_the_acts_videos_and_badges_its_audio(
     query, act_search, originals, videos, audio
 ):
-    results = _load(query)[:_FIRST_PAGE]
+    results = _load(query)[:FIRST_PAGE]
     acts = read_first_page(results, query)
 
     ranked = official_first(results, query, acts)
@@ -992,7 +991,7 @@ def test_an_artist_search_lifts_the_acts_videos_and_badges_its_audio(
 def test_in_an_artist_search_everything_not_lifted_keeps_youtubes_order(
     query, act_search, originals, videos, audio
 ):
-    results = _load(query)[:_FIRST_PAGE]
+    results = _load(query)[:FIRST_PAGE]
     lifted = _at(query, videos) or _at(query, audio)
 
     ranked = official_first(results, query, read_first_page(results, query))
@@ -1002,7 +1001,7 @@ def test_in_an_artist_search_everything_not_lifted_keeps_youtubes_order(
 
 def _capture_row(query: str, video_id: str) -> tuple[SearchResult, Acts]:
     """The row, and what the capture's first page says."""
-    acts = read_first_page(_load(query)[:_FIRST_PAGE], query)
+    acts = read_first_page(_load(query)[:FIRST_PAGE], query)
     assert acts.act_search  # else the rows below would be read as a song search's
     return next(row for row in _raw(query) if row.id == video_id), acts
 
@@ -1016,7 +1015,7 @@ def _capture_row(query: str, video_id: str) -> tuple[SearchResult, Acts]:
 )
 def test_a_label_channels_video_of_the_act_lifts_as_the_acts_own(query, video_id, place):
     """Among the originals' videos in YouTube's order, not after them as another act's."""
-    results = _load(query)[:_FIRST_PAGE]
+    results = _load(query)[:FIRST_PAGE]
     ranked = official_first(results, query, read_first_page(results, query))
 
     videos = [result.id for result, kind in ranked if kind == "video"]
@@ -1097,7 +1096,7 @@ def test_a_search_that_names_a_song_is_never_an_artist_search():
     found = [
         query
         for query in song_searches
-        if read_first_page(_load(query)[:_FIRST_PAGE], query).act_search
+        if read_first_page(_load(query)[:FIRST_PAGE], query).act_search
     ]
 
     assert found == []
@@ -1185,3 +1184,49 @@ def test_in_an_artist_search_one_songs_art_track_does_not_explain_anothers_brack
 
     assert acts.act_search and acts.record_words == frozenset()
     assert official_kind(rows[-1], "alpha", acts) is None
+
+
+# A playlist video's title, and the search that finds the song's official upload.
+_SONG_QUERIES = [
+    ("The Killers - Mr. Brightside (Lyrics)", "The Killers Mr. Brightside"),
+    ("Neil Diamond - Sweet Caroline (Karaoke Version)", "Neil Diamond Sweet Caroline"),
+    ("Bohemian Rhapsody - Queen (Lyrics)", "Bohemian Rhapsody Queen"),
+    ('Let It Go (From "Frozen") - Lyrics', "Frozen Let It Go"),
+    ("Billie Eilish - bad guy (Sped Up)", "Billie Eilish bad guy"),
+    ("Hallelujah - Pentatonix (Cover)", "Hallelujah Pentatonix"),
+    ("Adele - Someone Like You (Live at the Royal Albert Hall)", "Adele Someone Like You"),
+    ("Paul McCartney & Wings - Live and Let Die", "Paul McCartney & Wings Live and Let Die"),
+    ("Bruce Springsteen - Cover Me", "Bruce Springsteen Cover Me"),
+    (
+        "Whitney Houston - I Wanna Dance with Somebody (Who Loves Me) (Official Video)",
+        "Whitney Houston I Wanna Dance with Somebody",
+    ),
+    ("Mr. Brightside - The Killers | Karaoke Version | KaraFun", "Mr. Brightside The Killers"),
+    ("Shallow (Lyrics)", "Shallow"),
+    ("Video Killed the Radio Star - The Buggles", "Killed the Radio Star The Buggles"),
+    ("周杰倫 Jay Chou【晴天 Sunny Day】", "周杰倫 Jay Chou 晴天"),
+    ("Official Video", "Official Video"),
+]
+
+
+@pytest.mark.parametrize("title, query", _SONG_QUERIES)
+def test_the_song_query_is_the_act_and_song_with_every_bracket_dropped(title, query):
+    assert song_query(title) == query
+
+
+@pytest.mark.parametrize(
+    "title, capture",
+    [
+        ("Billie Eilish - bad guy (Sped Up)", "bad guy"),
+        ("Bohemian Rhapsody - Queen (Lyrics)", "queen bohemian rhapsody"),
+        ('Let It Go (From "Frozen") - Lyrics', "let it go frozen"),
+    ],
+)
+def test_the_built_query_badges_the_same_first_uploads_as_the_typed_search(title, capture):
+    results = _load(capture)[:FIRST_PAGE]
+
+    def first_badged(query: str) -> list[str]:
+        ranked = official_first(results, query, read_first_page(results, query))
+        return [row.id for row, kind in ranked if kind][:3]
+
+    assert first_badged(song_query(title)) == first_badged(capture) != []

@@ -21,10 +21,14 @@ from collections.abc import Sequence
 from dataclasses import dataclass, replace
 from typing import Literal, NamedTuple
 
+from pikaraoke.lib.genius_query import parse
 from pikaraoke.lib.youtube_channel import channel_words
 from pikaraoke.lib.youtube_dl import SearchResult
 
 OfficialKind = Literal["video", "audio"]
+
+# The rows a search fetches as its first page, which the vote is measured on.
+FIRST_PAGE = 30
 _Tier = Literal["original", "other"]  # whose upload: an original's, or another act's on a label
 
 # An act needs this many trusted credits to be an original, and a query this many rows from its
@@ -446,3 +450,18 @@ def official_first(
 
     order = sorted(range(len(results)), key=lambda i: (place(lifts[i]), i))
     return [(results[i], lifts[i].kind if lifts[i] else None) for i in order]
+
+
+def song_query(title: str) -> str:
+    """The search that finds the official upload of the song a playlist video's title names.
+
+    The act (or, with no act, the film) and the song as ``parse`` reads them, every bracket
+    dropped. Brackets go whole because the ranking excuses a mark ("lyrics", "cover", "sped up")
+    in a result only when the query holds it, and a query word the official title lacks lowers
+    its share of the song's words until it no longer counts as the song. The channel is left out:
+    a lyric channel's name would put "lyrics" into the query. A title the parser leaves nothing
+    of is searched as it is.
+    """
+    parsed = parse(title)
+    query = " ".join(_BRACKETED.sub(" ", f"{parsed.artist or parsed.film} {parsed.title}").split())
+    return query or title.strip()
