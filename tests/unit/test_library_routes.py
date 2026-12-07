@@ -4611,50 +4611,79 @@ class TestPlaylistPage:
     def test_a_waiting_video_has_a_section_with_no_box_and_is_not_counted_to_process(self, env):
         html = text(env.client.get("/library/playlist"))
 
-        assert "Already waiting ({n})" in html
+        assert "Already waiting \\u00b7 {n}" in html
         assert "Downloading, queued for processing, or waiting for a lyrics pick." in html
         assert (
-            "$.map(waiting, function (video) { return listedRow(video); })" in html
-        )  # no box, no tag
+            "$.map(waiting, function (video) { return listedRow(video, 'grey'); })" in html
+        )  # a grey strip, no box, no tag
         assert "'pl-tip-waiting'" in html  # its note is the heading's (i)
         assert "var m = withStatus('not_processed').length;" in html
         assert "$.map(withStatus('not_processed'), function (video) { return video.song; })" in html
 
-    def test_possible_duplicates_get_a_section_above_new_with_a_note_and_a_pill(self, env):
+    def test_possible_duplicates_get_a_section_above_new_with_a_note_and_no_pill(self, env):
         html = text(env.client.get("/library/playlist"))
 
-        assert "Possible duplicates ({n})" in html
-        assert "{n} possible duplicate" in html and "{n} possible duplicates" in html
+        assert (
+            "Possible duplicates \\u00b7 {n}" in html and "New, will download \\u00b7 {n}" in html
+        )
         assert html.index("if (state.playlist.groups.length) {") < html.index("if (fresh.length) {")
         assert "fill(T.secSimilar" in html and "fill(T.secNew" in html
-        assert "if (similar) pills.append(pill('is-warning is-light'" in html
         assert "'pl-tip-similar'" in html  # its note is the heading's (i)
         assert '<template id="pl-tip-similar">' in html
-        assert "In library" in html  # the tag on a library copy's row, which has no box
+        assert "Tick the ones you want." in html and "Untick any" not in html
 
-    def test_every_video_starts_ticked_and_grouped_ones_count_toward_the_button(self, env):
+    def test_possible_duplicates_start_left_out_and_the_rest_start_ticked(self, env):
         html = text(env.client.get("/library/playlist"))
 
-        # A group is a warning, not a default to skip: the check seeds nothing as left out.
+        # The check seeds `left` with the grouped videos and nothing else.
         checked = html.split(".done(function (answer) {")[1].split("}).fail(")[0]
-        assert "state.left" not in checked
-        # Grouped videos leave "New" but keep its status, so the button counts them with the rest.
+        assert "$.each(groupedIds(), function (id) { state.left[id] = true; });" in checked
+        assert checked.count("state.left") == 1
+        # Grouped videos leave "New" but keep its status, so the button counts the ticked ones.
         assert "var fresh = ungroupedNew();" in html
         assert "return $.grep(withStatus('new'), function (video) { return !state.left" in html
 
-    def test_the_new_list_does_not_pass_the_index_as_the_details_flag(self, env):
-        html = text(env.client.get("/library/playlist"))
-
-        # $.map hands the callback (item, index); newRow's second argument is "withDetails".
-        assert "$.map(fresh, function (video) { return newRow(video); })" in html
-
-    def test_a_group_row_shows_the_channel_the_length_and_a_link_that_opens_youtube(self, env):
+    def test_every_new_video_shows_the_channel_the_length_and_a_link_that_opens_youtube(self, env):
         html = text(env.client.get("/library/playlist"))
 
         assert "function videoDetails(video)" in html
         assert "$.grep([video.channel, clock(video.duration)], Boolean)" in html
         assert "'https://www.youtube.com/watch?v=' + video.id" in html
         assert "target: '_blank', rel: 'noopener noreferrer'" in html
+        # newRow has no flag: grouped or not, the details are always drawn.
+        assert "function newRow(video, strip)" in html and "withDetails" not in html
+        assert (
+            "main = el('div', 'sr-main').append(el('span', 'sr-title', video.title), videoDetails(video))"
+            in html
+        )
+
+    def test_the_page_takes_the_v2_look_and_goes_back_to_the_regenerate_pill(self, env):
+        html = text(env.client.get("/library/playlist"))
+        back = re.findall(r'href="([^"]*#tools-regen)"', html)
+
+        assert "phone-rows.css" in html
+        assert len(back) == 2 and "Library tools</a>" in html  # the back link and Cancel
+        assert "Processing</a>" not in html
+        for gone in ("is-primary", "tag is-rounded", "pl-pills", "pl-card", "pl-row", "pl-more"):
+            assert gone not in html
+        for pill in ("pillNew", "pillSimilar", "pillUnprocessed", "pillLibrary", "T.skip"):
+            assert pill not in html
+
+    def test_each_status_has_its_strip_colour(self, env):
+        html = text(env.client.get("/library/playlist"))
+
+        assert "newRow(video, 'grey')" in html  # new
+        assert "newRow(videoWithId(id), 'amber')" in html  # possible duplicate
+        assert "listedRow(video, 'amber')" in html  # in library, not processed
+        assert "listedRow(video, 'grey')" in html  # already waiting
+        assert "listedRow(video, 'green')" in html  # already in library
+        assert "el('span', 'sr-strip is-green')" in html  # a group's library copy
+
+    def test_the_summary_line_leaves_the_title_off_when_the_playlist_has_none(self, env):
+        html = text(env.client.get("/library/playlist"))
+
+        assert "var title = playlist.title ? playlist.title + ' · ' : '';" in html
+        assert "$('#pl-summary').text(title + videoCount(playlist.videos.length))" in html
 
     def test_the_button_follows_the_boxes_and_is_disabled_at_zero(self, env):
         html = text(env.client.get("/library/playlist"))
