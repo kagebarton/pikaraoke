@@ -17,14 +17,18 @@ from __future__ import annotations
 import re
 import unicodedata
 from collections import Counter
-from collections.abc import Sequence
+from collections.abc import Iterable, Sequence
 from dataclasses import dataclass, replace
 from typing import Literal, NamedTuple
 
+from pikaraoke.lib.genius_query import parse
 from pikaraoke.lib.youtube_channel import channel_words
 from pikaraoke.lib.youtube_dl import SearchResult
 
 OfficialKind = Literal["video", "audio"]
+
+# The rows a search fetches as its first page, which the vote is measured on.
+FIRST_PAGE = 30
 _Tier = Literal["original", "other"]  # whose upload: an original's, or another act's on a label
 
 # An act needs this many trusted credits to be an original, and a query this many rows from its
@@ -401,6 +405,12 @@ def official_kind(result: SearchResult, query: str, acts: Acts) -> OfficialKind 
     return lift.kind if lift else None
 
 
+def only_videos(results: Iterable[SearchResult]) -> list[SearchResult]:
+    """The rows that are videos: a search for an act's name can return the act's channel, and
+    downloading its URL would fetch every upload on it."""
+    return [result for result in results if result.is_video]
+
+
 def read_first_page(results: Sequence[SearchResult], query: str) -> Acts:
     """Decide whether the query is an act's name, vote the originals, read the record's title off
     their art tracks, and note whether the page lifts any video. Each step needs the one before.
@@ -446,3 +456,19 @@ def official_first(
 
     order = sorted(range(len(results)), key=lambda i: (place(lifts[i]), i))
     return [(results[i], lifts[i].kind if lifts[i] else None) for i in order]
+
+
+def song_query(title: str) -> str:
+    """The search that finds the official upload of the song a playlist video's title names.
+
+    The act (or, with no act, the film) and the song as ``parse`` reads them, every bracket
+    dropped, and so is a bracket the title cuts off. Brackets go whole because the ranking
+    excuses a mark ("lyrics", "cover", "sped up") in a result only when the query holds it, and
+    a query word the official title lacks lowers its share of the song's words until it no
+    longer counts as the song. The channel is left out: a lyric channel's name would put
+    "lyrics" into the query. A title the parser leaves nothing of is searched as it is.
+    """
+    parsed = parse(title)
+    song = _BRACKETED.sub(" ", f"{parsed.artist or parsed.film} {parsed.title}")
+    query = " ".join(_UNCLOSED.sub(" ", song).split())
+    return query or title.strip()

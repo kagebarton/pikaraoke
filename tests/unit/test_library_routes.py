@@ -9,6 +9,7 @@ import html as htmllib
 import json
 import os
 import re
+import subprocess
 import threading
 from pathlib import Path
 from unittest.mock import MagicMock
@@ -4812,50 +4813,154 @@ class TestPlaylistPage:
     def test_a_waiting_video_has_a_section_with_no_box_and_is_not_counted_to_process(self, env):
         html = text(env.client.get("/library/playlist"))
 
-        assert "Already waiting ({n})" in html
+        assert "Already waiting \\u00b7 {n}" in html
         assert "Downloading, queued for processing, or waiting for a lyrics pick." in html
         assert (
-            "$.map(waiting, function (video) { return listedRow(video); })" in html
-        )  # no box, no tag
+            "$.map(waiting, function (video) { return listedRow(video, 'grey'); })" in html
+        )  # a grey strip, no box, no tag
         assert "'pl-tip-waiting'" in html  # its note is the heading's (i)
         assert "var m = withStatus('not_processed').length;" in html
         assert "$.map(withStatus('not_processed'), function (video) { return video.song; })" in html
 
-    def test_possible_duplicates_get_a_section_above_new_with_a_note_and_a_pill(self, env):
+    def test_possible_duplicates_get_a_section_above_new_with_a_note_and_no_pill(self, env):
         html = text(env.client.get("/library/playlist"))
 
-        assert "Possible duplicates ({n})" in html
-        assert "{n} possible duplicate" in html and "{n} possible duplicates" in html
+        assert (
+            "Possible duplicates \\u00b7 {n}" in html and "New, will download \\u00b7 {n}" in html
+        )
         assert html.index("if (state.playlist.groups.length) {") < html.index("if (fresh.length) {")
         assert "fill(T.secSimilar" in html and "fill(T.secNew" in html
-        assert "if (similar) pills.append(pill('is-warning is-light'" in html
         assert "'pl-tip-similar'" in html  # its note is the heading's (i)
         assert '<template id="pl-tip-similar">' in html
-        assert "In library" in html  # the tag on a library copy's row, which has no box
+        assert "Tick the ones you want." in html and "Untick any" not in html
 
-    def test_every_video_starts_ticked_and_grouped_ones_count_toward_the_button(self, env):
+    def test_possible_duplicates_start_left_out_and_the_rest_start_ticked(self, env):
         html = text(env.client.get("/library/playlist"))
 
-        # A group is a warning, not a default to skip: the check seeds nothing as left out.
-        checked = html.split(".done(function (answer) {")[1].split("}).fail(")[0]
-        assert "state.left" not in checked
-        # Grouped videos leave "New" but keep its status, so the button counts them with the rest.
+        # The check seeds `left` with the grouped videos and nothing else.
+        checked = html[html.index("function check()") :]
+        checked = checked.split(".done(function (answer) {")[1].split("}).fail(")[0]
+        assert "$.each(groupedIds(), function (id) { state.left[id] = true; });" in checked
+        assert checked.count("state.left") == 1
+        # Grouped videos leave "New" but keep its status, so the button counts the ticked ones.
         assert "var fresh = ungroupedNew();" in html
         assert "return $.grep(withStatus('new'), function (video) { return !state.left" in html
 
-    def test_the_new_list_does_not_pass_the_index_as_the_details_flag(self, env):
-        html = text(env.client.get("/library/playlist"))
-
-        # $.map hands the callback (item, index); newRow's second argument is "withDetails".
-        assert "$.map(fresh, function (video) { return newRow(video); })" in html
-
-    def test_a_group_row_shows_the_channel_the_length_and_a_link_that_opens_youtube(self, env):
+    def test_every_new_video_shows_the_channel_the_length_and_a_link_that_opens_youtube(self, env):
         html = text(env.client.get("/library/playlist"))
 
         assert "function videoDetails(video)" in html
         assert "$.grep([video.channel, clock(video.duration)], Boolean)" in html
         assert "'https://www.youtube.com/watch?v=' + video.id" in html
         assert "target: '_blank', rel: 'noopener noreferrer'" in html
+        # newRow has no flag: grouped or not, the details are always drawn.
+        assert "function newRow(video, strip)" in html and "withDetails" not in html
+        assert "el('span', 'sr-title', shown.title), videoDetails(shown)" in html
+
+    def test_the_page_takes_the_v2_look_and_goes_back_to_the_regenerate_pill(self, env):
+        html = text(env.client.get("/library/playlist"))
+        back = re.findall(r'href="([^"]*#tools-regen)"', html)
+
+        assert "phone-rows.css" in html
+        assert len(back) == 2 and "Library tools</a>" in html  # the back link and Cancel
+        assert "Processing</a>" not in html
+        for gone in ("is-primary", "tag is-rounded", "pl-pills", "pl-card", "pl-row", "pl-more"):
+            assert gone not in html
+        for pill in ("pillNew", "pillSimilar", "pillUnprocessed", "pillLibrary"):
+            assert pill not in html
+
+    def test_each_status_has_its_strip_colour(self, env):
+        html = text(env.client.get("/library/playlist"))
+
+        assert "newRow(video, 'grey')" in html  # new
+        assert "newRow(videoWithId(id), 'amber')" in html  # possible duplicate
+        assert "listedRow(video, 'amber')" in html  # in library, not processed
+        assert "listedRow(video, 'grey')" in html  # already waiting
+        assert "listedRow(video, 'green')" in html  # already in library
+        assert "el('span', 'sr-strip is-green')" in html  # a group's library copy
+
+    def test_the_summary_line_leaves_the_title_off_when_the_playlist_has_none(self, env):
+        html = text(env.client.get("/library/playlist"))
+
+        assert "var title = playlist.title ? playlist.title + ' · ' : '';" in html
+        assert "$('#pl-summary').text(title + videoCount(playlist.videos.length))" in html
+
+    def test_find_posts_only_the_title_and_drops_an_answer_after_a_new_check(self, env):
+        html = text(env.client.get("/library/playlist"))
+        code = html[html.index("function searchOfficial(video)") :]
+        code = code[: code.index("    // Open closes;")]
+
+        assert "/library/playlist/find" in html and "find: URLS.find" not in html
+        assert "data: JSON.stringify({ title: video.title })" in code
+        assert code.count("if (seq !== state.seq) return;") == 3  # done, fail, always
+        assert "found.uploads.length ? 'open' : 'none'" in code.replace(
+            "answer.uploads", "found.uploads"
+        )
+        assert "errorOf(xhr, T.findFailed)" in code
+
+    def test_use_ticks_the_row_and_swaps_undo_restores_it_and_skip_leaves_it_out(self, env):
+        html = text(env.client.get("/library/playlist"))
+
+        use = html[html.index("function useUpload(") : html.index("function undoSwap(")]
+        assert "state.swap[video.id] = upload;" in use
+        # Use remembers a left-out row before ticking it, so Undo can leave it out again.
+        assert use.index("state.usedLeft[video.id] = true;") < use.index(
+            "delete state.left[video.id];"
+        )
+        assert "setPhase(video, 'idle')" in use
+        undo = html[html.index("function undoSwap(") : html.index("function skipVideo(")]
+        assert "delete state.swap[video.id];" in undo and "setPhase(video, 'open')" in undo
+        assert "if (state.usedLeft[video.id]) state.left[video.id] = true;" in undo
+        assert "delete state.usedLeft[video.id];" in undo
+        assert "state.usedLeft = {};" in html[html.index("function check()") :]
+        skip = html[html.index("function skipVideo(") : html.index("function keepMine(")]
+        assert "state.left[video.id] = true;" in skip and "setPhase(video, 'idle')" in skip
+        # Download sends the swapped upload's id and title, the video's own otherwise.
+        assert "return state.swap[video.id] || video;" in html
+        assert "var chosen = chosenOf(video);" in html
+        assert "return { id: chosen.id, title: chosen.title };" in html
+
+    def test_an_upload_is_marked_this_video_then_in_library_then_in_this_playlist(self, env):
+        html = text(env.client.get("/library/playlist"))
+        mark = html[html.index("function uploadMark(") : html.index("function folderMark(")]
+
+        assert mark.index("'this'") < mark.index("'library'") < mark.index("'playlist'")
+        assert "playlistBrings(upload.id)" in mark
+        # In this playlist only when the add brings it in: an unticked video of the playlist
+        # doesn't count, and a row already swapped to the upload does.
+        brings = html[html.index("function playlistBrings(") : html.index("function uploadMark(")]
+        assert "other.status === 'waiting'" in brings
+        assert (
+            "$.grep(takenNew(), function (video) { return chosenOf(video).id === id; })" in brings
+        )
+        # Use when unmarked; Skip when the library or the playlist has it and the row is ticked.
+        buttons = html[html.index("function uploadButton(") : html.index("function uploadRow(")]
+        assert "if (!mark) {" in buttons and "T.use" in buttons
+        assert "mark !== 'this' && !state.left[video.id]" in buttons and "T.skipLabel" in buttons
+        for string in (
+            "Find official uploads",
+            "Official uploads",
+            "Keep mine",
+            "Skip the playlist\\u0027s video",
+            "This video",
+            "In this playlist",
+            "Swapped for an official upload.",
+            "No official upload found.",
+            "Couldn\\u0027t search YouTube.",
+        ):
+            assert string in html
+
+    def test_a_swapped_row_has_no_find_button_and_a_nothing_found_row_keeps_it(self, env):
+        html = text(env.client.get("/library/playlist"))
+        row = html[html.index("function newRow(") : html.index("function listedRow(")]
+
+        assert "if (!state.swap[video.id]) line.append(findButton(video));" in row
+        # Only a closed list that holds uploads reopens; none and failed search again.
+        tap = html[html.index("function tapFind(") : html.index("function findButton(")]
+        assert "found.phase === 'idle' && found.uploads.length" in tap
+        assert "else return searchOfficial(video);" in tap
+        note = html[html.index("function noteLine(") : html.index("function uploadMark(")]
+        assert "'none'" in note and "'failed'" in note and "found.error" in note
 
     def test_the_button_follows_the_boxes_and_is_disabled_at_zero(self, env):
         html = text(env.client.get("/library/playlist"))
@@ -4929,6 +5034,56 @@ class TestPlaylistCheckRoute:
 
         assert response.status_code == 400
         assert response.get_json()["error"] == "Couldn't read that playlist."
+
+
+class TestPlaylistFindRoute:
+    @staticmethod
+    def search_as(monkeypatch, rows=()):
+        asked = []
+
+        def search(query, count):
+            asked.append(query)
+            if isinstance(rows, Exception):
+                raise rows
+            return list(rows)
+
+        monkeypatch.setattr("pikaraoke.lib.library_tools.get_search_results", search)
+        return asked
+
+    def test_a_guest_cannot_find_and_nothing_is_searched(self, env, monkeypatch):
+        env.admin = False
+        asked = self.search_as(monkeypatch)
+
+        response = env.client.post("/library/playlist/find", json={"title": "A - B"})
+
+        assert response.status_code == 403
+        assert asked == []
+
+    def test_it_answers_with_the_uploads(self, env, monkeypatch):
+        asked = self.search_as(monkeypatch)
+
+        response = env.client.post("/library/playlist/find", json={"title": "A - B (Lyrics)"})
+
+        assert response.status_code == 200
+        assert response.get_json() == {"success": True, "uploads": []}
+        assert asked == ["A B"]
+
+    def test_a_failed_search_is_a_400_with_its_message(self, env, monkeypatch):
+        self.search_as(monkeypatch, subprocess.CalledProcessError(1, "yt-dlp"))
+
+        response = env.client.post("/library/playlist/find", json={"title": "A - B"})
+
+        assert response.status_code == 400
+        assert response.get_json()["error"] == "Couldn't search YouTube."
+
+    def test_a_body_that_is_not_json_gets_the_no_title_message(self, env, monkeypatch):
+        asked = self.search_as(monkeypatch)
+
+        response = env.client.post("/library/playlist/find", data="nope")
+
+        assert response.status_code == 400
+        assert response.get_json()["error"] == "Not a playlist video."
+        assert asked == []
 
 
 class TestPlaylistAddRoute:

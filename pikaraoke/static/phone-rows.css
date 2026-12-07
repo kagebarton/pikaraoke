@@ -91,6 +91,34 @@
 	opacity: 0.4;
 }
 
+/* A row's state in colour; the row or its section label says it in words. */
+.sr-strip {
+	flex: none;
+	width: 6px;
+	align-self: stretch;
+	border-radius: 3px;
+}
+
+.sr-strip.is-red {
+	background: var(--dark-danger);
+}
+
+.sr-strip.is-amber {
+	background: var(--dark-warning);
+}
+
+.sr-strip.is-grey {
+	background: var(--dark-border);
+}
+
+.sr-strip.is-green {
+	background: var(--dark-success);
+}
+
+.sr-strip.is-blue {
+	background: var(--dark-info);
+}
+
 /* The state slot, 60 x 44 on every page. */
 .sr-slot {
 	flex: none;

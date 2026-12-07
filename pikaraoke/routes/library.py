@@ -402,6 +402,20 @@ def playlist_check():
     return jsonify({"success": True, "playlist": playlist})
 
 
+@library_bp.route("/library/playlist/find", methods=["POST"])
+def playlist_find():
+    """The official uploads of one playlist video's song: ``{"title"}``."""
+    if not is_admin():
+        return _error(_("Admin only"), 403)
+    body = request.get_json(silent=True)
+    title = body.get("title") if isinstance(body, dict) else None
+    try:
+        uploads = get_karaoke_instance().library_tools.find_official(title)
+    except RegenError as e:
+        return _error(str(e), 400)
+    return jsonify({"success": True, "uploads": uploads})
+
+
 @library_bp.route("/library/playlist/add", methods=["POST"])
 def playlist_add():
     """Download the chosen videos and process the chosen songs: ``{"videos", "unprocessed"}``."""
