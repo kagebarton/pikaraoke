@@ -194,14 +194,6 @@ def rename_song(form):
     new_name = form["new_name"].strip()
     old_name = form["old_name"]
 
-    if k.queue_manager.is_song_in_queue(old_name):
-        # MSG: Message shown after trying to edit a song that is in the queue.
-        return jsonify(
-            _error_response(
-                _("Error: Can't edit this song because it is in the current queue: ") + old_name
-            )
-        )
-
     with song_held_for_change(k, old_name) as busy:
         if busy:
             return jsonify(_error_response(busy))

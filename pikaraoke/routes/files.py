@@ -39,25 +39,28 @@ class EditFileForm(Schema):
     referrer = fields.String(metadata={"description": "URL to redirect back to after editing"})
 
 
-def song_busy_message(k, song_path: str) -> str | None:
-    """Why a song can't be renamed or deleted right now, or None.
+def song_change_refusal(k, song_path: str) -> str | None:
+    """Why a song can't be renamed or deleted right now, as a sentence without the path, or None.
 
-    A song being processed, queued for processing, or waiting for a lyrics pick
-    has files a running job is about to write; the admin cancels first.
+    The song on the TV has left the queue, so playing is checked first. A song being
+    processed, queued for processing, or waiting for a lyrics pick has files a running job
+    is about to write; the admin cancels first.
     """
+    if k.playback_controller.now_playing_filename == song_path:
+        # MSG: Message shown after trying to rename or delete the song that is playing.
+        return _("This song is playing now, so it can't be renamed or deleted.")
+    if k.queue_manager.is_song_in_queue(song_path):
+        # MSG: Message shown after trying to rename or delete a song that is in the queue.
+        return _("This song is in the queue, so it can't be renamed or deleted.")
     tools = k.library_tools
     if tools.is_busy(song_path) or tools.is_waiting_for_pick(song_path):
-        return _busy_text(song_path)
+        return _busy_text()
     return None
 
 
-def _busy_text(song_path: str) -> str:
+def _busy_text() -> str:
     # MSG: Message shown after trying to rename or delete a song that is still processing.
-    return (
-        _("Error: Can't change this song while it is processing or waiting for a lyrics pick")
-        + ": "
-        + song_path
-    )
+    return _("Error: Can't change this song while it is processing or waiting for a lyrics pick")
 
 
 def _in_use_text(song_path: str) -> str:
@@ -72,15 +75,14 @@ def song_held_for_change(k, song_path: str) -> Iterator[str | None]:
     The hold refuses a song a job has and keeps the loudness sweep and any job
     off the files until the change is done (``ProcessingManager.hold``).
     """
-    tools = k.library_tools
-    if tools.is_waiting_for_pick(song_path):
-        yield _busy_text(song_path)
+    if refusal := song_change_refusal(k, song_path):
+        yield refusal + ": " + song_path
         return
     with k.processing_manager.hold(song_path) as held:
         if held:
             yield None
-        elif tools.is_busy(song_path):
-            yield _busy_text(song_path)
+        elif k.library_tools.is_busy(song_path):
+            yield _busy_text() + ": " + song_path
         else:  # the loudness sweep, or another rename or delete, has it
             yield _in_use_text(song_path)
 
@@ -195,20 +197,11 @@ def delete_file(query):
     if not is_admin():
         flash(_("You don't have permission to delete songs"), "is-danger")
         return redirect(referrer)
-    if k.queue_manager.is_song_in_queue(song_path):
-        flash(
-            # MSG: Message shown after trying to delete a song that is in the queue.
-            _("Error: Can't delete this song because it is in the current queue")
-            + ": "
-            + song_path,
-            "is-danger",
-        )
-    else:
-        with song_held_for_change(k, song_path) as busy:
-            if busy:
-                flash(busy, "is-danger")
-            else:
-                _delete_song(k, song_path)
+    with song_held_for_change(k, song_path) as busy:
+        if busy:
+            flash(busy, "is-danger")
+        else:
+            _delete_song(k, song_path)
     return redirect(referrer)
 
 
@@ -238,14 +231,7 @@ def edit_file(query):
     if not is_admin():
         flash(_("You don't have permission to edit songs"), "is-danger")
         return redirect(referrer)
-    if k.queue_manager.is_song_in_queue(song_path):
-        # MSG: Message shown after trying to edit a song that is in the queue.
-        flash(
-            _("Error: Can't edit this song because it is in the current queue: ") + song_path,
-            "is-danger",
-        )
-        return redirect(referrer)
-    if busy := song_busy_message(k, song_path):
+    if busy := song_change_refusal(k, song_path):
         flash(busy, "is-danger")
         return redirect(referrer)
     raw_stem = k.song_manager.filename_from_path(song_path, tidy=False)
@@ -272,19 +258,11 @@ def rename_file(form):
         return redirect(referrer)
     yt_suffix = youtube_id_suffix(old_name)
     new_name_full = new_name + yt_suffix
-    if k.queue_manager.is_song_in_queue(old_name):
-        # check one more time just in case someone added it during editing
-        # MSG: Message shown after trying to edit a song that is in the queue.
-        flash(
-            _("Error: Can't edit this song because it is in the current queue: ") + old_name,
-            "is-danger",
-        )
-    else:
-        with song_held_for_change(k, old_name) as busy:
-            if busy:
-                flash(busy, "is-danger")
-            else:
-                _rename_song(k, old_name, new_name_full)
+    with song_held_for_change(k, old_name) as busy:
+        if busy:
+            flash(busy, "is-danger")
+        else:
+            _rename_song(k, old_name, new_name_full)
     return redirect(referrer)
 
 

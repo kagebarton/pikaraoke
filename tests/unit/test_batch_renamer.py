@@ -101,6 +101,7 @@ def test_a_guest_cannot_rename_a_song(mock_get, _admin, client):
 def _admin_karaoke():
     k = MagicMock()
     k.queue_manager.is_song_in_queue.return_value = False
+    k.playback_controller.now_playing_filename = None
     k.song_manager.filename_from_path = SongManager.filename_from_path
     k.library_tools.is_busy.return_value = False
     k.library_tools.is_waiting_for_pick.return_value = False
@@ -276,6 +277,29 @@ def test_rename_refuses_a_song_still_processing(mock_get, _admin, client, reason
 
     assert result["success"] is False
     assert SONG in result["message"]
+    k.song_manager.rename.assert_not_called()
+
+
+@pytest.mark.parametrize("reason", ["playing", "queued"])
+@patch("pikaraoke.routes.batch_song_renamer._", new=lambda text: text)
+@patch("pikaraoke.routes.files._", new=lambda text: text)
+@patch("pikaraoke.routes.batch_song_renamer.is_admin", return_value=True)
+@patch("pikaraoke.routes.batch_song_renamer.get_karaoke_instance")
+def test_rename_refuses_a_song_that_is_playing_or_queued(mock_get, _admin, client, reason):
+    mock_get.return_value = k = _admin_karaoke()
+    if reason == "playing":
+        k.playback_controller.now_playing_filename = SONG
+    else:
+        k.queue_manager.is_song_in_queue.return_value = True
+
+    result = _rename(client, "Better")
+
+    assert result["success"] is False
+    assert result["message"].endswith(": " + SONG)
+    assert ("playing now" in result["message"], "in the queue" in result["message"]) == (
+        reason == "playing",
+        reason == "queued",
+    )
     k.song_manager.rename.assert_not_called()
 
 
