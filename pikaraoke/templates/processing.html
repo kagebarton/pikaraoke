@@ -939,6 +939,7 @@ function runAction(row, act) {
       render();
       break;
     case 'confirm-delete':
+      delete state.confirming[key];  // a refused delete shows its reason, not the question again
       if (row.db) {
         window.location.href = row.delete_url;
       } else {

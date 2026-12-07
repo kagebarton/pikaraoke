@@ -254,16 +254,20 @@ def test_keeping_the_current_name_is_accepted_without_a_rename(mock_get, _admin,
     )
 
 
+@pytest.mark.parametrize("blank", ["", "   "])
 @patch("pikaraoke.routes.batch_song_renamer.is_admin", return_value=True)
 @patch("pikaraoke.routes.batch_song_renamer.get_karaoke_instance")
-def test_rename_to_a_blank_name_says_it_is_empty(mock_get, _admin, client):
+def test_rename_to_a_blank_name_says_it_is_empty(mock_get, _admin, client, blank):
+    """The manager gets the blank name without the ID, so it refuses rather than
+    naming the file after its ID."""
     mock_get.return_value = k = _admin_karaoke()
     k.song_manager.rename.side_effect = ValueError("blank")
 
-    result = _rename(client, "")
+    result = _rename(client, blank)
 
     assert result["success"] is False
     assert "can't be empty" in result["message"]
+    k.song_manager.rename.assert_called_once_with(SONG, "")
 
 
 @patch("pikaraoke.routes.batch_song_renamer.is_admin", return_value=True)
