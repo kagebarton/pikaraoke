@@ -1,9 +1,8 @@
-"""File management routes for browsing, editing, and deleting songs."""
+"""File management routes for browsing and deleting songs."""
 
 from __future__ import annotations
 
 import logging
-import os
 import string
 from collections.abc import Iterator
 from contextlib import contextmanager
@@ -14,7 +13,6 @@ from flask_smorest import Blueprint
 from marshmallow import Schema, fields
 
 from pikaraoke.lib.current_app import get_karaoke_instance, get_site_name, is_admin
-from pikaraoke.lib.metadata_parser import youtube_id_suffix
 from pikaraoke.lib.song_list import browse_key, browse_letter
 from pikaraoke.lib.song_manager import split_title
 
@@ -27,16 +25,6 @@ files_bp = Blueprint("files", __name__)
 class SongReferrerQuery(Schema):
     song = fields.String(required=True, metadata={"description": "Path to the song file"})
     referrer = fields.String(metadata={"description": "URL to redirect back to"})
-
-
-class EditFileForm(Schema):
-    new_file_name = fields.String(
-        required=True, metadata={"description": "New filename (without extension)"}
-    )
-    old_file_name = fields.String(
-        required=True, metadata={"description": "Current full path of the song file"}
-    )
-    referrer = fields.String(metadata={"description": "URL to redirect back to after editing"})
 
 
 def song_change_refusal(k, song_path: str) -> str | None:
@@ -178,7 +166,6 @@ def browse():
                 for entry in BROWSE_LETTERS
             ],
             songs=listed,
-            current_url=url_for("files.browse", by=by, letter=letter_param),
         )
     )
     response.set_cookie("browse_by", by, max_age=BROWSE_COOKIE_AGE, path="/")
@@ -216,78 +203,5 @@ def _delete_song(k, song_path: str) -> None:
         # MSG: Message shown after deleting a song. Followed by the song path
         flash(
             _("Song deleted: %s") % k.song_manager.filename_from_path(song_path),
-            "is-warning",
-        )
-
-
-@files_bp.route("/files/edit", methods=["GET"])
-@files_bp.arguments(SongReferrerQuery, location="query")
-def edit_file(query):
-    """Show the song rename page."""
-    k = get_karaoke_instance()
-    site_name = get_site_name()
-    song_path = query["song"]
-    referrer = query.get("referrer") or url_for("files.browse")
-    if not is_admin():
-        flash(_("You don't have permission to edit songs"), "is-danger")
-        return redirect(referrer)
-    if busy := song_change_refusal(k, song_path):
-        flash(busy, "is-danger")
-        return redirect(referrer)
-    raw_stem = k.song_manager.filename_from_path(song_path, tidy=False)
-    return render_template(
-        "edit.html",
-        site_title=site_name,
-        title="Song File Edit",
-        song=song_path,
-        raw_stem=raw_stem,
-        referrer=referrer,
-    )
-
-
-@files_bp.route("/files/edit", methods=["POST"])
-@files_bp.arguments(EditFileForm, location="form")
-def rename_file(form):
-    """Process a song rename."""
-    k = get_karaoke_instance()
-    referrer = form.get("referrer") or url_for("files.browse")
-    new_name = form["new_file_name"]
-    old_name = form["old_file_name"]
-    if not is_admin():
-        flash(_("You don't have permission to edit songs"), "is-danger")
-        return redirect(referrer)
-    yt_suffix = youtube_id_suffix(old_name)
-    new_name_full = new_name + yt_suffix
-    with song_held_for_change(k, old_name) as busy:
-        if busy:
-            flash(busy, "is-danger")
-        else:
-            _rename_song(k, old_name, new_name_full)
-    return redirect(referrer)
-
-
-def _rename_song(k, old_name: str, new_name_full: str) -> None:
-    try:
-        k.song_manager.rename(old_name, new_name_full)
-    except ValueError:
-        # MSG: Message shown after trying to rename a song to a blank name.
-        flash(_("Error: The new name can't be empty"), "is-danger")
-    except FileExistsError:
-        flash(
-            # MSG: Message shown after trying to rename a file to a name that already exists.
-            _("Error renaming file: '%s' to '%s', Filename already exists")
-            % (old_name, new_name_full + os.path.splitext(old_name)[1]),
-            "is-danger",
-        )
-    except OSError as e:
-        logging.error(f"Error renaming file: {e}")
-        flash(
-            _("Error renaming file: '%s' to '%s', %s") % (old_name, new_name_full, e),
-            "is-danger",
-        )
-    else:
-        flash(
-            # MSG: Message shown after renaming a file.
-            _("Renamed file: %s to %s") % (old_name, new_name_full),
             "is-warning",
         )

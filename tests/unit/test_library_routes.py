@@ -5,6 +5,7 @@ library with real bundles and a real ``LibraryTools``; only the processing
 manager is a mock, so a queued job is whatever ``enqueue_regen`` was handed.
 """
 
+import html as htmllib
 import json
 import os
 import re
@@ -65,6 +66,8 @@ _STUB_ENDPOINTS = (
     "files.browse",
     "info.info",
     "processing.processing",
+    "files.delete_file",
+    "batch_song_renamer.rename_song",
 )
 
 GENIUS = {"id": 7, "title": "Defying Gravity", "artist": "Kristin Chenoweth"}
@@ -183,6 +186,9 @@ class Env:
         song_manager.filename_from_path = SongManager.filename_from_path
         self.k = MagicMock()
         self.k.song_manager = song_manager
+        # The Song file row asks whether a rename or delete is refused; an unset mock says yes.
+        self.k.queue_manager.is_song_in_queue.return_value = False
+        self.k.playback_controller.now_playing_filename = None
         self.processing.is_blocked.return_value = False
         self.downloads = MagicMock()
         self.downloads.pending_downloads = []
@@ -670,6 +676,92 @@ class TestSongInfoPage:
 
         assert 'id="regenerate" class="button si-btn">' in html
         assert "regen waiting or running" not in html
+
+
+class TestSongInfoFileRow:
+    """Rename and Delete sit on every song's page, each behind a dialog."""
+
+    @staticmethod
+    def button(html: str, button_id: str) -> str:
+        return re.search(rf'<button[^>]*id="{button_id}"[^>]*>', html).group(0)
+
+    @pytest.mark.parametrize("name", ["A---aaaaaaaaaaa.mp4", "Plain Song.mp4"])
+    def test_every_song_gets_both_buttons_enabled(self, env, name):
+        html = text(env.page(env.add_song(name, poor_genius_bundle())))
+
+        assert "Song file" in html
+        assert "disabled" not in self.button(html, "rename-open")
+        assert "disabled" not in self.button(html, "delete-open")
+        assert "so it can&#39;t be renamed" not in html
+
+    def test_a_non_video_song_gets_the_row_without_the_lyric_buttons(self, env):
+        song = env.add_song("Plain Song.mp3")
+
+        html = text(env.page(song))
+
+        assert "Lyrics tools work on video songs only." in html
+        assert 'id="rename-open"' in html and 'id="repair"' not in html
+
+    @pytest.mark.parametrize(
+        "reason, line",
+        [
+            ("playing", "This song is playing now"),
+            ("queued", "This song is in the queue"),
+            ("processing", "while it is processing"),
+        ],
+    )
+    def test_a_refused_song_has_both_buttons_disabled_and_says_why(self, env, reason, line):
+        song = env.add_song("A---aaaaaaaaaaa.mp4", poor_genius_bundle())
+        if reason == "playing":
+            env.k.playback_controller.now_playing_filename = song
+        elif reason == "queued":
+            env.k.queue_manager.is_song_in_queue.return_value = True
+        else:
+            env.processing.pending_jobs = [song]
+
+        html = text(env.page(song))
+
+        assert "disabled" in self.button(html, "rename-open")
+        assert "disabled" in self.button(html, "delete-open")
+        assert line in html
+
+    def test_the_rename_box_holds_the_name_without_the_id(self, env):
+        song = env.add_song("Mulan - I'll Make a Man---aaaaaaaaaaa.mp4", caption_bundle())
+
+        html = text(env.page(song))
+
+        box = re.search(r'<textarea id="new-name"[^>]*rows="3">(.*?)</textarea>', html).group(1)
+        assert htmllib.unescape(box) == "Mulan - I'll Make a Man"
+        assert "The YouTube ID and the file type stay on the end." in html
+
+    def test_a_song_without_an_id_says_only_the_file_type_stays(self, env):
+        html = text(env.page(env.add_song("Plain Song.mp4", poor_genius_bundle())))
+
+        assert "The file type stays on the end." in html
+        assert "The YouTube ID" not in html
+
+    def test_the_delete_link_carries_the_song_and_a_browse_referrer(self, env):
+        song = env.add_song("Rock & Roll #1 100% Café---aaaaaaaaaaa.mp4", caption_bundle())
+
+        html = text(env.page(song))
+
+        href = htmllib.unescape(
+            re.search(r'<a class="button is-danger si-btn" href="([^"]+)"', html).group(1)
+        )
+        parts = urlsplit(href)
+        query = parse_qs(parts.query)
+        assert parts.path == "/__stub/files.delete_file"
+        assert query["song"] == [song]
+        assert query["referrer"] == ["/__stub/files.browse"]
+
+    def test_the_script_posts_the_rename_and_follows_the_info_url(self, env):
+        song = env.add_song("A---aaaaaaaaaaa.mp4", caption_bundle())
+
+        html = text(env.page(song))
+
+        assert '"/__stub/batch_song_renamer.rename_song"' in html
+        assert "data.info_url" in html and "data.message" in html
+        assert "Could not rename the song." in html
 
 
 class TestSongInfoHistory:
