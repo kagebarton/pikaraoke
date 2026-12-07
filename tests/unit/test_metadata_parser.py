@@ -1,14 +1,11 @@
 """Unit tests for metadata_parser module."""
 
-from unittest.mock import MagicMock, patch
-
 import pytest
 
 from pikaraoke.lib.metadata_parser import (
     clean_search_query,
     extract_youtube_id,
     regex_tidy,
-    search_lastfm_tracks,
     youtube_id_suffix,
 )
 
@@ -89,68 +86,6 @@ class TestCleanSearchQuery:
         assert "lyrics" not in result.lower()
         assert "[" not in result
         assert "(" not in result
-
-
-VALID_RESPONSE = {
-    "results": {"trackmatches": {"track": [{"name": "Viva La Vida", "artist": "Coldplay"}]}}
-}
-
-RATE_LIMIT_RESPONSE = {"error": 29, "message": "Rate limit exceeded"}
-
-
-class TestRateLimiting:
-    """Tests for Last.fm rate limiting and retry."""
-
-    @patch("pikaraoke.lib.metadata_parser.time.sleep")
-    @patch("requests.get")
-    def test_error_29_triggers_retry_and_succeeds(self, mock_get, mock_sleep):
-        rate_limit_resp = MagicMock(status_code=200)
-        rate_limit_resp.json.return_value = RATE_LIMIT_RESPONSE
-
-        ok_resp = MagicMock(status_code=200)
-        ok_resp.json.return_value = VALID_RESPONSE
-
-        mock_get.side_effect = [rate_limit_resp, ok_resp]
-        result = search_lastfm_tracks("Coldplay - Viva La Vida")
-        assert result == [{"name": "Viva La Vida", "artist": "Coldplay"}]
-        assert mock_get.call_count == 2
-
-    @patch("pikaraoke.lib.metadata_parser.time.sleep")
-    @patch("requests.get")
-    def test_http_429_triggers_retry_and_succeeds(self, mock_get, mock_sleep):
-        http_429_resp = MagicMock(status_code=429)
-
-        ok_resp = MagicMock(status_code=200)
-        ok_resp.json.return_value = VALID_RESPONSE
-
-        mock_get.side_effect = [http_429_resp, ok_resp]
-        result = search_lastfm_tracks("Coldplay - Viva La Vida")
-        assert result == [{"name": "Viva La Vida", "artist": "Coldplay"}]
-
-    @patch("pikaraoke.lib.metadata_parser.time.sleep")
-    @patch("requests.get")
-    def test_max_retries_exhausted(self, mock_get, mock_sleep):
-        rate_limit_resp = MagicMock(status_code=200)
-        rate_limit_resp.json.return_value = RATE_LIMIT_RESPONSE
-        mock_get.return_value = rate_limit_resp
-
-        result = search_lastfm_tracks("Coldplay - Viva La Vida")
-        assert result == []
-        assert mock_get.call_count == 3
-
-    @patch("requests.get")
-    @patch("pikaraoke.lib.metadata_parser.time.sleep")
-    def test_backoff_timing(self, mock_sleep, mock_get):
-        rate_limit_resp = MagicMock(status_code=200)
-        rate_limit_resp.json.return_value = RATE_LIMIT_RESPONSE
-        mock_get.return_value = rate_limit_resp
-
-        search_lastfm_tracks("Coldplay - Viva La Vida")
-
-        backoff_calls = [
-            call.args[0] for call in mock_sleep.call_args_list if call.args and call.args[0] >= 1.0
-        ]
-        assert backoff_calls == [1.0, 2.0]
 
 
 class TestRegexTidy:
@@ -326,40 +261,3 @@ class TestExtractYoutubeId:
         assert "---" not in result
         assert "[" not in result
         assert "]" not in result
-
-
-class TestSearchLastfmTracks:
-    """Tests for the search_lastfm_tracks function."""
-
-    @patch("requests.get")
-    def test_returns_formatted_results(self, mock_get):
-        mock_get.return_value.status_code = 200
-        mock_get.return_value.json.return_value = {
-            "results": {
-                "trackmatches": {
-                    "track": [
-                        {"name": "Song", "artist": "Artist", "extra": "ignored"},
-                    ]
-                }
-            }
-        }
-        results = search_lastfm_tracks("Artist - Song")
-        assert results == [{"name": "Song", "artist": "Artist"}]
-
-    @patch("pikaraoke.lib.metadata_parser.time.sleep")
-    @patch("requests.get")
-    def test_returns_empty_on_rate_limit(self, mock_get, mock_sleep):
-        rate_limit_resp = MagicMock(status_code=200)
-        rate_limit_resp.json.return_value = RATE_LIMIT_RESPONSE
-        mock_get.return_value = rate_limit_resp
-
-        results = search_lastfm_tracks("Artist - Song")
-        assert results == []
-
-    @patch("requests.get")
-    def test_passes_limit_param(self, mock_get):
-        mock_get.return_value.status_code = 200
-        mock_get.return_value.json.return_value = {"results": {"trackmatches": {"track": []}}}
-        search_lastfm_tracks("Artist - Song", limit=3)
-        params = mock_get.call_args[1]["params"]
-        assert params["limit"] == "3"

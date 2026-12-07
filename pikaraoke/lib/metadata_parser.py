@@ -1,12 +1,10 @@
-"""Song file-name helpers: regex tidying, YouTube ID suffixes, and the Last.fm track search.
+"""Song file-name helpers: regex tidying and YouTube ID suffixes.
 
 Pure library module — no Flask imports.
 """
 
-import logging
 import os
 import re
-import time
 
 # Pictographs and the symbol blocks titles decorate with ("▶", "★", "♥", "⬇"),
 # but no CJK block, so Chinese, Japanese and Korean text stays.
@@ -54,15 +52,6 @@ NOISE_WORDS = [
     r"\bcc\b",
 ]
 NOISE_PATTERN = re.compile("|".join(NOISE_WORDS), flags=re.IGNORECASE)
-
-LASTFM_API_KEY = "058c382f5fd686b4146f6028961c14da"
-LASTFM_API_URL = "http://ws.audioscrobbler.com/2.0/"
-# Last.fm rate limit: approximately 5 requests/second (conservative estimate)
-LASTFM_RATE_LIMIT = 0.2  # seconds between requests (5 req/sec)
-_MAX_RETRIES = 3
-_BACKOFF_BASE = 1.0  # seconds: retries at 1s, 2s
-
-_last_api_request_time = 0.0
 
 # Attribution phrases that embed the artist name in karaoke filenames
 ATTRIBUTION_PATTERNS = [
@@ -120,88 +109,6 @@ def clean_search_query(song_name: str) -> str:
     song_name = re.sub(r"\s+", " ", song_name.strip())
 
     return song_name
-
-
-# ---------------------------------------------------------------------------
-# Last.fm API
-# ---------------------------------------------------------------------------
-
-
-def _lastfm_track_search(cleaned_query: str, limit: int | None = None) -> list[dict]:
-    """Call Last.fm track.search with rate limiting and retry on rate limit errors.
-
-    Returns the track list, or [] on any failure.
-    """
-    global _last_api_request_time
-
-    params = {
-        "method": "track.search",
-        "track": cleaned_query,
-        "api_key": LASTFM_API_KEY,
-        "format": "json",
-    }
-    if limit is not None:
-        params["limit"] = str(limit)
-
-    import requests
-
-    for attempt in range(_MAX_RETRIES):
-        if attempt > 0:
-            backoff = _BACKOFF_BASE * (2 ** (attempt - 1))
-            logging.info(
-                f"Rate limited by Last.fm, retrying in {backoff:.1f}s "
-                f"(attempt {attempt + 1}/{_MAX_RETRIES})"
-            )
-            time.sleep(backoff)
-
-        elapsed = time.time() - _last_api_request_time
-        if elapsed < LASTFM_RATE_LIMIT:
-            time.sleep(LASTFM_RATE_LIMIT - elapsed)
-
-        try:
-            response = requests.get(LASTFM_API_URL, params=params, timeout=5)
-        except requests.exceptions.Timeout:
-            logging.warning(f"Last.fm API request timed out for query: {cleaned_query}")
-            return []
-        except requests.exceptions.RequestException as e:
-            logging.error(f"Last.fm API request failed for query: {cleaned_query}: {e}")
-            return []
-        finally:
-            _last_api_request_time = time.time()
-
-        if response.status_code == 429:
-            logging.warning(f"Last.fm returned HTTP 429 for query: {cleaned_query}")
-            continue
-
-        if response.status_code != 200:
-            logging.warning(
-                f"Last.fm API returned status {response.status_code} for query: {cleaned_query}"
-            )
-            return []
-
-        try:
-            data = response.json()
-        except requests.exceptions.JSONDecodeError:
-            logging.error(f"Last.fm API returned invalid JSON for query: {cleaned_query}")
-            logging.error(f"Response text: {response.text[:200]}")
-            return []
-
-        # Last.fm returns HTTP 200 even for API-level errors; check the error field
-        if "error" in data:
-            error_code = data.get("error")
-            error_msg = data.get("message", "Unknown error")
-            if error_code == 29:
-                logging.warning(f"Last.fm rate limit exceeded for query: {cleaned_query}")
-                continue
-            logging.warning(
-                f"Last.fm API error {error_code} ({error_msg}) for query: {cleaned_query}"
-            )
-            return []
-
-        return data.get("results", {}).get("trackmatches", {}).get("track", [])
-
-    logging.warning(f"Last.fm rate limit retries exhausted for query: {cleaned_query}")
-    return []
 
 
 # ---------------------------------------------------------------------------
@@ -304,13 +211,3 @@ def extract_youtube_id(file_path: str) -> str | None:
     if suffix.startswith("---"):
         return suffix[3:]
     return suffix.strip(" []")
-
-
-def search_lastfm_tracks(query: str, limit: int | None = None) -> list[dict]:
-    """Search Last.fm for tracks matching a query.
-
-    Returns a list of {"name": ..., "artist": ...} dicts, or [] on failure.
-    """
-    cleaned = clean_search_query(query)
-    results = _lastfm_track_search(cleaned, limit=limit)
-    return [{"name": r.get("name", ""), "artist": r.get("artist", "")} for r in results]
