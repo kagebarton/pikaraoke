@@ -18,20 +18,13 @@
   .pr-chip, .pr-pill { flex: 1 1 auto; height: 44px; padding: 0 8px; border: 0; border-radius: 22px; background: var(--dark-bg-secondary); color: var(--dark-text-primary); font: inherit; font-size: 14px; font-weight: 700; white-space: nowrap; cursor: pointer; }
   .pr-chip[aria-pressed="true"], .pr-pill[aria-pressed="true"] { background: var(--dark-primary); }
 
-  /* A job row: a colour strip, then the body. The strip is the state in colour; line 3 says it in
-     words. */
-  .pr-strip { flex: none; width: 6px; align-self: stretch; border-radius: 3px; }
-  .pr-strip.is-red { background: var(--dark-danger); }
-  .pr-strip.is-amber { background: var(--dark-warning); }
-  .pr-strip.is-grey { background: var(--dark-border); }
-  .pr-strip.is-green { background: var(--dark-success); }
-  .pr-strip.is-blue { background: var(--dark-info); }
+  /* A job row: the state strip (phone-rows.css), then the body. */
   .pr-row, .pr-tool { border: 1px solid transparent; cursor: pointer; }
   /* The rows are divs, outside custom.css's pressed look for links and buttons: the line a tap
      opens shows it. */
   .pr-line:has(.pr-chev):active, .pr-tool-line:active { filter: brightness(1.2); }
   .pr-row.is-open, .pr-tool.is-open { background-color: var(--dark-bg-secondary); border-color: var(--dark-border); border-radius: 8px; }
-  .pr-row.is-open .pr-strip { margin: 6px 0; }
+  .pr-row.is-open .sr-strip { margin: 6px 0; }
   .pr-body { flex: 1; min-width: 0; display: flex; flex-direction: column; }
   .pr-line { display: flex; align-items: center; gap: 10px; }
   .pr-state { font-size: 15px; line-height: 1.3; color: var(--dark-text-light); }
@@ -673,7 +666,7 @@ function adminRow(row) {
   var open = !!(state.expanded[key] && detail);
   var line = lineOf(row);
   var tone = line.strip === 'red' || line.strip === 'amber' ? ' is-' + line.strip : '';
-  var html = '<span class="pr-strip is-' + line.strip + '"></span><div class="pr-body"><div class="pr-line">' +
+  var html = '<span class="sr-strip is-' + line.strip + '"></span><div class="pr-body"><div class="pr-line">' +
     mainHtml(row, true, '<span class="pr-state' + tone + '">' + line.html + '</span>') +
     chevronHtml(row, open, detail) + '</div>' + (open ? detail : '') + '</div>';
   return { key: key, cls: 'sr-row pr-row' + (open ? ' is-open' : ''), state: stateKeyOf(row, line.html), html: html };
@@ -695,7 +688,7 @@ function nowBox(row) {
   var open = !!(state.expanded[key] && detail);
   var cancelling = row.processing_status === 'cancelling';
   var word = cancelling ? T.cancelling : (T.phases[row.processing_phase] || T.processing);
-  var html = '<div class="pr-now-top"><span class="pr-strip is-' + (cancelling ? 'red' : 'blue') + '"></span>' +
+  var html = '<div class="pr-now-top"><span class="sr-strip is-' + (cancelling ? 'red' : 'blue') + '"></span>' +
     '<div class="pr-line">' + mainHtml(row, false) + chevronHtml(row, open, detail) + '</div></div>' +
     '<div class="pr-phase"><span class="pr-spin"></span><span class="pr-phase-text">' +
     escapeHtml(upperFirst(word)) + (cancelling ? '' : ' · <span id="pr-now-elapsed"></span>') +
