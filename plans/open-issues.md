@@ -1137,9 +1137,6 @@ Checked 2026-12-01 on the Linux box: all four tests below pass here (10 passed),
 
 ## Future features
 
-- **Fold Edit Song (rename, delete) into Song Info.** Ruled by Ken 2026-12-04 and
-  planned: branch `song_info_fold`, `plans/song-info-fold.md`; mockups on the
-  Phone UI reference canvas (Song Info section). Raised 2026-10-29.
 - **Genius-backed name refinement.** The rename suggester (`song_naming`) could
   fill in what a video title leaves out from the song's Genius pick: the
   featured artists (Genius's artist line usually names them; not checked
