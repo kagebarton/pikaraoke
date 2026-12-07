@@ -25,6 +25,7 @@ from pikaraoke.lib.genius_query import LIBRARY_CALLS, SEARCH_PAGE_CALLS, find_so
 from pikaraoke.lib.library_regen import check_video_caption
 from pikaraoke.lib.metadata_parser import extract_youtube_id
 from pikaraoke.lib.official_rank import (
+    FIRST_PAGE,
     Acts,
     OfficialKind,
     official_first,
@@ -44,9 +45,6 @@ search_bp = Blueprint("search", __name__)
 
 # Library copies noted on a search page, so a long list would bury the results.
 MAX_SIMILAR_SONGS = 3
-
-# YouTube results fetched for a search.
-PAGE_SIZE = 30
 
 
 class SearchMoreQuery(Schema):
@@ -149,13 +147,13 @@ def search():
     site_name = get_site_name()
     search_string = request.args.get("search_string")
     if search_string:
-        results = get_search_results(search_string, PAGE_SIZE)
+        results = get_search_results(search_string, FIRST_PAGE)
         videos = _videos(results)
         acts = read_first_page(videos, search_string)
         songs = list(k.song_manager.songs)
         search_rows = _note_library_copies(songs, _search_rows(songs, videos, search_string, acts))
         # Counted before the drop, so a channel row does not hide Show more.
-        show_more = len(results) >= PAGE_SIZE
+        show_more = len(results) >= FIRST_PAGE
     else:
         search_string = None
         search_rows = None
@@ -181,13 +179,13 @@ def search_more(query):
     k = get_karaoke_instance()
     search_string = query["search_string"]
     try:
-        results = get_search_results(search_string, 2 * PAGE_SIZE)
+        results = get_search_results(search_string, 2 * FIRST_PAGE)
     except subprocess.CalledProcessError as e:
         logging.error(f"Could not fetch more results for {search_string!r}: {e}")
         return "", 502
     # Slice, then drop: both routes vote over the same rows and no fetched row goes unshown.
-    acts = read_first_page(_videos(results[:PAGE_SIZE]), search_string)
-    rows = _search_rows(k.song_manager.songs, _videos(results[PAGE_SIZE:]), search_string, acts)
+    acts = read_first_page(_videos(results[:FIRST_PAGE]), search_string)
+    rows = _search_rows(k.song_manager.songs, _videos(results[FIRST_PAGE:]), search_string, acts)
     result_card = get_template_attribute("search_result.html", "result_card")
     return "".join(result_card(row) for row in rows)
 

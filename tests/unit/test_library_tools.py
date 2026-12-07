@@ -20,7 +20,13 @@ from unittest.mock import MagicMock, patch
 import pytest
 import srt
 
-from pikaraoke.lib import library_status, lrc_auto_pick, lrc_auto_timing, lrclib
+from pikaraoke.lib import (
+    library_status,
+    lrc_auto_pick,
+    lrc_auto_timing,
+    lrclib,
+    youtube_dl,
+)
 from pikaraoke.lib.alignment_capture import SCHEMA_VERSION
 from pikaraoke.lib.events import EventSystem
 from pikaraoke.lib.genius import (
@@ -43,6 +49,8 @@ from pikaraoke.lib.library_regen import (
 )
 from pikaraoke.lib.library_tools import (
     CUSTOM_SHEET_MAX_CHARS,
+    FIND_NOT_A_TITLE,
+    FIND_UNSEARCHABLE,
     MOVIE_SUBTITLES_MAX_CHARS,
     PLAYLIST_NOT_A_LINK,
     PLAYLIST_ONE_VIDEO,
@@ -55,6 +63,7 @@ from pikaraoke.lib.library_tools import (
     MovieSliceRefused,
     custom_sheet_lines,
 )
+from pikaraoke.lib.official_rank import FIRST_PAGE, song_query
 from pikaraoke.lib.preference_manager import PreferenceManager
 from pikaraoke.lib.processing_manager import ProcessingManager
 from pikaraoke.lib.song_list import SongList
@@ -4435,6 +4444,95 @@ class TestCheckPlaylist:
             tools.check_playlist(PLAYLIST_URL)
 
         assert str(raised.value) == PLAYLIST_UNREADABLE
+
+
+_SEARCH_CAPTURES = Path(__file__).parent / "data" / "youtube_search"
+
+
+def search_as(monkeypatch, capture: str) -> list[tuple[str, int]]:
+    """Make YouTube answer with a real capture's rows; returns the ``(query, count)`` asked."""
+    asked = []
+    rows = [
+        youtube_dl._parse_search_line(line)
+        for line in (_SEARCH_CAPTURES / f"{capture}.jsonl").read_text().splitlines()
+    ]
+
+    def search(query, count):
+        asked.append((query, count))
+        return rows
+
+    monkeypatch.setattr("pikaraoke.lib.library_tools.get_search_results", search)
+    return asked
+
+
+class TestFindOfficial:
+    RICK = "Rick Astley - Never Gonna Give You Up (Lyrics)"
+
+    def test_it_lists_the_first_three_badged_uploads_of_the_built_query(
+        self, tmp_path, monkeypatch
+    ):
+        tools, _ = make_tools(tmp_path, [])
+        asked = search_as(monkeypatch, "never_gonna_give_you_up")
+
+        uploads = tools.find_official(self.RICK)
+
+        assert asked == [(song_query(self.RICK), FIRST_PAGE)]
+        assert [upload["id"] for upload in uploads] == ["dQw4w9WgXcQ", "LLFhKaqnWwk", "RrESvSRNpeo"]
+        assert uploads[0] == {
+            "id": "dQw4w9WgXcQ",
+            "title": "Rick Astley - Never Gonna Give You Up (Official Video) (4K Remaster)",
+            "channel": "Rick Astley",
+            "duration": "3:34",
+            "kind": "video",
+            "in_library": False,
+        }
+        assert {upload["kind"] for upload in uploads} == {"video"}
+
+    def test_an_upload_with_a_file_in_the_library_is_marked(self, tmp_path, monkeypatch):
+        have = make_video(tmp_path, "Rick---LLFhKaqnWwk")
+        tools, _ = make_tools(tmp_path, [str(have)])
+        search_as(monkeypatch, "never_gonna_give_you_up")
+
+        uploads = tools.find_official(self.RICK)
+
+        assert [(u["id"], u["in_library"]) for u in uploads] == [
+            ("dQw4w9WgXcQ", False),
+            ("LLFhKaqnWwk", True),
+            ("RrESvSRNpeo", False),
+        ]
+
+    def test_a_page_with_no_official_upload_answers_an_empty_list(self, tmp_path, monkeypatch):
+        tools, _ = make_tools(tmp_path, [])
+        search_as(monkeypatch, "hallelujah")
+
+        assert tools.find_official("Hallelujah - Pentatonix (Cover)") == []
+
+    @pytest.mark.parametrize(
+        "error", [subprocess.CalledProcessError(1, "yt-dlp"), ValueError("bad line")]
+    )
+    def test_a_failed_search_says_it_could_not_search(self, tmp_path, monkeypatch, error):
+        tools, _ = make_tools(tmp_path, [])
+
+        def fail(query, count):
+            raise error
+
+        monkeypatch.setattr("pikaraoke.lib.library_tools.get_search_results", fail)
+
+        with pytest.raises(RegenError) as raised:
+            tools.find_official(self.RICK)
+
+        assert str(raised.value) == FIND_UNSEARCHABLE
+
+    @pytest.mark.parametrize("title", [None, "", "   ", 5])
+    def test_a_title_that_is_not_text_never_searches(self, tmp_path, monkeypatch, title):
+        tools, _ = make_tools(tmp_path, [])
+        asked = search_as(monkeypatch, "hallelujah")
+
+        with pytest.raises(RegenError) as raised:
+            tools.find_official(title)
+
+        assert str(raised.value) == FIND_NOT_A_TITLE
+        assert asked == []
 
 
 class TestAddPlaylist:

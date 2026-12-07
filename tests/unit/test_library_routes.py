@@ -9,6 +9,7 @@ import html as htmllib
 import json
 import os
 import re
+import subprocess
 import threading
 from pathlib import Path
 from unittest.mock import MagicMock
@@ -4859,6 +4860,56 @@ class TestPlaylistCheckRoute:
 
         assert response.status_code == 400
         assert response.get_json()["error"] == "Couldn't read that playlist."
+
+
+class TestPlaylistFindRoute:
+    @staticmethod
+    def search_as(monkeypatch, rows=()):
+        asked = []
+
+        def search(query, count):
+            asked.append(query)
+            if isinstance(rows, Exception):
+                raise rows
+            return list(rows)
+
+        monkeypatch.setattr("pikaraoke.lib.library_tools.get_search_results", search)
+        return asked
+
+    def test_a_guest_cannot_find_and_nothing_is_searched(self, env, monkeypatch):
+        env.admin = False
+        asked = self.search_as(monkeypatch)
+
+        response = env.client.post("/library/playlist/find", json={"title": "A - B"})
+
+        assert response.status_code == 403
+        assert asked == []
+
+    def test_it_answers_with_the_uploads(self, env, monkeypatch):
+        asked = self.search_as(monkeypatch)
+
+        response = env.client.post("/library/playlist/find", json={"title": "A - B (Lyrics)"})
+
+        assert response.status_code == 200
+        assert response.get_json() == {"success": True, "uploads": []}
+        assert asked == ["A B"]
+
+    def test_a_failed_search_is_a_400_with_its_message(self, env, monkeypatch):
+        self.search_as(monkeypatch, subprocess.CalledProcessError(1, "yt-dlp"))
+
+        response = env.client.post("/library/playlist/find", json={"title": "A - B"})
+
+        assert response.status_code == 400
+        assert response.get_json()["error"] == "Couldn't search YouTube."
+
+    def test_a_body_that_is_not_json_gets_the_no_title_message(self, env, monkeypatch):
+        asked = self.search_as(monkeypatch)
+
+        response = env.client.post("/library/playlist/find", data="nope")
+
+        assert response.status_code == 400
+        assert response.get_json()["error"] == "Not a playlist video."
+        assert asked == []
 
 
 class TestPlaylistAddRoute:
