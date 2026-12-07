@@ -549,15 +549,6 @@ Record: `plans/queue-hold.md` on tag `archive/queue_hold`, the manual checks row
   page's scripts, which must not run before the new markup is in. Found 2026-11-30 in the
   `ui_tweaks` review (`1507d29f..474a80d4`, on tag `archive/ui_tweaks`); pre-existing. Not ruled.
 
-- **The song edit, rename and delete routes redirect to any `referrer`.** `routes/files.py`
-  sends the browser to the request's `referrer` after the edit page, a rename and a delete,
-  including the refusal for a guest, without checking that it points inside the app:
-  `/files/edit?song=x&referrer=https://evil.example` sends a guest off-site right after the
-  permission flash. Upstream code. Fix: accept only a path (starts with `/`, not `//`), else
-  `url_for("files.browse")`. Found in the `/code-review` of `browse_phone`
-  `40560f98..d86cd2d2`, 2026-11-24 (finding 5), whose new Browse menu passes `referrer` too.
-  Not ruled.
-
 - **A failed song stays "needs fix" while its retry runs.** Its state stays `failed` until the
   retry ends, and `_do_enqueue` (`routes/queue.py`) refuses a failed song whatever is running,
   so for the whole retry Queue refuses it and Browse shows the admin "needs
@@ -592,9 +583,11 @@ tag `archive/processing_phone`.
   `_page_rows` (`routes/processing.py`) builds `info_url` and `delete_url` from the path's
   bytes, so the page no longer throws in `encodeURIComponent` and the list no longer freezes.
   But Flask's query decoding hands the route a byte that isn't valid UTF-8 as a literal `%E9`
-  (checked 2026-11-28 with the test client), not the byte, so `/info` gets a path that is not
-  in the library and answers 400, and `/files/delete`, which has no library check, passes that
-  path to `song_manager.delete` (not run; expected to flash an error). `TestSongLinks` only
+  (checked 2026-11-28 with the test client), not the byte, so Song Info gets a path that is not
+  in the library and sends the admin to Browse, and `/files/delete` refuses it with "Song file
+  not found" (since `song_info_fold`; before, it flashed "Song deleted" and deleted nothing).
+  Since `song_info_fold` Browse's gear opens Song Info, so such a song can't be renamed or
+  deleted from the phone at all. `TestSongLinks` only
   checks the link is built, not that a route reads it back. The Library tools lists
   (`songs` in `routes/library.py`) build their Song Info links the same way. Fix shape:
   one helper that turns the query's `%XX` back into bytes with `surrogateescape`, used by
