@@ -82,6 +82,7 @@ from pikaraoke.lib.metadata_parser import extract_youtube_id
 from pikaraoke.lib.official_rank import (
     FIRST_PAGE,
     official_first,
+    only_videos,
     read_first_page,
     song_query,
 )
@@ -1236,7 +1237,7 @@ class LibraryTools:
         except (subprocess.SubprocessError, OSError, ValueError) as e:
             logger.warning("Could not search YouTube for %r: %s", query, e)
             raise RegenError(FIND_UNSEARCHABLE) from e
-        videos = [result for result in results if result.is_video]
+        videos = only_videos(results)
         ranked = official_first(videos, query, read_first_page(videos, query))
         badged = [(result, kind) for result, kind in ranked if kind][:OFFICIAL_LISTED]
         files = library_files(self._folder)

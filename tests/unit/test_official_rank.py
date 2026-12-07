@@ -1206,6 +1206,7 @@ _SONG_QUERIES = [
     ("Video Killed the Radio Star - The Buggles", "Killed the Radio Star The Buggles"),
     ("周杰倫 Jay Chou【晴天 Sunny Day】", "周杰倫 Jay Chou 晴天"),
     ("Official Video", "Official Video"),
+    ("Adele - Someone Like You (Live at the Royal", "Adele Someone Like You"),
 ]
 
 

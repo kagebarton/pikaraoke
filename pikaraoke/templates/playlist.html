@@ -114,6 +114,7 @@
       left: {},          // id -> true for a new video the admin left out (a possible duplicate starts left out)
       find: {},          // id -> {phase: idle|searching|open|none|failed, uploads, error} for a new video's Find official
       swap: {},          // id -> the official upload that is downloaded in place of the video
+      usedLeft: {},      // id -> true for a swapped video that was left out before Use ticked it, so Undo leaves it out again
       showAll: false,    // the whole "Already in library" list is showing
       sending: false,
       seq: 0             // only the latest check's answer counts
@@ -156,6 +157,11 @@
 
     function takenNew() {
       return $.grep(withStatus('new'), function (video) { return !state.left[video.id]; });
+    }
+
+    // What a new video's row downloads: the upload it was swapped for, or itself.
+    function chosenOf(video) {
+      return state.swap[video.id] || video;
     }
 
     function videoCount(n) {
@@ -237,13 +243,17 @@
 
     function useUpload(video, upload) {
       state.swap[video.id] = upload;
+      if (state.left[video.id]) state.usedLeft[video.id] = true;
       delete state.left[video.id];
       setPhase(video, 'idle');
       render();
     }
 
+    // Back to the row as it was before Use: left out again if it was.
     function undoSwap(video) {
       delete state.swap[video.id];
+      if (state.usedLeft[video.id]) state.left[video.id] = true;
+      delete state.usedLeft[video.id];
       setPhase(video, 'open');
       render();
     }
@@ -273,11 +283,20 @@
       if (found.phase === 'failed') return el('div', 'pl-note is-error', found.error);
     }
 
-    // What an upload is to this playlist: its own video, one the library has, or another of its videos.
+    // Whether the playlist already brings an upload in: a video of it that waits, or a ticked row
+    // that downloads it (its own video, or the upload it was swapped for).
+    function playlistBrings(id) {
+      var other = videoWithId(id);
+      if (other && other.status === 'waiting') return true;
+      return $.grep(takenNew(), function (video) { return chosenOf(video).id === id; }).length > 0;
+    }
+
+    // What an upload is to this playlist: its own video, one the library has, or one the playlist
+    // already brings in. An unticked video of the playlist doesn't count, so Use stays on offer.
     function uploadMark(video, upload) {
       if (upload.id === video.id) return 'this';
       if (upload.in_library) return 'library';
-      if (videoWithId(upload.id)) return 'playlist';
+      if (playlistBrings(upload.id)) return 'playlist';
       return '';
     }
 
@@ -325,7 +344,7 @@
 
     // strip: the row's state colour; the section label says it in words.
     function newRow(video, strip) {
-      var shown = state.swap[video.id] || video;
+      var shown = chosenOf(video);
       var box = $('<input type="checkbox">').prop('checked', !state.left[video.id]);
       box.on('change', function () {
         if (this.checked) delete state.left[video.id]; else state.left[video.id] = true;
@@ -425,6 +444,7 @@
       state.left = {};
       state.find = {};
       state.swap = {};
+      state.usedLeft = {};
       state.showAll = false;
       showMessage(T.reading, false);
       $('#pl-check').prop('disabled', true);
@@ -459,7 +479,7 @@
       state.sending = true;
       render();
       var videos = $.map(takenNew(), function (video) {
-        var chosen = state.swap[video.id] || video;
+        var chosen = chosenOf(video);
         return { id: chosen.id, title: chosen.title };
       });
       var unprocessed = $.map(withStatus('not_processed'), function (video) { return video.song; });
