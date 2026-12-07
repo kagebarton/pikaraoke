@@ -124,7 +124,10 @@
       }).done(function () {
         $('#regen-note').text({{ _('Queued. It runs after any new downloads.') | tojson }}).removeClass('is-hidden');
         $('#rename-open, #delete-open').prop('disabled', true);
+        {# A song playing or in the queue keeps that reason: the server checks it first. #}
+        {% if not delete_refusal %}
         $('#file-refusal').text({{ busy_refusal | tojson }}).removeClass('is-hidden');
+        {% endif %}
       }).fail(function (xhr) {
         var message = '';
         try { message = JSON.parse(xhr.responseText).error; } catch (err) {}

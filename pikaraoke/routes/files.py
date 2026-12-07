@@ -56,11 +56,6 @@ def busy_text() -> str:
     return _("This song is processing, so it can't be renamed or deleted")
 
 
-def _in_use_text(song_path: str) -> str:
-    # MSG: Error when a rename, delete or loudness measurement has the song's files.
-    return _("This song's files are in use right now. Try again in a moment.") + ": " + song_path
-
-
 @contextmanager
 def song_held_for_change(k, song_path: str, deleting: bool = False) -> Iterator[str | None]:
     """Hold a song's files while a rename or delete runs; yields why it can't, or None.
@@ -77,7 +72,9 @@ def song_held_for_change(k, song_path: str, deleting: bool = False) -> Iterator[
         elif k.library_tools.is_busy(song_path):
             yield busy_text() + ": " + song_path
         else:  # the loudness sweep, or another rename or delete, has it
-            yield _in_use_text(song_path)
+            # MSG: Message shown when another task has a song's files. Followed by the song path
+            in_use = _("This song's files are in use right now; try again in a moment")
+            yield in_use + ": " + song_path
 
 
 # The strip's entries in order: "#" takes digits and other scripts (see browse_letter).

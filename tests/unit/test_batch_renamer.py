@@ -266,7 +266,7 @@ def test_rename_to_a_blank_name_says_it_is_empty(mock_get, _admin, client, blank
     result = _rename(client, blank)
 
     assert result["success"] is False
-    assert "can't be empty" in result["message"]
+    assert result["message"].startswith("The new name can't be empty")
     k.song_manager.rename.assert_called_once_with(SONG, "")
 
 
