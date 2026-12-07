@@ -584,7 +584,8 @@ tag `archive/processing_phone`.
   bytes, so the page no longer throws in `encodeURIComponent` and the list no longer freezes.
   But Flask's query decoding hands the route a byte that isn't valid UTF-8 as a literal `%E9`
   (checked 2026-11-28 with the test client), not the byte, so Song Info gets a path that is not
-  in the library and sends the admin to Browse, and `/files/delete` refuses it with "Song file
+  in the library and sends the admin to Browse with "Song file not found" (a notice since
+  `song_info_fold`), and `/files/delete` refuses it with "Song file
   not found" (since `song_info_fold`; before, it flashed "Song deleted" and deleted nothing).
   Since `song_info_fold` Browse's gear opens Song Info, so such a song can't be renamed or
   deleted from the phone at all. `TestSongLinks` only
