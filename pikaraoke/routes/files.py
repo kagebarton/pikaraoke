@@ -192,11 +192,16 @@ def delete_file(query):
     if song_path not in k.song_manager.songs:
         flash(_("Song file not found: %s") % song_path, "is-danger")
         return redirect(referrer)
-    with song_held_for_change(k, song_path, deleting=True) as busy:
-        if busy:
-            flash(busy, "is-danger")
-        else:
-            _delete_song(k, song_path)
+    with song_held_for_change(k, song_path, deleting=True) as refusal:
+        error = refusal or delete_song(k, song_path)
+    if error:
+        flash(error, "is-danger")
+    else:
+        # MSG: Message shown after deleting a song. Followed by the song path
+        flash(
+            _("Song deleted: %s") % k.song_manager.filename_from_path(song_path),
+            "is-warning",
+        )
     return redirect(referrer)
 
 
@@ -207,16 +212,12 @@ def _local_url(referrer: str | None) -> str:
     return url_for("files.browse")
 
 
-def _delete_song(k, song_path: str) -> None:
+def delete_song(k, song_path: str) -> str | None:
+    """Delete a song the caller holds (``song_held_for_change``); returns why it failed, or None."""
     try:
         k.song_manager.delete(song_path)
     except OSError as e:
         logging.error(f"Error deleting file: {e}")
         # MSG: Message shown when a song could not be deleted. Followed by the path and the reason
-        flash(_("Error deleting file: '%s', %s") % (song_path, e), "is-danger")
-    else:
-        # MSG: Message shown after deleting a song. Followed by the song path
-        flash(
-            _("Song deleted: %s") % k.song_manager.filename_from_path(song_path),
-            "is-warning",
-        )
+        return _("Error deleting file: '%s', %s") % (song_path, e)
+    return None

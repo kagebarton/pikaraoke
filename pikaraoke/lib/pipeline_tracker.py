@@ -344,57 +344,26 @@ class PipelineTracker:
         return True
 
     def remove(self, item_id: str) -> bool:
-        """Remove an item from the tracker and delete its file from disk.
+        """Remove a ``download`` row still running: cancel it, and the cancel deletes its song.
 
-        Only ``download`` items: a ``regen`` or ``process`` row is a song
-        already in the library (use :meth:`dismiss` to drop the row).
-
-        If the item is not in a terminal state (complete/error), routes
-        through cancel() first so active processing is cleanly wound down
-        instead of being orphaned. A song waiting for a lyrics pick has no
-        processing to wind down and is removed directly.
+        A row nothing is processing is not removed here: its song is deleted
+        like any library song (:meth:`song_removed_at_once`). That includes a row
+        that finished after the caller last looked, which returns False.
+        A ``regen`` or ``process`` row is a song already in the library
+        (use :meth:`dismiss` to drop the row).
         """
-        # Route non-terminal items through cancel() to avoid orphaning
-        # active processing jobs (which would keep running after their
-        # tracker entry and song file are deleted).
-        # We loop up to twice to handle the race condition where an active item
-        # transitions to terminal exactly between dropping the lock and calling cancel().
-        for _ in range(2):
-            song_to_delete: str | None = None
-            removed = False
-            with self._lock:
-                item = self._find_item(item_id)
-                if item is None or item.kind != "download":
-                    return False
-                if item.cancelling:
-                    return False
-                if not _deletes_at_once(item):
-                    # Release lock before calling cancel(), which acquires it.
-                    is_terminal = False
-                else:
-                    # Nothing is processing — safe to remove directly.
-                    song_to_delete = item.song_path
-                    removed = self._remove_item(item_id)
-                    is_terminal = True
-
-            if is_terminal:
-                if song_to_delete:
-                    self._delete_song(song_to_delete)
-                if removed:
-                    self._notify_change()
-                return removed
-
-            # Non-terminal: delegate to cancel() for clean shutdown.
-            if self.cancel(item_id):
-                return True
-
-        return False
+        with self._lock:
+            item = self._find_item(item_id)
+            if item is None or item.kind != "download" or _deletes_at_once(item):
+                return False
+        return self.cancel(item_id)
 
     def song_removed_at_once(self, item_id: str) -> str | None:
-        """The song :meth:`remove` would delete without a cancel first, else None.
+        """The song of a ``download`` row nothing is processing, else None.
 
-        The caller holds that song for the delete (``song_held_for_change``); a
-        row still running is cancelled instead, and its job has the song.
+        Remove deletes it like any library delete, refusal and hold included
+        (``song_held_for_change``); ``song_deleted`` then drops its rows. A row
+        still running goes to :meth:`remove` instead, and its job has the song.
         """
         with self._lock:
             item = self._find_item(item_id)

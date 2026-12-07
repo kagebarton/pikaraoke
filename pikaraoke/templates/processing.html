@@ -944,6 +944,7 @@ function runAction(row, act) {
         window.location.href = row.delete_url;
       } else {
         post(urlFor(URLS.remove, row.id));
+        render();
       }
       break;
     case 'retry':
