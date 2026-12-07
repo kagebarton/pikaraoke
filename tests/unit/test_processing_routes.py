@@ -139,7 +139,7 @@ class TestAdminRemoveEndpoint:
 
     def finished_row(self, status: str = "complete"):
         """A tracker with one finished download row, and an idle karaoke around it whose
-        hold records whether the song was held when the tracker deleted it."""
+        hold records whether the song was held when it was deleted."""
         tracker = _make_tracker()
         item = PipelineItem(title="Test", url="https://example.com", user="Alice")
         item.download_status = "complete"
@@ -164,9 +164,12 @@ class TestAdminRemoveEndpoint:
 
         k.processing_manager.hold = hold
         deleted_while_held = []
-        tracker._song_manager.delete.side_effect = lambda song: deleted_while_held.append(
-            song in held
-        )
+
+        def delete(song):
+            deleted_while_held.append(song in held)
+            tracker._events.emit("song_deleted", song)  # as SongManager.delete does
+
+        k.song_manager.delete.side_effect = delete
         return k, item, deleted_while_held
 
     @pytest.mark.parametrize("status", ["complete", "error", "needs_pick"])
@@ -208,6 +211,22 @@ class TestAdminRemoveEndpoint:
         assert data["success"] is False
         assert data["error"].endswith(": " + self.SONG)
         assert deleted_while_held == []
+        assert [row["id"] for row in k.pipeline_tracker.get_status()] == [item.id]
+
+    @patch("pikaraoke.routes.files._", new=lambda text: text)
+    @patch(f"{ROUTE_PREFIX}.is_admin", return_value=True)
+    @patch(f"{ROUTE_PREFIX}.get_karaoke_instance")
+    def test_a_delete_that_fails_says_why_and_keeps_its_row(
+        self, mock_get_instance, _admin, client
+    ):
+        k, item, _deleted = self.finished_row()
+        k.song_manager.delete.side_effect = OSError("disk full")
+        mock_get_instance.return_value = k
+
+        data = json.loads(client.post(f"/processing/{item.id}/remove").data)
+
+        assert data["success"] is False
+        assert "disk full" in data["error"]
         assert [row["id"] for row in k.pipeline_tracker.get_status()] == [item.id]
 
     @patch(f"{ROUTE_PREFIX}.is_admin", return_value=True)
@@ -332,7 +351,7 @@ class TestActionsField:
 
 
 class TestRemoveImpliesCancel:
-    """remove() routes through cancel() for non-terminal items."""
+    """remove() cancels a running download row; a finished row's song is the route's to delete."""
 
     def test_remove_active_processing_routes_to_cancel(self):
         """remove() on an item with active processing calls cancel() instead."""
@@ -364,18 +383,21 @@ class TestRemoveImpliesCancel:
         # cancel() removes the item immediately for pending downloads
         assert len(tracker._items) == 0
 
-    def test_remove_terminal_item_removes_directly(self):
-        """remove() on a completed item removes it directly (no cancel needed)."""
+    @pytest.mark.parametrize("status", ["complete", "error", "needs_pick"])
+    def test_remove_leaves_a_row_that_finished_and_its_song_alone(self, status):
+        """A row can finish between the route's look and remove(): its song is then deleted
+        only by another tap, under the hold, never here without one."""
         tracker = _make_tracker()
         item = PipelineItem(title="Done Song", url="https://example.com", user="Bob")
         item.download_status = "complete"
-        item.processing_status = "complete"
+        item.processing_status = status
         item.song_path = "/songs/done.mp4"
         tracker._items.append(item)
 
-        result = tracker.remove(item.id)
-        assert result is True
-        assert len(tracker._items) == 0
+        assert tracker.remove(item.id) is False
+        assert tracker._items == [item]
+        tracker._song_manager.delete.assert_not_called()
+        tracker._processing_manager.cancel_pending.assert_not_called()
 
     def test_remove_nonexistent_returns_false(self):
         """remove() on a nonexistent item returns False."""
@@ -1383,14 +1405,6 @@ class TestDisplayOrder:
         assert "dismiss" in row["actions"]
         assert tracker.dismiss(item.id) is True
 
-    def test_a_download_that_just_failed_can_be_removed_before_the_next_status_read(self):
-        tracker = _make_tracker()
-        item = _download_row(tracker, "Bad link", url="https://x/bad")
-        tracker._events.emit("download_error", {"url": "https://x/bad", "error": "nope"})
-
-        assert tracker.remove(item.id) is True
-        assert tracker._items == []
-
 
 class TestPoorSongNumbers:
     @staticmethod
@@ -1573,14 +1587,11 @@ class TestNeedsPick:
         assert row["group"] == "attention"
         assert row["actions"] == ["remove", "pick", "song_info"]
 
-    def test_remove_deletes_the_song_without_a_cancel(self):
+    def test_remove_deletes_its_song_at_once_without_a_cancel(self):
         tracker = _make_tracker()
         item = _waiting_for_pick(tracker)
 
-        assert tracker.remove(item.id) is True
-
-        tracker._song_manager.delete.assert_called_once_with(DOWNLOAD_PATH)
-        assert tracker._items == []
+        assert tracker.song_removed_at_once(item.id) == DOWNLOAD_PATH
 
     def test_finishing_marks_the_row_done(self):
         tracker = _make_tracker()

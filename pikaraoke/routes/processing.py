@@ -12,7 +12,7 @@ from pikaraoke.lib.current_app import get_karaoke_instance, is_admin
 from pikaraoke.lib.library_status import POOR_GUESSED_SHARE
 from pikaraoke.lib.song_manager import split_title
 from pikaraoke.lib.source_names import origin_names, qualified_name
-from pikaraoke.routes.files import song_held_for_change
+from pikaraoke.routes.files import delete_song, song_held_for_change
 from pikaraoke.routes.library import pick_source_word
 from pikaraoke.routes.song_info import posted_song
 
@@ -120,9 +120,9 @@ def cancel_item(item_id):
 def remove_item(item_id):
     """Remove a download's row and delete its song (admin only).
 
-    A finished row's song is deleted under the same refusal and hold as every
-    delete, so the song on the TV or in the queue stays. A running row is
-    cancelled first; its job has the song.
+    A row nothing is processing has its song deleted like any library delete,
+    so the song on the TV or in the queue stays; the delete drops its rows. A
+    running row is cancelled instead; its job has the song.
     """
     if not is_admin():
         return jsonify({"success": False, "error": _("Admin only")}), 403
@@ -131,9 +131,10 @@ def remove_item(item_id):
     if song is None:
         return jsonify({"success": k.pipeline_tracker.remove(item_id)})
     with song_held_for_change(k, song, deleting=True) as refusal:
-        if refusal:
-            return jsonify({"success": False, "error": refusal})
-        return jsonify({"success": k.pipeline_tracker.remove(item_id)})
+        error = refusal or delete_song(k, song)
+    if error:
+        return jsonify({"success": False, "error": error})
+    return jsonify({"success": True})
 
 
 @processing_bp.route("/processing/<item_id>/retry", methods=["POST"])
