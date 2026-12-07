@@ -59,6 +59,7 @@ from pikaraoke.lib.srt_slice_fit import (
     unheard_runs,
 )
 from pikaraoke.lib.word_edit import EDIT_LINE_MAX_CHARS, WordsCleaned, WordSheet
+from pikaraoke.routes.files import busy_text, library_song, song_change_refusal
 
 logger = logging.getLogger(__name__)
 
@@ -120,11 +121,6 @@ class Version:
     timed: str
     schema: str
     folder: str | None
-
-
-def library_song(k, song: object) -> str | None:
-    """``song`` when it is a path in the library, else None: the routes' guard on client input."""
-    return song if isinstance(song, str) and song in k.song_manager.songs else None
 
 
 def posted_song(k) -> str | None:
@@ -201,8 +197,17 @@ def _rejected_texts(reason: str | None) -> tuple[str, str]:
     return _("not checked"), _("Not checked on the last run.")
 
 
+def _source(status: SongStatus) -> tuple[str | None, bool]:
+    """The lyric source's origin and whether its words were edited, as the next Regenerate
+    will use them: a sheet on disk wins over the bundle, which is the last run's record."""
+    if status.sheet_kind is not None:
+        return SHEETS[status.sheet_kind].origin, is_edited_kind(status.sheet_kind)
+    return status.origin, status.edited
+
+
 def _source_name(status: SongStatus) -> str:
-    return qualified_name(_origin_name(status), origin=status.origin, edited=status.edited)
+    origin, edited = _source(status)
+    return qualified_name(_origin_name(status, origin), origin=origin, edited=edited)
 
 
 def _sheet_source_name(sheet: WordSheet) -> str:
@@ -211,8 +216,8 @@ def _sheet_source_name(sheet: WordSheet) -> str:
     return qualified_name(origin_names().get(origin, "—"), origin=origin, edited=sheet.edited)
 
 
-def _origin_name(status: SongStatus) -> str:
-    name = origin_names().get(status.origin)
+def _origin_name(status: SongStatus, origin: str | None) -> str:
+    name = origin_names().get(origin)
     if name:
         return name
     if status.category == "no_lyrics":
@@ -505,14 +510,20 @@ def song_info():
     if not is_admin():
         flash(_("You don't have permission to view song info"), "is-danger")
         return redirect(url_for("files.browse"))
-    song = library_song(k, request.args.get("song"))
+    requested = request.args.get("song", "")
+    song = library_song(k, requested)
     if song is None:
-        abort(400)
+        # Back to a deleted song's page, or a link to no library song: Browse says so.
+        flash(_("Song file not found: %s") % requested, "is-danger")
+        return redirect(url_for("files.browse"))
 
     tools = k.library_tools
     status = tools.status(song)
     video = tools.is_video(song)
     history = _versions(tools.history(song)) if video else []
+    genius_row = _source(status)[0] == "genius"
+    # Built from the path's bytes, as Processing's links are; library_song reads them back.
+    raw = song.encode("utf-8", "surrogateescape")
     return render_template(
         "song_info.html",
         site_title=get_site_name(),
@@ -523,7 +534,8 @@ def song_info():
         duration=_mmss(status.media_duration_s) if status.media_duration_s else None,
         video=video,
         tiles=_tiles(status),
-        source=_("Genius lyrics") if status.origin == "genius" else _source_name(status),
+        source=_("Genius lyrics") if genius_row else _source_name(status),
+        genius_row=genius_row,
         lrclib_pick=_lrclib_pick(status),
         lrclib_check=_download_check_note(status),
         lrclib_row=status.lrclib_state != "n/a" or status.origin in LRC_ORIGINS,
@@ -533,6 +545,12 @@ def song_info():
         can_regenerate=video and tools.can_regenerate(song),
         can_edit_words=video and tools.can_edit_words(song),
         busy=video and tools.is_busy(song),
+        rename_refusal=song_change_refusal(k, song),
+        delete_refusal=song_change_refusal(k, song, deleting=True),
+        busy_refusal=busy_text(),
+        raw_name=k.song_manager.filename_from_path(song, tidy=False),
+        rename_url=url_for("batch_song_renamer.rename_song"),
+        delete_url=url_for("files.delete_file", song=raw, referrer=url_for("files.browse")),
     )
 
 

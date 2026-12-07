@@ -5,6 +5,7 @@ library with real bundles and a real ``LibraryTools``; only the processing
 manager is a mock, so a queued job is whatever ``enqueue_regen`` was handed.
 """
 
+import html as htmllib
 import json
 import os
 import re
@@ -65,6 +66,8 @@ _STUB_ENDPOINTS = (
     "files.browse",
     "info.info",
     "processing.processing",
+    "files.delete_file",
+    "batch_song_renamer.rename_song",
 )
 
 GENIUS = {"id": 7, "title": "Defying Gravity", "artist": "Kristin Chenoweth"}
@@ -183,6 +186,9 @@ class Env:
         song_manager.filename_from_path = SongManager.filename_from_path
         self.k = MagicMock()
         self.k.song_manager = song_manager
+        # The Song file row asks whether a rename or delete is refused; an unset mock says yes.
+        self.k.queue_manager.is_song_in_queue.return_value = False
+        self.k.playback_controller.now_playing_filename = None
         self.processing.is_blocked.return_value = False
         self.downloads = MagicMock()
         self.downloads.pending_downloads = []
@@ -281,13 +287,21 @@ class TestSongInfoAccess:
         assert response.status_code == 302
         assert response.headers["Location"].endswith("/__stub/files.browse")
 
-    def test_a_path_outside_the_library_is_rejected(self, env):
+    def test_a_path_outside_the_library_goes_to_browse_and_says_so(self, env):
+        """Back from a renamed or deleted song's page lands here too."""
         env.add_song("A---aaaaaaaaaaa.mp4", poor_genius_bundle())
         outside = env.folder / "elsewhere.mp4"
         outside.write_bytes(b"")
 
-        assert env.page(str(outside)).status_code == 400
-        assert env.client.get("/song_info").status_code == 400
+        for response in (env.page(str(outside)), env.client.get("/song_info")):
+            assert response.status_code == 302
+            assert response.headers["Location"].endswith("/__stub/files.browse")
+        with env.client.session_transaction() as session:
+            flashes = session["_flashes"]
+        assert flashes == [
+            ("is-danger", f"Song file not found: {outside}"),
+            ("is-danger", "Song file not found: "),
+        ]
 
 
 class TestSongInfoPage:
@@ -472,6 +486,27 @@ class TestSongInfoPage:
         assert "from the YouTube caption" not in html
         assert "Genius or custom lyrics only" in html  # the cue route never uses LRCLIB
         assert "https://genius.com" not in html
+
+    def test_a_movie_sheet_on_disk_names_the_source_over_the_bundles_genius_pick(self, env):
+        """Repair wrote a movie sheet and the run has not rewritten the bundle yet."""
+        song = env.add_song("A---aaaaaaaaaaa.mp4", poor_genius_bundle())
+        write_sheet(env.folder, "A---aaaaaaaaaaa", suffix=".custom.srt")
+
+        html = text(env.page(song))
+
+        tiles = html.split('class="tabs is-fullwidth si-tabs"')[0].split("</style>")[-1]
+        assert "Movie subtitles" in tiles
+        picks = html.split('id="tab-picks"')[1].split('id="tab-alignment"')[0]
+        assert '<span class="si-val">Movie subtitles</span>' in picks
+        assert "https://genius.com" not in picks  # no Genius row for lyrics Genius no longer picks
+
+    def test_an_edited_movie_sheet_on_disk_reads_edited_on_the_tile(self, env):
+        song = env.add_song("A---aaaaaaaaaaa.mp4", poor_genius_bundle())
+        write_sheet(env.folder, "A---aaaaaaaaaaa", suffix=".movie-edited.srt")
+
+        tiles = text(env.page(song)).split('class="tabs is-fullwidth si-tabs"')[0]
+
+        assert "Movie subtitles (edited)" in tiles
 
     def lrclib_timed(self, env, origin: str = "lrclib_srt", **lyrics) -> str:
         """A song timed on the cue route by an LRCLIB match, whose header the .lrc on disk keeps."""
@@ -695,6 +730,124 @@ class TestSongInfoPage:
 
         assert 'id="regenerate" class="button si-btn">' in html
         assert "regen waiting or running" not in html
+
+
+class TestSongInfoFileRow:
+    """Rename and Delete sit on every song's page, each behind a dialog."""
+
+    @staticmethod
+    def button(html: str, button_id: str) -> str:
+        return re.search(rf'<button[^>]*id="{button_id}"[^>]*>', html).group(0)
+
+    @pytest.mark.parametrize("name", ["A---aaaaaaaaaaa.mp4", "Plain Song.mp4"])
+    def test_every_song_gets_both_buttons_enabled(self, env, name):
+        html = text(env.page(env.add_song(name, poor_genius_bundle())))
+
+        assert "Song file" in html
+        assert "disabled" not in self.button(html, "rename-open")
+        assert "disabled" not in self.button(html, "delete-open")
+        assert "so it can&#39;t be renamed" not in html
+
+    def test_a_non_video_song_gets_the_row_without_the_lyric_buttons(self, env):
+        song = env.add_song("Plain Song.mp3")
+
+        html = text(env.page(song))
+
+        assert "Lyrics tools work on video songs only." in html
+        assert 'id="rename-open"' in html and 'id="repair"' not in html
+
+    @pytest.mark.parametrize(
+        "reason, line",
+        [
+            ("playing", "This song is playing now"),
+            ("queued", "This song is in the queue"),
+            ("processing", "This song is processing, so"),
+        ],
+    )
+    def test_a_refused_song_has_both_buttons_disabled_and_says_why(self, env, reason, line):
+        song = env.add_song("A---aaaaaaaaaaa.mp4", poor_genius_bundle())
+        if reason == "playing":
+            env.k.playback_controller.now_playing_filename = song
+        elif reason == "queued":
+            env.k.queue_manager.is_song_in_queue.return_value = True
+        else:
+            env.processing.pending_jobs = [song]
+
+        html = text(env.page(song))
+
+        assert "disabled" in self.button(html, "rename-open")
+        assert "disabled" in self.button(html, "delete-open")
+        assert line in html
+
+    def test_a_song_waiting_for_a_pick_can_be_deleted_but_not_renamed(self, env, monkeypatch):
+        song = env.add_song("A---aaaaaaaaaaa.mp4", poor_genius_bundle())
+        monkeypatch.setattr(env.k.library_tools, "is_waiting_for_pick", lambda path: path == song)
+
+        html = text(env.page(song))
+
+        assert "disabled" in self.button(html, "rename-open")
+        assert "disabled" not in self.button(html, "delete-open")
+        assert "This song is waiting for a lyrics pick, so it can&#39;t be renamed<" in html
+
+    def test_a_queued_regeneration_refuses_rename_and_delete_on_the_page(self, env):
+        """The server refuses them from then on; the page says so without a reload."""
+        html = text(env.page(env.add_song("A---aaaaaaaaaaa.mp4", poor_genius_bundle())))
+        done = html.split("$('#regenerate').on('click'")[1].split(".fail(")[0]
+
+        assert "$('#rename-open, #delete-open').prop('disabled', true);" in done
+        assert "$('#file-refusal').text(" in done and "This song is processing, so" in done
+
+    @pytest.mark.parametrize("reason", ["playing", "queued"])
+    def test_a_queued_regeneration_keeps_a_playing_or_queued_reason(self, env, reason):
+        """The server checks those before processing, so the line keeps saying them."""
+        song = env.add_song("A---aaaaaaaaaaa.mp4", poor_genius_bundle())
+        if reason == "playing":
+            env.k.playback_controller.now_playing_filename = song
+        else:
+            env.k.queue_manager.is_song_in_queue.return_value = True
+        html = text(env.page(song))
+        done = html.split("$('#regenerate').on('click'")[1].split(".fail(")[0]
+
+        assert "$('#rename-open, #delete-open').prop('disabled', true);" in done
+        assert "$('#file-refusal')" not in done
+
+    def test_the_rename_box_holds_the_name_without_the_id(self, env):
+        song = env.add_song("Mulan - I'll Make a Man---aaaaaaaaaaa.mp4", caption_bundle())
+
+        html = text(env.page(song))
+
+        box = re.search(r'<textarea id="new-name"[^>]*rows="3">(.*?)</textarea>', html).group(1)
+        assert htmllib.unescape(box) == "Mulan - I'll Make a Man"
+        assert "The YouTube ID and the file type stay on the end." in html
+
+    def test_a_song_without_an_id_says_only_the_file_type_stays(self, env):
+        html = text(env.page(env.add_song("Plain Song.mp4", poor_genius_bundle())))
+
+        assert "The file type stays on the end." in html
+        assert "The YouTube ID" not in html
+
+    def test_the_delete_link_carries_the_song_and_a_browse_referrer(self, env):
+        song = env.add_song("Rock & Roll #1 100% Café---aaaaaaaaaaa.mp4", caption_bundle())
+
+        html = text(env.page(song))
+
+        href = htmllib.unescape(
+            re.search(r'<a class="button is-danger si-btn" href="([^"]+)"', html).group(1)
+        )
+        parts = urlsplit(href)
+        query = parse_qs(parts.query)
+        assert parts.path == "/__stub/files.delete_file"
+        assert query["song"] == [song]
+        assert query["referrer"] == ["/__stub/files.browse"]
+
+    def test_the_script_posts_the_rename_and_follows_the_info_url(self, env):
+        song = env.add_song("A---aaaaaaaaaaa.mp4", caption_bundle())
+
+        html = text(env.page(song))
+
+        assert '"/__stub/batch_song_renamer.rename_song"' in html
+        assert "window.location.replace(data.info_url)" in html and "data.message" in html
+        assert "Could not rename the song." in html
 
 
 class TestSongInfoHistory:

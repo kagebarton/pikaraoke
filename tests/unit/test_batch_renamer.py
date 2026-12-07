@@ -5,6 +5,7 @@ import os
 import re
 from contextlib import contextmanager
 from unittest.mock import MagicMock, patch
+from urllib.parse import parse_qs, urlsplit
 
 import pytest
 import werkzeug
@@ -34,6 +35,7 @@ _STUB_ENDPOINTS = (
     "files.browse",
     "info.info",
     "processing.processing",
+    "song_info.song_info",
 )
 
 
@@ -101,6 +103,7 @@ def test_a_guest_cannot_rename_a_song(mock_get, _admin, client):
 def _admin_karaoke():
     k = MagicMock()
     k.queue_manager.is_song_in_queue.return_value = False
+    k.playback_controller.now_playing_filename = None
     k.song_manager.filename_from_path = SongManager.filename_from_path
     k.library_tools.is_busy.return_value = False
     k.library_tools.is_waiting_for_pick.return_value = False
@@ -126,7 +129,21 @@ def test_rename_returns_the_path_the_manager_made(mock_get, _admin, client):
         "success": True,
         "new_file_name": "/songs/Musicals/Better---abc123def45.mp4",
         "name": "Better",
+        "info_url": "/__stub/song_info.song_info?song=/songs/Musicals/Better---abc123def45.mp4",
     }
+
+
+@patch("pikaraoke.routes.batch_song_renamer.is_admin", return_value=True)
+@patch("pikaraoke.routes.batch_song_renamer.get_karaoke_instance")
+def test_the_info_url_survives_a_name_with_url_characters(mock_get, _admin, client):
+    mock_get.return_value = k = _admin_karaoke()
+    new_path = "/songs/Rock & Roll #1 100% Caf\u00e9---abc123def45.mp4"
+    k.song_manager.rename.return_value = new_path
+
+    result = _rename(client, "Rock & Roll #1 100% Caf\u00e9")
+
+    query = parse_qs(urlsplit(result["info_url"]).query)
+    assert query["song"] == [new_path]
 
 
 @patch("pikaraoke.routes.batch_song_renamer.is_admin", return_value=True)
@@ -230,19 +247,27 @@ def test_keeping_the_current_name_is_accepted_without_a_rename(mock_get, _admin,
     result = _rename(client, "Artist - Song")
 
     k.song_manager.rename.assert_not_called()
-    assert result == {"success": True, "new_file_name": SONG, "name": "Artist - Song"}
+    assert (result["success"], result["new_file_name"], result["name"]) == (
+        True,
+        SONG,
+        "Artist - Song",
+    )
 
 
+@pytest.mark.parametrize("blank", ["", "   "])
 @patch("pikaraoke.routes.batch_song_renamer.is_admin", return_value=True)
 @patch("pikaraoke.routes.batch_song_renamer.get_karaoke_instance")
-def test_rename_to_a_blank_name_says_it_is_empty(mock_get, _admin, client):
+def test_rename_to_a_blank_name_says_it_is_empty(mock_get, _admin, client, blank):
+    """The manager gets the blank name without the ID, so it refuses rather than
+    naming the file after its ID."""
     mock_get.return_value = k = _admin_karaoke()
     k.song_manager.rename.side_effect = ValueError("blank")
 
-    result = _rename(client, "")
+    result = _rename(client, blank)
 
     assert result["success"] is False
-    assert "can't be empty" in result["message"]
+    assert result["message"].startswith("The new name can't be empty")
+    k.song_manager.rename.assert_called_once_with(SONG, "")
 
 
 @patch("pikaraoke.routes.batch_song_renamer.is_admin", return_value=True)
@@ -276,6 +301,29 @@ def test_rename_refuses_a_song_still_processing(mock_get, _admin, client, reason
 
     assert result["success"] is False
     assert SONG in result["message"]
+    k.song_manager.rename.assert_not_called()
+
+
+@pytest.mark.parametrize("reason", ["playing", "queued"])
+@patch("pikaraoke.routes.batch_song_renamer._", new=lambda text: text)
+@patch("pikaraoke.routes.files._", new=lambda text: text)
+@patch("pikaraoke.routes.batch_song_renamer.is_admin", return_value=True)
+@patch("pikaraoke.routes.batch_song_renamer.get_karaoke_instance")
+def test_rename_refuses_a_song_that_is_playing_or_queued(mock_get, _admin, client, reason):
+    mock_get.return_value = k = _admin_karaoke()
+    if reason == "playing":
+        k.playback_controller.now_playing_filename = SONG
+    else:
+        k.queue_manager.is_song_in_queue.return_value = True
+
+    result = _rename(client, "Better")
+
+    assert result["success"] is False
+    assert result["message"].endswith(": " + SONG)
+    assert ("playing now" in result["message"], "in the queue" in result["message"]) == (
+        reason == "playing",
+        reason == "queued",
+    )
     k.song_manager.rename.assert_not_called()
 
 

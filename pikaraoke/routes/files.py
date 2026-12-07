@@ -1,12 +1,12 @@
-"""File management routes for browsing, editing, and deleting songs."""
+"""File management routes for browsing and deleting songs."""
 
 from __future__ import annotations
 
 import logging
-import os
 import string
 from collections.abc import Iterator
 from contextlib import contextmanager
+from urllib.parse import unquote
 
 import flask_babel
 from flask import flash, make_response, redirect, render_template, request, url_for
@@ -14,7 +14,6 @@ from flask_smorest import Blueprint
 from marshmallow import Schema, fields
 
 from pikaraoke.lib.current_app import get_karaoke_instance, get_site_name, is_admin
-from pikaraoke.lib.metadata_parser import youtube_id_suffix
 from pikaraoke.lib.song_list import browse_key, browse_letter
 from pikaraoke.lib.song_manager import split_title
 
@@ -29,60 +28,68 @@ class SongReferrerQuery(Schema):
     referrer = fields.String(metadata={"description": "URL to redirect back to"})
 
 
-class EditFileForm(Schema):
-    new_file_name = fields.String(
-        required=True, metadata={"description": "New filename (without extension)"}
-    )
-    old_file_name = fields.String(
-        required=True, metadata={"description": "Current full path of the song file"}
-    )
-    referrer = fields.String(metadata={"description": "URL to redirect back to after editing"})
+def library_song(k, song: object) -> str | None:
+    """``song`` when it is a path in the library, else None: the routes' guard on client input.
 
-
-def song_busy_message(k, song_path: str) -> str | None:
-    """Why a song can't be renamed or deleted right now, or None.
-
-    A song being processed, queued for processing, or waiting for a lyrics pick
-    has files a running job is about to write; the admin cancels first.
+    Flask hands a query byte that isn't UTF-8 over as a literal ``%E9``, so a name no library
+    path spells that way is read again as the bytes it names (the links are built from bytes).
     """
-    tools = k.library_tools
-    if tools.is_busy(song_path) or tools.is_waiting_for_pick(song_path):
-        return _busy_text(song_path)
+    if not isinstance(song, str):
+        return None
+    if song in k.song_manager.songs:
+        return song
+    raw = unquote(song, errors="surrogateescape")
+    return raw if raw in k.song_manager.songs else None
+
+
+def song_change_refusal(k, song_path: str, deleting: bool = False) -> str | None:
+    """Why a song can't be renamed (or, ``deleting``, deleted) right now, as a sentence
+    without the path, or None.
+
+    The song on the TV has left the queue, so playing is checked first. A song being
+    processed or queued for processing has files a running job is about to write; the admin
+    cancels first. A song waiting for a lyrics pick can be deleted (its pick goes with it,
+    on ``song_deleted``) but not renamed: the pick would stay under the old name.
+    """
+    if k.playback_controller.now_playing_filename == song_path:
+        # MSG: Message shown after trying to rename or delete the song that is playing.
+        return _("This song is playing now, so it can't be renamed or deleted")
+    if k.queue_manager.is_song_in_queue(song_path):
+        # MSG: Message shown after trying to rename or delete a song that is in the queue.
+        return _("This song is in the queue, so it can't be renamed or deleted")
+    if k.library_tools.is_busy(song_path):
+        return busy_text()
+    if not deleting and k.library_tools.is_waiting_for_pick(song_path):
+        # MSG: Message shown after trying to rename a song that is waiting for a lyrics pick.
+        return _("This song is waiting for a lyrics pick, so it can't be renamed")
     return None
 
 
-def _busy_text(song_path: str) -> str:
+def busy_text() -> str:
+    """The refusal for a song a job has, for pages that learn of the job after they load."""
     # MSG: Message shown after trying to rename or delete a song that is still processing.
-    return (
-        _("Error: Can't change this song while it is processing or waiting for a lyrics pick")
-        + ": "
-        + song_path
-    )
-
-
-def _in_use_text(song_path: str) -> str:
-    # MSG: Error when a rename, delete or loudness measurement has the song's files.
-    return _("This song's files are in use right now. Try again in a moment.") + ": " + song_path
+    return _("This song is processing, so it can't be renamed or deleted")
 
 
 @contextmanager
-def song_held_for_change(k, song_path: str) -> Iterator[str | None]:
+def song_held_for_change(k, song_path: str, deleting: bool = False) -> Iterator[str | None]:
     """Hold a song's files while a rename or delete runs; yields why it can't, or None.
 
     The hold refuses a song a job has and keeps the loudness sweep and any job
     off the files until the change is done (``ProcessingManager.hold``).
     """
-    tools = k.library_tools
-    if tools.is_waiting_for_pick(song_path):
-        yield _busy_text(song_path)
+    if refusal := song_change_refusal(k, song_path, deleting):
+        yield refusal + ": " + song_path
         return
     with k.processing_manager.hold(song_path) as held:
         if held:
             yield None
-        elif tools.is_busy(song_path):
-            yield _busy_text(song_path)
+        elif k.library_tools.is_busy(song_path):
+            yield busy_text() + ": " + song_path
         else:  # the loudness sweep, or another rename or delete, has it
-            yield _in_use_text(song_path)
+            # MSG: Message shown when another task has a song's files. Followed by the song path
+            in_use = _("This song's files are in use right now; try again in a moment")
+            yield in_use + ": " + song_path
 
 
 # The strip's entries in order: "#" takes digits and other scripts (see browse_letter).
@@ -177,7 +184,6 @@ def browse():
                 for entry in BROWSE_LETTERS
             ],
             songs=listed,
-            current_url=url_for("files.browse", by=by, letter=letter_param),
         )
     )
     response.set_cookie("browse_by", by, max_age=BROWSE_COOKIE_AGE, path="/")
@@ -191,126 +197,41 @@ def browse():
 def delete_file(query):
     """Delete a song file."""
     k = get_karaoke_instance()
-    song_path = query["song"]
-    referrer = query.get("referrer") or url_for("files.browse")
+    requested = query["song"]
+    referrer = _local_url(query.get("referrer"))
     if not is_admin():
         flash(_("You don't have permission to delete songs"), "is-danger")
         return redirect(referrer)
-    if k.queue_manager.is_song_in_queue(song_path):
-        flash(
-            # MSG: Message shown after trying to delete a song that is in the queue.
-            _("Error: Can't delete this song because it is in the current queue")
-            + ": "
-            + song_path,
-            "is-danger",
-        )
-    else:
-        with song_held_for_change(k, song_path) as busy:
-            if busy:
-                flash(busy, "is-danger")
-            else:
-                _delete_song(k, song_path)
-    return redirect(referrer)
-
-
-def _delete_song(k, song_path: str) -> None:
-    try:
-        k.song_manager.delete(song_path)
-    except OSError as e:
-        logging.error(f"Error deleting file: {e}")
-        # MSG: Message shown when a song could not be deleted. Followed by the path and the reason
-        flash(_("Error deleting file: '%s', %s") % (song_path, e), "is-danger")
+    song_path = library_song(k, requested)
+    if song_path is None:
+        flash(_("Song file not found: %s") % requested, "is-danger")
+        return redirect(referrer)
+    with song_held_for_change(k, song_path, deleting=True) as refusal:
+        error = refusal or delete_song(k, song_path)
+    if error:
+        flash(error, "is-danger")
     else:
         # MSG: Message shown after deleting a song. Followed by the song path
         flash(
             _("Song deleted: %s") % k.song_manager.filename_from_path(song_path),
             "is-warning",
         )
-
-
-@files_bp.route("/files/edit", methods=["GET"])
-@files_bp.arguments(SongReferrerQuery, location="query")
-def edit_file(query):
-    """Show the song rename page."""
-    k = get_karaoke_instance()
-    site_name = get_site_name()
-    song_path = query["song"]
-    referrer = query.get("referrer") or url_for("files.browse")
-    if not is_admin():
-        flash(_("You don't have permission to edit songs"), "is-danger")
-        return redirect(referrer)
-    if k.queue_manager.is_song_in_queue(song_path):
-        # MSG: Message shown after trying to edit a song that is in the queue.
-        flash(
-            _("Error: Can't edit this song because it is in the current queue: ") + song_path,
-            "is-danger",
-        )
-        return redirect(referrer)
-    if busy := song_busy_message(k, song_path):
-        flash(busy, "is-danger")
-        return redirect(referrer)
-    raw_stem = k.song_manager.filename_from_path(song_path, tidy=False)
-    return render_template(
-        "edit.html",
-        site_title=site_name,
-        title="Song File Edit",
-        song=song_path,
-        raw_stem=raw_stem,
-        referrer=referrer,
-    )
-
-
-@files_bp.route("/files/edit", methods=["POST"])
-@files_bp.arguments(EditFileForm, location="form")
-def rename_file(form):
-    """Process a song rename."""
-    k = get_karaoke_instance()
-    referrer = form.get("referrer") or url_for("files.browse")
-    new_name = form["new_file_name"]
-    old_name = form["old_file_name"]
-    if not is_admin():
-        flash(_("You don't have permission to edit songs"), "is-danger")
-        return redirect(referrer)
-    yt_suffix = youtube_id_suffix(old_name)
-    new_name_full = new_name + yt_suffix
-    if k.queue_manager.is_song_in_queue(old_name):
-        # check one more time just in case someone added it during editing
-        # MSG: Message shown after trying to edit a song that is in the queue.
-        flash(
-            _("Error: Can't edit this song because it is in the current queue: ") + old_name,
-            "is-danger",
-        )
-    else:
-        with song_held_for_change(k, old_name) as busy:
-            if busy:
-                flash(busy, "is-danger")
-            else:
-                _rename_song(k, old_name, new_name_full)
     return redirect(referrer)
 
 
-def _rename_song(k, old_name: str, new_name_full: str) -> None:
+def _local_url(referrer: str | None) -> str:
+    """``referrer`` when it is a path in this app, else Browse: never a redirect off the site."""
+    if referrer and referrer.startswith("/") and not referrer.startswith(("//", "/\\")):
+        return referrer
+    return url_for("files.browse")
+
+
+def delete_song(k, song_path: str) -> str | None:
+    """Delete a song the caller holds (``song_held_for_change``); returns why it failed, or None."""
     try:
-        k.song_manager.rename(old_name, new_name_full)
-    except ValueError:
-        # MSG: Message shown after trying to rename a song to a blank name.
-        flash(_("Error: The new name can't be empty"), "is-danger")
-    except FileExistsError:
-        flash(
-            # MSG: Message shown after trying to rename a file to a name that already exists.
-            _("Error renaming file: '%s' to '%s', Filename already exists")
-            % (old_name, new_name_full + os.path.splitext(old_name)[1]),
-            "is-danger",
-        )
+        k.song_manager.delete(song_path)
     except OSError as e:
-        logging.error(f"Error renaming file: {e}")
-        flash(
-            _("Error renaming file: '%s' to '%s', %s") % (old_name, new_name_full, e),
-            "is-danger",
-        )
-    else:
-        flash(
-            # MSG: Message shown after renaming a file.
-            _("Renamed file: %s to %s") % (old_name, new_name_full),
-            "is-warning",
-        )
+        logging.error(f"Error deleting file: {e}")
+        # MSG: Message shown when a song could not be deleted. Followed by the path and the reason
+        return _("Error deleting file: '%s', %s") % (song_path, e)
+    return None

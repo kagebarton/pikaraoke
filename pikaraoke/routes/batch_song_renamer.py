@@ -194,14 +194,6 @@ def rename_song(form):
     new_name = form["new_name"].strip()
     old_name = form["old_name"]
 
-    if k.queue_manager.is_song_in_queue(old_name):
-        # MSG: Message shown after trying to edit a song that is in the queue.
-        return jsonify(
-            _error_response(
-                _("Error: Can't edit this song because it is in the current queue: ") + old_name
-            )
-        )
-
     with song_held_for_change(k, old_name) as busy:
         if busy:
             return jsonify(_error_response(busy))
@@ -211,10 +203,11 @@ def rename_song(form):
 def _rename(k, old_name: str, new_name: str):
     """Rename one song, both steps for a change of case only; the JSON reply.
 
-    The song's YouTube ID stays on the name: the page suggests names without it.
+    The song's YouTube ID stays on the name: the page suggests names without it. A blank
+    name gets no ID, so the manager refuses it rather than naming the file after its ID.
     """
     suffix = youtube_id_suffix(old_name)
-    if suffix and not new_name.endswith(suffix):
+    if suffix and new_name and not new_name.endswith(suffix):
         new_name += suffix
     file_extension = os.path.splitext(old_name)[1]
     old_filename = k.song_manager.filename_from_path(old_name, remove_youtube_id=False)
@@ -238,7 +231,7 @@ def _rename(k, old_name: str, new_name: str):
             new_path = k.song_manager.rename(old_name, new_name)
     except ValueError:
         # MSG: Message shown after trying to rename a song to a blank name.
-        return jsonify(_error_response(_("Error: The new name can't be empty")))
+        return jsonify(_error_response(_("The new name can't be empty")))
     except FileExistsError:
         # MSG: Message shown after trying to rename a file to a name that already exists.
         return jsonify(
@@ -263,5 +256,8 @@ def _renamed(k, path: str):
             "success": True,
             "new_file_name": path,
             "name": k.song_manager.filename_from_path(path, tidy=False),
+            "info_url": url_for(
+                "song_info.song_info", song=path.encode("utf-8", "surrogateescape")
+            ),
         }
     )

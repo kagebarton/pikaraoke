@@ -27,7 +27,7 @@ from pikaraoke.lib.queue_hold import QueueHold
 from pikaraoke.lib.queue_manager import QueueManager
 from pikaraoke.lib.song_manager import SongManager
 from pikaraoke.routes.admin import admin_bp
-from pikaraoke.routes.files import files_bp
+from pikaraoke.routes.files import files_bp, library_song
 
 SONGS = [
     "/songs/Artist - Song One---abc123def45.mp4",
@@ -423,7 +423,7 @@ def test_a_needs_fix_row_has_no_queue_link_and_the_others_do(browse):
     page = browse(**_states_library(), admin=True, query="?letter=s")
 
     [row] = page.find_all(cls="sr-row")
-    assert not row.find_all("a")
+    assert not row.find_all(cls="add-song-link")
     assert row.find_all(cls="is-fix")
 
     page = browse(**_states_library(), admin=True, query="?letter=h")
@@ -463,15 +463,12 @@ def test_a_guest_has_no_gear_menu_or_info(browse):
     assert "Song info" not in page.html
 
 
-def test_an_admin_has_a_gear_per_row_and_one_menu(browse):
+def test_an_admin_has_a_gear_per_row_and_no_menu(browse):
     page = browse(LIBRARY, admin=True)
 
     assert len(page.find_all(cls="sr-gear")) == len(page.rows) == 4
-    [menu] = page.find_all(id="browse-options")
-    [edit] = menu.find_all(id="browse-options-edit")
-    [info] = menu.find_all(id="browse-options-info")
-    assert (edit.text, info.text) == ("Edit song", "Song info")
-    assert "no-spa" in info.classes
+    assert not page.find_all(id="browse-options")
+    assert "Edit song" not in page.html
 
 
 def test_an_admins_browse_has_no_link_to_the_renamer(browse):
@@ -481,20 +478,13 @@ def test_an_admins_browse_has_no_link_to_the_renamer(browse):
     assert "Edit all songs" not in page.html and "batch-song-renamer" not in page.html
 
 
-def test_the_gear_carries_the_song_and_the_row_text_for_the_menu(browse):
+def test_the_gear_is_a_link_straight_to_the_songs_info_page(browse):
     page = browse(LIBRARY, admin=True, query="?letter=b")
 
-    [gear] = [g for g in page.find_all(cls="sr-gear") if "Bee" in g.attrs["data-title"]]
-    assert gear.attrs["data-title"] == "Bee Gees · Stayin' Alive"
-    assert gear.attrs["data-song"] == quote(LIBRARY[2], safe="/")
-    assert gear.attrs["aria-label"] == "Options"
-
-
-def test_the_menus_edit_link_returns_to_this_mode_and_letter(browse):
-    html = browse(LIBRARY, admin=True, query="?by=song&letter=b").html
-
-    assert '"/files/edit"' in html
-    assert f'"{quote("/browse?by=song&letter=b")}"' in html
+    href = f"/__stub/song_info.song_info?song={quote(LIBRARY[2], safe='/')}"
+    [gear] = [g for g in page.find_all(cls="sr-gear") if g.attrs["href"] == href]
+    assert gear.tag == "a" and "no-spa" in gear.classes
+    assert gear.attrs["aria-label"] == "Song info"
 
 
 # --- Edges --------------------------------------------------------------------------------------
@@ -524,37 +514,6 @@ def test_no_letter_cookie_is_set_when_there_are_no_songs(client, browse):
     assert client.get_cookie("browse_letter") is None
 
 
-@patch("pikaraoke.routes.files.is_admin", return_value=True)
-@patch("pikaraoke.routes.files.get_site_name", return_value="PiKaraoke")
-@patch("pikaraoke.routes.files.get_karaoke_instance")
-def test_edit_page_links_to_the_song_info(mock_get, _site, _admin, client):
-    k = _mock_karaoke(SONGS)
-    k.queue_manager.is_song_in_queue.return_value = False
-    mock_get.return_value = k
-
-    resp = client.get("/files/edit", query_string={"song": SONGS[0]})
-
-    assert resp.status_code == 200
-    body = resp.get_data(as_text=True)
-    assert "/__stub/song_info.song_info?song=" in body
-    assert "Song info" in body
-
-
-@patch("pikaraoke.routes.files.is_admin", return_value=False)
-@patch("pikaraoke.routes.files.get_karaoke_instance")
-def test_a_guest_cannot_rename_a_song(mock_get, _admin, client):
-    k = _mock_karaoke(SONGS)
-    k.queue_manager.is_song_in_queue.return_value = False
-    mock_get.return_value = k
-
-    resp = client.post(
-        "/files/edit", data={"old_file_name": SONGS[0], "new_file_name": "Stolen Name"}
-    )
-
-    assert resp.status_code == 302
-    k.song_manager.rename.assert_not_called()
-
-
 def _flashes(client):
     with client.session_transaction() as sess:
         return [(category, message) for category, message in sess.get("_flashes", [])]
@@ -563,48 +522,8 @@ def _flashes(client):
 def _admin_karaoke():
     k = _mock_karaoke(SONGS)
     k.queue_manager.is_song_in_queue.return_value = False
+    k.playback_controller.now_playing_filename = None
     return k
-
-
-@patch("pikaraoke.routes.files.is_admin", return_value=True)
-@patch("pikaraoke.routes.files.get_karaoke_instance")
-def test_rename_passes_the_name_with_the_youtube_id_to_the_manager(mock_get, _admin, client):
-    mock_get.return_value = k = _admin_karaoke()
-
-    client.post("/files/edit", data={"old_file_name": SONGS[0], "new_file_name": "Better Name"})
-
-    k.song_manager.rename.assert_called_once_with(SONGS[0], "Better Name---abc123def45")
-    assert _flashes(client)[0][0] == "is-warning"
-
-
-@patch("pikaraoke.routes.files.is_admin", return_value=True)
-@patch("pikaraoke.routes.files.get_karaoke_instance")
-def test_rename_onto_a_taken_name_flashes_that_it_exists(mock_get, _admin, client):
-    mock_get.return_value = k = _admin_karaoke()
-    k.song_manager.rename.side_effect = FileExistsError("taken")
-
-    resp = client.post(
-        "/files/edit", data={"old_file_name": SONGS[0], "new_file_name": "Taken Name"}
-    )
-
-    assert resp.status_code == 302
-    ((category, message),) = _flashes(client)
-    assert category == "is-danger"
-    assert "Filename already exists" in message
-    assert "Taken Name---abc123def45.mp4" in message
-
-
-@patch("pikaraoke.routes.files.is_admin", return_value=True)
-@patch("pikaraoke.routes.files.get_karaoke_instance")
-def test_rename_to_a_blank_name_flashes_that_it_is_empty(mock_get, _admin, client):
-    mock_get.return_value = k = _admin_karaoke()
-    k.song_manager.rename.side_effect = ValueError("blank")
-
-    client.post("/files/edit", data={"old_file_name": SONGS[0], "new_file_name": ""})
-
-    ((category, message),) = _flashes(client)
-    assert category == "is-danger"
-    assert "can't be empty" in message
 
 
 @patch("pikaraoke.routes.files.is_admin", return_value=True)
@@ -618,11 +537,6 @@ def test_delete_that_fails_flashes_an_error_not_success(mock_get, _admin, client
     ((category, message),) = _flashes(client)
     assert category == "is-danger"
     assert "disk full" in message
-
-
-BUSY_REASONS = ["is_busy", "is_waiting_for_pick"]
-# A rename or delete also needs the song's hold (the loudness sweep may have it).
-CHANGE_BUSY_REASONS = [*BUSY_REASONS, "held"]
 
 
 @contextmanager
@@ -640,7 +554,8 @@ def _busy_karaoke(reason):
     return k
 
 
-@pytest.mark.parametrize("reason", CHANGE_BUSY_REASONS)
+# A delete also needs the song's hold (the loudness sweep may have it).
+@pytest.mark.parametrize("reason", ["is_busy", "held"])
 @patch("pikaraoke.routes.files.is_admin", return_value=True)
 @patch("pikaraoke.routes.files.get_karaoke_instance")
 def test_delete_refuses_a_song_still_processing(mock_get, _admin, client, reason):
@@ -666,33 +581,35 @@ def test_a_refused_hold_says_why(mock_get, _admin, client, reason):
 
     ((_category, message),) = _flashes(client)
     assert ("processing" in message, "in use" in message) == (reason == "is_busy", reason == "held")
+    assert message.endswith(": " + SONGS[0]) and ".:" not in message
 
 
-@pytest.mark.parametrize("reason", BUSY_REASONS)
-@patch("pikaraoke.routes.files.is_admin", return_value=True)
-@patch("pikaraoke.routes.files.get_site_name", return_value="PiKaraoke")
-@patch("pikaraoke.routes.files.get_karaoke_instance")
-def test_edit_page_refuses_a_song_still_processing(mock_get, _site, _admin, client, reason):
-    mock_get.return_value = _busy_karaoke(reason)
-
-    resp = client.get("/files/edit", query_string={"song": SONGS[0]})
-
-    assert resp.status_code == 302
-    assert _flashes(client)[0][0] == "is-danger"
+def _playing_or_queued_karaoke(reason):
+    k = _admin_karaoke()
+    if reason == "playing":
+        k.playback_controller.now_playing_filename = SONGS[0]
+    else:
+        k.queue_manager.is_song_in_queue.return_value = True
+    return k
 
 
-@pytest.mark.parametrize("reason", CHANGE_BUSY_REASONS)
+@pytest.mark.parametrize("reason", ["playing", "queued"])
+@patch("pikaraoke.routes.files._", new=lambda text: text)
 @patch("pikaraoke.routes.files.is_admin", return_value=True)
 @patch("pikaraoke.routes.files.get_karaoke_instance")
-def test_rename_refuses_a_song_still_processing(mock_get, _admin, client, reason):
-    mock_get.return_value = k = _busy_karaoke(reason)
+def test_delete_refuses_a_song_that_is_playing_or_queued(mock_get, _admin, client, reason):
+    mock_get.return_value = k = _playing_or_queued_karaoke(reason)
 
-    client.post("/files/edit", data={"old_file_name": SONGS[0], "new_file_name": "Better Name"})
+    client.get("/files/delete", query_string={"song": SONGS[0]})
 
-    k.song_manager.rename.assert_not_called()
+    k.song_manager.delete.assert_not_called()
     ((category, message),) = _flashes(client)
     assert category == "is-danger"
-    assert SONGS[0] in message
+    assert message.endswith(" deleted: " + SONGS[0])
+    assert ("playing now" in message, "in the queue" in message) == (
+        reason == "playing",
+        reason == "queued",
+    )
 
 
 @patch("pikaraoke.routes.files.is_admin", return_value=True)
@@ -703,3 +620,77 @@ def test_delete_acts_on_a_song_that_is_not_processing(mock_get, _admin, client):
     client.get("/files/delete", query_string={"song": SONGS[0]})
 
     k.song_manager.delete.assert_called_once_with(SONGS[0])
+
+
+@patch("pikaraoke.routes.files.is_admin", return_value=True)
+@patch("pikaraoke.routes.files.get_karaoke_instance")
+def test_delete_acts_on_a_song_waiting_for_a_lyrics_pick(mock_get, _admin, client):
+    """Its pick goes with it (``song_deleted``); only a rename leaves the pick behind."""
+    mock_get.return_value = k = _admin_karaoke()
+    k.library_tools.is_waiting_for_pick.return_value = True
+
+    client.get("/files/delete", query_string={"song": SONGS[0]})
+
+    k.song_manager.delete.assert_called_once_with(SONGS[0])
+
+
+@patch("pikaraoke.routes.files.is_admin", return_value=True)
+@patch("pikaraoke.routes.files.get_karaoke_instance")
+def test_delete_of_a_path_outside_the_library_says_not_found(mock_get, _admin, client):
+    """A link that names no library song deletes nothing and says so, rather than "Song deleted"."""
+    mock_get.return_value = k = _admin_karaoke()
+    missing = "/songs/Caf%E9---dQw4w9WgXcQ.mp4"
+
+    client.get("/files/delete", query_string={"song": missing})
+
+    k.song_manager.delete.assert_not_called()
+    ((category, message),) = _flashes(client)
+    assert category == "is-danger"
+    assert missing in message
+
+
+@patch("pikaraoke.routes.files.is_admin", return_value=True)
+@patch("pikaraoke.routes.files.get_karaoke_instance")
+def test_delete_reads_back_the_link_of_a_file_name_that_is_not_utf8(mock_get, _admin, client):
+    """The link is built from the path's bytes; Flask hands the route ``%E9`` for one of them."""
+    k = _admin_karaoke()
+    odd = "/songs/Caf\udce9---dQw4w9WgXcQ.mp4"
+    k.song_manager.songs = [*SONGS, odd]
+    mock_get.return_value = k
+
+    client.get("/files/delete?song=/songs/Caf%E9---dQw4w9WgXcQ.mp4")
+
+    k.song_manager.delete.assert_called_once_with(odd)
+
+
+@pytest.mark.parametrize(
+    "referrer, lands",
+    [
+        ("/processing", "/processing"),
+        (None, "/browse"),
+        ("https://evil.example/", "/browse"),
+        ("//evil.example/", "/browse"),
+        ("/\\evil.example/", "/browse"),
+    ],
+)
+@patch("pikaraoke.routes.files.is_admin", return_value=True)
+@patch("pikaraoke.routes.files.get_karaoke_instance")
+def test_delete_returns_only_to_a_page_of_this_app(mock_get, _admin, client, referrer, lands):
+    mock_get.return_value = _admin_karaoke()
+    query = {"song": SONGS[0]} | ({"referrer": referrer} if referrer else {})
+
+    response = client.get("/files/delete", query_string=query)
+
+    assert response.headers["Location"] == lands
+
+
+def test_library_song_reads_a_non_utf8_link_back_and_keeps_names_that_spell_it_out():
+    """A name that really contains ``%E9`` must not be taken for the byte it resembles."""
+    literal, odd = "/songs/100%E9.mp4", "/songs/Caf\udce9.mp4"
+    k = MagicMock()
+    k.song_manager.songs = [literal, odd]
+
+    assert library_song(k, "/songs/100%E9.mp4") == literal
+    assert library_song(k, "/songs/Caf%E9.mp4") == odd
+    assert library_song(k, "/songs/Caf%E8.mp4") is None
+    assert library_song(k, None) is None
