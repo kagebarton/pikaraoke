@@ -4636,7 +4636,8 @@ class TestPlaylistPage:
         html = text(env.client.get("/library/playlist"))
 
         # The check seeds `left` with the grouped videos and nothing else.
-        checked = html.split(".done(function (answer) {")[1].split("}).fail(")[0]
+        checked = html[html.index("function check()") :]
+        checked = checked.split(".done(function (answer) {")[1].split("}).fail(")[0]
         assert "$.each(groupedIds(), function (id) { state.left[id] = true; });" in checked
         assert checked.count("state.left") == 1
         # Grouped videos leave "New" but keep its status, so the button counts the ticked ones.
@@ -4652,10 +4653,7 @@ class TestPlaylistPage:
         assert "target: '_blank', rel: 'noopener noreferrer'" in html
         # newRow has no flag: grouped or not, the details are always drawn.
         assert "function newRow(video, strip)" in html and "withDetails" not in html
-        assert (
-            "main = el('div', 'sr-main').append(el('span', 'sr-title', video.title), videoDetails(video))"
-            in html
-        )
+        assert "el('span', 'sr-title', shown.title), videoDetails(shown)" in html
 
     def test_the_page_takes_the_v2_look_and_goes_back_to_the_regenerate_pill(self, env):
         html = text(env.client.get("/library/playlist"))
@@ -4666,7 +4664,7 @@ class TestPlaylistPage:
         assert "Processing</a>" not in html
         for gone in ("is-primary", "tag is-rounded", "pl-pills", "pl-card", "pl-row", "pl-more"):
             assert gone not in html
-        for pill in ("pillNew", "pillSimilar", "pillUnprocessed", "pillLibrary", "T.skip"):
+        for pill in ("pillNew", "pillSimilar", "pillUnprocessed", "pillLibrary"):
             assert pill not in html
 
     def test_each_status_has_its_strip_colour(self, env):
@@ -4684,6 +4682,69 @@ class TestPlaylistPage:
 
         assert "var title = playlist.title ? playlist.title + ' · ' : '';" in html
         assert "$('#pl-summary').text(title + videoCount(playlist.videos.length))" in html
+
+    def test_find_posts_only_the_title_and_drops_an_answer_after_a_new_check(self, env):
+        html = text(env.client.get("/library/playlist"))
+        code = html[html.index("function searchOfficial(video)") :]
+        code = code[: code.index("    // Open closes;")]
+
+        assert "/library/playlist/find" in html and "find: URLS.find" not in html
+        assert "data: JSON.stringify({ title: video.title })" in code
+        assert code.count("if (seq !== state.seq) return;") == 3  # done, fail, always
+        assert "found.uploads.length ? 'open' : 'none'" in code.replace(
+            "answer.uploads", "found.uploads"
+        )
+        assert "errorOf(xhr, T.findFailed)" in code
+
+    def test_use_ticks_the_row_and_swaps_undo_reopens_and_skip_leaves_it_out(self, env):
+        html = text(env.client.get("/library/playlist"))
+
+        use = html[html.index("function useUpload(") : html.index("function undoSwap(")]
+        assert "state.swap[video.id] = upload;" in use
+        assert "delete state.left[video.id];" in use
+        assert "setPhase(video, 'idle')" in use
+        undo = html[html.index("function undoSwap(") : html.index("function skipVideo(")]
+        assert "delete state.swap[video.id];" in undo and "setPhase(video, 'open')" in undo
+        skip = html[html.index("function skipVideo(") : html.index("function keepMine(")]
+        assert "state.left[video.id] = true;" in skip and "setPhase(video, 'idle')" in skip
+        # Download sends the swapped upload's id and title, the video's own otherwise.
+        assert "var chosen = state.swap[video.id] || video;" in html
+        assert "return { id: chosen.id, title: chosen.title };" in html
+
+    def test_an_upload_is_marked_this_video_then_in_library_then_in_this_playlist(self, env):
+        html = text(env.client.get("/library/playlist"))
+        mark = html[html.index("function uploadMark(") : html.index("function folderMark(")]
+
+        assert mark.index("'this'") < mark.index("'library'") < mark.index("'playlist'")
+        assert "videoWithId(upload.id)" in mark
+        # Use when unmarked; Skip when the library or the playlist has it and the row is ticked.
+        buttons = html[html.index("function uploadButton(") : html.index("function uploadRow(")]
+        assert "if (!mark) {" in buttons and "T.use" in buttons
+        assert "mark !== 'this' && !state.left[video.id]" in buttons and "T.skipLabel" in buttons
+        for string in (
+            "Find official uploads",
+            "Official uploads",
+            "Keep mine",
+            "Skip the playlist\\u0027s video",
+            "This video",
+            "In this playlist",
+            "Swapped for an official upload.",
+            "No official upload found.",
+            "Couldn\\u0027t search YouTube.",
+        ):
+            assert string in html
+
+    def test_a_swapped_row_has_no_find_button_and_a_nothing_found_row_keeps_it(self, env):
+        html = text(env.client.get("/library/playlist"))
+        row = html[html.index("function newRow(") : html.index("function listedRow(")]
+
+        assert "if (!state.swap[video.id]) line.append(findButton(video));" in row
+        # Only a closed list that holds uploads reopens; none and failed search again.
+        tap = html[html.index("function tapFind(") : html.index("function findButton(")]
+        assert "found.phase === 'idle' && found.uploads.length" in tap
+        assert "else return searchOfficial(video);" in tap
+        note = html[html.index("function noteLine(") : html.index("function uploadMark(")]
+        assert "'none'" in note and "'failed'" in note and "found.error" in note
 
     def test_the_button_follows_the_boxes_and_is_disabled_at_zero(self, env):
         html = text(env.client.get("/library/playlist"))

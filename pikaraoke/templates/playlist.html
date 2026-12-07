@@ -16,11 +16,33 @@
   .pl-line { display: flex; align-items: center; gap: 10px; min-height: 60px; padding: 6px 8px; }
   .pl-pick { flex: 1; min-width: 0; align-self: stretch; display: flex; align-items: center; gap: 10px; margin: 0; cursor: pointer; }
   .pl-pick input { width: 22px; height: 22px; accent-color: var(--dark-primary); margin: 0; flex: none; }
+  .pl-mark { display: inline-flex; align-items: center; gap: 5px; }
   .pl-folder { color: var(--dark-success); }
   .pl-groups { display: flex; flex-direction: column; gap: 10px; }
   .pl-group { padding: 6px 8px 4px; border-radius: 8px; background: var(--dark-bg-secondary); }
   .pl-group-head { padding: 0 8px; font-size: 15px; font-weight: 700; text-transform: capitalize; }
   .pl-group .sr-row, .pl-group .sr-row:nth-child(even) { margin: 0; background: none; }
+  .pl-find[aria-expanded="true"] { background-color: var(--dark-primary); border-color: var(--dark-border-light); color: var(--dark-text-primary); }
+  .pl-spin { width: 18px; height: 18px; border: 2.5px solid color-mix(in srgb, var(--dark-info) 30%, transparent); border-top-color: var(--dark-info); border-radius: 50%; animation: pl-spin .9s linear infinite; }
+  @keyframes pl-spin { to { transform: rotate(360deg); } }
+  @media (prefers-reduced-motion: reduce) { .pl-spin { animation-duration: 6s; } }
+  /* What a row says under its line, lined up with the title: 8 + 6 + 10 + 22 + 10 = 56. */
+  .pl-note { display: flex; align-items: center; gap: 4px; margin: -6px 8px 6px 56px; font-size: 13px; line-height: 1.3; color: var(--dark-text-sub); }
+  .pl-note.is-error { color: var(--dark-danger-text); }
+  .pl-text-btn { height: 44px; padding: 0 6px; border: 0; background: none; color: var(--dark-link); font: inherit; font-size: 13px; font-weight: 700; cursor: pointer; }
+  .pl-ups { margin: 0 8px 10px; padding: 0 12px; border-radius: 8px; background: var(--dark-bg-secondary); }
+  .pl-group .pl-ups { background: var(--dark-bg-tertiary); }
+  .pl-ups-head { display: flex; align-items: center; justify-content: space-between; font-size: 13px; color: var(--dark-text-sub); }
+  .pl-ups-head .pl-text-btn { margin-right: -6px; }
+  .pl-up { display: flex; gap: 10px; align-items: center; padding: 10px 0; border-top: 1px solid var(--dark-border); }
+  .pl-up-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; overflow-wrap: anywhere; }
+  .pl-up-title { font-size: 15px; font-weight: 700; line-height: 1.3; }
+  .pl-badge { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; font-size: 13px; color: var(--dark-text-light); }
+  .pl-badge svg { flex: none; }
+  .pl-badge .pl-seal { fill: var(--dark-info); }
+  .pl-badge .pl-check { fill: none; stroke: #fff; stroke-width: 2.6; stroke-linecap: round; stroke-linejoin: round; }
+  .pl-use, .pl-skip { flex: none; height: 44px; padding: 0 14px; font-size: 15px; font-weight: 700; }
+  .pl-skip { background: transparent; color: var(--dark-text-light); font-weight: 400; }
   .pl-foot { display: flex; flex-direction: column; gap: 10px; margin-top: 14px; }
   .pl-foot .button, .pl-outline { width: 100%; min-height: 44px; font-weight: 700; }
   .pl-outline { margin-top: 8px; background: transparent; color: var(--dark-text-light); font-weight: 400; }
@@ -35,6 +57,7 @@
     var URLS = {
       check: {{ url_for('library.playlist_check') | tojson }},
       add: {{ url_for('library.playlist_add') | tojson }},
+      find: {{ url_for('library.playlist_find') | tojson }},
       jobs: {{ (url_for('processing.processing') ~ '#jobs') | tojson }}
     };
     var T = {
@@ -55,6 +78,29 @@
       secLibrary: {{ _('Already in library · %(n)s', n='{n}') | tojson }},
       inLibrary: {{ _('In library') | tojson }},
       leftOut: {{ _('Left out') | tojson }},
+      {# MSG: Tooltip of the button on a playlist video that searches YouTube for the song's official uploads. #}
+      find: {{ _('Find official uploads') | tojson }},
+      {# MSG: Heading of the list of official uploads offered for a playlist video. #}
+      officialUploads: {{ _('Official uploads') | tojson }},
+      {# MSG: Button that closes the list of official uploads and keeps the playlist's own video. #}
+      keepMine: {{ _('Keep mine') | tojson }},
+      {# MSG: Button that downloads the official upload instead of the playlist's video. #}
+      use: {{ _('Use') | tojson }},
+      skip: {{ _('Skip') | tojson }},
+      {# MSG: Spoken label of the Skip button on an official upload the library already has: it leaves the playlist's own video out. #}
+      skipLabel: {{ _("Skip the playlist's video") | tojson }},
+      {# MSG: Marks the official upload that is the playlist's own video. #}
+      thisVideo: {{ _('This video') | tojson }},
+      {# MSG: Marks an official upload that is another video of the same playlist. #}
+      inPlaylist: {{ _('In this playlist') | tojson }},
+      {# MSG: Under a playlist video whose official upload was chosen to download instead. #}
+      swapped: {{ _('Swapped for an official upload.') | tojson }},
+      undo: {{ _('Undo') | tojson }},
+      {# MSG: Under a playlist video when the search found no official upload. #}
+      noneFound: {{ _('No official upload found.') | tojson }},
+      findFailed: {{ _("Couldn't search YouTube.") | tojson }},
+      officialVideo: {{ _('Official video') | tojson }},
+      officialAudio: {{ _('Official audio') | tojson }},
       showMore: {{ _('Show %(n)s more', n='{n}') | tojson }},
       empty: {{ _('No videos in this playlist.') | tojson }},
       goBoth: {{ _('Download %(k)s and process %(m)s', k='{k}', m='{m}') | tojson }},
@@ -66,6 +112,8 @@
     var state = {
       playlist: null,    // {title, videos: [{id, title, channel, duration, status, song}], groups: [{part, videos, songs}]} once checked
       left: {},          // id -> true for a new video the admin left out (a possible duplicate starts left out)
+      find: {},          // id -> {phase: idle|searching|open|none|failed, uploads, error} for a new video's Find official
+      swap: {},          // id -> the official upload that is downloaded in place of the video
       showAll: false,    // the whole "Already in library" list is showing
       sending: false,
       seq: 0             // only the latest check's answer counts
@@ -98,6 +146,7 @@
     }
 
     function clock(seconds) {
+      if (typeof seconds === 'string') return seconds; // an upload's length arrives as the search's M:SS
       if (seconds == null) return '';
       var two = function (n) { return (n < 10 ? '0' : '') + n; };
       var h = Math.floor(seconds / 3600);
@@ -132,17 +181,163 @@
       return el('div', 'sr-row pl-item').append(line);
     }
 
+    function icon(templateId) {
+      return document.getElementById(templateId).content.cloneNode(true);
+    }
+
+    function findOf(video) {
+      return state.find[video.id] || { phase: 'idle', uploads: [], error: '' };
+    }
+
+    function setPhase(video, phase) {
+      state.find[video.id] = $.extend(findOf(video), { phase: phase });
+    }
+
+    // One YouTube search for the video's song. Tapping again after "none" or "failed" searches afresh.
+    function searchOfficial(video) {
+      var seq = state.seq;
+      var found = state.find[video.id] = { phase: 'searching', uploads: [], error: '' };
+      render();
+      $.ajax({
+        url: URLS.find,
+        method: 'POST',
+        contentType: 'application/json',
+        data: JSON.stringify({ title: video.title })
+      }).done(function (answer) {
+        if (seq !== state.seq) return;
+        found.uploads = answer.uploads;
+        found.phase = answer.uploads.length ? 'open' : 'none';
+      }).fail(function (xhr) {
+        if (seq !== state.seq) return;
+        found.phase = 'failed';
+        found.error = errorOf(xhr, T.findFailed);
+      }).always(function () {
+        if (seq !== state.seq) return;
+        render();
+      });
+    }
+
+    // Open closes; closed with uploads reopens them; otherwise it searches.
+    function tapFind(video) {
+      var found = findOf(video);
+      if (found.phase === 'open') setPhase(video, 'idle');
+      else if (found.phase === 'idle' && found.uploads.length) setPhase(video, 'open');
+      else return searchOfficial(video);
+      render();
+    }
+
+    function findButton(video) {
+      var found = findOf(video);
+      var button = el('button', 'button sr-btn pl-find').attr({
+        type: 'button', 'aria-label': T.find, 'aria-expanded': found.phase === 'open' ? 'true' : 'false'
+      }).on('click', function () { tapFind(video); });
+      if (found.phase === 'searching') return button.prop('disabled', true).append(el('span', 'pl-spin'));
+      return button.append(icon('pl-find-icon'));
+    }
+
+    function useUpload(video, upload) {
+      state.swap[video.id] = upload;
+      delete state.left[video.id];
+      setPhase(video, 'idle');
+      render();
+    }
+
+    function undoSwap(video) {
+      delete state.swap[video.id];
+      setPhase(video, 'open');
+      render();
+    }
+
+    function skipVideo(video) {
+      state.left[video.id] = true;
+      setPhase(video, 'idle');
+      render();
+    }
+
+    function keepMine(video) {
+      setPhase(video, 'idle');
+      render();
+    }
+
+    function textButton(label, onClick) {
+      return el('button', 'pl-text-btn', label).attr('type', 'button').on('click', onClick);
+    }
+
+    // Under the line: why there is no list, or the swap and how to take it back.
+    function noteLine(video) {
+      var found = findOf(video);
+      if (state.swap[video.id]) {
+        return el('div', 'pl-note').append(el('span', null, T.swapped), textButton(T.undo, function () { undoSwap(video); }));
+      }
+      if (found.phase === 'none') return el('div', 'pl-note', T.noneFound);
+      if (found.phase === 'failed') return el('div', 'pl-note is-error', found.error);
+    }
+
+    // What an upload is to this playlist: its own video, one the library has, or another of its videos.
+    function uploadMark(video, upload) {
+      if (upload.id === video.id) return 'this';
+      if (upload.in_library) return 'library';
+      if (videoWithId(upload.id)) return 'playlist';
+      return '';
+    }
+
+    // The green folder and a word: the library has it.
+    function folderMark(label) {
+      return el('span', 'pl-mark').append(el('i', 'icon icon-folder-open-empty pl-folder').attr('aria-hidden', 'true'), el('span', null, label));
+    }
+
+    function badgeLine(video, upload) {
+      var line = el('span', 'pl-badge').append(icon('pl-seal-icon'),
+        el('span', null, upload.kind === 'audio' ? T.officialAudio : T.officialVideo));
+      var mark = uploadMark(video, upload);
+      if (mark === 'this') line.append(el('span', null, '· ' + T.thisVideo));
+      if (mark === 'library') line.append('·', folderMark(T.inLibrary));
+      if (mark === 'playlist') line.append('·', folderMark(T.inPlaylist));
+      return line;
+    }
+
+    function uploadButton(video, upload) {
+      var mark = uploadMark(video, upload);
+      if (!mark) {
+        return el('button', 'button pl-use', T.use).attr('type', 'button').on('click', function () { useUpload(video, upload); });
+      }
+      if (mark !== 'this' && !state.left[video.id]) {
+        return el('button', 'button pl-skip', T.skip).attr({ type: 'button', 'aria-label': T.skipLabel })
+          .on('click', function () { skipVideo(video); });
+      }
+    }
+
+    function uploadRow(video, upload) {
+      return el('div', 'pl-up').append(
+        el('div', 'pl-up-main').append(el('span', 'pl-up-title', upload.title), videoDetails(upload), badgeLine(video, upload)),
+        uploadButton(video, upload)
+      );
+    }
+
+    function uploadsBox(video) {
+      var found = findOf(video);
+      if (found.phase !== 'open') return;
+      return el('div', 'pl-ups').append(
+        el('div', 'pl-ups-head').append(el('span', null, T.officialUploads), textButton(T.keepMine, function () { keepMine(video); })),
+        $.map(found.uploads, function (upload) { return uploadRow(video, upload); })
+      );
+    }
+
     // strip: the row's state colour; the section label says it in words.
     function newRow(video, strip) {
+      var shown = state.swap[video.id] || video;
       var box = $('<input type="checkbox">').prop('checked', !state.left[video.id]);
       box.on('change', function () {
         if (this.checked) delete state.left[video.id]; else state.left[video.id] = true;
         render();
       });
-      var main = el('div', 'sr-main').append(el('span', 'sr-title', video.title), videoDetails(video));
+      var main = el('div', 'sr-main').append(el('span', 'sr-title', shown.title), videoDetails(shown));
       if (state.left[video.id]) main.append(el('span', 'sr-sub', T.leftOut));
       var pick = el('label', 'pl-pick').append(el('span', 'sr-strip is-' + strip), box, main);
-      return itemOf(el('div', 'pl-line').append(pick)).toggleClass('is-faded', !!state.left[video.id]);
+      var line = el('div', 'pl-line').append(pick);
+      if (!state.swap[video.id]) line.append(findButton(video));
+      return itemOf(line).append(noteLine(video), uploadsBox(video))
+        .toggleClass('is-faded', !!state.left[video.id]);
     }
 
     function listedRow(video, strip) {
@@ -152,10 +347,9 @@
 
     // A library song a group resembles: listed above the group's videos, with no box.
     function libraryCopyRow(song) {
-      var folder = el('i', 'icon icon-folder-open-empty pl-folder').attr('aria-hidden', 'true');
       var main = el('div', 'sr-main').append(
         el('span', 'sr-title', song.title),
-        el('span', 'sr-sub').append(folder, ' ' + T.inLibrary)
+        el('span', 'sr-sub').append(folderMark(T.inLibrary))
       );
       return itemOf(el('div', 'pl-line').append(el('span', 'sr-strip is-green'), main));
     }
@@ -229,6 +423,8 @@
       var seq = ++state.seq;
       state.playlist = null;
       state.left = {};
+      state.find = {};
+      state.swap = {};
       state.showAll = false;
       showMessage(T.reading, false);
       $('#pl-check').prop('disabled', true);
@@ -262,7 +458,10 @@
       if (state.sending) return;
       state.sending = true;
       render();
-      var videos = $.map(takenNew(), function (video) { return { id: video.id, title: video.title }; });
+      var videos = $.map(takenNew(), function (video) {
+        var chosen = state.swap[video.id] || video;
+        return { id: chosen.id, title: chosen.title };
+      });
       var unprocessed = $.map(withStatus('not_processed'), function (video) { return video.song; });
       $.ajax({
         url: URLS.add,
@@ -297,6 +496,8 @@
 <p id="pl-message" class="pl-muted mt-3 is-hidden"></p>
 
 <div id="pl-result" class="is-hidden">
+  <template id="pl-find-icon"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="10" cy="10" r="7"></circle><path d="M15.2 15.2L21 21"></path><path d="M6.8 10.2l2.2 2.2 4-4.2"></path></svg></template>
+  <template id="pl-seal-icon"><svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"><path class="pl-seal" d="M3.85 8.62a4 4 0 0 1 4.78-4.77 4 4 0 0 1 6.74 0 4 4 0 0 1 4.78 4.78 4 4 0 0 1 0 6.74 4 4 0 0 1-4.77 4.78 4 4 0 0 1-6.75 0 4 4 0 0 1-4.78-4.77 4 4 0 0 1 0-6.76z"></path><path class="pl-check" d="M8.5 12l2.5 2.5 4.5-5"></path></svg></template>
   <template id="pl-tip-similar">{% call info_tip() %}{# MSG: The (i) note on the Add playlist page's possible duplicates; they start unticked. #}{% trans %}These look like the same song, judged by title only. Tick the ones you want.{% endtrans %}{% endcall %}</template>
   <template id="pl-tip-unprocessed">{% call info_tip() %}{% trans %}Downloaded earlier but never finished. Will be processed.{% endtrans %}{% endcall %}</template>
   <template id="pl-tip-waiting">{% call info_tip() %}{% trans %}Downloading, queued for processing, or waiting for a lyrics pick.{% endtrans %}{% endcall %}</template>
