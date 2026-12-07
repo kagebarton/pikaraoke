@@ -24,7 +24,8 @@ From the decisions doc (2026-12-05), in short; the doc has every detail:
 - One Find button per new video; nothing is searched until it is tapped. It is an icon.
 - Channel · length · YouTube ↗ on every new video.
 - At most 3 official uploads, in the ranking's order, each badged Official video or Official
-  audio. Use downloads that upload instead; Undo reopens the list. "This video" marks the
+  audio. Use downloads that upload instead; Undo reopens the list and puts the row's tick back
+  as it was before Use (Ken, 2026-12-07, from the review). "This video" marks the
   playlist's own upload. An upload In library or In this playlist offers Skip, which leaves the
   playlist's video out. Keep mine closes the list. Nothing found: one line under the row.
 - A swap doesn't regroup the possible duplicates. No caption information on the options.
@@ -403,8 +404,9 @@ The list (phase `open`), under the note line:
   "Official video" or "Official audio", then:
   - "· This video" when the upload is the row's own video;
   - else "· " and the green folder with "In library" when `in_library`;
-  - else "· " and the green folder with "In this playlist" when another video of the checked
-    playlist has its id (`videoWithId`).
+  - else "· " and the green folder with "In this playlist" when the add already brings it in
+    (`playlistBrings`): a video of the playlist with its id that is waiting, or a ticked row
+    that downloads it, its own video or its swap. An unticked video doesn't count (review fix).
 - Its button: Use (filled grey `.button`, 44 px) when none of the three marks applies; Skip (grey
   outline, `aria-label` "Skip the playlist's video") when In library or In this playlist and the
   row is ticked; none otherwise.
@@ -414,7 +416,8 @@ Actions:
 - Use: `state.swap[id] = upload`, `delete state.left[id]` (Use ticks, 2026-12-07), phase `idle`.
   The row then shows the upload's title and details, the note "Swapped for an official upload."
   with Undo, and no Find button.
-- Undo: `delete state.swap[id]`, phase `open` (the list again, from its uploads).
+- Undo: `delete state.swap[id]`, phase `open` (the list again, from its uploads); a row Use
+  ticked from left out (`state.usedLeft`) is left out again (review fix).
 - Skip: `state.left[id] = true`, phase `idle`.
 - Keep mine: phase `idle`.
 - Download: `takenNew()` maps a swapped video to `{id: upload.id, title: upload.title}`, the
@@ -495,3 +498,4 @@ with the log written.
 | 2 | feat(library): find a playlist video's official uploads | 7286af5b | `official_rank.FIRST_PAGE` (replaces `search.PAGE_SIZE`) and `song_query` (all 15 table rows match); `LibraryTools.find_official`; `POST /library/playlist/find`. New tests: 15 + 3 in `test_official_rank.py`, 9 in `test_library_tools.py`, 4 in `test_library_routes.py`. Full suite 5816 passed before the last small cleanup; Find tests rerun green after. Pre-commit clean. Failure messages are plain constants like their `PLAYLIST_*` neighbours (no `MSG`: the server doesn't translate them). |
 | 3 | feat(playlist): the Add playlist page takes the v2 look | 2ea6dd8d | Restyle and details on every new video; duplicates start unticked. Rewrote 3 `TestPlaylistPage` tests, deleted the index-flag test, renamed the details test, added 4 (v2 look and back link, strip colours, summary line, seeding). Full suite 5818 passed. Pre-commit clean (black reflowed the test file once). Screenshots at 390 px (ui-check, port 5741, check answer intercepted; join via `POST /singer`): top, duplicates, left-out row, Show more, disabled Download (the board's "Process 0" label is the old wording for zero ticked, unchanged); all match the board. |
 | 4 | feat(playlist): Find official on every new video | 1d276fe0 | `state.find` / `state.swap`, the icon button, note line, list and Use / Undo / Skip / Keep mine; `clock` returns an upload's "M:SS" string as it is (no fourth clock copy); the add maps a swapped row to the upload's id and title. 4 new `TestPlaylistPage` tests (find request and late answer, Use/Undo/Skip/add, mark order and buttons, swapped row and none/failed rows); 2 earlier tests adjusted to the new row code. Full suite 5822 passed. Pre-commit clean (black reflowed the test file). Screenshots at 390 px (ui-check, port 5741, find answers intercepted): spinner, open list with Use and This video, In library with Skip, In this playlist with Skip, swapped row with Undo, Undo reopening the list, nothing found with the button kept, failed search; Skip leaves the row faded; Download posted the swapped upload's id (Neil Diamond row) and left out the unticked rows; a find answer arriving after a new Check drew nothing (no list, no spinner). |
+| R | fix(playlist): review fixes for Find official | 68cd9f7f | From `/code-review d1725b6b..523ad96a` (6 findings, none dropped). Fixed: (1) "In this playlist" marked an upload whose playlist video was unticked, so Skip dropped both; now `playlistBrings` (waiting, or a ticked row whose own video or swap is the upload). (2) `song_query` kept an unclosed bracket ("(Live at the Royal" put "live" into the query); `_UNCLOSED` now stripped, test row added. (3) `/search` 500 on a failed yt-dlp search; caught as `(SubprocessError, OSError, ValueError)`, logged, "Couldn't search YouTube." shown; tests for failure and for nothing found. (4) Undo after Use left a left-out row ticked; Ken ruled Undo restores the tick (`state.usedLeft`). (5) the same upload could be used on two rows; covered by (1), a swapped-to upload is marked. (6) Find copied the search page's video filter; now `official_rank.only_videos`. From open issues: none. Full suite 5825 passed. Pre-commit clean (black reflowed `search.py` and the page tests). ui-check (port 5743, check/find/add intercepted): unticked official row leaves Use on offer; a second row sees a swapped-to upload as In this playlist, Skip once ticked; Undo after Use on a left-out row leaves it out; Skip with the official row ticked sends it once; no page errors. |
