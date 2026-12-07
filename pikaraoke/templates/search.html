@@ -1675,6 +1675,9 @@ $(document).on("click.search", ".search_result_items_select", function () {
 		<small><i>'{{ search_term }}'</i></small>
 		{%- endtrans %}
 	</div>
+	{% if search_failed %}
+	<p class="results-label has-text-danger">{# MSG: Shown on the search page when the YouTube search itself fails, not when it finds nothing. #}{% trans %}Couldn't search YouTube.{% endtrans %}</p>
+	{% endif %}
 	{% if search_rows %}
 	<div class="field" id="container_search_result">
 		<p class="results-label">

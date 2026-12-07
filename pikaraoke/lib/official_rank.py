@@ -17,7 +17,7 @@ from __future__ import annotations
 import re
 import unicodedata
 from collections import Counter
-from collections.abc import Sequence
+from collections.abc import Iterable, Sequence
 from dataclasses import dataclass, replace
 from typing import Literal, NamedTuple
 
@@ -405,6 +405,12 @@ def official_kind(result: SearchResult, query: str, acts: Acts) -> OfficialKind 
     return lift.kind if lift else None
 
 
+def only_videos(results: Iterable[SearchResult]) -> list[SearchResult]:
+    """The rows that are videos: a search for an act's name can return the act's channel, and
+    downloading its URL would fetch every upload on it."""
+    return [result for result in results if result.is_video]
+
+
 def read_first_page(results: Sequence[SearchResult], query: str) -> Acts:
     """Decide whether the query is an act's name, vote the originals, read the record's title off
     their art tracks, and note whether the page lifts any video. Each step needs the one before.
@@ -456,12 +462,13 @@ def song_query(title: str) -> str:
     """The search that finds the official upload of the song a playlist video's title names.
 
     The act (or, with no act, the film) and the song as ``parse`` reads them, every bracket
-    dropped. Brackets go whole because the ranking excuses a mark ("lyrics", "cover", "sped up")
-    in a result only when the query holds it, and a query word the official title lacks lowers
-    its share of the song's words until it no longer counts as the song. The channel is left out:
-    a lyric channel's name would put "lyrics" into the query. A title the parser leaves nothing
-    of is searched as it is.
+    dropped, and so is a bracket the title cuts off. Brackets go whole because the ranking
+    excuses a mark ("lyrics", "cover", "sped up") in a result only when the query holds it, and
+    a query word the official title lacks lowers its share of the song's words until it no
+    longer counts as the song. The channel is left out: a lyric channel's name would put
+    "lyrics" into the query. A title the parser leaves nothing of is searched as it is.
     """
     parsed = parse(title)
-    query = " ".join(_BRACKETED.sub(" ", f"{parsed.artist or parsed.film} {parsed.title}").split())
+    song = _BRACKETED.sub(" ", f"{parsed.artist or parsed.film} {parsed.title}")
+    query = " ".join(_UNCLOSED.sub(" ", song).split())
     return query or title.strip()

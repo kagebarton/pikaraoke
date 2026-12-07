@@ -4828,19 +4828,26 @@ class TestPlaylistPage:
         )
         assert "errorOf(xhr, T.findFailed)" in code
 
-    def test_use_ticks_the_row_and_swaps_undo_reopens_and_skip_leaves_it_out(self, env):
+    def test_use_ticks_the_row_and_swaps_undo_restores_it_and_skip_leaves_it_out(self, env):
         html = text(env.client.get("/library/playlist"))
 
         use = html[html.index("function useUpload(") : html.index("function undoSwap(")]
         assert "state.swap[video.id] = upload;" in use
-        assert "delete state.left[video.id];" in use
+        # Use remembers a left-out row before ticking it, so Undo can leave it out again.
+        assert use.index("state.usedLeft[video.id] = true;") < use.index(
+            "delete state.left[video.id];"
+        )
         assert "setPhase(video, 'idle')" in use
         undo = html[html.index("function undoSwap(") : html.index("function skipVideo(")]
         assert "delete state.swap[video.id];" in undo and "setPhase(video, 'open')" in undo
+        assert "if (state.usedLeft[video.id]) state.left[video.id] = true;" in undo
+        assert "delete state.usedLeft[video.id];" in undo
+        assert "state.usedLeft = {};" in html[html.index("function check()") :]
         skip = html[html.index("function skipVideo(") : html.index("function keepMine(")]
         assert "state.left[video.id] = true;" in skip and "setPhase(video, 'idle')" in skip
         # Download sends the swapped upload's id and title, the video's own otherwise.
-        assert "var chosen = state.swap[video.id] || video;" in html
+        assert "return state.swap[video.id] || video;" in html
+        assert "var chosen = chosenOf(video);" in html
         assert "return { id: chosen.id, title: chosen.title };" in html
 
     def test_an_upload_is_marked_this_video_then_in_library_then_in_this_playlist(self, env):
@@ -4848,7 +4855,14 @@ class TestPlaylistPage:
         mark = html[html.index("function uploadMark(") : html.index("function folderMark(")]
 
         assert mark.index("'this'") < mark.index("'library'") < mark.index("'playlist'")
-        assert "videoWithId(upload.id)" in mark
+        assert "playlistBrings(upload.id)" in mark
+        # In this playlist only when the add brings it in: an unticked video of the playlist
+        # doesn't count, and a row already swapped to the upload does.
+        brings = html[html.index("function playlistBrings(") : html.index("function uploadMark(")]
+        assert "other.status === 'waiting'" in brings
+        assert (
+            "$.grep(takenNew(), function (video) { return chosenOf(video).id === id; })" in brings
+        )
         # Use when unmarked; Skip when the library or the playlist has it and the row is ticked.
         buttons = html[html.index("function uploadButton(") : html.index("function uploadRow(")]
         assert "if (!mark) {" in buttons and "T.use" in buttons

@@ -153,6 +153,35 @@ def test_only_a_visit_without_a_query_restores_the_saved_cards(
     assert _script_search_string(body) == script_value
 
 
+@patch(
+    "pikaraoke.routes.search.get_search_results",
+    side_effect=subprocess.CalledProcessError(1, "yt-dlp"),
+)
+@patch("pikaraoke.routes.search.get_site_name", return_value="PiKaraoke")
+@patch("pikaraoke.routes.search.get_karaoke_instance")
+def test_a_failed_search_says_so_instead_of_an_error_page(mock_get, _site, _results, client):
+    """yt-dlp failing (rate-limited, offline) is told apart from a search that found nothing."""
+    mock_get.return_value = _mock_karaoke()
+
+    resp = client.get("/search?search_string=karaoke")
+
+    assert resp.status_code == 200
+    body = resp.get_data(as_text=True)
+    assert "Couldn't search YouTube." in body
+    assert 'id="container_search_result"' not in body
+
+
+@patch("pikaraoke.routes.search.get_search_results", return_value=[])
+@patch("pikaraoke.routes.search.get_site_name", return_value="PiKaraoke")
+@patch("pikaraoke.routes.search.get_karaoke_instance")
+def test_a_search_that_finds_nothing_is_not_a_failure(mock_get, _site, _results, client):
+    mock_get.return_value = _mock_karaoke()
+
+    body = client.get("/search?search_string=xqzzv").get_data(as_text=True)
+
+    assert "search YouTube." not in body
+
+
 @patch("pikaraoke.routes.search.get_karaoke_instance")
 def test_saved_cards_use_a_new_session_key_so_an_old_copy_is_never_put_back(mock_get, client):
     """A copy saved by the old script can hold a stuck button or pre-restyle markup; it sits

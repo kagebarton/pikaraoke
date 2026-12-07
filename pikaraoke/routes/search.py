@@ -29,6 +29,7 @@ from pikaraoke.lib.official_rank import (
     Acts,
     OfficialKind,
     official_first,
+    only_videos,
     read_first_page,
 )
 from pikaraoke.lib.song_match import SongIndex, similar_songs
@@ -134,36 +135,39 @@ def _search_rows(
     return sorted(rows, key=lambda row: row.existing_path is None)
 
 
-def _videos(results: Iterable[SearchResult]) -> list[SearchResult]:
-    """The rows that are videos: a search for an act's name can return the act's channel, and
-    downloading its URL would fetch every upload on it."""
-    return [result for result in results if result.is_video]
-
-
 @search_bp.route("/search", methods=["GET"])
 def search():
     """YouTube search page."""
     k = get_karaoke_instance()
     site_name = get_site_name()
     search_string = request.args.get("search_string")
+    search_rows = None
+    show_more = False
+    search_failed = False
     if search_string:
-        results = get_search_results(search_string, FIRST_PAGE)
-        videos = _videos(results)
-        acts = read_first_page(videos, search_string)
-        songs = list(k.song_manager.songs)
-        search_rows = _note_library_copies(songs, _search_rows(songs, videos, search_string, acts))
-        # Counted before the drop, so a channel row does not hide Show more.
-        show_more = len(results) >= FIRST_PAGE
+        try:
+            results = get_search_results(search_string, FIRST_PAGE)
+        except (subprocess.SubprocessError, OSError, ValueError) as e:
+            logging.error(f"Could not search YouTube for {search_string!r}: {e}")
+            search_failed = True
+        else:
+            videos = only_videos(results)
+            acts = read_first_page(videos, search_string)
+            songs = list(k.song_manager.songs)
+            search_rows = _note_library_copies(
+                songs, _search_rows(songs, videos, search_string, acts)
+            )
+            # Counted before the drop, so a channel row does not hide Show more.
+            show_more = len(results) >= FIRST_PAGE
     else:
         search_string = None
-        search_rows = None
-        show_more = False
     return render_template(
         "search.html",
         site_title=site_name,
         title="Search",
         search_rows=search_rows,
         show_more=show_more,
+        search_failed=search_failed,
         search_string=search_string,
     )
 
@@ -184,8 +188,10 @@ def search_more(query):
         logging.error(f"Could not fetch more results for {search_string!r}: {e}")
         return "", 502
     # Slice, then drop: both routes vote over the same rows and no fetched row goes unshown.
-    acts = read_first_page(_videos(results[:FIRST_PAGE]), search_string)
-    rows = _search_rows(k.song_manager.songs, _videos(results[FIRST_PAGE:]), search_string, acts)
+    acts = read_first_page(only_videos(results[:FIRST_PAGE]), search_string)
+    rows = _search_rows(
+        k.song_manager.songs, only_videos(results[FIRST_PAGE:]), search_string, acts
+    )
     result_card = get_template_attribute("search_result.html", "result_card")
     return "".join(result_card(row) for row in rows)
 
