@@ -570,6 +570,7 @@ def test_a_refused_hold_says_why(mock_get, _admin, client, reason):
 
     ((_category, message),) = _flashes(client)
     assert ("processing" in message, "in use" in message) == (reason == "is_busy", reason == "held")
+    assert message.endswith(": " + SONGS[0]) and ".:" not in message
 
 
 def _playing_or_queued_karaoke(reason):

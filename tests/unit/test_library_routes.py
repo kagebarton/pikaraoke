@@ -287,7 +287,7 @@ class TestSongInfoAccess:
         assert response.status_code == 302
         assert response.headers["Location"].endswith("/__stub/files.browse")
 
-    def test_a_path_outside_the_library_goes_to_browse(self, env):
+    def test_a_path_outside_the_library_goes_to_browse_and_says_so(self, env):
         """Back from a renamed or deleted song's page lands here too."""
         env.add_song("A---aaaaaaaaaaa.mp4", poor_genius_bundle())
         outside = env.folder / "elsewhere.mp4"
@@ -296,6 +296,12 @@ class TestSongInfoAccess:
         for response in (env.page(str(outside)), env.client.get("/song_info")):
             assert response.status_code == 302
             assert response.headers["Location"].endswith("/__stub/files.browse")
+        with env.client.session_transaction() as session:
+            flashes = session["_flashes"]
+        assert flashes == [
+            ("is-danger", f"Song file not found: {outside}"),
+            ("is-danger", "Song file not found: "),
+        ]
 
 
 class TestSongInfoPage:
@@ -744,6 +750,20 @@ class TestSongInfoFileRow:
 
         assert "$('#rename-open, #delete-open').prop('disabled', true);" in done
         assert "$('#file-refusal').text(" in done and "This song is processing, so" in done
+
+    @pytest.mark.parametrize("reason", ["playing", "queued"])
+    def test_a_queued_regeneration_keeps_a_playing_or_queued_reason(self, env, reason):
+        """The server checks those before processing, so the line keeps saying them."""
+        song = env.add_song("A---aaaaaaaaaaa.mp4", poor_genius_bundle())
+        if reason == "playing":
+            env.k.playback_controller.now_playing_filename = song
+        else:
+            env.k.queue_manager.is_song_in_queue.return_value = True
+        html = text(env.page(song))
+        done = html.split("$('#regenerate').on('click'")[1].split(".fail(")[0]
+
+        assert "$('#rename-open, #delete-open').prop('disabled', true);" in done
+        assert "$('#file-refusal')" not in done
 
     def test_the_rename_box_holds_the_name_without_the_id(self, env):
         song = env.add_song("Mulan - I'll Make a Man---aaaaaaaaaaa.mp4", caption_bundle())

@@ -499,9 +499,11 @@ def song_info():
     if not is_admin():
         flash(_("You don't have permission to view song info"), "is-danger")
         return redirect(url_for("files.browse"))
-    song = library_song(k, request.args.get("song"))
+    requested = request.args.get("song", "")
+    song = library_song(k, requested)
     if song is None:
-        # Back from a renamed or deleted song's new page lands here: Browse, not an error.
+        # Back to a deleted song's page, or a link to no library song: Browse says so.
+        flash(_("Song file not found: %s") % requested, "is-danger")
         return redirect(url_for("files.browse"))
 
     tools = k.library_tools
