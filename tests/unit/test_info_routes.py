@@ -14,6 +14,7 @@ from html.parser import HTMLParser
 from unittest.mock import MagicMock, patch
 from urllib.parse import quote
 
+import psutil
 import pytest
 import werkzeug
 from flask import Flask
@@ -315,3 +316,82 @@ def test_info_admin_tabs_hold_their_sections(get_info):
     assert "/quit" not in panel_html(body, "settings") + panel_html(body, "system")
     assert "/update_ytdl" not in panel_html(body, "settings") + panel_html(body, "power")
     assert 'data-pref="' not in panel_html(body, "system") + panel_html(body, "power")
+
+
+@pytest.fixture
+def get_stats(client):
+    """Fetch /info/stats with psutil mocked; returns the response."""
+
+    def fetch(*, admin: bool = True, cpu=12.5, cpu_error: Exception | None = None):
+        k = _mock_karaoke()
+        k.download_path = "/songs"
+        disk = MagicMock(percent=61.2, free=412.34 * 1024**3)
+        with (
+            patch("pikaraoke.routes.info.is_admin", return_value=admin),
+            patch("pikaraoke.routes.info.get_karaoke_instance", return_value=k),
+            patch("pikaraoke.routes.info.psutil") as ps,
+        ):
+            ps.Error = psutil.Error
+            ps.cpu_percent.side_effect = cpu_error
+            ps.cpu_percent.return_value = cpu
+            ps.virtual_memory.return_value = MagicMock(percent=48.0)
+            ps.disk_usage.return_value = disk
+            resp = client.get("/info/stats")
+            return resp, ps
+
+    return fetch
+
+
+def test_info_stats_answers_numbers(get_stats):
+    resp, ps = get_stats()
+
+    assert resp.get_json() == {"cpu": 12.5, "memory": 48.0, "disk": 61.2, "disk_free_gb": 412.3}
+    ps.disk_usage.assert_called_once_with("/songs")
+
+
+def test_info_stats_cpu_unreadable_answers_null(get_stats):
+    resp, _ = get_stats(cpu_error=psutil.AccessDenied())
+
+    assert resp.status_code == 200
+    data = resp.get_json()
+    assert data["cpu"] is None
+    assert data["memory"] == 48.0
+
+
+def test_info_stats_refuses_a_guest(get_stats):
+    resp, ps = get_stats(admin=False)
+
+    assert resp.status_code == 403
+    ps.disk_usage.assert_not_called()
+
+
+@pytest.mark.parametrize("transpose", [True, False])
+def test_info_system_notes_missing_rubberband(get_info, transpose):
+    k = _mock_karaoke()
+    k.is_transpose_enabled = transpose
+
+    system = panel_html(get_info(karaoke=k), "system")
+
+    assert ("has no rubberband" in system) is (not transpose)
+
+
+@pytest.mark.parametrize("pi", [True, False])
+def test_info_expand_card_only_on_a_pi(get_info, pi):
+    k = _mock_karaoke()
+    k.is_raspberry_pi = pi
+
+    system = panel_html(get_info(karaoke=k), "system")
+
+    assert ("/expand_fs" in system) is pi
+
+
+@pytest.mark.parametrize("route", ["/update_ytdl", "/expand_fs"])
+def test_info_system_actions_confirm_inside_their_card(get_info, route):
+    k = _mock_karaoke()
+    k.is_raspberry_pi = True
+
+    system = panel_html(get_info(karaoke=k), "system")
+    cards = re.findall(r'<div class="pr-confirm is-hidden">.*?</div>\s*</div>', system, re.S)
+
+    assert sum(route in card for card in cards) == 1
+    assert system.count(route) == 1
