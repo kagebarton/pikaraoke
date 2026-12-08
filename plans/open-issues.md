@@ -1120,14 +1120,6 @@ Landed on `dev` 2026-11-30 (`37b6ce8f`..`88cf0176`); retired as `archive/backing
   "Phone pages: one look" (owner `queue_phone`) replaces this notice with a "failed" row on
   that guest's Queue page; the hidden-pick case should get that row too, with the neutral
   wording. Record: `/code-review` of `7d491fb7..71c6eeda`, finding 2.
-- **Every library sync logs a `TypeError` from the popularity fill.**
-  `PopularityFiller._enqueue_missing` (`popularity.py`) takes no arguments but is registered
-  on `sync_finished`, which `Karaoke._background_sync` emits with `(problem, changes)`. The
-  event system calls the handler with both and it raises, so a sync never queues the songs
-  that lack a view count (the startup call and `song_downloaded`, which wraps it in a
-  lambda, still do). Seen 2026-12-07 on the `ui-check` instance at launch. Fix shape: a
-  `lambda *_` wrapper like the `song_downloaded` one, plus a test that emits
-  `sync_finished` through a real `EventSystem`. Easy.
 
 ## Test suite (Windows box)
 
