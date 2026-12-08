@@ -1,5 +1,6 @@
 /* What the library pages share: how a page lays out the (i) note (the note itself is in
-   info-tip.css) and the back link above a page title. */
+   info-tip.css), the back link above a page title, and the tabs, tiles and key/value card that
+   Song Info and Info draw alike. */
 
 /* A button row ending in an (i): the (i) gets a full 44px tap area. */
 .go-row { display: flex; align-items: center; gap: 4px; }
@@ -37,3 +38,25 @@
 .go-row.rp-buttons .info-tip-btn { margin: 0 -6px; }
 .rp-buttons .button { min-height: 44px; font-weight: 700; }
 .rp-buttons .button.is-primary { flex: 2; }
+
+/* The tabs, tiles and key/value card of Song Info and Info. The tiles and the card sit one step
+   darker than the page box, so they read as cards on it; a tile's label and a key take the second
+   line's grey. Song Info's .si-block (a card section with stacked content) shares the card's row
+   rule. */
+.si-tabs { margin-top: 14px; margin-bottom: 12px; }
+.si-tabs ul { margin: 0; list-style: none; }
+.si-tabs li + li { margin-top: 0; }
+.si-tabs a { min-height: 44px; font-weight: 700; }
+.si-tabs li.is-active a { color: var(--dark-text-primary); border-bottom-color: var(--dark-link); }
+.si-tiles { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-top: 14px; }
+.si-tile { background: var(--dark-bg-secondary); border-radius: 8px; padding: 10px; display: flex; flex-direction: column; gap: 2px; min-height: 86px; box-sizing: border-box; }
+.si-tile .si-muted { color: var(--dark-text-sub); }
+.si-tile.is-warn { outline: 2px solid var(--dark-warning); outline-offset: -2px; }
+.si-tile.is-warn .si-value { color: var(--dark-warning); }
+.si-value { font-size: 20px; font-weight: 700; line-height: 1.25; }
+.si-card { background: var(--dark-bg-secondary); border-radius: 8px; overflow: hidden; }
+.si-row, .si-block { padding: 10px 12px; border-top: 1px solid var(--dark-border); }
+.si-row:first-child, .si-block:first-child { border-top: 0; }
+.si-row { display: flex; gap: 12px; align-items: center; min-height: 44px; }
+.si-key { width: 80px; flex: none; color: var(--dark-text-sub); font-size: 13px; }
+.si-val { flex: 1; min-width: 0; word-break: break-word; }

@@ -9,14 +9,13 @@
   .pr-muted { color: var(--dark-text-muted); font-size: 13px; }
   .pr-warn { color: var(--dark-warning); }
 
-  /* The pinned chips: a second copy of Browse's .bp-letter values (a third user extracts them).
-     The Jobs filter chips and the Library tools pills take the same place under the toggle, one
-     group shown per tab. */
-  .pr-chips, .pr-pills { display: flex; flex-wrap: wrap; gap: 4px; padding: 0 20px; }
+  /* The pinned chips (the shape is phone-rows.css's): the Jobs filter chips and the Library tools
+     pills take the same place under the toggle, one group shown per tab. Browse's letter strip is
+     a different control and keeps its own rule. */
+  .pr-chips { display: flex; flex-wrap: wrap; gap: 4px; }
+  .pr-chips, .pr-pills { padding: 0 20px; }
   .pr-pills, .pin-top.is-tools .pr-chips { display: none; }
   .pin-top.is-tools .pr-pills { display: flex; }
-  .pr-chip, .pr-pill { flex: 1 1 auto; height: 44px; padding: 0 8px; border: 0; border-radius: 22px; background: var(--dark-bg-secondary); color: var(--dark-text-primary); font: inherit; font-size: 14px; font-weight: 700; white-space: nowrap; cursor: pointer; }
-  .pr-chip[aria-pressed="true"], .pr-pill[aria-pressed="true"] { background: var(--dark-primary); }
 
   /* A job row: the state strip (phone-rows.css), then the body. */
   .pr-row, .pr-tool { border: 1px solid transparent; cursor: pointer; }
@@ -37,11 +36,6 @@
   /* A row opened: the error in a dark box, then the buttons in two columns. */
   .pr-detail { display: flex; flex-direction: column; gap: 12px; padding: 4px 12px 14px 0; cursor: default; }
   .pr-error { padding: 10px 12px; border-radius: 6px; background: var(--dark-bg-primary); color: var(--dark-danger-text); font-family: monospace; font-size: 13px; line-height: 1.45; white-space: pre-wrap; overflow-wrap: anywhere; max-height: 16.8em; overflow-y: auto; }
-  .pr-buttons { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
-  .pr-confirm { display: flex; flex-direction: column; gap: 10px; }
-  .pr-btn { height: 44px; padding: 0 12px; border-radius: 6px; font-size: 16px; font-weight: 700; color: var(--dark-text-primary); }
-  .pr-btn.is-outline { background-color: transparent; color: var(--dark-text-light); font-weight: 400; }
-  .pr-btn.is-delete { background-color: transparent; border-color: var(--dark-danger); color: var(--dark-danger-text); font-weight: 400; }
   #pr-clear { margin-top: 16px; }
 
   /* The running job: its row, the phase in large type, and the three steps. */
@@ -69,8 +63,6 @@
   /* Library tools: one pane per pill, each a header, then rows. A list is a row with its count in the slot; opened, it
      takes the frame an opened job takes and holds its songs. A count is dashed only when there is
      something to look at (the script sets .is-bad / .is-warn above 0). */
-  .pr-sec { display: flex; align-items: center; gap: 2px; margin: 24px 0 8px; font-size: 13px; color: var(--dark-text-sub); }
-  .pr-sec.is-first { margin-top: 0; }
   .pr-tool { display: block; padding: 0; }
   .pr-tool-line { display: flex; align-items: center; gap: 10px; min-height: 58px; padding: 6px 8px; }
   .pr-count.is-bad { background: none; border: 1px dashed var(--dark-danger); color: var(--dark-danger-text); }
@@ -87,13 +79,7 @@
   /* Files: a run card that is a link to another page; its button label is a decoration, the link's name is its text. */
   .pr-go { margin-bottom: 8px; color: var(--dark-text-primary); }
 
-  /* Regenerate: a card per run; the open-run banner and Add playlist share the box. */
-  .pr-runs { display: flex; flex-direction: column; gap: 8px; }
-  .pr-run { display: flex; align-items: center; gap: 12px; padding: 10px 12px; border-radius: 8px; background: var(--dark-bg-secondary); }
-  .pr-run .pr-btn { flex: none; gap: 6px; padding: 0 16px; font-size: 15px; }
-  .pr-run.is-stacked { flex-direction: column; align-items: stretch; gap: 10px; }
-  .pr-run-line { display: flex; align-items: center; gap: 12px; }
-  .pr-run.is-stacked .pr-confirm { padding-top: 10px; border-top: 1px solid var(--dark-bg-tertiary); font-size: 15px; font-weight: 700; line-height: 1.3; }
+  /* Sync status; the open-run banner and Add playlist share the box. The run cards are phone-rows.css's. */
   .pr-sync-status { margin: 0; font-size: 13px; line-height: 1.3; color: var(--dark-text-sub); }
   .pr-sync-status.is-bad { color: var(--dark-danger-text); }
   .pr-box { display: flex; flex-direction: column; gap: 10px; padding: 12px; border-radius: 8px; background: var(--dark-bg-secondary); }

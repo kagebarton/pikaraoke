@@ -10,7 +10,6 @@
   .pl-search .input { min-height: 44px; }
   .pl-search .button { min-height: 44px; min-width: 64px; font-weight: 700; }
   .pl-summary { margin-top: 10px; font-size: 13px; color: var(--dark-text-sub); }
-  .pl-sec { display: flex; align-items: center; gap: 2px; margin: 24px 0 8px; font-size: 13px; color: var(--dark-text-sub); }
   /* A row with something under its line: the line is flex, the item is not (as Processing's .pr-tool). */
   .pl-item { display: block; padding: 0; }
   .pl-line { display: flex; align-items: center; gap: 10px; min-height: 60px; padding: 6px 8px; }
@@ -170,7 +169,7 @@
 
     // tipId: the <template> holding the heading's (i) note, if it has one.
     function section(title, list, tipId) {
-      var heading = el('div', 'pl-sec', title);
+      var heading = el('div', 'pr-sec', title);
       if (tipId) heading.append(' ', document.getElementById(tipId).content.cloneNode(true));
       return [heading, list];
     }
