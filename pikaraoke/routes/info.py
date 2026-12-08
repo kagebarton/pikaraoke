@@ -1,6 +1,7 @@
 """System information and settings page route."""
 
-import flask_babel
+import logging
+
 import psutil
 from flask import jsonify, render_template
 from flask_smorest import Blueprint
@@ -16,7 +17,7 @@ from pikaraoke.lib.current_app import (
 from pikaraoke.lib.get_platform import get_platform
 from pikaraoke.lib.stem_loudness import LOUDNESS_TARGET_RANGE
 
-_ = flask_babel.gettext
+logger = logging.getLogger(__name__)
 
 
 def _audio_devices_for_render(k) -> tuple[str, list[dict[str, str]]]:
@@ -62,9 +63,6 @@ def info():
         is_transpose_enabled=k.is_transpose_enabled,
         youtubedl_version=youtubedl_version,
         pikaraoke_version=VERSION,
-        cpu=None,
-        memory=None,
-        disk=None,
         is_pi=k.is_raspberry_pi,
         is_linux=is_linux,
         volume=int(k.preferences.get_or_default("volume") * 100),
@@ -100,36 +98,31 @@ def info():
 
 @info_bp.route("/info/stats")
 def get_system_stats():
-    """Get system statistics (CPU, Memory, Disk).
+    """Get CPU and memory load and the song folder's disk use, as numbers the page formats.
 
     Returns:
-        JSON response with system stats.
+        JSON with ``cpu`` (percent, or null when the OS will not say), ``memory`` and ``disk``
+        (percent used) and ``disk_free_gb``.
     """
     if not is_admin():
         return jsonify({"error": "Unauthorized"}), 403
 
-    # cpu
     try:
         # We can afford to block a bit here since it is async
-        cpu = str(psutil.cpu_percent(interval=1)) + "%"
-    except:
-        cpu = _("CPU usage query unsupported")
+        cpu = psutil.cpu_percent(interval=1)
+    except (psutil.Error, OSError) as e:
+        logger.debug("CPU usage query unsupported: %s", e)
+        cpu = None
 
-    # mem
-    memory = psutil.virtual_memory()
-    available = round(memory.available / 1024.0 / 1024.0, 1)
-    total = round(memory.total / 1024.0 / 1024.0, 1)
-    memory_str = (
-        str(available) + "MB free / " + str(total) + "MB total ( " + str(memory.percent) + "% )"
+    disk = psutil.disk_usage(get_karaoke_instance().download_path)
+    return jsonify(
+        {
+            "cpu": cpu,
+            "memory": psutil.virtual_memory().percent,
+            "disk": disk.percent,
+            "disk_free_gb": round(disk.free / 1024**3, 1),
+        }
     )
-
-    # disk
-    disk = psutil.disk_usage("/")
-    free = round(disk.free / 1024.0 / 1024.0 / 1024.0, 1)
-    total = round(disk.total / 1024.0 / 1024.0 / 1024.0, 1)
-    disk_str = str(free) + "GB free / " + str(total) + "GB total ( " + str(disk.percent) + "% )"
-
-    return jsonify({"cpu": cpu, "memory": memory_str, "disk": disk_str})
 
 
 @info_bp.route("/info/audio_devices")
