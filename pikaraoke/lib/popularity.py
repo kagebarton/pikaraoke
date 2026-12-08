@@ -78,7 +78,7 @@ class PopularityFiller:
         # The download's row is in the database before the event, so the database alone
         # says which songs have an ID
         events.on("song_downloaded", lambda _path: self._enqueue_missing())
-        events.on("sync_finished", self._enqueue_missing)
+        events.on("sync_finished", lambda *_: self._enqueue_missing())
 
     def start(self) -> None:
         """Start the worker and queue every song that has no view count yet."""

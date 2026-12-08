@@ -54,6 +54,7 @@ def env():
         static_folder=os.path.join(pkg_dir, "static"),
     )
     app.secret_key = "test"
+    app.config["SITE_NAME"] = "PiKaraoke"
     for blueprint in (admin_bp, processing_bp, library_bp, song_info_bp):
         app.register_blueprint(blueprint)
     for endpoint in _STUB_ENDPOINTS:
@@ -80,7 +81,7 @@ def env():
     )
     karaoke = MagicMock()
     karaoke.pipeline_tracker = tracker
-    karaoke.preferences.get.return_value = "PiKaraoke"
+    karaoke.is_syncing = False
     return app, karaoke
 
 
@@ -118,6 +119,11 @@ def section(body: str, heading: str) -> str:
 
 
 class TestProcessingPage:
+    def test_the_title_uses_the_site_name_every_other_page_uses(self, env):
+        env[0].config["SITE_NAME"] = "Ken's Karaoke"
+        body = get(env, "/processing", admin=True).get_data(as_text=True)
+        assert "<title>Ken&#39;s Karaoke - Processing</title>" in body
+
     def test_an_admin_gets_the_jobs_and_library_tools_toggle_and_the_four_chips(self, env):
         body = get(env, "/processing", admin=True).get_data(as_text=True)
 
@@ -416,6 +422,15 @@ class TestProcessingPage:
         assert "$('#pr-sync, #pr-force').prop('disabled', locked)" in script
         assert "fetchJson(URLS.sync).fail(syncRequestFailed)" in script
         assert "$('#pr-sync').toggleClass('is-loading', !!loading)" in script
+
+    @pytest.mark.parametrize("running", [True, False])
+    def test_a_page_opened_during_a_sync_starts_with_the_buttons_locked(self, env, running):
+        env[1].is_syncing = running
+        body = get(env, "/processing", admin=True).get_data(as_text=True)
+
+        assert f"var SYNCING = {'true' if running else 'false'};" in body
+        start = body[body.index("if (SYNCING) {") :]
+        assert "lockSync(true, true);" in start[: start.index("showTab(firstTab)")]
 
     def test_a_finished_sync_shows_its_problem_or_success_and_refreshes_the_counts(self, env):
         body = get(env, "/processing", admin=True).get_data(as_text=True)

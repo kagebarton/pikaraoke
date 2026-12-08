@@ -12,6 +12,7 @@ from pikaraoke.lib.get_platform import (
     get_installed_js_runtime,
     get_os_version,
     get_platform,
+    get_temp_directory,
     has_js_runtime,
     is_android,
     is_raspberry_pi,
@@ -305,6 +306,19 @@ class TestGetDataDirectory:
                     with patch("os.makedirs") as mock_makedirs:
                         get_data_directory()
                         mock_makedirs.assert_called_once()
+
+
+class TestGetTempDirectory:
+    """A configured folder is never used as is: quitting deletes the temp folder."""
+
+    def test_configured_folder_gets_a_pikaraoke_subfolder(self, tmp_path):
+        result = get_temp_directory(str(tmp_path))
+        assert result == str(tmp_path / "pikaraoke-tmp")
+        assert (tmp_path / "pikaraoke-tmp").is_dir()
+
+    def test_blank_uses_the_data_directory(self, tmp_path):
+        with patch("pikaraoke.lib.get_platform.get_data_directory", return_value=str(tmp_path)):
+            assert get_temp_directory() == str(tmp_path / "tmp")
 
 
 class TestGetOsVersion:

@@ -109,7 +109,7 @@ def test_preference_manager_type_conversion_string(temp_config_file):
 
 
 def test_preference_manager_clear(temp_config_file):
-    """Test clearing user preferences removes [USERPREFERENCES] section."""
+    """Test clearing user preferences removes their keys from [USERPREFERENCES]."""
     prefs = PreferenceManager(temp_config_file)
 
     # Set some preferences
@@ -648,13 +648,33 @@ def test_reset_all_restores_defaults(temp_config_file):
     assert success is True
     assert "successfully" in message.lower()
 
-    # Config file should still exist (section removed, not file deleted)
+    # Config file should still exist (keys removed, not file deleted)
     assert os.path.exists(temp_config_file)
 
     # Verify target attributes are reset to defaults
-    assert target.volume == 0.85  # Default
     assert target.song_countdown == 8  # Default
     assert target.high_quality is False  # Default
+
+
+def test_reset_all_leaves_live_values(temp_config_file):
+    """reset_all() resets the saved defaults but not the current song's live values."""
+    target = MockTarget()
+    prefs = PreferenceManager(temp_config_file, target=target)
+    prefs.set("volume", "0.5")
+    prefs.set("subtitle_delay", "1.5")
+    prefs.set("vocal_volume", "0.2")
+    prefs.apply_all()
+    target.volume = 0.3  # the admin turned it down mid-song
+
+    success, _ = prefs.reset_all()
+
+    assert success is True
+    assert target.volume == 0.3
+    assert target.subtitle_delay == 1.5
+    assert target.vocal_volume == 0.2
+    assert prefs.get_or_default("volume") == 0.85
+    assert prefs.get_or_default("subtitle_delay") == 0
+    assert prefs.get_or_default("vocal_volume") == 0.4
 
 
 def test_reset_all_without_target(temp_config_file):
@@ -668,7 +688,7 @@ def test_reset_all_without_target(temp_config_file):
     success, message = prefs.reset_all()
     assert success is True
 
-    # Config file should still exist (section removed, not file deleted)
+    # Config file should still exist (keys removed, not file deleted)
     assert os.path.exists(temp_config_file)
 
     # Preferences should return defaults
@@ -722,7 +742,7 @@ def test_reset_all_preserves_other_sections(temp_config_file):
     prefs = PreferenceManager(temp_config_file, target=target)
 
     # Set values in USERPREFERENCES and a custom section
-    prefs.set("volume", "0.5")
+    prefs.set("song_countdown", "10")
     prefs.set("db_path", "/data/db.sqlite", section="ADMIN")
     prefs.apply_all()
 
@@ -731,10 +751,32 @@ def test_reset_all_preserves_other_sections(temp_config_file):
     assert success is True
 
     # Target should have defaults
-    assert target.volume == 0.85
+    assert target.song_countdown == 8
 
     # Admin section should survive the reset
     assert prefs.get("db_path", section="ADMIN") == "/data/db.sqlite"
+
+
+def test_reset_all_keeps_hidden_settings(temp_config_file):
+    """reset_all() removes the page's preferences but not the admin password or song folder."""
+    target = MockTarget()
+    prefs = PreferenceManager(temp_config_file, target=target)
+    prefs.set("volume", "0.5")
+    prefs.set("high_quality", "true")
+    prefs.set("admin_password", "hunter2")
+    prefs.set("download_path", "/music/library")
+    prefs.apply_all()
+    assert target.admin_password == "hunter2"
+
+    success, _ = prefs.reset_all()
+
+    assert success is True
+    assert prefs.get("admin_password", "") == "hunter2"
+    assert prefs.get("download_path", "") == "/music/library"
+    assert prefs.get("volume", "gone") == "gone"
+    assert prefs.get("high_quality", "gone") == "gone"
+    assert target.high_quality is False
+    assert target.admin_password == "hunter2"
 
 
 # --- Tests for scaffolding hidden (config-only) settings ---

@@ -8,9 +8,7 @@ import time
 from pathlib import Path
 from typing import Any
 
-import qrcode
 from flask_babel import _
-from qrcode.image.pure import PyPNGImage
 
 from pikaraoke.lib.download_manager import DownloadManager
 from pikaraoke.lib.events import EventSystem
@@ -78,7 +76,6 @@ class Karaoke:
     now_playing_notification: str | None = None
     _volume: float  # backing field; access via .volume property
 
-    qr_code_path: str | None = None
     base_path: str = os.path.dirname(__file__)
     loop_interval: int = 500  # in milliseconds
     default_logo_path: str = os.path.join(base_path, "static", "images", "logo.png")
@@ -196,8 +193,9 @@ class Karaoke:
         cli_args = {k: v for k, v in locals().items() if k != "self"}
         self._load_preferences(**cli_args)
 
-        # Resolve temp_dir using the centralized helper
-        self.temp_dir = get_temp_directory(self.temp_dir)
+        # The temp folder in use until restart, and the one quitting deletes. Kept apart from
+        # self.temp_dir, which PreferenceManager rewrites with the raw setting on every save.
+        self.scratch_dir = get_temp_directory(self.temp_dir)
 
         # Log the settings to debug level
         self.log_settings_to_debug()
@@ -207,8 +205,6 @@ class Karaoke:
         self.song_manager = SongManager(self.download_path, db=self.db, events=self.events)
         self._scanner = LibraryScanner(self.db)
         self._sync_lock = threading.Lock()
-
-        self.generate_qr_code()
 
         # Set preferred language from command line if provided (persists to config)
         if preferred_language:
@@ -284,7 +280,7 @@ class Karaoke:
             download_path=self.download_path,
             youtubedl_proxy=self.youtubedl_proxy,
             additional_ytdl_args=self.additional_ytdl_args,
-            temp_dir=self.temp_dir,
+            temp_dir=self.scratch_dir,
         )
         self.download_manager.start()
 
@@ -295,7 +291,7 @@ class Karaoke:
             preferences=self.preferences,
             song_manager=self.song_manager,
             genius_client=self.genius_client,
-            temp_dir=self.temp_dir,
+            temp_dir=self.scratch_dir,
             log_level=self.log_level,
             is_playing=lambda path: self.playback_controller.now_playing_filename == path,
         )
@@ -393,6 +389,11 @@ class Karaoke:
 
         logging.info(f"Scan complete: {result}")
         self.library_tools.start_loudness_sweep()
+
+    @property
+    def is_syncing(self) -> bool:
+        """Whether a library sync is running, for a page opened after its ``sync_started``."""
+        return self._sync_lock.locked()
 
     def sync_library(self, force: bool = False) -> bool:
         """Trigger a background library scan.
@@ -492,22 +493,6 @@ class Karaoke:
         for key, value in sorted(vars(self).items()):
             output += f"  {key}: {value}\n"
         logging.debug("\n\n" + output)
-
-    def generate_qr_code(self) -> None:
-        """Generate a QR code image for the web interface URL."""
-        logging.debug("Generating URL QR code")
-        qr = qrcode.QRCode(
-            version=1,
-            box_size=1,
-            border=4,
-        )
-        qr.add_data(self.url)
-        qr.make()
-        img = qr.make_image(image_factory=PyPNGImage)
-        # Use writable data directory instead of program directory
-        data_dir = get_data_directory()
-        self.qr_code_path = os.path.join(data_dir, "qrcode.png")
-        img.save(self.qr_code_path)  # type: ignore[arg-type]
 
     def send_notification(self, message: str, color: str = "primary") -> None:
         """Send a notification to the web interface.

@@ -231,8 +231,8 @@ def main() -> None:
 
         import shutil
 
-        if k.temp_dir and os.path.exists(k.temp_dir):
-            shutil.rmtree(k.temp_dir, ignore_errors=True)
+        if k.scratch_dir and os.path.exists(k.scratch_dir):
+            shutil.rmtree(k.scratch_dir, ignore_errors=True)
         sys.exit()
 
 

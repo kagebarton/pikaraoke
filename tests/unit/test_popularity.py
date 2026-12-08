@@ -3,12 +3,15 @@
 import sqlite3
 import threading
 import time
+from types import SimpleNamespace
+from unittest.mock import MagicMock
 
 import pytest
 
+from pikaraoke.karaoke import Karaoke
 from pikaraoke.lib.events import EventSystem
 from pikaraoke.lib.karaoke_database import KaraokeDatabase
-from pikaraoke.lib.library_scanner import build_song_record
+from pikaraoke.lib.library_scanner import ScanResult, build_song_record
 from pikaraoke.lib.popularity import PopularityFiller, is_foreign_language, well_known
 
 SONG_A = "/songs/Alpha---aaaaaaaaaaa.mp4"
@@ -26,6 +29,19 @@ def _wait_for(condition, timeout=5.0):
 
 def _song(path):
     return build_song_record(path, pipeline_state="ready")
+
+
+def _sync(events):
+    """Run a Sync Now through the real emitter, so listeners get the payload a sync sends."""
+    karaoke = SimpleNamespace(
+        _scanner=MagicMock(**{"scan.return_value": ScanResult(1, 0, 0)}),
+        download_path="/songs",
+        _apply_scan_result=MagicMock(),
+        _sync_lock=threading.Lock(),
+        events=events,
+    )
+    karaoke._sync_lock.acquire()  # sync_library() holds it for the thread
+    Karaoke._background_sync(karaoke)
 
 
 @pytest.fixture
@@ -91,7 +107,7 @@ def test_a_finished_sync_queues_the_songs_it_added(db, events):
     fill.filler.start()
 
     db.insert_songs([_song(SONG_A)])
-    events.emit("sync_finished")
+    _sync(events)
     fill.wait_for_sleeps(1)
 
     assert fill.looked_up == ["aaaaaaaaaaa"]
@@ -153,7 +169,7 @@ def test_a_failed_lookup_waits_for_the_next_startup_not_the_next_sync(db, events
     fill.wait_for_sleeps(1)
 
     db.insert_songs([_song(SONG_B)])
-    events.emit("sync_finished")
+    _sync(events)
     fill.wait_for_sleeps(2)
     assert fill.looked_up == ["aaaaaaaaaaa", "bbbbbbbbbbb"]
 

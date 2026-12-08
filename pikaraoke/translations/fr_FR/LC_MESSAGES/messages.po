@@ -7,7 +7,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: PROJECT VERSION\n"
 "Report-Msgid-Bugs-To: EMAIL@ADDRESS\n"
-"POT-Creation-Date: 2026-12-07 11:55-0500\n"
+"POT-Creation-Date: 2026-12-08 11:36-0500\n"
 "PO-Revision-Date: 2025-01-13 22:52-0800\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language: fr_FR\n"
@@ -18,46 +18,47 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Generated-By: Babel 2.17.0\n"
 
-#: karaoke.py:562
+#: karaoke.py:542
 #, python-format
 msgid "Transposing by %s semitones: %s"
 msgstr "Transposition par %s demi-tons : %s"
 
-#: karaoke.py:595
+#: karaoke.py:575
 #, python-format
 msgid "Volume: %s"
 msgstr "Volume : %s"
 
-#: karaoke.py:607
+#: karaoke.py:587
 #, python-format
 msgid "Subtitle delay: %s seconds"
 msgstr ""
 
 #. Message shown on the TV when the original vocals level changes
-#: karaoke.py:618
+#: karaoke.py:598
 #, python-format
 msgid "Original vocals: %s%%"
 msgstr ""
 
 #. Lyric style where each word lights up as it is sung
-#: karaoke.py:630 templates/singer_tips.html:34
+#: karaoke.py:610 templates/singer_tips.html:34
 #, fuzzy
 msgid "Karaoke"
 msgstr "Quitter pikaraoke"
 
 #. Lyric style that shows the song's words a whole line at a time
-#: karaoke.py:632 templates/singer_tips.html:36
+#. Name of the group of settings about subtitles and karaoke words.
+#: karaoke.py:612 templates/info.html:323 templates/singer_tips.html:36
 msgid "Subtitles"
 msgstr ""
 
 #. Lyric style that shows no words
-#: karaoke.py:634 templates/singer_tips.html:38
+#: karaoke.py:614 templates/singer_tips.html:38
 msgid "Off"
 msgstr ""
 
 #. Message shown on the TV when the lyric style changes. %s is Karaoke,
 #. Subtitles or Off
-#: karaoke.py:637
+#: karaoke.py:617
 #, fuzzy, python-format
 msgid "Lyrics: %s"
 msgstr "En cours de lecture"
@@ -122,11 +123,11 @@ msgstr "Vos préférences ont été modifiées avec succès"
 msgid "Something went wrong! Your preferences were not changed"
 msgstr "Il y a eu un problème ! Vos préférences n'ont pas été modifiées"
 
-#: lib/preference_manager.py:189
+#: lib/preference_manager.py:197
 msgid "Your preferences were cleared successfully"
 msgstr "Vos préférences ont été effacées avec succès"
 
-#: lib/preference_manager.py:192
+#: lib/preference_manager.py:200
 msgid "Something went wrong! Your preferences were not cleared"
 msgstr "Il y a eu un problème ! Vos préférences n'ont pas été effacées"
 
@@ -303,7 +304,7 @@ msgstr "Déconnexion du mode administrateur !"
 
 #. Title of the batch song renamer page.
 #. Library tools, Files: the row that opens the batch song renamer.
-#: routes/batch_song_renamer.py:114 templates/processing.html:182
+#: routes/batch_song_renamer.py:114 templates/processing.html:168
 #, fuzzy
 msgid "Rename songs"
 msgstr "Prochaine chanson"
@@ -367,7 +368,7 @@ msgstr ""
 #. Navigation link for the page where the user can add existing songs to the
 #. queue.
 #. Page title for the page showing how a song's lyrics were made.
-#: routes/files.py:162 templates/base.html:174 templates/song_info.html:145
+#: routes/files.py:162 templates/base.html:174 templates/song_info.html:129
 msgid "Browse"
 msgstr "Parcourir"
 
@@ -387,10 +388,6 @@ msgstr "Chanson supprimée : %s"
 #, fuzzy, python-format
 msgid "Error deleting file: '%s', %s"
 msgstr "Erreur de renommage de fichier : '%s' en '%s', %s déjà"
-
-#: routes/info.py:116
-msgid "CPU usage query unsupported"
-msgstr "Requête sur l'utilisation du CPU non prise en charge"
 
 #: routes/library.py:27
 msgid "with captions"
@@ -437,9 +434,9 @@ msgstr ""
 msgid "Transcribed"
 msgstr ""
 
-#: routes/library.py:54 templates/processing.html:169
-#: templates/processing.html:170 templates/processing.html:171
-#: templates/processing.html:172
+#: routes/library.py:54 templates/processing.html:155
+#: templates/processing.html:156 templates/processing.html:157
+#: templates/processing.html:158
 msgid "Cue align"
 msgstr ""
 
@@ -453,8 +450,8 @@ msgstr ""
 msgid "Up to date"
 msgstr "Mises à jour"
 
-#: routes/library.py:62 routes/song_info.py:220 templates/processing.html:161
-#: templates/processing.html:317
+#: routes/library.py:62 routes/song_info.py:220 templates/processing.html:147
+#: templates/processing.html:303
 #, fuzzy
 msgid "No lyrics"
 msgstr "En cours de lecture"
@@ -467,9 +464,9 @@ msgstr ""
 #: routes/library.py:247 routes/library.py:256 routes/library.py:273
 #: routes/library.py:286 routes/library.py:299 routes/library.py:323
 #: routes/library.py:365 routes/library.py:395 routes/library.py:409
-#: routes/library.py:423 routes/processing.py:90 routes/processing.py:112
-#: routes/processing.py:128 routes/processing.py:144 routes/processing.py:154
-#: routes/processing.py:164 routes/song_info.py:549 routes/song_info.py:673
+#: routes/library.py:423 routes/processing.py:87 routes/processing.py:109
+#: routes/processing.py:125 routes/processing.py:141 routes/processing.py:151
+#: routes/processing.py:161 routes/song_info.py:549 routes/song_info.py:673
 #: routes/song_info.py:689 routes/song_info.py:721 routes/song_info.py:742
 #: routes/song_info.py:1108 routes/song_info.py:1137 routes/song_info.py:1160
 #: routes/song_info.py:1183 routes/song_info.py:1221
@@ -486,8 +483,8 @@ msgstr "Il n'y a plus de chansons !"
 msgid "You don't have permission to view the library tools"
 msgstr "Vous n'avez pas le droit de redimensionner le système de fichiers"
 
-#: routes/library.py:133 templates/processing.html:225
-#: templates/processing.html:339
+#: routes/library.py:133 templates/processing.html:211
+#: templates/processing.html:325
 #, fuzzy
 msgid "Update stale songs"
 msgstr "Chansons disponibles"
@@ -586,7 +583,7 @@ msgid "Playlist"
 msgstr ""
 
 #. Button label for the direct download form's submit button.
-#: routes/library.py:330 templates/processing.html:301
+#: routes/library.py:330 templates/processing.html:287
 #: templates/search.html:1661
 msgid "Download"
 msgstr "Télécharger"
@@ -600,7 +597,7 @@ msgstr "Informations"
 msgid "caption too sparse"
 msgstr ""
 
-#: routes/library.py:355 templates/processing.html:288
+#: routes/library.py:355 templates/processing.html:274
 msgid "Pick lyrics"
 msgstr ""
 
@@ -608,8 +605,8 @@ msgstr ""
 msgid "Not a song waiting for a pick"
 msgstr ""
 
-#: routes/library.py:386 templates/playlist.html:508
-#: templates/processing.html:238
+#: routes/library.py:386 templates/playlist.html:507
+#: templates/processing.html:224
 msgid "Add playlist"
 msgstr ""
 
@@ -652,7 +649,7 @@ msgstr "Vous n'avez pas le droit de modifier les préférences"
 msgid "You don't have permission to clear preferences"
 msgstr "Vous n'avez pas le droit d'effacer les préférences"
 
-#: routes/processing.py:94 routes/song_info.py:553 routes/song_info.py:677
+#: routes/processing.py:91 routes/song_info.py:553 routes/song_info.py:677
 #: routes/song_info.py:725 routes/song_info.py:746 routes/song_info.py:1112
 #: routes/song_info.py:1141 routes/song_info.py:1164 routes/song_info.py:1187
 #: routes/song_info.py:1225
@@ -660,12 +657,12 @@ msgstr "Vous n'avez pas le droit d'effacer les préférences"
 msgid "Not a song in the library"
 msgstr "Chansons disponibles dans la bibliothèque locale"
 
-#: routes/processing.py:97
+#: routes/processing.py:94
 msgid "This song is already waiting or running."
 msgstr ""
 
 #. Error when a rename, delete or loudness measurement has the song's files.
-#: routes/processing.py:102
+#: routes/processing.py:99
 msgid "This song's files are in use right now. Try again in a moment."
 msgstr ""
 
@@ -837,12 +834,12 @@ msgstr "Mises à jour"
 #. Name of a step in the running job's progress bar: the words are timed to the
 #. singing.
 #: routes/song_info.py:233 templates/base.html:278 templates/home.html:413
-#: templates/processing.html:305 templates/search.html:1731
+#: templates/processing.html:291 templates/search.html:1731
 msgid "Lyrics"
 msgstr ""
 
 #: routes/song_info.py:238 routes/song_info.py:244 routes/song_info.py:328
-#: templates/song_info.html:263
+#: templates/song_info.html:247
 msgid "Timed"
 msgstr ""
 
@@ -1078,7 +1075,7 @@ msgstr ""
 msgid "You don't have permission to view song info"
 msgstr "Vous n'avez pas le droit de quitter"
 
-#: routes/song_info.py:519 templates/song_info.html:146
+#: routes/song_info.py:519 templates/song_info.html:130
 #, fuzzy
 msgid "Song Info"
 msgstr "Informations système"
@@ -1099,7 +1096,7 @@ msgid "You don't have permission to repair lyrics"
 msgstr "Vous n'avez pas le droit d'effacer les préférences"
 
 #: routes/song_info.py:620 templates/song_edit_words.html:62
-#: templates/song_info.html:277 templates/song_repair.html:871
+#: templates/song_info.html:261 templates/song_repair.html:871
 msgid "Repair lyrics"
 msgstr ""
 
@@ -1109,7 +1106,7 @@ msgid "You don't have permission to edit words"
 msgstr "Vous n'avez pas le droit de quitter"
 
 #: routes/song_info.py:658 templates/song_edit_words.html:261
-#: templates/song_info.html:279
+#: templates/song_info.html:263
 #, fuzzy
 msgid "Edit words"
 msgstr "Modifier la chanson"
@@ -1403,8 +1400,8 @@ msgid "Home"
 msgstr "Accueil"
 
 #. Navigation link for the queue page.
-#. Title text for the queue settings section of preferences
-#: templates/base.html:164 templates/files.html:103 templates/info.html:316
+#. Name of the group of settings about the song queue.
+#: templates/base.html:164 templates/files.html:103 templates/info.html:327
 #: templates/queue.html:492 templates/search.html:923
 #: templates/search_result.html:44 templates/search_result.html:60
 msgid "Queue"
@@ -1420,9 +1417,9 @@ msgstr "Recherche"
 
 #. Navigation link for the processing pipeline monitoring page.
 #: templates/base.html:182 templates/library_run.html:257
-#: templates/pick_pass.html:356 templates/processing.html:106
-#: templates/processing.html:286 templates/song_edit_words.html:268
-#: templates/song_info.html:286
+#: templates/pick_pass.html:356 templates/processing.html:92
+#: templates/processing.html:272 templates/song_edit_words.html:268
+#: templates/song_info.html:270
 msgid "Processing"
 msgstr ""
 
@@ -1456,7 +1453,9 @@ msgstr ""
 #. guest's own microphone
 #. Heading of Now Playing's slider for how loud the original recording's singer
 #. is. Not the guest's own microphone
-#: templates/base.html:260 templates/home.html:397
+#. Numberbox label for the default level of the original recording's singer.
+#. Not the guests' own microphones.
+#: templates/base.html:260 templates/home.html:397 templates/info.html:338
 msgid "Original vocals"
 msgstr ""
 
@@ -1475,29 +1474,31 @@ msgstr ""
 msgid "Change these any time from %(icon)s your name at the top of the page."
 msgstr ""
 
-#: templates/base.html:290 templates/song_info.html:320
+#: templates/base.html:290 templates/song_info.html:304
 msgid "Save"
 msgstr "Enregistrer"
 
+#. Button which closes a question without doing anything.
 #: templates/base.html:291 templates/batch-song-renamer.html:48
-#: templates/library_run.html:74 templates/library_run.html:284
-#: templates/playlist.html:536 templates/processing.html:328
-#: templates/song_edit_words.html:295 templates/song_info.html:319
-#: templates/song_info.html:337 templates/song_repair.html:959
+#: templates/info.html:49 templates/library_run.html:74
+#: templates/library_run.html:284 templates/playlist.html:535
+#: templates/processing.html:314 templates/song_edit_words.html:295
+#: templates/song_info.html:303 templates/song_info.html:321
+#: templates/song_repair.html:959
 msgid "Cancel"
 msgstr ""
 
 #. Link back from the song renamer to Processing's Library tools.
 #. Link back from the Add playlist page to Processing's Library tools.
-#: templates/batch-song-renamer.html:32 templates/playlist.html:507
-#: templates/processing.html:115
+#: templates/batch-song-renamer.html:32 templates/playlist.html:506
+#: templates/processing.html:101
 msgid "Library tools"
 msgstr ""
 
 #. Screen-reader name of the To rename / All songs switch in the song renamer.
 #. Screen-reader name of the row of filters (All, Active, Attention, Finished)
 #. on the Processing page.
-#: templates/batch-song-renamer.html:38 templates/processing.html:117
+#: templates/batch-song-renamer.html:38 templates/processing.html:103
 #, fuzzy
 msgid "Show"
 msgstr "Arrêt"
@@ -1509,7 +1510,7 @@ msgid "To rename"
 msgstr "Votre score"
 
 #. Song renamer switch: every song in the library.
-#: templates/batch-song-renamer.html:40 templates/processing.html:162
+#: templates/batch-song-renamer.html:40 templates/processing.html:148
 #, fuzzy
 msgid "All songs"
 msgstr "Chansons disponibles"
@@ -1544,7 +1545,7 @@ msgstr ""
 msgid "Couldn't load the songs."
 msgstr "Chanson ajoutée à la file d'attente : %s"
 
-#: templates/batch-song-renamer.html:73 templates/processing.html:337
+#: templates/batch-song-renamer.html:73 templates/processing.html:323
 msgid "That did not work."
 msgstr ""
 
@@ -1608,8 +1609,8 @@ msgid "%(letter)s songs"
 msgstr "Supprimer cette musique"
 
 #: templates/files.html:92 templates/pick_pass.html:64
-#: templates/pick_pass.html:376 templates/processing.html:134
-#: templates/processing.html:349
+#: templates/pick_pass.html:376 templates/processing.html:120
+#: templates/processing.html:335
 #, fuzzy
 msgid "No songs in this list."
 msgstr "Aucune chanson dans la file d'attente."
@@ -1626,7 +1627,7 @@ msgstr ""
 #. Title of the page where an admin fixes the words of a song's lyrics line by
 #. line.
 #. Title of the page where an admin replaces a song's lyric source.
-#: templates/files.html:114 templates/processing.html:327
+#: templates/files.html:114 templates/processing.html:313
 #: templates/song_edit_words.html:260 templates/song_repair.html:869
 #, fuzzy
 msgid "Song info"
@@ -1702,7 +1703,7 @@ msgid "Resume"
 msgstr "Reprendre : %s"
 
 #. Button that skips the playing song and starts the next (Now Playing)
-#: templates/home.html:383 templates/playlist.html:89 templates/queue.html:578
+#: templates/home.html:383 templates/playlist.html:88 templates/queue.html:578
 msgid "Skip"
 msgstr ""
 
@@ -1724,391 +1725,471 @@ msgstr ""
 msgid "Below 0 the lines show earlier, above 0 later."
 msgstr ""
 
-#. Confirmation text whe the user selects quit.
-#: templates/info.html:50
-msgid "Are you sure you want to quit?"
-msgstr "Êtes-vous sûr de vouloir quitter ?"
+#. Toast when a setting could not be saved: the server did not answer, or this
+#. phone is no longer signed in as admin.
+#: templates/info.html:61
+#, fuzzy
+msgid "Could not save the setting."
+msgstr "Chanson ajoutée à la file d'attente : %s"
 
-#. Confirmation text whe the user starts to turn off the machine running
-#. Pikaraoke.
-#: templates/info.html:58
-msgid "Are you sure you want to shut down?"
-msgstr "Êtes-vous sûr de vouloir arrêter ?"
-
-#. Confirmation text whe the user clears preferences.
-#: templates/info.html:66
-msgid "Are you sure you want to clear your preferences?"
-msgstr "Êtes-vous sûr de vouloir effacer vos préférences ?"
-
-#. Confirmation text whe the user starts to reboot the machine running
-#. Pikaraoke.
-#: templates/info.html:74
-msgid "Are you sure you want to reboot?"
-msgstr "Êtes-vous sûr de vouloir redémarrer ?"
-
-#. Confirmation text whe the user asks to update the Youtube-dl tool.
-#: templates/info.html:84
-msgid ""
-"Are you sure you want to update Youtube-dl right now? Current and pending"
-" downloads may fail."
+#. Toast after the page's web address was copied.
+#: templates/info.html:166
+msgid "Link copied"
 msgstr ""
-"Êtes-vous sûr de vouloir mettre à jour Youtube-dl maintenant ? Les "
-"téléchargements en cours et en attente risquent d'échouer."
+
+#. Toast when copying the web address failed; the address on the page can be
+#. pressed and held to copy it.
+#: templates/info.html:168
+msgid "Could not copy. Press and hold the link to copy it."
+msgstr ""
+
+#. Line under the disk tile; the number is the free space in gigabytes.
+#: templates/info.html:198
+#, python-format
+msgid "%(n)s GB free"
+msgstr ""
 
 #. Title of the information page.
-#: templates/info.html:125
+#: templates/info.html:269
 msgid "Information"
 msgstr "Informations"
 
-#. Label which appears before a url which links to the current page.
-#: templates/info.html:137
-#, python-format
-msgid "URL of %(site_title)s:"
+#. Label above the page's web address, which a friend can type in to add songs.
+#. The site name follows "Join" and the address follows "at".
+#: templates/info.html:278
+#, fuzzy, python-format
+msgid "Join %(site_title)s at"
 msgstr "URL de %(site_title)s :"
 
-#. Label before a QR code which brings a frind (pal) to the main page if
-#. scanned, so they can also add songs. QR code follows this text.
-#: templates/info.html:143
-msgid "Handy URL QR code to share with a pal:"
-msgstr "URL QR code à partager avec un ami :"
+#. Button which copies the page's web address so it can be pasted into a
+#. message.
+#: templates/info.html:281
+msgid "Copy link"
+msgstr ""
 
 #. Title of the admin section.
-#: templates/info.html:151 templates/info.html:518
+#: templates/info.html:286 templates/info.html:623
 msgid "Admin"
 msgstr ""
 
-#. Title fo the form to enter the administrator password.
-#: templates/info.html:157
-msgid "Enter the administrator password"
-msgstr "Saisissez le mot de passe administrateur"
+#. Label of the field for the administrator password.
+#: templates/info.html:290
+#, fuzzy
+msgid "Admin password"
+msgstr "Mot de passe administrateur incorrect !"
 
 #. Text on submit button for the admin login form.
-#: templates/info.html:166
-msgid "Login"
+#: templates/info.html:294
+#, fuzzy
+msgid "Log in"
 msgstr "Connexion"
 
-#. Title of the user preferences section.
-#: templates/info.html:178
-msgid "User Preferences"
-msgstr "Préférences utilisateur"
+#. Name of the tab on the Information page that holds the preferences.
+#: templates/info.html:304
+#, fuzzy
+msgid "Settings"
+msgstr "Chansons disponibles"
 
-#. Title text for the playback settings section of preferences
-#: templates/info.html:183
-msgid "Playback"
+#. Name of the tab on the Information page that shows the computer's versions,
+#. disk and memory, and updates.
+#: templates/info.html:306
+#, fuzzy
+msgid "System"
+msgstr "Informations système"
+
+#. Name of the tab on the Information page that holds quitting, rebooting and
+#. shutting down.
+#: templates/info.html:308
+#, fuzzy
+msgid "Power"
+msgstr "Autre"
+
+#. Note on settings that are read once when PiKaraoke starts: a change applies
+#. after a restart.
+#: templates/info.html:315
+msgid "Takes effect after a restart."
 msgstr ""
 
-#. Numberbox label for setting the default video volume
-#: templates/info.html:189
-msgid "Default volume of the videos (min 0, max 100)"
-msgstr "Volume par défaut des vidéos (min 0, max 100)"
-
-#. Numberbox label for the default level of the original recording's singer.
-#. Not the guests' own microphones
-#: templates/info.html:197
-msgid "Default original vocals level (0-100%, dual-stem songs only)"
+#. Link next to the Genius token field, to the page where a token is made.
+#: templates/info.html:317
+msgid "Get a token"
 msgstr ""
 
-#. Numberbox label for subtitle delay
-#: templates/info.html:204
-msgid "Subtitle delay in seconds (negative = earlier | positive = later)"
+#. Screen-reader name of the Audio / Subtitles / Display / Queue / Advanced
+#. switch on the Information page's Settings tab.
+#: templates/info.html:319
+msgid "Settings group"
 msgstr ""
 
-#. Numberbox label for the subtitle/karaoke size multiplier
-#: templates/info.html:211
-msgid "Subtitle and karaoke size (1.0 = default, 2.0 = double)"
+#. Name of the group of settings about sound.
+#: templates/info.html:321
+msgid "Audio"
 msgstr ""
 
-#. Numberbox label for the subtitle/karaoke vertical position offset
-#: templates/info.html:218
-msgid "Subtitle and karaoke vertical offset (0 = default, positive = higher)"
+#. Name of the group of settings about what the TV shows.
+#: templates/info.html:325
+msgid "Display"
 msgstr ""
 
-#. Numberbox label for audio delay (A/V sync offset)
-#: templates/info.html:225
+#. Name of the group of settings that are rarely changed.
+#. Checkbox label which enables more options when searching.
+#: templates/info.html:329 templates/search.html:1634
+msgid "Advanced"
+msgstr "Avancés"
+
+#. Numberbox label for the volume each song starts at.
+#: templates/info.html:334
+#, fuzzy
+msgid "Default volume"
+msgstr "Volume : %s"
+
+#. Note for the default volume: the volume each song starts at, on a scale of 0
+#. to 100.
+#: templates/info.html:335
+msgid "The volume each song starts at, from 0 to 100."
+msgstr ""
+
+#. Note for the original vocals level: it applies to songs whose vocals were
+#. separated, and each guest can change their own.
+#: templates/info.html:339
 msgid ""
-"Audio delay in seconds (negative = audio earlier, for external audio "
-"loops e.g. SPDIF mixer)"
+"How loud the recording's singer is at first, on songs with separated "
+"vocals. Each guest can change their own. From 0 to 100."
 msgstr ""
 
 #. Checkbox label which enable/disables audio volume normalization
-#: templates/info.html:231
+#: templates/info.html:342
 msgid "Normalize audio volume"
 msgstr "Normaliser le volume"
 
 #. Numberbox label for the loudness that Normalize audio volume aims for, in
-#. LUFS (a unit of perceived loudness; closer to 0 is louder)
-#: templates/info.html:238
+#. LUFS (a unit of perceived loudness; closer to 0 is louder).
+#: templates/info.html:344
+msgid "Target loudness (LUFS)"
+msgstr ""
+
+#. Note for the target loudness: higher is louder, the range is -30 to -20.
+#: templates/info.html:345
 msgid ""
-"Normalized loudness in LUFS (higher = louder; raise for quiet TVs, max "
-"-20)"
+"How loud normalized songs play. Higher is louder: raise it for a quiet "
+"TV. From -30 to -20."
+msgstr ""
+
+#. Numberbox label for audio delay (A/V sync offset) in seconds.
+#: templates/info.html:348
+msgid "Audio delay (seconds)"
+msgstr ""
+
+#. Note for the audio delay: negative plays the audio earlier, for an external
+#. audio loop such as an SPDIF mixer.
+#: templates/info.html:349
+msgid ""
+"Negative plays the audio earlier, for an external audio loop such as an "
+"SPDIF mixer."
 msgstr ""
 
 #. Label for audio device selection dropdown
-#: templates/info.html:250
-msgid "Audio output device (requires restart)"
+#: templates/info.html:352
+msgid "Audio output"
 msgstr ""
 
-#: templates/info.html:259
-msgid "Requires restart to take effect"
+#. Numberbox label for subtitle delay in seconds.
+#: templates/info.html:361
+msgid "Subtitle delay (seconds)"
 msgstr ""
 
-#. Title text for the display settings section of preferences
-#: templates/info.html:268
-msgid "Display"
+#. Note for the subtitle delay: negative shows the words earlier, positive
+#. later.
+#: templates/info.html:362
+msgid "Negative shows the words earlier, positive later."
+msgstr ""
+
+#. Numberbox label for the subtitle/karaoke size multiplier.
+#: templates/info.html:365
+msgid "Subtitle size"
+msgstr ""
+
+#. Note for the subtitle size: it covers karaoke words and subtitles; 1.0 is
+#. the default and 2.0 is double.
+#: templates/info.html:366
+msgid "Karaoke and subtitles. 1.0 is the default, 2.0 double."
+msgstr ""
+
+#. Numberbox label for the subtitle/karaoke vertical position offset.
+#: templates/info.html:369
+msgid "Subtitle height"
+msgstr ""
+
+#. Note for the subtitle height: 0 is the default, higher numbers move the
+#. words up.
+#: templates/info.html:370
+msgid "0 is the default. Higher numbers move the words up."
 msgstr ""
 
 #. Checkbox label which enable/disables notifications on the splash screen
-#: templates/info.html:274
+#: templates/info.html:376
 msgid "Hide notifications"
 msgstr "Masquer les notifications"
 
 #. Checkbox label which enable/disables the digital clock overlay
-#: templates/info.html:280
+#: templates/info.html:378
 msgid "Hide clock"
 msgstr ""
 
 #. Checkbox label which enable/disables the URL display
-#: templates/info.html:286
+#: templates/info.html:380
 msgid "Hide the URL and QR code"
 msgstr "Masquer l'URL et le QR code"
 
 #. Checkbox label which enable/disables the now playing and up next overlays
-#: templates/info.html:292
-msgid "Hide now playing and up next overlays"
+#: templates/info.html:382
+msgid "Hide now playing and up next"
 msgstr ""
 
-#. Numberbox label for the overlay size multiplier
-#: templates/info.html:299
-msgid "Overlay size, including QR code (1.0 = default, 2.0 = double)"
+#. Numberbox label for the overlay size multiplier.
+#: templates/info.html:384
+msgid "Overlay size"
+msgstr ""
+
+#. Note for the overlay size: it includes the QR code; 1.0 is the default and
+#. 2.0 is double.
+#: templates/info.html:385
+msgid "Includes the QR code. 1.0 is the default, 2.0 double."
 msgstr ""
 
 #. Numberbox label for how far the TV overlays sit from the screen edges, in
-#. pixels
-#: templates/info.html:306
-msgid "Overlay margin from screen edge (px)"
+#. pixels.
+#: templates/info.html:388
+msgid "Overlay margin (px)"
 msgstr ""
 
-#. Numberbox label for the countdown the TV shows before the next song starts
-#: templates/info.html:323
-msgid "Countdown before the next song (seconds)"
+#. Note for the overlay margin: how far the TV overlays sit from the screen's
+#. edges.
+#: templates/info.html:389
+msgid "How far the TV overlays sit from the screen's edges."
+msgstr ""
+
+#. Numberbox label for the countdown the TV shows before the next song starts,
+#. in seconds.
+#: templates/info.html:395
+msgid "Countdown (seconds)"
+msgstr ""
+
+#. Note for the countdown: what the TV counts down before the next song starts.
+#: templates/info.html:396
+msgid "What the TV counts down before the next song starts."
 msgstr ""
 
 #. Checkbox label which enable/disables fair queue (round-robin) mode
-#: templates/info.html:329
-msgid "Enable fair queue (round-robin mode ensures users take turns)"
+#: templates/info.html:399
+#, fuzzy
+msgid "Fair queue"
+msgstr "Effacer la file d'attente"
+
+#. Note for fair queue: singers take turns (round robin).
+#: templates/info.html:400
+msgid "Singers take turns (round robin)."
 msgstr ""
 
-#. Numberbox label for limitting the number of songs for each player
-#: templates/info.html:336
-msgid "Limit of songs an individual user can add to the queue (0 = unlimited)"
+#. Numberbox label for limiting the number of songs each guest can have in the
+#. queue.
+#: templates/info.html:403
+msgid "Songs per guest"
+msgstr ""
+
+#. Note for the songs per guest limit: 0 is no limit.
+#: templates/info.html:404
+#, fuzzy
+msgid "The most songs one guest can have in the queue. 0 is no limit."
 msgstr ""
 "Limite de chansons qu'un utilisateur individuel peut ajouter à la file "
 "d'attente (0 = illimité)"
 
+#. Label for the dropdown that sets how well known the admin's random songs
+#. must be
+#: templates/info.html:407
+#, fuzzy
+msgid "Random songs come from"
+msgstr "Ajout de %s pistes aléatoires"
+
 #. Choice in the random songs dropdown: songs with at least 100 million YouTube
 #. views
-#: templates/info.html:343
+#: templates/info.html:408
 msgid "Well known songs (100M+ views)"
 msgstr ""
 
 #. Choice in the random songs dropdown: songs with at least 300 million YouTube
 #. views
-#: templates/info.html:344
+#: templates/info.html:409
 msgid "Very well known songs (300M+ views)"
 msgstr ""
 
 #. Choice in the random songs dropdown: songs with at least 1 billion YouTube
 #. views
-#: templates/info.html:345
+#: templates/info.html:410
 msgid "The biggest songs only (1B+ views)"
 msgstr ""
 
-#. Label for the dropdown that sets how well known the admin's random songs
-#. must be
-#: templates/info.html:349
+#. Label for the dropdown that sets how much of a random pick is hidden until
+#. it plays
+#: templates/info.html:413
 #, fuzzy
-msgid "Random songs come from"
+msgid "Random songs"
 msgstr "Ajout de %s pistes aléatoires"
 
 #. Choice in the random songs hiding dropdown: nothing about a random pick is
 #. hidden
-#: templates/info.html:356
+#: templates/info.html:414
 #, fuzzy
 msgid "Show all"
 msgstr "Arrêt"
 
 #. Choice in the random songs hiding dropdown: guests and the TV don't see a
 #. random pick's song until it plays
-#: templates/info.html:357
+#: templates/info.html:415
 #, fuzzy
 msgid "Hide song"
 msgstr "Supprimer cette musique"
 
 #. Choice in the random songs hiding dropdown: guests and the TV see neither
 #. the song nor the singer of a random pick until it plays
-#: templates/info.html:358
+#: templates/info.html:416
 msgid "Hide song and singer"
 msgstr ""
 
-#. Label for the dropdown that sets how much of a random pick is hidden until
-#. it plays
-#: templates/info.html:362
-#, fuzzy
-msgid "Random songs"
-msgstr "Ajout de %s pistes aléatoires"
-
-#. Title text for the advanced settings section of preferences
-#. Checkbox label which enables more options when searching.
-#: templates/info.html:372 templates/search.html:1634
-msgid "Advanced"
-msgstr "Avancés"
-
 #. Checkbox label which enable/disables high quality video downloads
-#: templates/info.html:378
+#: templates/info.html:422
 msgid "Download high quality videos"
 msgstr "Télécharger des vidéos de haute qualité"
 
-#. Label for the blocked processing words preference. Comma-separated list.
-#: templates/info.html:391
-msgid ""
-"Skip processing for titles containing these words (comma-separated, blank"
-" = none)"
-msgstr ""
-
 #. Label for language selection dropdown
-#: templates/info.html:405
-msgid "Preferred language (requires restart)"
+#: templates/info.html:424
+msgid "Language"
 msgstr ""
 
-#. Text for the link where the user can clear all user preferences
-#: templates/info.html:411
-msgid "Clear preferences"
-msgstr "Effacer les préférences"
+#. Label for the folder where PiKaraoke keeps its temporary files.
+#: templates/info.html:430
+msgid "Temporary files folder"
+msgstr ""
 
-#. Title of the system data section.
-#: templates/info.html:418
-#,
-msgid "System Data"
-msgstr "Statistiques système :"
+#. Note for the temporary files folder: blank uses ~/.pikaraoke/tmp; PiKaraoke
+#. works in a pikaraoke-tmp folder inside the chosen folder and empties it when
+#. it quits; a change applies after a restart.
+#: templates/info.html:431
+msgid ""
+"Blank uses ~/.pikaraoke/tmp. PiKaraoke works in a pikaraoke-tmp folder "
+"inside the one you pick and empties it when it quits. Takes effect after "
+"a restart."
+msgstr ""
 
-#. Header of the information section about the computer running Pikaraoke.
-#: templates/info.html:423
-msgid "System Info"
-msgstr "Informations système"
+#. Label for the blocked processing words preference.
+#: templates/info.html:434
+msgid "Skip processing for titles with"
+msgstr ""
 
-#. The hardware platform
-#: templates/info.html:429
-msgid "Platform:"
+#. Note for the blocked words field: words separated by commas, blank skips
+#. none.
+#: templates/info.html:435
+msgid "Words separated by commas. Blank skips none."
+msgstr ""
+
+#. Label for the Genius lyrics API token field.
+#: templates/info.html:438
+msgid "Genius API token"
+msgstr ""
+
+#. Note for the Genius token: blank turns Genius lyrics off, and a change
+#. applies after a restart.
+#: templates/info.html:439
+msgid "Blank turns Genius lyrics off. Takes effect after a restart."
+msgstr ""
+
+#. Tile label: how busy the processor of the computer running Pikaraoke is, in
+#. percent.
+#: templates/info.html:450
+msgid "CPU"
+msgstr ""
+
+#. Tile label: how much of the disk holding the songs is used, in percent.
+#: templates/info.html:455
+msgid "Disk"
+msgstr ""
+
+#. Tile label: how much of the memory (RAM) of the computer running Pikaraoke
+#. is used, in percent.
+#: templates/info.html:461
+msgid "Memory"
+msgstr ""
+
+#. Label of the hardware platform in the versions list.
+#: templates/info.html:469
+#, fuzzy
+msgid "Platform"
 msgstr "Plateforme :"
 
-#. The os version
-#: templates/info.html:431
-msgid "OS Version:"
-msgstr "Version OS :"
-
-#. The version of the program "Youtube-dl".
-#: templates/info.html:433
-msgid "Youtube-dl (yt-dlp) version:"
-msgstr "Version youtube-dl (yt-dlp) :"
-
-#. The version of the program "ffmpeg".
-#: templates/info.html:435
-msgid "FFmpeg version:"
-msgstr "Version FFmpeg :"
-
-#. The version of Pikaraoke running right now.
-#: templates/info.html:437
-msgid "Pikaraoke version:"
-msgstr "Version pikaraoke :"
-
-#. Header of the information section about the System stats.
-#: templates/info.html:443
-msgid "System stats"
-msgstr "Statistiques système :"
-
-#. The CPU usage of the computer running Pikaraoke.
-#: templates/info.html:449
-msgid "CPU:"
+#. Label of the operating system version in the versions list.
+#: templates/info.html:474
+msgid "OS"
 msgstr ""
 
-#: templates/info.html:449 templates/info.html:451 templates/info.html:453
-msgid "Loading..."
+#. Warning under the FFmpeg version: its rubberband library is missing, so
+#. songs cannot be shifted in pitch.
+#: templates/info.html:486
+msgid "No pitch shift: FFmpeg has no rubberband."
 msgstr ""
 
-#. The disk usage of the computer running Pikaraoke. Used by downloaded songs.
-#: templates/info.html:451
-msgid "Disk Usage:"
-msgstr ""
-
-#. The memory (RAM) usage of the computer running Pikaraoke.
-#: templates/info.html:453
-msgid "Memory:"
-msgstr ""
-
-#. Title of the updates section.
-#: templates/info.html:460
+#. Title of the section for updating the tool that downloads from YouTube.
+#: templates/info.html:498
 msgid "Updates"
 msgstr "Mises à jour"
 
-#. Label for the YT-DLP update on the updates section
-#: templates/info.html:465
-msgid "YT-DLP update"
+#. Note on why to update yt-dlp, the tool that downloads from YouTube.
+#: templates/info.html:501
+msgid "If downloads or searches stop working, updating yt-dlp usually fixes it."
 msgstr ""
 
-#. Text explaining why you might want to update youtube-dl.
-#: templates/info.html:470
-#, python-format
-msgid ""
-"\n"
-"\t\t\t\t\t\tIf downloads or searches stopped working, updating youtube-dl"
-" will probably fix it.<br/>\n"
-"\t\t\t\t\t\tThe current installed version is: \"%(youtubedl_version)s\".\n"
-"\t\t\t\t\t"
-msgstr ""
-"Si les téléchargements ou les recherches ont cessé de fonctionner, la "
-"mise à jour de youtube-dl devrait résoudre le problème.\n"
-"   La version installée actuellement est : \"%(youtubedl_version)s\""
-
-#. Text for the link which will try and update youtube-dl on the machine
+#. Note on why updating yt-dlp can fail. The log is a file on the machine
 #. running Pikaraoke.
-#: templates/info.html:476
-msgid "Update youtube-dl"
+#: templates/info.html:503
+msgid "The update can fail without file permissions; the log says why."
+msgstr ""
+
+#. Title of the card that updates yt-dlp, the tool that downloads from YouTube.
+#: templates/info.html:512
+#, fuzzy
+msgid "Update yt-dlp"
 msgstr "Mettre à jour youtube-dl"
 
-#. Help text which explains why updating youtube-dl can fail. The log is a file
-#. on the machine running Pikaraoke.
-#: templates/info.html:480
-#,
-msgid ""
-"* This update link above may fail if you don't have proper file "
-"permissions.\n"
-"\t\t\t\t\t\t\tCheck the pikaraoke log for errors."
+#. Line under "Update yt-dlp": the version installed now.
+#: templates/info.html:514
+#, python-format
+msgid "Installed %(youtubedl_version)s"
 msgstr ""
-"Le lien de mise à jour ci-dessus peut échouer si vous n'avez pas les "
-"droits nécessaires.\n"
-"    Vérifiez le journal d'erreurs de pikaraoke."
 
-#. Title of the updates section.
-#: templates/info.html:492
-msgid "Other"
-msgstr "Autre"
+#. Question before yt-dlp is updated.
+#: templates/info.html:519
+msgid "Update yt-dlp now? Downloads in progress may fail."
+msgstr ""
 
-#. Title for section containing a few other options on the Info page.
-#. Text for button
-#: templates/info.html:497 templates/info.html:509
-msgid "Expand Raspberry Pi filesystem"
-msgstr "Redimensionner le système de fichiers Raspberry Pi"
+#. Button which updates yt-dlp, the tool that downloads from YouTube, and the
+#. same button in the question that follows it.
+#: templates/info.html:521 templates/processing.html:253
+#, fuzzy
+msgid "Update"
+msgstr "Mises à jour"
 
-#. Explainitory text which explains why you might want to expand the
-#. filesystem.
-#: templates/info.html:502
-#,
+#. Title of the section for options only the Raspberry Pi has.
+#: templates/info.html:530
+msgid "Raspberry Pi"
+msgstr ""
+
+#. Note on why to expand the filesystem of a Raspberry Pi.
+#: templates/info.html:533
+#, , fuzzy
 msgid ""
-"If you just installed the pre-built pikaraoke pi image and your SD card "
-"is larger than 4GB,\n"
-"\t\t\t\t\t\t\tyou may want to expand the filesystem to utilize the "
-"remaining space. You only need to do this once.\n"
-"\t\t\t\t\t\t\tThis will reboot the system."
+"If you just installed the pre-built PiKaraoke Pi image and your SD card "
+"is larger than 4 GB, expand the filesystem to use the rest of the space. "
+"You only need to do this once."
 msgstr ""
 "Si vous venez d'installer l'image préconstruite de pikaraoke pi et que "
 "votre carte SD a une capacité supérieure à 4 Go,\n"
@@ -2116,46 +2197,113 @@ msgstr ""
 "restant. Vous n'avez besoin de faire cela qu'une seule fois.\n"
 "    Cette opération redémarrera le système."
 
-#. Message for the log out user from admin mode button.
-#: templates/info.html:524
-msgid "Click here to logout from admin mode."
+#. Title of the card that expands the filesystem to fill the SD card of a
+#. Raspberry Pi.
+#: templates/info.html:542
+#, fuzzy
+msgid "Expand filesystem"
+msgstr "Redimensionner le système de fichiers Raspberry Pi"
+
+#. Line under "Expand filesystem": the computer reboots.
+#: templates/info.html:544
+#, fuzzy
+msgid "Reboots the Pi"
+msgstr "Redémarrer le système"
+
+#. Question before the filesystem of a Raspberry Pi is expanded.
+#: templates/info.html:549
+#, fuzzy
+msgid "Expand the filesystem now? The Pi reboots."
+msgstr ""
+"Augmentation de la taille du système de fichiers et redémarrage du "
+"système maintenant !"
+
+#. Button which expands the filesystem of a Raspberry Pi, and the same button
+#. in the question that follows it.
+#: templates/info.html:551
+#, fuzzy
+msgid "Expand"
+msgstr "Effacer"
+
+#. Title of the section on shutting down the machine running Pikaraoke.
+#. Button which turns off the machine running Pikaraoke, and the same button in
+#. the question that follows it.
+#: templates/info.html:564 templates/info.html:592
+#, fuzzy
+msgid "Shut down"
+msgstr "Arrêt"
+
+#. Note on why to shut down the machine before unplugging it. Quit is the
+#. button which closes Pikaraoke only.
+#: templates/info.html:567
+msgid ""
+"Quit closes PiKaraoke but leaves the machine on. Shut down before you "
+"unplug it, or files can be damaged."
+msgstr ""
+
+#. Question before Pikaraoke quits.
+#: templates/info.html:577
+msgid "Quit PiKaraoke? The TV goes dark and every phone disconnects."
+msgstr ""
+
+#. Button which quits Pikaraoke, and the same button in the question that
+#. follows it.
+#: templates/info.html:579
+msgid "Quit"
+msgstr ""
+
+#. Question before the machine running Pikaraoke reboots.
+#: templates/info.html:584
+msgid "Reboot the machine? The TV and every phone disconnect until it is back."
+msgstr ""
+
+#. Button which reboots the machine running Pikaraoke, and the same button in
+#. the question that follows it.
+#: templates/info.html:586
+#, fuzzy
+msgid "Reboot"
+msgstr "Redémarrer le système"
+
+#. Question before the machine running Pikaraoke turns off.
+#: templates/info.html:590
+msgid "Shut down the machine? Someone has to switch it back on."
+msgstr ""
+
+#. Title of the section for putting every setting back to its default.
+#: templates/info.html:601
+#, fuzzy
+msgid "Preferences"
+msgstr "Préférences utilisateur"
+
+#. Note on what clearing the preferences does.
+#: templates/info.html:604
+msgid "Puts every setting back to its default."
+msgstr ""
+
+#. Question before every preference is put back to its default.
+#: templates/info.html:613
+msgid "Clear every preference? All settings go back to their defaults."
+msgstr ""
+
+#: templates/info.html:615
+msgid "Clear preferences"
+msgstr "Effacer les préférences"
+
+#. Button in the question before the preferences are cleared.
+#. Link which clears the text from the search box.
+#: templates/info.html:615 templates/search.html:1630
+msgid "Clear"
+msgstr "Effacer"
+
+#. Line saying the person using this page is signed in as the admin.
+#: templates/info.html:629
+msgid "Signed in as admin"
 msgstr ""
 
 #. Link which will log out the user from admin mode.
-#: templates/info.html:526
+#: templates/info.html:631
 msgid "Log out"
 msgstr ""
-
-#. Title of the section on shutting down / turning off the machine running
-#. Pikaraoke.
-#: templates/info.html:533
-msgid "Shutdown"
-msgstr "Arrêt"
-
-#. Explainitory text which explains why to use the shutdown link.
-#: templates/info.html:540
-msgid ""
-"Don't just pull the plug! Always shut down your server properly to avoid "
-"data corruption."
-msgstr ""
-"Ne vous contentez pas de débrancher ! Fermez toujours votre serveur "
-"correctement afin d'éviter la corruption des données."
-
-#. Text for button which turns off Pikaraoke for everyone using it at your
-#. house.
-#: templates/info.html:547
-msgid "Quit Pikaraoke"
-msgstr "Quitter pikaraoke"
-
-#. Text for button which reboots the machine running Pikaraoke.
-#: templates/info.html:550
-msgid "Reboot System"
-msgstr "Redémarrer le système"
-
-#. Text for button which turn soff the machine running Pikaraoke.
-#: templates/info.html:553
-msgid "Shutdown System"
-msgstr "Arrêter le système"
 
 #: templates/info_tip.html:5
 #, fuzzy
@@ -2242,7 +2390,7 @@ msgstr ""
 msgid "Left out of this run."
 msgstr ""
 
-#: templates/library_run.html:66 templates/playlist.html:104
+#: templates/library_run.html:66 templates/playlist.html:103
 #, python-format
 msgid "Show %(n)s more"
 msgstr ""
@@ -2280,17 +2428,17 @@ msgid "Queue %(n)s songs"
 msgstr ""
 
 #: templates/library_run.html:75 templates/library_run.html:286
-#: templates/processing.html:216
+#: templates/processing.html:202
 msgid "Discard this run and its picks?"
 msgstr ""
 
 #: templates/library_run.html:76 templates/library_run.html:288
-#: templates/processing.html:218
+#: templates/processing.html:204
 msgid "Discard run"
 msgstr ""
 
 #: templates/library_run.html:77 templates/library_run.html:289
-#: templates/processing.html:219 templates/processing.html:331
+#: templates/processing.html:205 templates/processing.html:317
 #: templates/queue.html:600
 msgid "Keep it"
 msgstr ""
@@ -2348,7 +2496,7 @@ msgid "Picked"
 msgstr ""
 
 #: templates/pick_pass.html:63 templates/pick_pass.html:371
-#: templates/processing.html:160
+#: templates/processing.html:146
 msgid "Looks poor"
 msgstr ""
 
@@ -2362,7 +2510,7 @@ msgid "Change"
 msgstr "Modifier la tonalité"
 
 #: templates/pick_pass.html:67 templates/search.html:1710
-#: templates/song_info.html:307 templates/song_info.html:330
+#: templates/song_info.html:291 templates/song_info.html:314
 #, fuzzy
 msgid "Close"
 msgstr "Effacer"
@@ -2379,7 +2527,7 @@ msgstr ""
 msgid "Skipped: left out of this run"
 msgstr ""
 
-#: templates/pick_pass.html:72 templates/processing.html:314
+#: templates/pick_pass.html:72 templates/processing.html:300
 #, python-format
 msgid "%(guessed)s of %(n)s lines guessed"
 msgstr ""
@@ -2434,55 +2582,55 @@ msgstr ""
 msgid "%(run)s: picks"
 msgstr ""
 
-#: templates/playlist.html:64
+#: templates/playlist.html:63
 msgid "Reading the playlist…"
 msgstr ""
 
-#: templates/playlist.html:65
+#: templates/playlist.html:64
 msgid "Could not check the playlist."
 msgstr ""
 
-#: templates/playlist.html:66
+#: templates/playlist.html:65
 msgid "Could not add the playlist."
 msgstr ""
 
-#: templates/playlist.html:67
+#: templates/playlist.html:66
 #, python-format
 msgid "%(n)s video"
 msgstr ""
 
-#: templates/playlist.html:68
+#: templates/playlist.html:67
 #, python-format
 msgid "%(n)s videos"
 msgstr ""
 
 #. Section label on the Add playlist page, with the number of videos in it.
-#: templates/playlist.html:70
+#: templates/playlist.html:69
 #, python-format
 msgid "Possible duplicates · %(n)s"
 msgstr ""
 
 #. Section label on the Add playlist page: new videos that will be downloaded.
-#: templates/playlist.html:72
+#: templates/playlist.html:71
 #, fuzzy, python-format
 msgid "New, will download · %(n)s"
 msgstr "Téléchargé : %s"
 
 #. Section label on the Add playlist page: videos already downloaded but never
 #. processed.
-#: templates/playlist.html:74
+#: templates/playlist.html:73
 #, python-format
 msgid "In library, not processed · %(n)s"
 msgstr ""
 
 #. Section label on the Add playlist page: videos still downloading or queued.
-#: templates/playlist.html:76
+#: templates/playlist.html:75
 #, python-format
 msgid "Already waiting · %(n)s"
 msgstr ""
 
 #. Section label on the Add playlist page: videos already in the library.
-#: templates/playlist.html:78
+#: templates/playlist.html:77
 #, python-format
 msgid "Already in library · %(n)s"
 msgstr ""
@@ -2493,141 +2641,141 @@ msgstr ""
 #. video.
 #. Small label over a library song's file name, in a row under a search result
 #. that looks like it: the library has this song under another upload.
-#: templates/playlist.html:79 templates/search.html:928
+#: templates/playlist.html:78 templates/search.html:928
 #: templates/search_result.html:19 templates/search_result.html:57
 #, fuzzy
 msgid "In library"
 msgstr "Chansons disponibles dans la bibliothèque locale"
 
-#: templates/playlist.html:80
+#: templates/playlist.html:79
 msgid "Left out"
 msgstr ""
 
 #. Tooltip of the button on a playlist video that searches YouTube for the
 #. song's official uploads.
-#: templates/playlist.html:82
+#: templates/playlist.html:81
 msgid "Find official uploads"
 msgstr ""
 
 #. Heading of the list of official uploads offered for a playlist video.
-#: templates/playlist.html:84
+#: templates/playlist.html:83
 msgid "Official uploads"
 msgstr ""
 
 #. Button that closes the list of official uploads and keeps the playlist's own
 #. video.
-#: templates/playlist.html:86
+#: templates/playlist.html:85
 msgid "Keep mine"
 msgstr ""
 
 #. Button that downloads the official upload instead of the playlist's video.
-#: templates/playlist.html:88
+#: templates/playlist.html:87
 #, fuzzy
 msgid "Use"
 msgstr "Pause"
 
 #. Spoken label of the Skip button on an official upload the library already
 #. has: it leaves the playlist's own video out.
-#: templates/playlist.html:91
+#: templates/playlist.html:90
 msgid "Skip the playlist's video"
 msgstr ""
 
 #. Marks the official upload that is the playlist's own video.
-#: templates/playlist.html:93
+#: templates/playlist.html:92
 msgid "This video"
 msgstr ""
 
 #. Marks an official upload that is another video of the same playlist.
-#: templates/playlist.html:95
+#: templates/playlist.html:94
 #, fuzzy
 msgid "In this playlist"
 msgstr "Aucune chanson dans la file d'attente."
 
 #. Under a playlist video whose official upload was chosen to download instead.
-#: templates/playlist.html:97
+#: templates/playlist.html:96
 msgid "Swapped for an official upload."
 msgstr ""
 
-#: templates/playlist.html:98 templates/song_edit_words.html:56
+#: templates/playlist.html:97 templates/song_edit_words.html:56
 #: templates/song_edit_words.html:283
 msgid "Undo"
 msgstr ""
 
 #. Under a playlist video when the search found no official upload.
-#: templates/playlist.html:100
+#: templates/playlist.html:99
 msgid "No official upload found."
 msgstr ""
 
 #. Shown on the search page when the YouTube search itself fails, not when it
 #. finds nothing.
-#: templates/playlist.html:101 templates/search.html:1679
+#: templates/playlist.html:100 templates/search.html:1679
 msgid "Couldn't search YouTube."
 msgstr ""
 
 #. Badge on a search result's thumbnail: the act's own verified channel
 #. uploaded this music video.
-#: templates/playlist.html:102 templates/search_result.html:25
+#: templates/playlist.html:101 templates/search_result.html:25
 msgid "Official video"
 msgstr ""
 
 #. Badge on a search result's thumbnail: the act's label published this as
 #. audio only (a "Topic" channel upload).
-#: templates/playlist.html:103 templates/search_result.html:28
+#: templates/playlist.html:102 templates/search_result.html:28
 msgid "Official audio"
 msgstr ""
 
-#: templates/playlist.html:105
+#: templates/playlist.html:104
 msgid "No videos in this playlist."
 msgstr ""
 
-#: templates/playlist.html:106
+#: templates/playlist.html:105
 #, python-format
 msgid "Download %(k)s and process %(m)s"
 msgstr ""
 
-#: templates/playlist.html:107
+#: templates/playlist.html:106
 #, fuzzy, python-format
 msgid "Download %(k)s"
 msgstr "Téléchargé : %s"
 
-#: templates/playlist.html:108
+#: templates/playlist.html:107
 #, python-format
 msgid "Process %(m)s"
 msgstr ""
 
-#: templates/playlist.html:513 templates/processing.html:240
+#: templates/playlist.html:512 templates/processing.html:226
 msgid "YouTube playlist link"
 msgstr ""
 
-#: templates/playlist.html:514
+#: templates/playlist.html:513
 msgid "Check"
 msgstr ""
 
 #. The (i) note on the Add playlist page's possible duplicates; they start
 #. unticked.
-#: templates/playlist.html:521
+#: templates/playlist.html:520
 msgid ""
 "These look like the same song, judged by title only. Tick the ones you "
 "want."
 msgstr ""
 
-#: templates/playlist.html:522
+#: templates/playlist.html:521
 msgid "Downloaded earlier but never finished. Will be processed."
 msgstr ""
 
-#: templates/playlist.html:523
+#: templates/playlist.html:522
 msgid "Downloading, queued for processing, or waiting for a lyrics pick."
 msgstr ""
 
-#: templates/playlist.html:531
+#: templates/playlist.html:530
 msgid "1. Videos download one at a time, behind any songs guests are adding."
 msgstr ""
 
-#: templates/playlist.html:532
+#: templates/playlist.html:531
 msgid "2. A song whose YouTube caption is real lyrics is processed right away."
 msgstr ""
 
-#: templates/playlist.html:533
+#: templates/playlist.html:532
 msgid ""
 "3. The rest wait under \"Attention\" on the Processing page until you "
 "pick their lyrics."
@@ -2635,449 +2783,444 @@ msgstr ""
 
 #. Screen-reader name of the Jobs / Library tools switch on the Processing
 #. page.
-#: templates/processing.html:113
+#: templates/processing.html:99
 msgid "View"
 msgstr ""
 
-#: templates/processing.html:114
+#: templates/processing.html:100
 msgid "Jobs"
 msgstr ""
 
-#: templates/processing.html:118
+#: templates/processing.html:104
 msgid "All"
 msgstr ""
 
-#: templates/processing.html:119
+#: templates/processing.html:105
 #, fuzzy
 msgid "Active"
 msgstr "Enregistrer"
 
-#: templates/processing.html:120
+#: templates/processing.html:106
 msgid "Attention"
 msgstr ""
 
-#: templates/processing.html:121
+#: templates/processing.html:107
 msgid "Finished"
 msgstr ""
 
 #. Screen-reader name of the Songs / Files / Regenerate switch on Library
 #. tools.
-#: templates/processing.html:123
+#: templates/processing.html:109
 msgid "Library tools section"
 msgstr ""
 
-#: templates/processing.html:124
+#: templates/processing.html:110
 #, fuzzy
 msgid "Songs"
 msgstr "Chansons disponibles"
 
-#: templates/processing.html:125
+#: templates/processing.html:111
 #, fuzzy
 msgid "Files"
 msgstr "Connexion"
 
-#: templates/processing.html:126 templates/processing.html:208
-#: templates/processing.html:271 templates/song_info.html:282
+#: templates/processing.html:112 templates/processing.html:194
+#: templates/processing.html:257 templates/song_info.html:266
 msgid "Regenerate"
 msgstr ""
 
-#: templates/processing.html:133
+#: templates/processing.html:119
 msgid "No songs in the processing pipeline."
 msgstr ""
 
-#: templates/processing.html:135 templates/processing.html:352
+#: templates/processing.html:121 templates/processing.html:338
 msgid "Couldn't load this list."
 msgstr ""
 
-#: templates/processing.html:153
+#: templates/processing.html:139
 msgid "Library"
 msgstr ""
 
-#: templates/processing.html:154
+#: templates/processing.html:140
 #, python-format
 msgid "Looks poor: %(share)s%% or more of the song's lines were guessed."
 msgstr ""
 
-#: templates/processing.html:155
+#: templates/processing.html:141
 msgid "No lyrics: the words come from what the singer is heard singing."
 msgstr ""
 
-#: templates/processing.html:156
+#: templates/processing.html:142
 msgid "Tap a list to show its songs, then a song for its Song Info."
 msgstr ""
 
-#: templates/processing.html:159
+#: templates/processing.html:145
 #, fuzzy
 msgid "Behind current version"
 msgstr "Arrêter la chanson en cours"
 
-#: templates/processing.html:159
+#: templates/processing.html:145
 msgid "Made on older code"
 msgstr ""
 
-#: templates/processing.html:160
+#: templates/processing.html:146
 msgid "Many lines guessed"
 msgstr ""
 
-#: templates/processing.html:161
+#: templates/processing.html:147
 msgid "Words from what is heard"
 msgstr ""
 
-#: templates/processing.html:162
+#: templates/processing.html:148
 #, fuzzy
 msgid "The whole library"
 msgstr "Chansons disponibles dans la bibliothèque locale"
 
-#: templates/processing.html:165
+#: templates/processing.html:151
 msgid "By lyric source"
 msgstr ""
 
-#: templates/processing.html:166
+#: templates/processing.html:152
 msgid ""
 "Cue align times each line from a timed source. Joint combines the lyric "
 "aligner with what is heard; it is the fallback."
 msgstr ""
 
-#: templates/processing.html:173 templates/processing.html:174
+#: templates/processing.html:159 templates/processing.html:160
 #, fuzzy
 msgid "Joint"
 msgstr "Connexion"
 
-#: templates/processing.html:175
+#: templates/processing.html:161
 msgid "No timed source"
 msgstr ""
 
-#: templates/processing.html:175
+#: templates/processing.html:161
 msgid "Nothing to align to"
 msgstr ""
 
-#: templates/processing.html:180
+#: templates/processing.html:166
 #, fuzzy
 msgid "Library files"
 msgstr "Chansons disponibles dans la bibliothèque locale"
 
-#: templates/processing.html:182
+#: templates/processing.html:168
 msgid "Suggests names in the library's style"
 msgstr ""
 
 #. Library tools, Files: label on the button of the row that opens the batch
 #. song renamer.
-#: templates/processing.html:183
+#: templates/processing.html:169
 msgid "Open"
 msgstr ""
 
-#: templates/processing.html:187
+#: templates/processing.html:173
 msgid "Sync now"
 msgstr ""
 
-#: templates/processing.html:187
+#: templates/processing.html:173
 msgid "Picks up songs added, moved or renamed outside the app"
 msgstr ""
 
-#: templates/processing.html:188
+#: templates/processing.html:174
 msgid "Sync"
 msgstr ""
 
-#: templates/processing.html:193
+#: templates/processing.html:179
 msgid "Force sync"
 msgstr ""
 
-#: templates/processing.html:193
+#: templates/processing.html:179
 msgid "Also removes songs whose file is gone"
 msgstr ""
 
-#: templates/processing.html:194 templates/processing.html:226
-#: templates/processing.html:230 templates/processing.html:234
+#: templates/processing.html:180 templates/processing.html:212
+#: templates/processing.html:216 templates/processing.html:220
 msgid "Preview"
 msgstr ""
 
-#: templates/processing.html:200
+#: templates/processing.html:186
 msgid "Keep them"
 msgstr ""
 
-#: templates/processing.html:208
+#: templates/processing.html:194
 msgid ""
 "Regen jobs wait behind new downloads. Each song's lyric files are backed "
 "up first."
 msgstr ""
 
-#: templates/processing.html:212
+#: templates/processing.html:198
 msgid "Continue"
 msgstr ""
 
-#: templates/processing.html:213
+#: templates/processing.html:199
 msgid "Discard"
 msgstr ""
 
-#: templates/processing.html:225
+#: templates/processing.html:211
 msgid "Songs on an older version. Keeps their picks."
 msgstr ""
 
-#: templates/processing.html:229
+#: templates/processing.html:215
 msgid "Every song on current code. Keeps picks."
 msgstr ""
 
-#: templates/processing.html:229 templates/processing.html:340
+#: templates/processing.html:215 templates/processing.html:326
 msgid "Reprocess all"
 msgstr ""
 
-#: templates/processing.html:233
+#: templates/processing.html:219
 msgid "Start over: re-check captions, pick Genius where needed."
 msgstr ""
 
-#: templates/processing.html:233 templates/processing.html:341
+#: templates/processing.html:219 templates/processing.html:327
 #, fuzzy
 msgid "Reset all"
 msgstr "Recommencer la chanson"
 
-#: templates/processing.html:242
+#: templates/processing.html:228
 msgid "Check playlist"
 msgstr ""
 
-#: templates/processing.html:247
+#: templates/processing.html:233
 msgid ""
 "This page is for the host. Your songs show on Queue while they are "
 "prepared."
 msgstr ""
 
-#: templates/processing.html:267
-#, fuzzy
-msgid "Update"
-msgstr "Mises à jour"
-
-#: templates/processing.html:268
+#: templates/processing.html:254
 msgid "Reprocess"
 msgstr ""
 
-#: templates/processing.html:269
+#: templates/processing.html:255
 #, fuzzy
 msgid "Reset"
 msgstr "Recommencer la chanson"
 
-#: templates/processing.html:270
+#: templates/processing.html:256
 #, fuzzy
 msgid "Repair"
 msgstr "Recommencer la chanson"
 
-#: templates/processing.html:272
+#: templates/processing.html:258
 msgid "Process"
 msgstr ""
 
 #. Place in the queue, for 1, 21, 31 and so on in English: "1st in line", "21st
 #. in line".
-#: templates/processing.html:277
+#: templates/processing.html:263
 #, fuzzy, python-format
 msgid "%(n)sst in line"
 msgstr "Chansons disponibles dans la bibliothèque locale"
 
 #. Place in the queue, for 2, 22, 32 and so on in English: "2nd in line", "22nd
 #. in line".
-#: templates/processing.html:279
+#: templates/processing.html:265
 #, fuzzy, python-format
 msgid "%(n)snd in line"
 msgstr ""
 
 #. Place in the queue, for 3, 23, 33 and so on in English: "3rd in line", "23rd
 #. in line".
-#: templates/processing.html:281
+#: templates/processing.html:267
 #, fuzzy, python-format
 msgid "%(n)srd in line"
 msgstr ""
 
 #. Place in the queue, for 4 to 20, 24 to 30 and so on in English: "4th in
 #. line", "11th in line".
-#: templates/processing.html:283
+#: templates/processing.html:269
 #, fuzzy, python-format
 msgid "%(n)sth in line"
 msgstr "Chansons disponibles dans la bibliothèque locale"
 
-#: templates/processing.html:285
+#: templates/processing.html:271
 #, fuzzy
 msgid "Downloading"
 msgstr "Télécharger"
 
-#: templates/processing.html:287
+#: templates/processing.html:273
 #, fuzzy
 msgid "Cancelling"
 msgstr "En cours de lecture"
 
-#: templates/processing.html:289
+#: templates/processing.html:275
 msgid "Done"
 msgstr ""
 
-#: templates/processing.html:291
+#: templates/processing.html:277
 msgid "extracting"
 msgstr ""
 
-#: templates/processing.html:292
+#: templates/processing.html:278
 #, fuzzy
 msgid "analyzing"
 msgstr "En cours de lecture"
 
-#: templates/processing.html:293
+#: templates/processing.html:279
 msgid "separating vocals"
 msgstr ""
 
-#: templates/processing.html:294
+#: templates/processing.html:280
 msgid "transcoding"
 msgstr ""
 
-#: templates/processing.html:295
+#: templates/processing.html:281
 msgid "aligning lyrics"
 msgstr ""
 
-#: templates/processing.html:296
+#: templates/processing.html:282
 msgid "transcribing lyrics"
 msgstr ""
 
-#: templates/processing.html:297
+#: templates/processing.html:283
 msgid "removing reverb"
 msgstr ""
 
 #. Name of a step in the running job's progress bar: the vocals are split from
 #. the music.
-#: templates/processing.html:303
+#: templates/processing.html:289
 msgid "Vocals"
 msgstr ""
 
-#: templates/processing.html:307
+#: templates/processing.html:293
 msgid "just now"
 msgstr ""
 
-#: templates/processing.html:308
+#: templates/processing.html:294
 #, python-format
 msgid "%(n)s min ago"
 msgstr ""
 
-#: templates/processing.html:309
+#: templates/processing.html:295
 #, python-format
 msgid "%(n)s h ago"
 msgstr ""
 
-#: templates/processing.html:310
+#: templates/processing.html:296
 #, python-format
 msgid "%(n)s d ago"
 msgstr ""
 
-#: templates/processing.html:311
+#: templates/processing.html:297
 #, python-format
 msgid "%(s)s s"
 msgstr ""
 
-#: templates/processing.html:312
+#: templates/processing.html:298
 #, python-format
 msgid "%(m)s min %(s)s s"
 msgstr ""
 
-#: templates/processing.html:313
+#: templates/processing.html:299
 #, python-format
 msgid "%(h)s h %(m)s min"
 msgstr ""
 
-#: templates/processing.html:318
+#: templates/processing.html:304
 msgid "Lyrics file"
 msgstr ""
 
-#: templates/processing.html:320
+#: templates/processing.html:306
 #, fuzzy
 msgid "Download failed: dismiss"
 msgstr "Téléchargé : %s"
 
-#: templates/processing.html:321
+#: templates/processing.html:307
 msgid "Processing failed: retry or delete"
 msgstr ""
 
-#: templates/processing.html:322
+#: templates/processing.html:308
 msgid "Processing failed: retry"
 msgstr ""
 
-#: templates/processing.html:323
+#: templates/processing.html:309
 msgid "No usable caption: pick lyrics"
 msgstr ""
 
-#: templates/processing.html:324
+#: templates/processing.html:310
 msgid "Didn't finish: reprocess or delete"
 msgstr ""
 
-#: templates/processing.html:325
+#: templates/processing.html:311
 #, python-format
 msgid "Options for %(song)s"
 msgstr ""
 
-#: templates/processing.html:326
+#: templates/processing.html:312
 #, fuzzy
 msgid "Retry"
 msgstr "Recommencer la chanson"
 
-#: templates/processing.html:329
+#: templates/processing.html:315
 #, fuzzy
 msgid "Delete song"
 msgstr "Supprimer cette musique"
 
-#: templates/processing.html:330 templates/queue.html:57
+#: templates/processing.html:316 templates/queue.html:57
 msgid "Dismiss"
 msgstr ""
 
-#: templates/processing.html:332
+#: templates/processing.html:318
 msgid "Cancel this job?"
 msgstr ""
 
-#: templates/processing.html:333
+#: templates/processing.html:319
 msgid "Cancel this job? The download is dropped."
 msgstr ""
 
-#: templates/processing.html:334
+#: templates/processing.html:320
 msgid "Cancel job"
 msgstr ""
 
-#: templates/processing.html:335
+#: templates/processing.html:321
 #, fuzzy
 msgid "Delete this song from the library?"
 msgstr "Êtes-vous sûr de vouloir supprimer cette chanson de la bibliothèque ?"
 
-#: templates/processing.html:336
+#: templates/processing.html:322
 #, python-format
 msgid "Clear %(n)s finished"
 msgstr ""
 
-#: templates/processing.html:343
+#: templates/processing.html:329
 #, python-format
 msgid "%(mode)s is open: %(k)s of %(n)s picked."
 msgstr ""
 
-#: templates/processing.html:344
+#: templates/processing.html:330
 #, python-format
 msgid "%(mode)s is open: checking captions (%(k)s of %(n)s)."
 msgstr ""
 
-#: templates/processing.html:345
+#: templates/processing.html:331
 #, python-format
 msgid "%(mode)s is open: ready to queue."
 msgstr ""
 
-#: templates/processing.html:346
+#: templates/processing.html:332
 msgid "Could not open the run."
 msgstr ""
 
-#: templates/processing.html:347
+#: templates/processing.html:333
 msgid "Couldn't load Library tools."
 msgstr ""
 
-#: templates/processing.html:348 templates/song_repair.html:152
+#: templates/processing.html:334 templates/song_repair.html:152
 #, fuzzy
 msgid "Loading…"
 msgstr "Télécharger"
 
 #. Button under the list of songs on an older version; it opens the Update
 #. stale songs run. The count is filled in by the page.
-#: templates/processing.html:351
+#: templates/processing.html:337
 #, fuzzy, python-format
 msgid "Update these %(n)s"
 msgstr "Chansons disponibles"
 
 #. Notice when a library sync removed nothing because more than half the songs
 #. are missing.
-#: templates/processing.html:356
+#: templates/processing.html:342
 msgid ""
 "Library sync removed nothing: more than half the songs are missing. Check"
 " your song folder, then click Sync Now, or Force Sync if the songs were "
@@ -3086,67 +3229,67 @@ msgstr ""
 
 #. Notice when a library sync or Force Sync finds no songs at all in the song
 #. folder.
-#: templates/processing.html:358
+#: templates/processing.html:344
 msgid ""
 "No songs were found in the song folder. Check the folder setting, or add "
 "a song if the folder is new."
 msgstr ""
 
 #. Notice when a library sync stopped with an error.
-#: templates/processing.html:360
+#: templates/processing.html:346
 msgid "Library sync failed. Check the log."
 msgstr ""
 
 #. Notice when the server rejects or never answers a Sync Now or Force Sync
 #. request.
-#: templates/processing.html:363
+#: templates/processing.html:349
 msgid "The server did not accept the sync request. Reload the page and try again."
 msgstr ""
 
 #. Notice when Force Sync has nothing to remove.
-#: templates/processing.html:365
+#: templates/processing.html:351
 msgid "No library entries are missing their files."
 msgstr ""
 
 #. Notice when Force Sync is clicked while another library sync is still
 #. running.
-#: templates/processing.html:367
+#: templates/processing.html:353
 msgid ""
 "A library sync is already running, so Force Sync did not run. Try again "
 "when it finishes."
 msgstr ""
 
-#: templates/processing.html:368
+#: templates/processing.html:354
 msgid "Library sync complete"
 msgstr ""
 
 #. Status line under Sync now while a library sync runs.
-#: templates/processing.html:370
+#: templates/processing.html:356
 #, fuzzy
 msgid "Syncing…"
 msgstr "Recherche"
 
 #. Status line under Sync now after a sync that changed the library; the counts
 #. are filled in by the page.
-#: templates/processing.html:372
+#: templates/processing.html:358
 #, python-format
 msgid "Library sync: %(added)s added, %(moved)s moved, %(removed)s removed"
 msgstr ""
 
 #. Status line under Sync now after a sync that found nothing to change.
-#: templates/processing.html:374
+#: templates/processing.html:360
 msgid "Library sync: nothing changed"
 msgstr ""
 
 #. Question in the Force sync card; the counts are filled in by the page.
-#: templates/processing.html:376
+#: templates/processing.html:362
 #, python-format
 msgid "%(missing)s of %(total)s songs have no file. Remove them from the library?"
 msgstr ""
 
 #. Button that removes the songs whose files are gone; the count is filled in
 #. by the page.
-#: templates/processing.html:378
+#: templates/processing.html:364
 #, fuzzy, python-format
 msgid "Remove %(n)s"
 msgstr "Reprendre : %s"
@@ -3399,11 +3542,6 @@ msgstr ""
 msgid "Couldn't load more results."
 msgstr ""
 
-#. Link which clears the text from the search box.
-#: templates/search.html:1630
-msgid "Clear"
-msgstr "Effacer"
-
 #. Checkbox label, in Advanced, for every download started from the search page
 #. (a picked result or a typed link): whether the song is added to the queue as
 #. part of the download.
@@ -3633,7 +3771,7 @@ msgid ""
 "marked Cleaned show what is left."
 msgstr ""
 
-#: templates/song_edit_words.html:64 templates/song_info.html:134
+#: templates/song_edit_words.html:64 templates/song_info.html:118
 #: templates/song_repair.html:160
 msgid "Could not queue the regeneration."
 msgstr ""
@@ -3645,7 +3783,7 @@ msgid_plural "Source: %(source)s · %(count)s lines"
 msgstr[0] ""
 msgstr[1] ""
 
-#: templates/song_edit_words.html:268 templates/song_info.html:286
+#: templates/song_edit_words.html:268 templates/song_info.html:270
 msgid "This song has a regen waiting or running."
 msgstr ""
 
@@ -3688,156 +3826,156 @@ msgid ""
 msgstr ""
 
 #. Error in the rename dialog when the request to rename a song failed.
-#: templates/song_info.html:105
+#: templates/song_info.html:89
 #, fuzzy
 msgid "Could not rename the song."
 msgstr "Chanson ajoutée à la file d'attente : %s"
 
-#: templates/song_info.html:125
+#: templates/song_info.html:109
 msgid "Queued. It runs after any new downloads."
 msgstr ""
 
-#: templates/song_info.html:161
+#: templates/song_info.html:145
 msgid "Lyrics tools work on video songs only."
 msgstr ""
 
-#: templates/song_info.html:176 templates/song_info.html:262
+#: templates/song_info.html:160 templates/song_info.html:246
 msgid "Picks"
 msgstr ""
 
-#: templates/song_info.html:178
+#: templates/song_info.html:162
 msgid "Alignment"
 msgstr ""
 
-#: templates/song_info.html:180
+#: templates/song_info.html:164
 msgid "History"
 msgstr ""
 
-#: templates/song_info.html:180
+#: templates/song_info.html:164
 msgid ""
 "A version saved in several backups is listed once, under its newest "
 "folder."
 msgstr ""
 
-#: templates/song_info.html:186
+#: templates/song_info.html:170
 msgid "Source"
 msgstr ""
 
-#: templates/song_info.html:194
+#: templates/song_info.html:178
 msgid "View on Genius"
 msgstr ""
 
-#: templates/song_info.html:205
+#: templates/song_info.html:189
 msgid "Captions"
 msgstr ""
 
-#: templates/song_info.html:206
+#: templates/song_info.html:190
 msgid "YouTube auto-captions used"
 msgstr ""
 
-#: templates/song_info.html:206
+#: templates/song_info.html:190
 msgid "not used"
 msgstr ""
 
-#: templates/song_info.html:216
+#: templates/song_info.html:200
 #, python-format
 msgid "of %(lines)s lines timed word by word"
 msgstr ""
 
-#: templates/song_info.html:219
+#: templates/song_info.html:203
 #, python-format
 msgid "The other %(guessed)s are spaced evenly across their captions."
 msgstr ""
 
-#: templates/song_info.html:221
+#: templates/song_info.html:205
 #, python-format
 msgid "The other %(guessed)s are placed between their neighbours."
 msgstr ""
 
-#: templates/song_info.html:238
+#: templates/song_info.html:222
 msgid "LRCLIB fit"
 msgstr ""
 
-#: templates/song_info.html:245
+#: templates/song_info.html:229
 #, fuzzy
 msgid "Route"
 msgstr "Autre"
 
-#: templates/song_info.html:260
+#: templates/song_info.html:244
 #, fuzzy
 msgid "Current"
 msgstr "Prochain chanteur"
 
-#: templates/song_info.html:260
+#: templates/song_info.html:244
 msgid "Backup"
 msgstr ""
 
-#: templates/song_info.html:264
+#: templates/song_info.html:248
 #, fuzzy
 msgid "Version"
 msgstr "Version OS :"
 
-#: templates/song_info.html:265
+#: templates/song_info.html:249
 msgid "Folder"
 msgstr ""
 
-#: templates/song_info.html:271
+#: templates/song_info.html:255
 msgid ""
 "No earlier versions yet. Versions appear here once a regen has backed "
 "this song up."
 msgstr ""
 
 #. Label above the Rename and Delete buttons on Song Info, for the song's file.
-#: templates/song_info.html:293
+#: templates/song_info.html:277
 #, fuzzy
 msgid "Song file"
 msgstr "Informations système"
 
-#: templates/song_info.html:295
+#: templates/song_info.html:279
 #, fuzzy
 msgid "Rename"
 msgstr "Votre score"
 
-#: templates/song_info.html:296 templates/song_info.html:338
+#: templates/song_info.html:280 templates/song_info.html:322
 #, fuzzy
 msgid "Delete"
 msgstr "Supprimer cette musique"
 
 #. Title of the dialog that renames a song's file.
-#: templates/song_info.html:306
+#: templates/song_info.html:290
 #, fuzzy
 msgid "Rename song"
 msgstr "Prochaine chanson"
 
 #. Label of the box holding a song's new file name.
-#: templates/song_info.html:310
+#: templates/song_info.html:294
 #, fuzzy
 msgid "New name"
 msgstr "Modifier le nom de la chanson"
 
 #. Rename dialog note: what stays on the end of the name when the song has no
 #. YouTube ID.
-#: templates/song_info.html:313
+#: templates/song_info.html:297
 msgid "The YouTube ID and the file type stay on the end."
 msgstr ""
 
-#: templates/song_info.html:313
+#: templates/song_info.html:297
 msgid "The file type stays on the end."
 msgstr ""
 
 #. Rename dialog note: the lyric files and History versions follow the rename.
-#: templates/song_info.html:314
+#: templates/song_info.html:298
 msgid "The lyric files and the History versions move with the song."
 msgstr ""
 
 #. Title of the dialog that asks before deleting a song.
-#: templates/song_info.html:329
+#: templates/song_info.html:313
 #, fuzzy
 msgid "Delete this song?"
 msgstr "Supprimer cette musique"
 
 #. Delete dialog note: what deleting a song does to its video and lyric files.
-#: templates/song_info.html:334
+#: templates/song_info.html:318
 msgid ""
 "The video is deleted for good. Its lyric files are copied to a backup "
 "folder first."
@@ -4894,4 +5032,176 @@ msgstr "Recommencer la chanson"
 #~ "judged by title only. Untick any "
 #~ "you don't want."
 #~ msgstr ""
+
+#~ msgid "CPU usage query unsupported"
+#~ msgstr "Requête sur l'utilisation du CPU non prise en charge"
+
+#~ msgid "Are you sure you want to quit?"
+#~ msgstr "Êtes-vous sûr de vouloir quitter ?"
+
+#~ msgid "Are you sure you want to shut down?"
+#~ msgstr "Êtes-vous sûr de vouloir arrêter ?"
+
+#~ msgid "Are you sure you want to clear your preferences?"
+#~ msgstr "Êtes-vous sûr de vouloir effacer vos préférences ?"
+
+#~ msgid "Are you sure you want to reboot?"
+#~ msgstr "Êtes-vous sûr de vouloir redémarrer ?"
+
+#~ msgid ""
+#~ "Are you sure you want to update"
+#~ " Youtube-dl right now? Current and"
+#~ " pending downloads may fail."
+#~ msgstr ""
+#~ "Êtes-vous sûr de vouloir mettre à"
+#~ " jour Youtube-dl maintenant ? Les "
+#~ "téléchargements en cours et en attente"
+#~ " risquent d'échouer."
+
+#~ msgid "Handy URL QR code to share with a pal:"
+#~ msgstr "URL QR code à partager avec un ami :"
+
+#~ msgid "Enter the administrator password"
+#~ msgstr "Saisissez le mot de passe administrateur"
+
+#~ msgid "Playback"
+#~ msgstr ""
+
+#~ msgid "Default volume of the videos (min 0, max 100)"
+#~ msgstr "Volume par défaut des vidéos (min 0, max 100)"
+
+#~ msgid "Default original vocals level (0-100%, dual-stem songs only)"
+#~ msgstr ""
+
+#~ msgid "Subtitle delay in seconds (negative = earlier | positive = later)"
+#~ msgstr ""
+
+#~ msgid "Subtitle and karaoke size (1.0 = default, 2.0 = double)"
+#~ msgstr ""
+
+#~ msgid "Subtitle and karaoke vertical offset (0 = default, positive = higher)"
+#~ msgstr ""
+
+#~ msgid ""
+#~ "Audio delay in seconds (negative = "
+#~ "audio earlier, for external audio loops"
+#~ " e.g. SPDIF mixer)"
+#~ msgstr ""
+
+#~ msgid ""
+#~ "Normalized loudness in LUFS (higher ="
+#~ " louder; raise for quiet TVs, max "
+#~ "-20)"
+#~ msgstr ""
+
+#~ msgid "Audio output device (requires restart)"
+#~ msgstr ""
+
+#~ msgid "Requires restart to take effect"
+#~ msgstr ""
+
+#~ msgid "Hide now playing and up next overlays"
+#~ msgstr ""
+
+#~ msgid "Overlay size, including QR code (1.0 = default, 2.0 = double)"
+#~ msgstr ""
+
+#~ msgid "Overlay margin from screen edge (px)"
+#~ msgstr ""
+
+#~ msgid "Countdown before the next song (seconds)"
+#~ msgstr ""
+
+#~ msgid "Enable fair queue (round-robin mode ensures users take turns)"
+#~ msgstr ""
+
+#~ msgid ""
+#~ "Skip processing for titles containing "
+#~ "these words (comma-separated, blank ="
+#~ " none)"
+#~ msgstr ""
+
+#~ msgid "Preferred language (requires restart)"
+#~ msgstr ""
+
+#~ msgid "System Data"
+#~ msgstr "Statistiques système :"
+
+#~ msgid "OS Version:"
+#~ msgstr "Version OS :"
+
+#~ msgid "Youtube-dl (yt-dlp) version:"
+#~ msgstr "Version youtube-dl (yt-dlp) :"
+
+#~ msgid "FFmpeg version:"
+#~ msgstr "Version FFmpeg :"
+
+#~ msgid "Pikaraoke version:"
+#~ msgstr "Version pikaraoke :"
+
+#~ msgid "System stats"
+#~ msgstr "Statistiques système :"
+
+#~ msgid "CPU:"
+#~ msgstr ""
+
+#~ msgid "Loading..."
+#~ msgstr ""
+
+#~ msgid "Disk Usage:"
+#~ msgstr ""
+
+#~ msgid "Memory:"
+#~ msgstr ""
+
+#~ msgid "YT-DLP update"
+#~ msgstr ""
+
+#~ msgid ""
+#~ "\n"
+#~ "\t\t\t\t\t\tIf downloads or searches "
+#~ "stopped working, updating youtube-dl "
+#~ "will probably fix it.<br/>\n"
+#~ "\t\t\t\t\t\tThe current installed version "
+#~ "is: \"%(youtubedl_version)s\".\n"
+#~ "\t\t\t\t\t"
+#~ msgstr ""
+#~ "Si les téléchargements ou les recherches"
+#~ " ont cessé de fonctionner, la mise"
+#~ " à jour de youtube-dl devrait "
+#~ "résoudre le problème.\n"
+#~ "   La version installée actuellement est : \"%(youtubedl_version)s\""
+
+#~ msgid ""
+#~ "* This update link above may fail"
+#~ " if you don't have proper file "
+#~ "permissions.\n"
+#~ "\t\t\t\t\t\t\tCheck the pikaraoke log for errors."
+#~ msgstr ""
+#~ "Le lien de mise à jour ci-"
+#~ "dessus peut échouer si vous n'avez "
+#~ "pas les droits nécessaires.\n"
+#~ "    Vérifiez le journal d'erreurs de pikaraoke."
+
+#~ msgid "Other"
+#~ msgstr "Autre"
+
+#~ msgid "Click here to logout from admin mode."
+#~ msgstr ""
+
+#~ msgid ""
+#~ "Don't just pull the plug! Always "
+#~ "shut down your server properly to "
+#~ "avoid data corruption."
+#~ msgstr ""
+#~ "Ne vous contentez pas de débrancher "
+#~ "! Fermez toujours votre serveur "
+#~ "correctement afin d'éviter la corruption "
+#~ "des données."
+
+#~ msgid "Quit Pikaraoke"
+#~ msgstr "Quitter pikaraoke"
+
+#~ msgid "Shutdown System"
+#~ msgstr "Arrêter le système"
 

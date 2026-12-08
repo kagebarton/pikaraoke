@@ -181,10 +181,12 @@ def get_data_directory() -> str:
 
 
 def get_temp_directory(configured: str = "") -> str:
-    """Get the configured temporary directory for intermediate files.
+    """Get the temporary directory for intermediate files, creating it if needed.
 
-    If a configured path is provided and valid, uses that (creating if needed).
-    Otherwise defaults to ~/.pikaraoke/tmp.
+    A configured folder gets a ``pikaraoke-tmp`` subfolder rather than being used
+    as is: PiKaraoke deletes its temp folder on quit, and the folder picked may
+    hold other files (the song library, a parent of it, home). Otherwise
+    defaults to ~/.pikaraoke/tmp.
 
     Args:
         configured: Optional configured path from preferences. Empty string
@@ -194,7 +196,7 @@ def get_temp_directory(configured: str = "") -> str:
         Path to the temporary directory.
     """
     if configured:
-        path = os.path.expanduser(configured)
+        path = os.path.join(os.path.expanduser(configured), "pikaraoke-tmp")
     else:
         path = os.path.join(get_data_directory(), "tmp")
 
