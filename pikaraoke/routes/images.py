@@ -1,4 +1,4 @@
-"""Image serving routes for QR code and logo."""
+"""Image serving route for the logo."""
 import os
 
 import flask_babel
@@ -10,13 +10,6 @@ from pikaraoke.lib.current_app import get_karaoke_instance
 _ = flask_babel.gettext
 
 images_bp = Blueprint("images", __name__)
-
-
-@images_bp.route("/qrcode")
-def qrcode():
-    """Get QR code image for the web interface URL."""
-    k = get_karaoke_instance()
-    return send_file(k.qr_code_path, mimetype="image/png")
 
 
 @images_bp.route("/logo")

@@ -34,7 +34,6 @@ _STUB_ENDPOINTS = (
     "search.search",
     "files.browse",
     "processing.processing",
-    "images.qrcode",
     "preferences.change_preferences",
     "preferences.clear_preferences",
 )
@@ -113,19 +112,30 @@ def _mock_karaoke():
     return k
 
 
-@patch("pikaraoke.routes.info.get_platform", return_value="linux")
-@patch("pikaraoke.routes.admin.is_admin", return_value=True)
-@patch("pikaraoke.routes.info.get_admin_password", return_value="secret")
-@patch("pikaraoke.routes.info.get_site_name", return_value="PiKaraoke")
-@patch("pikaraoke.routes.info.get_karaoke_instance")
-def test_info_renders(mock_get, _site, _pw, _admin, _plat, client):
+@pytest.fixture
+def get_info(client):
+    """Fetch /info as the admin or a guest; returns the page body."""
+
+    def fetch(*, admin: bool = True, password: str | None = "secret", karaoke=None):
+        k = karaoke or _mock_karaoke()
+        with (
+            patch("pikaraoke.routes.info.get_platform", return_value="linux"),
+            patch("pikaraoke.routes.admin.is_admin", return_value=admin),
+            patch("pikaraoke.routes.info.get_admin_password", return_value=password),
+            patch("pikaraoke.routes.info.get_site_name", return_value="PiKaraoke"),
+            patch("pikaraoke.routes.info.get_karaoke_instance", return_value=k),
+        ):
+            resp = client.get("/info")
+        assert resp.status_code == 200
+        return resp.get_data(as_text=True)
+
+    return fetch
+
+
+def test_info_renders(get_info):
     """/info renders against the route's actual context (regression: was 500)."""
-    mock_get.return_value = _mock_karaoke()
+    body = get_info()
 
-    resp = client.get("/info")
-
-    assert resp.status_code == 200
-    body = resp.get_data(as_text=True)
     # The fork's settings controls the reworked context drives.
     assert "pref-audio-device" in body
     assert "subtitle_delay" in body
@@ -144,17 +154,8 @@ def test_info_renders(mock_get, _site, _pw, _admin, _plat, client):
     assert "Song Library" not in body and "library_stats" not in body
 
 
-@patch("pikaraoke.routes.info.get_platform", return_value="linux")
-@patch("pikaraoke.routes.admin.is_admin", return_value=True)
-@patch("pikaraoke.routes.info.get_admin_password", return_value="secret")
-@patch("pikaraoke.routes.info.get_site_name", return_value="PiKaraoke")
-@patch("pikaraoke.routes.info.get_karaoke_instance")
-def test_info_overlay_inputs_carry_the_ranges_the_tv_clamps_to(
-    mock_get, _site, _pw, _admin, _plat, client
-):
-    mock_get.return_value = _mock_karaoke()
-
-    body = client.get("/info").get_data(as_text=True)
+def test_info_overlay_inputs_carry_the_ranges_the_tv_clamps_to(get_info):
+    body = get_info()
 
     assert re.search(r'min="0\.5" max="2" data-pref="overlay_scale"', body)
     assert re.search(
@@ -162,17 +163,8 @@ def test_info_overlay_inputs_carry_the_ranges_the_tv_clamps_to(
     )
 
 
-@patch("pikaraoke.routes.info.get_platform", return_value="linux")
-@patch("pikaraoke.routes.admin.is_admin", return_value=True)
-@patch("pikaraoke.routes.info.get_admin_password", return_value="secret")
-@patch("pikaraoke.routes.info.get_site_name", return_value="PiKaraoke")
-@patch("pikaraoke.routes.info.get_karaoke_instance")
-def test_info_loudness_target_input_carries_the_range_the_player_holds_it_to(
-    mock_get, _site, _pw, _admin, _plat, client
-):
-    mock_get.return_value = _mock_karaoke()
-
-    body = client.get("/info").get_data(as_text=True)
+def test_info_loudness_target_input_carries_the_range_the_player_holds_it_to(get_info):
+    body = get_info()
 
     assert re.search(
         r'step="1" min="-30" max="-20" data-pref="loudness_target"'
@@ -182,19 +174,10 @@ def test_info_loudness_target_input_carries_the_range_the_player_holds_it_to(
 
 
 @pytest.mark.parametrize("saved", [100_000_000, 300_000_000, 1_000_000_000])
-@patch("pikaraoke.routes.info.get_platform", return_value="linux")
-@patch("pikaraoke.routes.admin.is_admin", return_value=True)
-@patch("pikaraoke.routes.info.get_admin_password", return_value="secret")
-@patch("pikaraoke.routes.info.get_site_name", return_value="PiKaraoke")
-@patch("pikaraoke.routes.info.get_karaoke_instance")
-def test_info_random_songs_dropdown_shows_the_saved_choice(
-    mock_get, _site, _pw, _admin, _plat, saved, client
-):
+def test_info_random_songs_dropdown_shows_the_saved_choice(get_info, saved):
     k = _mock_karaoke()
     k.random_min_views = saved
-    mock_get.return_value = k
-
-    body = client.get("/info").get_data(as_text=True)
+    body = get_info(karaoke=k)
 
     select = re.search(r'<select id="pref-random-min-views".*?</select>', body, re.S).group(0)
     assert re.findall(r'<option value="(\d+)"', select) == ["100000000", "300000000", "1000000000"]
@@ -203,20 +186,36 @@ def test_info_random_songs_dropdown_shows_the_saved_choice(
 
 
 @pytest.mark.parametrize("saved", ["show", "song", "song_and_singer"])
-@patch("pikaraoke.routes.info.get_platform", return_value="linux")
-@patch("pikaraoke.routes.admin.is_admin", return_value=True)
-@patch("pikaraoke.routes.info.get_admin_password", return_value="secret")
-@patch("pikaraoke.routes.info.get_site_name", return_value="PiKaraoke")
-@patch("pikaraoke.routes.info.get_karaoke_instance")
-def test_info_hide_random_dropdown_shows_the_saved_choice(
-    mock_get, _site, _pw, _admin, _plat, saved, client
-):
+def test_info_hide_random_dropdown_shows_the_saved_choice(get_info, saved):
     k = _mock_karaoke()
     k.random_hide = saved
-    mock_get.return_value = k
-
-    body = client.get("/info").get_data(as_text=True)
+    body = get_info(karaoke=k)
 
     select = re.search(r'<select id="pref-random-hide".*?</select>', body, re.S).group(0)
     assert re.findall(r'<option value="(\w+)"', select) == ["show", "song", "song_and_singer"]
     assert re.findall(r'<option value="(\w+)" selected', select) == [saved]
+
+
+def test_info_guest_sees_only_the_share_card_and_login(get_info):
+    body = get_info(admin=False)
+
+    assert "http://pikaraoke.local" in body
+    assert re.search(r'<form[^>]*action="/auth"', body)
+    assert 'name="admin_password"' in body
+    assert 'data-pref="' not in body
+    assert 'role="tablist"' not in body
+    assert "/quit" not in body
+
+
+def test_info_admin_has_no_login_form(get_info):
+    body = get_info(admin=True)
+
+    assert "http://pikaraoke.local" in body
+    assert 'name="admin_password"' not in body
+
+
+def test_info_has_no_qr_image(get_info):
+    body = get_info()
+
+    assert "<img" not in body
+    assert "qrcode" not in body
