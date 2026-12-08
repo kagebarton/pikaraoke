@@ -617,7 +617,7 @@ items from `plans/info-restyle-decisions.md`.
 | Commit | Hash | Tests | ui-check | Notes |
 |---|---|---|---|---|
 | plan | | | | |
-| C1 | | | | |
+| C1 | a85ca393 | 5845 passed; pre-commit clean | Before/after on 5647/5648, phone 390 and desktop 1280: Processing (Jobs; Songs, Files with Force sync's confirm forced open, Regenerate) and Add playlist's section label have identical computed styles, and phone screenshots are pixel-identical (one corner pixel off by 1); Queue to Processing by SPA keeps the pills and chips per tab. Song Info (Picks, History) differs only as Q2 says: tiles and cards `#343c3d` to `#282f2f`, tile labels and keys `#8c9b9d` to `#b5bfc0`. No console errors. The test song has no Alignment tab, so that panel was not shot (same card rules). | `.si-block` stays in Song Info's markup but shares the card's row rule (padding, divider) in library-pages.css, so the row rule has one source. Add playlist's section label was checked on a probe element: Check needs YouTube, so the real result groups were not rendered. |
 | C2 | | | | |
 | C3 | | | | |
 | C4 | | | | |
