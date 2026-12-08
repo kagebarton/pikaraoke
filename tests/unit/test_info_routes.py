@@ -118,10 +118,16 @@ def _mock_karaoke():
 def get_info(client):
     """Fetch /info as the admin or a guest; returns the page body."""
 
-    def fetch(*, admin: bool = True, password: str | None = "secret", karaoke=None):
+    def fetch(
+        *,
+        admin: bool = True,
+        password: str | None = "secret",
+        karaoke=None,
+        platform: str = "linux",
+    ):
         k = karaoke or _mock_karaoke()
         with (
-            patch("pikaraoke.routes.info.get_platform", return_value="linux"),
+            patch("pikaraoke.routes.info.get_platform", return_value=platform),
             patch("pikaraoke.routes.admin.is_admin", return_value=admin),
             patch("pikaraoke.routes.info.get_admin_password", return_value=password),
             patch("pikaraoke.routes.info.get_site_name", return_value="PiKaraoke"),
@@ -395,3 +401,71 @@ def test_info_system_actions_confirm_inside_their_card(get_info, route):
 
     assert sum(route in card for card in cards) == 1
     assert system.count(route) == 1
+
+
+class _AskButtons(HTMLParser):
+    """The Power tab's `data-ask` buttons by visible text: their attributes."""
+
+    def __init__(self):
+        super().__init__()
+        self.buttons: dict[str, dict] = {}
+        self._pending: dict | None = None
+
+    def handle_starttag(self, tag, attrs):
+        attrs = dict(attrs)
+        if tag == "button" and "data-ask" in attrs:
+            self._pending = attrs
+
+    def handle_data(self, data):
+        if self._pending is not None and data.strip():
+            self.buttons[data.strip()] = self._pending
+            self._pending = None
+
+
+def ask_buttons(body: str) -> dict[str, dict]:
+    parser = _AskButtons()
+    parser.feed(panel_html(body, "power"))
+    return parser.buttons
+
+
+@pytest.mark.parametrize(
+    "platform, pi, expected",
+    [
+        ("linux", False, ["Quit", "Reboot", "Shut down", "Clear preferences"]),
+        ("windows", False, ["Quit", "Clear preferences"]),
+        ("windows", True, ["Quit", "Reboot", "Shut down", "Clear preferences"]),
+    ],
+)
+def test_info_power_buttons_follow_the_platform(get_info, platform, pi, expected):
+    k = _mock_karaoke()
+    k.is_raspberry_pi = pi
+
+    body = get_info(karaoke=k, platform=platform)
+
+    assert list(ask_buttons(body)) == expected
+
+
+def test_info_power_confirms_point_at_their_routes(get_info):
+    body = get_info()
+    buttons = ask_buttons(body)
+
+    assert {name: b["data-ask-url"] for name, b in buttons.items()} == {
+        "Quit": "/quit",
+        "Reboot": "/reboot",
+        "Shut down": "/shutdown",
+        "Clear preferences": "/__stub/preferences.clear_preferences",
+    }
+    for button in buttons.values():
+        assert button["data-ask-text"] and button["data-ask-label"]
+        assert f'id="{button["aria-controls"]}"' in body
+
+
+def test_info_has_no_browser_confirm(get_info):
+    assert "window.confirm" not in get_info()
+
+
+@pytest.mark.parametrize("password, logout", [(None, False), ("secret", True)])
+def test_info_log_out_only_with_a_password(get_info, password, logout):
+    power = panel_html(get_info(password=password), "power")
+
+    assert ("/logout" in power) is logout
