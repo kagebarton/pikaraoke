@@ -266,12 +266,10 @@ class ProcessingManager:
         # coexist with mpv's graphics context on a single GPU.
         os.environ.setdefault("PYTORCH_CUDA_ALLOC_CONF", "expandable_segments:True")
 
-        # Build config, resolving intermediate temp dir via get_temp_directory()
+        # temp_dir arrives resolved (Karaoke.scratch_dir); resolving it again would nest a
+        # second pikaraoke-tmp.
         self._config = PipelineConfig()
-        if self._temp_dir:
-            self._config.intermediate_dir = get_temp_directory(self._temp_dir)
-        else:
-            self._config.intermediate_dir = get_temp_directory()
+        self._config.intermediate_dir = self._temp_dir or get_temp_directory()
 
         # Spawn PTY on non-Windows
         pty_slave_path: str | None = None

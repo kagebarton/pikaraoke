@@ -196,8 +196,9 @@ class Karaoke:
         cli_args = {k: v for k, v in locals().items() if k != "self"}
         self._load_preferences(**cli_args)
 
-        # Resolve temp_dir using the centralized helper
-        self.temp_dir = get_temp_directory(self.temp_dir)
+        # The temp folder in use until restart, and the one quitting deletes. Kept apart from
+        # self.temp_dir, which PreferenceManager rewrites with the raw setting on every save.
+        self.scratch_dir = get_temp_directory(self.temp_dir)
 
         # Log the settings to debug level
         self.log_settings_to_debug()
@@ -284,7 +285,7 @@ class Karaoke:
             download_path=self.download_path,
             youtubedl_proxy=self.youtubedl_proxy,
             additional_ytdl_args=self.additional_ytdl_args,
-            temp_dir=self.temp_dir,
+            temp_dir=self.scratch_dir,
         )
         self.download_manager.start()
 
@@ -295,7 +296,7 @@ class Karaoke:
             preferences=self.preferences,
             song_manager=self.song_manager,
             genius_client=self.genius_client,
-            temp_dir=self.temp_dir,
+            temp_dir=self.scratch_dir,
             log_level=self.log_level,
             is_playing=lambda path: self.playback_controller.now_playing_filename == path,
         )
