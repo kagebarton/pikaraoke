@@ -1,5 +1,6 @@
-/* The two-line rows of the phone pages (Queue and Browse; Processing takes them next), and the
-   block a page pins above them.
+/* The phone pages' shared controls: the two-line rows of Queue, Browse and Processing, the block
+   a page pins above them, and the section label, pills, run card and action buttons that Processing,
+   Add playlist and Info draw alike.
 
    One rule for the whole look: SOLID MEANS A TAP, DASHED MEANS A STATE. A solid slot or button
    does something when tapped; a dashed slot only says where a song stands (paused, processing,
@@ -281,4 +282,128 @@
 	margin: -12px -20px 0;
 	padding: 12px 0 16px;
 	background: var(--dark-bg-tertiary);
+}
+
+/* A section label above a group of rows: Processing's Library tools, Add playlist's result groups
+   and Info's settings. */
+.pr-sec {
+	display: flex;
+	align-items: center;
+	gap: 2px;
+	margin: 24px 0 8px;
+	font-size: 13px;
+	color: var(--dark-text-sub);
+}
+
+.pr-sec.is-first {
+	margin-top: 0;
+}
+
+/* The pills: Processing's Library tools sections and Info's settings groups, with the Jobs filter
+   chips in the same shape. The pressed one is filled. */
+.pr-pills {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 4px;
+}
+
+.pr-chip,
+.pr-pill {
+	flex: 1 1 auto;
+	height: 44px;
+	padding: 0 8px;
+	border: 0;
+	border-radius: 22px;
+	background: var(--dark-bg-secondary);
+	color: var(--dark-text-primary);
+	font: inherit;
+	font-size: 14px;
+	font-weight: 700;
+	white-space: nowrap;
+	cursor: pointer;
+}
+
+.pr-chip[aria-pressed="true"],
+.pr-pill[aria-pressed="true"] {
+	background: var(--dark-primary);
+}
+
+/* The action buttons: grey by default (the theme's .button), an outline for the quiet choice, a red
+   outline for the destructive one. */
+.pr-btn {
+	height: 44px;
+	padding: 0 12px;
+	border-radius: 6px;
+	font-size: 16px;
+	font-weight: 700;
+	color: var(--dark-text-primary);
+}
+
+.pr-btn.is-outline {
+	background-color: transparent;
+	color: var(--dark-text-light);
+	font-weight: 400;
+}
+
+.pr-btn.is-delete {
+	background-color: transparent;
+	border-color: var(--dark-danger);
+	color: var(--dark-danger-text);
+	font-weight: 400;
+}
+
+/* The run card: what a button starts, with its button on the right. Stacked, a line on top and a
+   confirm that opens below it, the confirm's two buttons side by side. */
+.pr-runs {
+	display: flex;
+	flex-direction: column;
+	gap: 8px;
+}
+
+.pr-run {
+	display: flex;
+	align-items: center;
+	gap: 12px;
+	padding: 10px 12px;
+	border-radius: 8px;
+	background: var(--dark-bg-secondary);
+}
+
+.pr-run .pr-btn {
+	flex: none;
+	gap: 6px;
+	padding: 0 16px;
+	font-size: 15px;
+}
+
+.pr-run.is-stacked {
+	flex-direction: column;
+	align-items: stretch;
+	gap: 10px;
+}
+
+.pr-run-line {
+	display: flex;
+	align-items: center;
+	gap: 12px;
+}
+
+.pr-confirm {
+	display: flex;
+	flex-direction: column;
+	gap: 10px;
+}
+
+.pr-run.is-stacked .pr-confirm {
+	padding-top: 10px;
+	border-top: 1px solid var(--dark-bg-tertiary);
+	font-size: 15px;
+	font-weight: 700;
+	line-height: 1.3;
+}
+
+.pr-buttons {
+	display: grid;
+	grid-template-columns: 1fr 1fr;
+	gap: 8px;
 }
