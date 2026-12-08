@@ -98,38 +98,6 @@
 				$(".ip-group").addClass("is-hidden").filter('[data-pill="' + group + '"]').removeClass("is-hidden");
 			});
 
-			$("#quit-link").click(function (e) {
-				e.preventDefault();
-				// {# MSG: Confirmation text whe the user selects quit. #}
-				if (window.confirm("{{ _('Are you sure you want to quit?') }}")) {
-					location.href = this.href;
-				}
-			});
-
-			$("#shutdown-link").click(function (e) {
-				e.preventDefault();
-				// {# MSG: Confirmation text whe the user starts to turn off the machine running Pikaraoke. #}
-				if (window.confirm("{{ _('Are you sure you want to shut down?') }}")) {
-					location.href = this.href;
-				}
-			});
-
-			$("#clear-preferences-link").click(function (e) {
-				e.preventDefault();
-				// {# MSG: Confirmation text whe the user clears preferences. #}
-				if (window.confirm("{{ _('Are you sure you want to clear your preferences?') }}")) {
-					location.href = this.href;
-				}
-			});
-
-			$("#restart-link").click(function (e) {
-				e.preventDefault();
-				// {# MSG: Confirmation text whe the user starts to reboot the machine running Pikaraoke. #}
-				if (window.confirm("{{ _('Are you sure you want to reboot?') }}")) {
-					location.href = this.href;
-				}
-			});
-
 			$(".si-tabs li").on("click", function (e) {
 				if ($(e.target).closest(".info-tip").length) return;
 				e.preventDefault();
@@ -140,14 +108,26 @@
 				if ($(this).data("tab") == "system") loadStats();
 			});
 
-			// An Update or Expand card: its button opens the question under it, Cancel closes it.
-			function setConfirm(card, open) {
-				card.find(".pr-confirm").toggleClass("is-hidden", !open);
-				card.find("[data-ask]").attr("aria-expanded", open);
+			// A card's one confirm. A button with data-ask-url fills it with its own question, label and
+			// link; opening one closes every other confirm on the page; a tap on the open button or on
+			// Cancel closes it.
+			function setConfirm(card, open, button) {
+				if (open) {
+					$(".pr-run").not(card).each(function () { setConfirm($(this), false); });
+				}
+				const confirm = card.find(".pr-confirm");
+				card.find("[data-ask]").attr("aria-expanded", "false");
+				confirm.toggleClass("is-hidden", !open);
+				if (!open) return;
+				button.attr("aria-expanded", "true");
+				if (button.is("[data-ask-url]")) {
+					confirm.find("[data-confirm-text]").text(button.attr("data-ask-text"));
+					confirm.find("[data-confirm-go]").text(button.attr("data-ask-label")).attr("href", button.attr("data-ask-url"));
+				}
 			}
 			$("[data-ask]").click(function () {
-				const card = $(this).closest(".pr-run");
-				setConfirm(card, card.find(".pr-confirm").hasClass("is-hidden"));
+				const button = $(this);
+				setConfirm(button.closest(".pr-run"), button.attr("aria-expanded") != "true", button);
 			});
 			$("[data-cancel]").click(function () {
 				setConfirm($(this).closest(".pr-run"), false);
@@ -248,6 +228,8 @@
   .ip-head label { flex: 0 1 auto; }
   .ip-tiles { margin-top: 0; }
   .ip-versions { margin-top: 8px; }
+  .ip-power { display: flex; gap: 8px; }
+  .ip-power .pr-btn { flex: 1; min-width: 0; padding: 0 8px; }
   .ip-warn { display: block; margin-top: 2px; font-size: 13px; color: var(--dark-warning); }
   .ip-link { margin-left: auto; color: var(--dark-link); font-size: 14px; }
 </style>
@@ -561,55 +543,92 @@
 
 		<div class="ip-panel is-hidden" id="tab-power">
 
-		<div class="mb-5">
-			{# MSG: Text for the link where the user can clear all user preferences #}
-			<a id="clear-preferences-link" class="button is-danger is-outlined" href="{{ url_for('preferences.clear_preferences') }}">{% trans %}Clear preferences{% endtrans %}</a>
+		<div class="pr-sec is-first">
+			{# MSG: Title of the section on shutting down the machine running Pikaraoke. #}
+			<span>{% trans %}Shut down{% endtrans %}</span>
+			{% call info_tip() %}
+				{# MSG: Note on why to shut down the machine before unplugging it. Quit is the button which closes Pikaraoke only. #}
+				<span class="info-tip-line">{% trans %}Quit closes PiKaraoke but leaves the machine on. Shut down before you unplug it, or files can be damaged.{% endtrans %}</span>
+			{% endcall %}
+		</div>
+
+		<div class="pr-runs">
+			<div class="pr-run is-stacked">
+				<div class="ip-power">
+					<button type="button" class="button pr-btn is-delete" aria-expanded="false" aria-controls="power-confirm"
+						data-ask data-ask-url="{{ url_for('admin.quit') }}"
+						{# MSG: Question before Pikaraoke quits. #}
+						data-ask-text="{% filter forceescape %}{% trans %}Quit PiKaraoke? The TV goes dark and every phone disconnects.{% endtrans %}{% endfilter %}"
+						{# MSG: Button which quits Pikaraoke, and the same button in the question that follows it. #}
+						data-ask-label="{% filter forceescape %}{% trans %}Quit{% endtrans %}{% endfilter %}">{% trans %}Quit{% endtrans %}</button>
+					{% if is_pi or is_linux %}
+						<button type="button" class="button pr-btn is-delete" aria-expanded="false" aria-controls="power-confirm"
+							data-ask data-ask-url="{{ url_for('admin.reboot') }}"
+							{# MSG: Question before the machine running Pikaraoke reboots. #}
+							data-ask-text="{% filter forceescape %}{% trans %}Reboot the machine? The TV and every phone disconnect until it is back.{% endtrans %}{% endfilter %}"
+							{# MSG: Button which reboots the machine running Pikaraoke, and the same button in the question that follows it. #}
+							data-ask-label="{% filter forceescape %}{% trans %}Reboot{% endtrans %}{% endfilter %}">{% trans %}Reboot{% endtrans %}</button>
+						<button type="button" class="button pr-btn is-delete" aria-expanded="false" aria-controls="power-confirm"
+							data-ask data-ask-url="{{ url_for('admin.shutdown') }}"
+							{# MSG: Question before the machine running Pikaraoke turns off. #}
+							data-ask-text="{% filter forceescape %}{% trans %}Shut down the machine? Someone has to switch it back on.{% endtrans %}{% endfilter %}"
+							{# MSG: Button which turns off the machine running Pikaraoke, and the same button in the question that follows it. #}
+							data-ask-label="{% filter forceescape %}{% trans %}Shut down{% endtrans %}{% endfilter %}">{% trans %}Shut down{% endtrans %}</button>
+					{% endif %}
+				</div>
+				<div class="pr-confirm is-hidden" id="power-confirm">
+					<span data-confirm-text></span>
+					<div class="pr-buttons">
+						<a class="button pr-btn is-danger" data-confirm-go href="#"></a>
+						{# MSG: Button which closes a question without doing anything. #}
+						<button type="button" class="button pr-btn is-outline" data-cancel>{% trans %}Cancel{% endtrans %}</button>
+					</div>
+				</div>
+			</div>
+		</div>
+
+		<div class="pr-sec">
+			{# MSG: Title of the section for putting every setting back to its default. #}
+			<span>{% trans %}Preferences{% endtrans %}</span>
+			{% call info_tip() %}
+				{# MSG: Note on what clearing the preferences does. #}
+				<span class="info-tip-line">{% trans %}Puts every setting back to its default.{% endtrans %}</span>
+			{% endcall %}
+		</div>
+
+		<div class="pr-runs">
+			<div class="pr-run is-stacked">
+				<button type="button" class="button pr-btn is-delete" aria-expanded="false" aria-controls="clear-confirm"
+					data-ask data-ask-url="{{ url_for('preferences.clear_preferences') }}"
+					{# MSG: Question before every preference is put back to its default. #}
+					data-ask-text="{% filter forceescape %}{% trans %}Clear every preference? All settings go back to their defaults.{% endtrans %}{% endfilter %}"
+					{# MSG: Button in the question before the preferences are cleared. #}
+					data-ask-label="{% filter forceescape %}{% trans %}Clear{% endtrans %}{% endfilter %}">{% trans %}Clear preferences{% endtrans %}</button>
+				<div class="pr-confirm is-hidden" id="clear-confirm">
+					<span data-confirm-text></span>
+					<div class="pr-buttons">
+						<a class="button pr-btn is-danger" data-confirm-go href="#"></a>
+						<button type="button" class="button pr-btn is-outline" data-cancel>{% trans %}Cancel{% endtrans %}</button>
+					</div>
+				</div>
+			</div>
 		</div>
 
 		{% if admin_password != none %}
-			{# MSG: Title of the admin section. #}
-			<h1>{% trans %}Admin{% endtrans %}</h1>
+			<div class="pr-sec">
+				{# MSG: Title of the admin section. #}
+				<span>{% trans %}Admin{% endtrans %}</span>
+			</div>
 
-			<div class="card">
-				<div class="card-content">
-					<div class="content">
-						{# MSG: Message for the log out user from admin mode button. #}
-						<p>{% trans %}Click here to logout from admin mode.{% endtrans %}</p>
-						{# MSG: Link which will log out the user from admin mode. #}
-						<a class="button is-primary" href="{{ url_for('admin.logout') }}">{% trans %}Log out{% endtrans %}</a>
-					</div>
+			<div class="pr-runs">
+				<div class="pr-run">
+					{# MSG: Line saying the person using this page is signed in as the admin. #}
+					<span class="sr-main"><span class="sr-title">{% trans %}Signed in as admin{% endtrans %}</span></span>
+					{# MSG: Link which will log out the user from admin mode. #}
+					<a class="button pr-btn is-outline" href="{{ url_for('admin.logout') }}">{% trans %}Log out{% endtrans %}</a>
 				</div>
 			</div>
 		{% endif %}
-
-		{# MSG: Title of the section on shutting down / turning off the machine running Pikaraoke. #}
-		<h1>{% trans %}Shutdown{% endtrans %}</h1>
-
-		<div class="card">
-			<div class="card-content">
-				<div class="content">
-					<p>
-						{# MSG: Explainitory text which explains why to use the shutdown link. #}
-						{% trans -%}
-							Don't just pull the plug! Always shut down your server properly to avoid data corruption.
-						{%- endtrans %}
-					</p>
-
-					<div class="buttons">
-						{# MSG: Text for button which turns off Pikaraoke for everyone using it at your house. #}
-						<a id="quit-link" class="button is-primary" href="{{ url_for('admin.quit') }}">{% trans %}Quit Pikaraoke{% endtrans %}</a>
-						{% if is_pi or is_linux %}
-							{# MSG: Text for button which reboots the machine running Pikaraoke. #}
-							<a id="restart-link" class="button is-primary" href="{{ url_for('admin.reboot') }}">{% trans %}Reboot System{% endtrans %}</a>
-
-							{# MSG: Text for button which turn soff the machine running Pikaraoke. #}
-							<a id="shutdown-link" class="button is-primary" href="{{ url_for('admin.shutdown') }}">{% trans %}Shutdown System{% endtrans %}</a>
-						{% endif %}
-					</div>
-
-				</div>
-			</div>
-		</div>
 
 		</div>
 
