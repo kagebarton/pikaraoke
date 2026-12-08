@@ -600,9 +600,12 @@ Setup (the `ui-check` skill; read its gotchas and the memory notes on ports and 
 
 Copy C1-C7, the review fix (`790978bc`) and C8 onto `dev` one by one, in order, with their
 messages; no plan commits. Retire the
-branch as `archive/info_restyle` per CLAUDE.md. Then: move the four Info boards onto the Phone UI
-reference canvas (the decisions file's "Next" step; not done yet), and drop the "Not yet decided"
-items from `plans/info-restyle-decisions.md`.
+branch as `archive/info_restyle` per CLAUDE.md.
+
+Landed on `dev` 2026-12-08 (`1e6b4913`..`dce402f6`; 5869 tests passed). Follow-ups, done the same
+day: the four Info boards moved onto the Phone UI reference canvas (Share button removed from
+them, as built), and the "Not yet decided" list dropped from `plans/info-restyle-decisions.md`
+(section 5 above holds how each item was resolved).
 
 ## Seen, not touched
 

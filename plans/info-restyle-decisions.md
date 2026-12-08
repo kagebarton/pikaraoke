@@ -1,13 +1,14 @@
 # Info page restyle: decisions so far
 
-Model: Claude Sonnet 5.5 (decisions only; the build plan is not written yet)
+Model: Claude Sonnet 5.5 (decisions only; the build plan is `info-restyle.md`)
 
 Restyle `/info` (`pikaraoke/templates/info.html`) to match the revamped phone pages. Branch
 `info_restyle`, cut from `dev` 2026-12-04.
 
-Mockup board (standalone canvas, not yet moved onto the Phone UI reference):
-https://claude.ai/artifact/2WbyiT5WWsewLXYbfVqYfX (slug `0c3b438b-9bfa-40f7-bfc6-e998f703f116`).
-Boards: `InfoSettingsNumbers` (Settings, Audio group), `InfoSystem`, `InfoPower`.
+Mockup boards: on the Phone UI reference canvas (https://claude.ai/artifact/RLxbcwiEeprw1MfaspcMkL),
+under "Info page (info_restyle)", moved 2026-12-08: `InfoSettingsNumbers` (Settings, Audio group),
+`InfoSystem`, `InfoPower`, `InfoGuest`. The Share button was dropped from them with the build.
+The earlier standalone canvas (slug `0c3b438b-9bfa-40f7-bfc6-e998f703f116`) is superseded.
 
 ## Ruled by Ken, 2026-12-04
 
@@ -49,18 +50,3 @@ The boards were checked against the live CSS and the Phone UI reference, then re
   heading's (i); Clear preferences' meaning in the Preferences (i). Quit / Reboot / Shut down are
   one row of red outline buttons; Clear preferences one full-width red outline button. The confirm
   opens under the row in the same card, red action first, then Cancel, as Force sync does.
-
-## Not yet decided or checked
-
-- Whether the `/qrcode` route (`routes/images.py`) and `qr_code_path` (`karaoke.py`) have any user
-  left once the page drops the image; delete them if not.
-- Share button: Web Share API where the browser has it, hidden otherwise.
-- The two untranslated labels (Genius token, temp dir) get `trans` blocks.
-- The `si-*` and `rp-card` styles would be a third copy on this page: extract into
-  `library-pages.css` rather than copy.
-- Translation catalogs are regenerated once, at the end.
-
-## Next
-
-Ratify the mockup, move it onto the Phone UI reference canvas, then write the build plan. No route
-changes expected.
