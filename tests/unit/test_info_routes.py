@@ -219,3 +219,23 @@ def test_info_has_no_qr_image(get_info):
 
     assert "<img" not in body
     assert "qrcode" not in body
+
+
+def panel_html(body: str, name: str) -> str:
+    """The markup of one Info tab panel, up to the next panel or the end of the page."""
+    match = re.search(rf'id="tab-{name}".*?(?=class="ip-panel|\Z)', body, re.S)
+    assert match, f"no panel tab-{name}"
+    return match.group(0)
+
+
+def test_info_admin_tabs_hold_their_sections(get_info):
+    body = get_info(admin=True)
+
+    tablist = re.search(r'role="tablist".*?</ul>', body, re.S).group(0)
+    assert re.findall(r'data-tab="(\w+)"', tablist) == ["settings", "system", "power"]
+    assert 'data-pref="volume"' in panel_html(body, "settings")
+    assert "/update_ytdl" in panel_html(body, "system")
+    assert "/quit" in panel_html(body, "power")
+    assert "/quit" not in panel_html(body, "settings") + panel_html(body, "system")
+    assert "/update_ytdl" not in panel_html(body, "settings") + panel_html(body, "power")
+    assert 'data-pref="' not in panel_html(body, "system") + panel_html(body, "power")
