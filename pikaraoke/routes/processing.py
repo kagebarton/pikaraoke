@@ -8,7 +8,7 @@ import flask_babel
 from flask import jsonify, render_template, url_for
 from flask_smorest import Blueprint
 
-from pikaraoke.lib.current_app import get_karaoke_instance, is_admin
+from pikaraoke.lib.current_app import get_karaoke_instance, get_site_name, is_admin
 from pikaraoke.lib.library_status import POOR_GUESSED_SHARE
 from pikaraoke.lib.song_manager import split_title
 from pikaraoke.lib.source_names import origin_names, qualified_name
@@ -40,13 +40,10 @@ def _page_rows(rows: list[dict]) -> list[dict]:
 @processing_bp.route("/processing")
 def processing():
     """Processing pipeline monitoring page."""
-    k = get_karaoke_instance()
     names = origin_names()
     return render_template(
         "processing.html",
-        site_title=getattr(k, "preferences", None)
-        and k.preferences.get("site_name")
-        or "PiKaraoke",
+        site_title=get_site_name(),
         title="Processing",
         poor_share=round(POOR_GUESSED_SHARE * 100),
         # The script words "2nd in line" by this language's ordinal rules.
