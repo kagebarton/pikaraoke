@@ -10,6 +10,7 @@ actually passes.
 
 import os
 import re
+from html.parser import HTMLParser
 from unittest.mock import MagicMock, patch
 from urllib.parse import quote
 
@@ -154,23 +155,98 @@ def test_info_renders(get_info):
     assert "Song Library" not in body and "library_stats" not in body
 
 
-def test_info_overlay_inputs_carry_the_ranges_the_tv_clamps_to(get_info):
-    body = get_info()
+class _SettingFields(HTMLParser):
+    """Every `data-pref` control on the page: its attributes and the row's classes."""
 
-    assert re.search(r'min="0\.5" max="2" data-pref="overlay_scale"', body)
-    assert re.search(
-        r'min="0" max="40" data-pref="overlay_margin" data-start-value="16" value="16"', body
-    )
+    def __init__(self):
+        super().__init__()
+        self.fields: dict[str, dict] = {}
+        self._row_classes = ""
+
+    def handle_starttag(self, tag, attrs):
+        attrs = dict(attrs)
+        if tag == "div" and "ip-row" in attrs.get("class", "").split():
+            self._row_classes = attrs["class"]
+        if "data-pref" in attrs:
+            self.fields[attrs["data-pref"]] = {**attrs, "row": self._row_classes.split()}
+
+
+def setting_fields(html: str) -> dict[str, dict]:
+    parser = _SettingFields()
+    parser.feed(html)
+    return parser.fields
+
+
+def test_info_overlay_inputs_carry_the_ranges_the_tv_clamps_to(get_info):
+    fields = setting_fields(get_info())
+
+    scale, margin = fields["overlay_scale"], fields["overlay_margin"]
+    assert (scale["min"], scale["max"]) == ("0.5", "2")
+    assert (margin["min"], margin["max"]) == ("0", "40")
+    assert margin["value"] == margin["data-start-value"] == "16"
 
 
 def test_info_loudness_target_input_carries_the_range_the_player_holds_it_to(get_info):
-    body = get_info()
+    target = setting_fields(get_info())["loudness_target"]
 
-    assert re.search(
-        r'step="1" min="-30" max="-20" data-pref="loudness_target"'
-        r' data-start-value="-24.0" value="-24.0"',
-        body,
-    )
+    assert (target["min"], target["max"], target["step"]) == ("-30", "-20", "1")
+    assert target["value"] == target["data-start-value"] == "-24.0"
+
+
+# Group to the settings it holds, in the order the page shows them.
+_GROUPS = {
+    "audio": [
+        "volume",
+        "vocal_volume",
+        "normalize_audio",
+        "loudness_target",
+        "audio_delay",
+        "audio_device",
+    ],
+    "subtitles": ["subtitle_delay", "subtitle_scale", "subtitle_pos_offset"],
+    "display": [
+        "hide_notifications",
+        "hide_clock",
+        "hide_url",
+        "hide_now_playing_overlay",
+        "overlay_scale",
+        "overlay_margin",
+    ],
+    "queue": ["song_countdown", "enable_fair_queue", "limit_user_songs_by"]
+    + ["random_min_views", "random_hide"],
+    "advanced": [
+        "high_quality",
+        "preferred_language",
+        "temp_dir",
+        "blocked_processing_words",
+        "genius_token",
+    ],
+}
+
+
+def test_info_every_preference_appears_once_in_its_group(get_info):
+    settings = panel_html(get_info(), "settings")
+
+    pills = re.findall(r'data-pill="(\w+)" aria-pressed', settings)
+    assert pills == list(_GROUPS)
+    cards = re.split(r'<div class="si-card ip-group[^"]*" data-pill="(\w+)"', settings)[1:]
+    for group, card in zip(cards[::2], cards[1::2]):
+        assert re.findall(r'data-pref="(\w+)"', card) == _GROUPS[group]
+    assert cards[::2] == list(_GROUPS)
+    assert len(re.findall(r'data-pref="', settings)) == 25
+    assert 'class="si-card ip-group" data-pill="audio"' in settings  # Audio is open on load
+
+
+@pytest.mark.parametrize("normalize", [True, False])
+def test_info_target_loudness_is_disabled_while_normalize_is_off(get_info, normalize):
+    k = _mock_karaoke()
+    k.normalize_audio = normalize
+    fields = setting_fields(get_info(karaoke=k))
+
+    target = fields["loudness_target"]
+    assert ("disabled" in target) is (not normalize)
+    assert ("is-off" in target["row"]) is (not normalize)
+    assert ("checked" in fields["normalize_audio"]) is normalize
 
 
 @pytest.mark.parametrize("saved", [100_000_000, 300_000_000, 1_000_000_000])

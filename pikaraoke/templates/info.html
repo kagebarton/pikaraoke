@@ -1,48 +1,102 @@
-{% extends 'base.html' %} {% block scripts %}
+{% extends 'base.html' %}
+{% from 'info_tip.html' import info_tip %}
+
+{# One settings row per macro. Every (i) sits outside its <label>: a button inside one is invalid
+   markup and a tap on it would tick the checkbox. A caller block is the (i) note, except for a
+   select's, whose caller block is its options. #}
+{% macro ip_num(id, pref, label, value, min, max, step=none, sub=false, off=false) %}
+	<div class="ip-row{% if sub %} ip-sub{% endif %}{% if off %} is-off{% endif %}">
+		<label for="{{ id }}">{{ label }}</label>
+		{% set note = caller() if caller is defined else '' %}{% if note %}{% call info_tip() %}{{ note }}{% endcall %}{% endif %}
+		<input id="{{ id }}" type="number" class="input ip-num ip-save" min="{{ min }}" max="{{ max }}"{% if step is not none %} step="{{ step }}"{% endif %} data-pref="{{ pref }}" data-start-value="{{ value }}" value="{{ value }}"{% if off %} disabled{% endif %} />
+	</div>
+{% endmacro %}
+
+{% macro ip_check(id, pref, label, checked) %}
+	<div class="ip-row">
+		<label for="{{ id }}">{{ label }}</label>
+		{% set note = caller() if caller is defined else '' %}{% if note %}{% call info_tip() %}{{ note }}{% endcall %}{% endif %}
+		<input id="{{ id }}" type="checkbox" class="checkbox ip-box" data-pref="{{ pref }}" {% if checked == True %}checked{% endif %}>
+	</div>
+{% endmacro %}
+
+{% macro ip_select(id, pref, value, label, note='') %}
+	<div class="ip-row">
+		<label for="{{ id }}">{{ label }}</label>
+		{% if note %}{% call info_tip() %}{{ note }}{% endcall %}{% endif %}
+		<div class="select"><select id="{{ id }}" class="ip-save" data-pref="{{ pref }}" data-start-value="{{ value }}">{{ caller() }}</select></div>
+	</div>
+{% endmacro %}
+
+{% macro ip_text(id, pref, label, value, type, link_url=none, link_text='') %}
+	<div class="ip-row ip-stack">
+		<div class="ip-head">
+			<label for="{{ id }}">{{ label }}</label>
+			{% set note = caller() if caller is defined else '' %}{% if note %}{% call info_tip() %}{{ note }}{% endcall %}{% endif %}
+			{% if link_url %}<a class="ip-link" href="{{ link_url }}" target="_blank" rel="noopener">{{ link_text }}</a>{% endif %}
+		</div>
+		<input id="{{ id }}" type="{{ type }}" class="input ip-save" data-pref="{{ pref }}" data-start-value="{{ value }}" value="{{ value }}" />
+	</div>
+{% endmacro %}
+
+{% block scripts %}
 	<script>
 		$(function () {
-			$(".user-preference-input").change(function() {
-				let val = $(this).val();
-				let pref = $(this).attr("data-pref");
-				let startVal = $(this).attr("data-start-value");
-				let $this = $(this);
+			const SAVE_DELAY_MS = 1000;
+			const prefTimers = {};
 
-				if (val == startVal) return;
-
-				let timeoutId = setTimeout(function() {
-					$this.attr("data-start-value", val);
-
-    if (pref == "volume") {
-      val = val / 100;
-    }
-    if (pref == "vocal_volume") {
-      val = val / 100;
-    }
-    changePreferences(pref, val);
-				}, 1000);
-
-				// If the user changes the value again before the daly expires, cancel the timeout
-				$(this).one("change", function() {
-					clearTimeout(timeoutId);
-				});
-			})
-			$(".user-preference-checkbox").click(function() {
-				let val = $(this).is(":checked") ? "True" : "False";
-				let pref = $(this).attr("data-pref");
-
-				changePreferences(pref, val);
-			})
-
-			function changePreferences(pref, val) {
-				$.get("{{ url_for('preferences.change_preferences') }}", {
-					"pref": pref,
-					"val": val
-				})
-				.done(function(data) {
-					if (data[0]) showNotification(data[1], "is-success");
-					else showNotification(data[1], "is-danger")
-				});
+			// Resolves true when the server accepted the value. The toast is the server's message.
+			function savePreference(pref, val) {
+				if (pref == "volume" || pref == "vocal_volume") val = val / 100;
+				return $.get("{{ url_for('preferences.change_preferences') }}", {"pref": pref, "val": val})
+					.then(function (data) {
+						showNotification(data[1], data[0] ? "is-success" : "is-danger");
+						return data[0];
+					}, function () {
+						// {# MSG: Toast when a setting could not be saved because the server did not answer. #}
+						showNotification("{{ _('Could not save the setting.') }}", "is-danger");
+						return false;
+					});
 			}
+
+			// Number, select and text fields save one second after the last change, once.
+			$(".ip-save").on("change", function () {
+				const $field = $(this);
+				const pref = $field.attr("data-pref");
+				clearTimeout(prefTimers[pref]);
+				prefTimers[pref] = setTimeout(function () {
+					const val = $field.val();
+					if (val == $field.attr("data-start-value")) return;
+					savePreference(pref, val).then(function (saved) {
+						if (saved) $field.attr("data-start-value", val);
+					});
+				}, SAVE_DELAY_MS);
+			});
+
+			// Target loudness only matters while Normalize is on.
+			function syncLoudnessRow() {
+				const on = $("#pref-normalize").is(":checked");
+				$("#pref-loudness-target").prop("disabled", !on).closest(".ip-row").toggleClass("is-off", !on);
+			}
+
+			// Checkboxes save at once; a refused save puts the box back to what the server has.
+			$(".ip-box").on("change", function () {
+				const $box = $(this);
+				const checked = $box.is(":checked");
+				syncLoudnessRow();
+				savePreference($box.attr("data-pref"), checked ? "True" : "False").then(function (saved) {
+					if (saved) return;
+					$box.prop("checked", !checked);
+					syncLoudnessRow();
+				});
+			});
+
+			$(".ip-pills .pr-pill").on("click", function () {
+				const group = $(this).data("pill");
+				$(".ip-pills .pr-pill").attr("aria-pressed", "false");
+				$(this).attr("aria-pressed", "true");
+				$(".ip-group").addClass("is-hidden").filter('[data-pill="' + group + '"]').removeClass("is-hidden");
+			});
 
 			$("#quit-link").click(function (e) {
 				e.preventDefault();
@@ -173,6 +227,30 @@
   .ip-login label { font-size: 15px; color: var(--dark-text-light); }
   .ip-login-row { display: flex; gap: 8px; }
   .ip-login-row .input { flex: 1; min-width: 0; height: 44px; background-color: var(--dark-bg-primary); }
+
+  /* A setting: label left, control right. A checkbox sits in the number boxes' column; a text field
+     goes under its label. */
+  .ip-pills { margin-bottom: 12px; }
+  .ip-pills .pr-pill { padding: 0 4px; }
+  .ip-row { display: flex; align-items: center; gap: 8px; min-height: 56px; padding: 6px 12px; border-top: 1px solid #3d4647; }
+  .ip-row:first-child { border-top: 0; }
+  .ip-row label { flex: 1; min-width: 5.5em; margin: 0; font-size: 16px; color: var(--dark-text-light); overflow-wrap: anywhere; }
+  .ip-row .info-tip-btn { width: 44px; height: 44px; margin: 0 -8px; }
+  .ip-row .input, .ip-row .select select { height: 44px; background-color: var(--dark-bg-primary); }
+  .ip-num { flex: none; width: 88px; }
+  .ip-row .select { flex: 0 1 180px; min-width: 120px; }
+  .ip-row .select select { width: 100%; }
+  .ip-box { flex: none; width: 22px; height: 22px; margin: 0 33px 0 0; }
+  .ip-sub { min-height: 52px; border-top: 0; }
+  .ip-sub label { padding-left: 20px; }
+  /* The disabled look of the other phone pages: no fade, no fill, a faded border, a muted label. */
+  .ip-sub.is-off label, .ip-sub.is-off .input { color: var(--dark-text-muted); }
+  .ip-sub.is-off .input { background-color: transparent; border-color: var(--dark-border-faded); }
+  .ip-stack { flex-direction: column; align-items: stretch; gap: 4px; }
+  .ip-stack .input { width: 100%; }
+  .ip-head { display: flex; align-items: center; gap: 8px; }
+  .ip-head label { flex: 0 1 auto; }
+  .ip-link { margin-left: auto; color: var(--dark-link); font-size: 14px; }
 </style>
 {% endblock %}
 
@@ -225,244 +303,135 @@
 
 		<div class="ip-panel" id="tab-settings">
 
-		{# MSG: Title of the user preferences section. #}
-		<h1>{% trans %}User Preferences{% endtrans %}</h1>
+		{# MSG: Note on settings that are read once when PiKaraoke starts: a change applies after a restart. #}
+		{% set restart_note %}{% trans %}Takes effect after a restart.{% endtrans %}{% endset %}
+		{# MSG: Link next to the Genius token field, to the page where a token is made. #}
+		{% set genius_link %}{% trans %}Get a token{% endtrans %}{% endset %}
 
-		<div class="card">
-			<header class="card-header py-3 px-5 collapsible-header is-collapsed">
-				{# MSG: Title text for the playback settings section of preferences #}
-				<h3 class="m-0">{% trans %}Playback{% endtrans %}</h3>
-			</header>
-			<div class="card-content collapsible-content">
-				<div class="content">
-					<div class="user-preference-container is-align-items-center">
-						<input id="pref-volume" class="user-preference-input input" type="number" min="0" max="100" step="5" data-pref="volume" data-start-value="{{ volume }}" value="{{ volume }}" />
-						<label class="label" for="pref-volume">{# MSG: Numberbox label for setting the default video volume#} {% trans %}Default volume of the videos (min 0, max 100){% endtrans %}
-						</label>
-					</div>
+		<div class="pr-pills ip-pills" role="group" aria-label="{# MSG: Screen-reader name of the Audio / Subtitles / Display / Queue / Advanced switch on the Information page's Settings tab. #}{% trans %}Settings group{% endtrans %}">
+			{# MSG: Name of the group of settings about sound. #}
+			<button type="button" class="pr-pill" data-pill="audio" aria-pressed="true">{% trans %}Audio{% endtrans %}</button>
+			{# MSG: Name of the group of settings about subtitles and karaoke words. #}
+			<button type="button" class="pr-pill" data-pill="subtitles" aria-pressed="false">{% trans %}Subtitles{% endtrans %}</button>
+			{# MSG: Name of the group of settings about what the TV shows. #}
+			<button type="button" class="pr-pill" data-pill="display" aria-pressed="false">{% trans %}Display{% endtrans %}</button>
+			{# MSG: Name of the group of settings about the song queue. #}
+			<button type="button" class="pr-pill" data-pill="queue" aria-pressed="false">{% trans %}Queue{% endtrans %}</button>
+			{# MSG: Name of the group of settings that are rarely changed. #}
+			<button type="button" class="pr-pill" data-pill="advanced" aria-pressed="false">{% trans %}Advanced{% endtrans %}</button>
+		</div>
 
-					<div class="user-preference-container is-align-items-center">
-						<input id="pref-vocal-volume" class="user-preference-input input" type="number" step="1" min="0" max="100"
-						  data-pref="vocal_volume" data-start-value="{{ vocal_volume }}" value="{{ vocal_volume }}" />
-						<label class="label" for="pref-vocal-volume">
-						  {# MSG: Numberbox label for the default level of the original recording's singer. Not the guests' own microphones #} {% trans %}Default original vocals level (0-100%, dual-stem songs only){% endtrans %}
-						</label>
-					</div>
-
-					<div class="user-preference-container is-align-items-center">
-						<input id="pref-subtitle-delay" class="user-preference-input input" type="number" step="0.1" min="-10" max="10" data-pref="subtitle_delay" data-start-value="{{ subtitle_delay }}" value="{{ subtitle_delay }}" />
-						<label class="label" for="pref-subtitle-delay">
-							{# MSG: Numberbox label for subtitle delay #} {% trans %}Subtitle delay in seconds (negative = earlier | positive = later){% endtrans %}
-						</label>
-					</div>
-
-					<div class="user-preference-container is-align-items-center">
-						<input id="pref-subtitle-scale" class="user-preference-input input" type="number" step="0.1" min="0.5" max="3" data-pref="subtitle_scale" data-start-value="{{ subtitle_scale }}" value="{{ subtitle_scale }}" />
-						<label class="label" for="pref-subtitle-scale">
-							{# MSG: Numberbox label for the subtitle/karaoke size multiplier #} {% trans %}Subtitle and karaoke size (1.0 = default, 2.0 = double){% endtrans %}
-						</label>
-					</div>
-
-					<div class="user-preference-container is-align-items-center">
-						<input id="pref-subtitle-pos" class="user-preference-input input" type="number" step="5" min="-50" max="100" data-pref="subtitle_pos_offset" data-start-value="{{ subtitle_pos_offset }}" value="{{ subtitle_pos_offset }}" />
-						<label class="label" for="pref-subtitle-pos">
-							{# MSG: Numberbox label for the subtitle/karaoke vertical position offset #} {% trans %}Subtitle and karaoke vertical offset (0 = default, positive = higher){% endtrans %}
-						</label>
-					</div>
-
-					<div class="user-preference-container is-align-items-center">
-						<input id="pref-audio-delay" class="user-preference-input input" type="number" step="0.01" min="-2" max="2" data-pref="audio_delay" data-start-value="{{ audio_delay }}" value="{{ audio_delay }}" />
-						<label class="label" for="pref-audio-delay">
-							{# MSG: Numberbox label for audio delay (A/V sync offset) #} {% trans %}Audio delay in seconds (negative = audio earlier, for external audio loops e.g. SPDIF mixer){% endtrans %}
-						</label>
-					</div>
-
-					<div class="user-preference-container">
-						<input id="pref-normalize" type="checkbox" class="user-preference-checkbox checkbox" data-pref="normalize_audio" {% if normalize_audio == True %}checked{% endif %}>
-						<label class="label" for="pref-normalize">{# MSG: Checkbox label which enable/disables audio volume normalization #} {% trans %}Normalize audio volume{% endtrans %}
-						</label>
-					</div>
-
-					<div class="user-preference-container is-align-items-center">
-						<input id="pref-loudness-target" class="user-preference-input input" type="number" step="1" min="{{ loudness_target_range[0]|int }}" max="{{ loudness_target_range[1]|int }}" data-pref="loudness_target" data-start-value="{{ loudness_target }}" value="{{ loudness_target }}" />
-						<label class="label" for="pref-loudness-target">
-							{# MSG: Numberbox label for the loudness that Normalize audio volume aims for, in LUFS (a unit of perceived loudness; closer to 0 is louder) #} {% trans %}Normalized loudness in LUFS (higher = louder; raise for quiet TVs, max -20){% endtrans %}
-						</label>
-					</div>
-
-					<div class="user-preference-container is-align-items-center">
-						<div class="select">
-							<select id="pref-audio-device" class="user-preference-input" data-pref="audio_device" data-start-value="{{ audio_device }}">
-								{% for dev in audio_devices %}
-								<option value="{{ dev.name }}" {% if audio_device == dev.name %}selected{% endif %}>{{ dev.description }}</option>
-								{% endfor %}
-							</select>
-						</div>
-						<label class="label" for="pref-audio-device">{# MSG: Label for audio device selection dropdown #} {% trans %}Audio output device (requires restart){% endtrans %}
-						</label>
-					</div>
-
-					<div class="user-preference-container" style="flex-direction: column">
-						<label class="label" for="pref-genius-token">Genius API token (blank = disabled, <a href="https://genius.com/api-clients" target="_blank" rel="noopener">get one here</a>)</label>
-						<input id="pref-genius-token" class="user-preference-input input" type="password"
-							data-pref="genius_token" data-start-value="{{ genius_token }}" value="{{ genius_token }}"
-							style="width: 100%; margin-right: 0" />
-						<p class="is-size-7 has-text-warning mt-2">{% trans %}Requires restart to take effect{% endtrans %}</p>
-					</div>
-				</div>
+		<div class="si-card ip-group" data-pill="audio">
+			{# MSG: Numberbox label for the volume each song starts at. #}
+			{% call ip_num('pref-volume', 'volume', _('Default volume'), volume, 0, 100, 5) %}
+				{# MSG: Note for the default volume: the volume each song starts at, on a scale of 0 to 100. #}{% trans %}The volume each song starts at, from 0 to 100.{% endtrans %}
+			{% endcall %}
+			{# MSG: Numberbox label for the default level of the original recording's singer. Not the guests' own microphones. #}
+			{% call ip_num('pref-vocal-volume', 'vocal_volume', _('Original vocals'), vocal_volume, 0, 100, 1) %}
+				{# MSG: Note for the original vocals level: it applies to songs whose vocals were separated, and each guest can change their own. #}{% trans %}How loud the recording's singer is at first, on songs with separated vocals. Each guest can change their own. From 0 to 100.{% endtrans %}
+			{% endcall %}
+			<div class="ip-row">
+				<label for="pref-normalize">{# MSG: Checkbox label which enable/disables audio volume normalization #}{% trans %}Normalize audio volume{% endtrans %}</label>
+				<input id="pref-normalize" type="checkbox" class="checkbox ip-box" data-pref="normalize_audio" {% if normalize_audio == True %}checked{% endif %}>
 			</div>
+			{# MSG: Numberbox label for the loudness that Normalize audio volume aims for, in LUFS (a unit of perceived loudness; closer to 0 is louder). #}
+			{% call ip_num('pref-loudness-target', 'loudness_target', _('Target loudness (LUFS)'), loudness_target, loudness_target_range[0]|int, loudness_target_range[1]|int, 1, sub=true, off=(normalize_audio != True)) %}
+				{# MSG: Note for the target loudness: higher is louder, the range is -30 to -20. #}{% trans %}How loud normalized songs play. Higher is louder: raise it for a quiet TV. From -30 to -20.{% endtrans %}
+			{% endcall %}
+			{# MSG: Numberbox label for audio delay (A/V sync offset) in seconds. #}
+			{% call ip_num('pref-audio-delay', 'audio_delay', _('Audio delay (seconds)'), audio_delay, -2, 2, 0.01) %}
+				{# MSG: Note for the audio delay: negative plays the audio earlier, for an external audio loop such as an SPDIF mixer. #}{% trans %}Negative plays the audio earlier, for an external audio loop such as an SPDIF mixer.{% endtrans %}
+			{% endcall %}
+			{# MSG: Label for audio device selection dropdown #}
+			{% call ip_select('pref-audio-device', 'audio_device', audio_device, _('Audio output'), restart_note) %}
+				{% for dev in audio_devices %}
+				<option value="{{ dev.name }}" {% if audio_device == dev.name %}selected{% endif %}>{{ dev.description }}</option>
+				{% endfor %}
+			{% endcall %}
+		</div>
 
-			<hr class="my-0">
+		<div class="si-card ip-group is-hidden" data-pill="subtitles">
+			{# MSG: Numberbox label for subtitle delay in seconds. #}
+			{% call ip_num('pref-subtitle-delay', 'subtitle_delay', _('Subtitle delay (seconds)'), subtitle_delay, -10, 10, 0.1) %}
+				{# MSG: Note for the subtitle delay: negative shows the words earlier, positive later. #}{% trans %}Negative shows the words earlier, positive later.{% endtrans %}
+			{% endcall %}
+			{# MSG: Numberbox label for the subtitle/karaoke size multiplier. #}
+			{% call ip_num('pref-subtitle-scale', 'subtitle_scale', _('Subtitle size'), subtitle_scale, 0.5, 3, 0.1) %}
+				{# MSG: Note for the subtitle size: it covers karaoke words and subtitles; 1.0 is the default and 2.0 is double. #}{% trans %}Karaoke and subtitles. 1.0 is the default, 2.0 double.{% endtrans %}
+			{% endcall %}
+			{# MSG: Numberbox label for the subtitle/karaoke vertical position offset. #}
+			{% call ip_num('pref-subtitle-pos', 'subtitle_pos_offset', _('Subtitle height'), subtitle_pos_offset, -50, 100, 5) %}
+				{# MSG: Note for the subtitle height: 0 is the default, higher numbers move the words up. #}{% trans %}0 is the default. Higher numbers move the words up.{% endtrans %}
+			{% endcall %}
+		</div>
 
-			<header class="card-header py-3 px-5 collapsible-header is-collapsed">
-				{# MSG: Title text for the display settings section of preferences #}
-				<h3 class="m-0">{% trans %}Display{% endtrans %}</h3>
-			</header>
-			<div class="card-content collapsible-content">
-				<div class="content">
-					<div class="user-preference-container">
-						<input id="pref-notifications" type="checkbox" class="user-preference-checkbox checkbox" data-pref="hide_notifications" {% if hide_notifications == True %}checked{% endif %}>
-						<label class="label" for="pref-notifications">{# MSG: Checkbox label which enable/disables notifications on the splash screen #} {% trans %}Hide notifications{% endtrans %}
-						</label>
-					</div>
+		<div class="si-card ip-group is-hidden" data-pill="display">
+			{# MSG: Checkbox label which enable/disables notifications on the splash screen #}
+			{{ ip_check('pref-notifications', 'hide_notifications', _('Hide notifications'), hide_notifications) }}
+			{# MSG: Checkbox label which enable/disables the digital clock overlay #}
+			{{ ip_check('pref-hide-clock', 'hide_clock', _('Hide clock'), hide_clock) }}
+			{# MSG: Checkbox label which enable/disables the URL display #}
+			{{ ip_check('pref-qr-code', 'hide_url', _('Hide the URL and QR code'), hide_url) }}
+			{# MSG: Checkbox label which enable/disables the now playing and up next overlays #}
+			{{ ip_check('pref-overlay', 'hide_now_playing_overlay', _('Hide now playing and up next'), hide_now_playing_overlay) }}
+			{# MSG: Numberbox label for the overlay size multiplier. #}
+			{% call ip_num('pref-overlay-scale', 'overlay_scale', _('Overlay size'), overlay_scale, 0.5, 2, 0.1) %}
+				{# MSG: Note for the overlay size: it includes the QR code; 1.0 is the default and 2.0 is double. #}{% trans %}Includes the QR code. 1.0 is the default, 2.0 double.{% endtrans %}
+			{% endcall %}
+			{# MSG: Numberbox label for how far the TV overlays sit from the screen edges, in pixels. #}
+			{% call ip_num('pref-overlay-margin', 'overlay_margin', _('Overlay margin (px)'), overlay_margin, 0, 40, 1) %}
+				{# MSG: Note for the overlay margin: how far the TV overlays sit from the screen's edges. #}{% trans %}How far the TV overlays sit from the screen's edges.{% endtrans %}
+			{% endcall %}
+		</div>
 
-					<div class="user-preference-container">
-						<input id="pref-hide-clock" type="checkbox" class="user-preference-checkbox checkbox" data-pref="hide_clock" {% if hide_clock == True %}checked{% endif %}>
-						<label class="label" for="pref-hide-clock">{# MSG: Checkbox label which enable/disables the digital clock overlay #} {% trans %}Hide clock{% endtrans %}
-						</label>
-					</div>
+		<div class="si-card ip-group is-hidden" data-pill="queue">
+			{# MSG: Numberbox label for the countdown the TV shows before the next song starts, in seconds. #}
+			{% call ip_num('pref-song-countdown', 'song_countdown', _('Countdown (seconds)'), song_countdown, 0, 99, none) %}
+				{# MSG: Note for the countdown: what the TV counts down before the next song starts. #}{% trans %}What the TV counts down before the next song starts.{% endtrans %}
+			{% endcall %}
+			{# MSG: Checkbox label which enable/disables fair queue (round-robin) mode #}
+			{% call ip_check('pref-fair-queue', 'enable_fair_queue', _('Fair queue'), enable_fair_queue) %}
+				{# MSG: Note for fair queue: singers take turns (round robin). #}{% trans %}Singers take turns (round robin).{% endtrans %}
+			{% endcall %}
+			{# MSG: Numberbox label for limiting the number of songs each guest can have in the queue. #}
+			{% call ip_num('pref-limit-user-songs-by', 'limit_user_songs_by', _('Songs per guest'), limit_user_songs_by, 0, 99, none) %}
+				{# MSG: Note for the songs per guest limit: 0 is no limit. #}{% trans %}The most songs one guest can have in the queue. 0 is no limit.{% endtrans %}
+			{% endcall %}
+			{# MSG: Label for the dropdown that sets how well known the admin's random songs must be #}
+			{% call ip_select('pref-random-min-views', 'random_min_views', random_min_views, _('Random songs come from')) %}
+				<option value="100000000" {% if random_min_views == 100000000 %}selected{% endif %}>{# MSG: Choice in the random songs dropdown: songs with at least 100 million YouTube views #} {% trans %}Well known songs (100M+ views){% endtrans %}</option>
+				<option value="300000000" {% if random_min_views == 300000000 %}selected{% endif %}>{# MSG: Choice in the random songs dropdown: songs with at least 300 million YouTube views #} {% trans %}Very well known songs (300M+ views){% endtrans %}</option>
+				<option value="1000000000" {% if random_min_views == 1000000000 %}selected{% endif %}>{# MSG: Choice in the random songs dropdown: songs with at least 1 billion YouTube views #} {% trans %}The biggest songs only (1B+ views){% endtrans %}</option>
+			{% endcall %}
+			{# MSG: Label for the dropdown that sets how much of a random pick is hidden until it plays #}
+			{% call ip_select('pref-random-hide', 'random_hide', random_hide, _('Random songs')) %}
+				<option value="show" {% if random_hide == "show" %}selected{% endif %}>{# MSG: Choice in the random songs hiding dropdown: nothing about a random pick is hidden #} {% trans %}Show all{% endtrans %}</option>
+				<option value="song" {% if random_hide == "song" %}selected{% endif %}>{# MSG: Choice in the random songs hiding dropdown: guests and the TV don't see a random pick's song until it plays #} {% trans %}Hide song{% endtrans %}</option>
+				<option value="song_and_singer" {% if random_hide == "song_and_singer" %}selected{% endif %}>{# MSG: Choice in the random songs hiding dropdown: guests and the TV see neither the song nor the singer of a random pick until it plays #} {% trans %}Hide song and singer{% endtrans %}</option>
+			{% endcall %}
+		</div>
 
-					<div class="user-preference-container">
-						<input id="pref-qr-code" type="checkbox" class="user-preference-checkbox checkbox" data-pref="hide_url" {% if hide_url == True %}checked{% endif %}>
-						<label class="label" for="pref-qr-code">{# MSG: Checkbox label which enable/disables the URL display #} {% trans %}Hide the URL and QR code{% endtrans %}
-						</label>
-					</div>
-
-					<div class="user-preference-container">
-						<input id="pref-overlay" type="checkbox" class="user-preference-checkbox checkbox" data-pref="hide_now_playing_overlay" {% if hide_now_playing_overlay == True %}checked{% endif %}>
-						<label class="label" for="pref-overlay">{# MSG: Checkbox label which enable/disables the now playing and up next overlays #} {% trans %}Hide now playing and up next overlays{% endtrans %}
-						</label>
-					</div>
-
-					<div class="user-preference-container is-align-items-center">
-						<input id="pref-overlay-scale" class="user-preference-input input" type="number" step="0.1" min="0.5" max="2" data-pref="overlay_scale" data-start-value="{{ overlay_scale }}" value="{{ overlay_scale }}" />
-						<label class="label" for="pref-overlay-scale">
-							{# MSG: Numberbox label for the overlay size multiplier #} {% trans %}Overlay size, including QR code (1.0 = default, 2.0 = double){% endtrans %}
-						</label>
-					</div>
-
-					<div class="user-preference-container is-align-items-center">
-						<input id="pref-overlay-margin" class="user-preference-input input" type="number" step="1" min="0" max="40" data-pref="overlay_margin" data-start-value="{{ overlay_margin }}" value="{{ overlay_margin }}" />
-						<label class="label" for="pref-overlay-margin">
-							{# MSG: Numberbox label for how far the TV overlays sit from the screen edges, in pixels #} {% trans %}Overlay margin from screen edge (px){% endtrans %}
-						</label>
-					</div>
-				</div>
-			</div>
-
-			<hr class="my-0">
-
-			<header class="card-header py-3 px-5 collapsible-header is-collapsed">
-				{# MSG: Title text for the queue settings section of preferences #}
-				<h3 class="m-0">{% trans %}Queue{% endtrans %}</h3>
-			</header>
-			<div class="card-content collapsible-content">
-				<div class="content">
-					<div class="user-preference-container is-align-items-center">
-						<input id="pref-song-countdown" class="user-preference-input input" type="number" min="0" max="99" data-pref="song_countdown" data-start-value="{{ song_countdown }}" value="{{ song_countdown }}" />
-						<label class="label" for="pref-song-countdown">
-							{# MSG: Numberbox label for the countdown the TV shows before the next song starts #} {% trans %}Countdown before the next song (seconds){% endtrans %}
-						</label>
-					</div>
-
-					<div class="user-preference-container">
-						<input id="pref-fair-queue" type="checkbox" class="user-preference-checkbox checkbox" data-pref="enable_fair_queue" {% if enable_fair_queue == True %}checked{% endif %}>
-						<label class="label" for="pref-fair-queue">{# MSG: Checkbox label which enable/disables fair queue (round-robin) mode #} {% trans %}Enable fair queue (round-robin mode ensures users take turns){% endtrans %}
-						</label>
-					</div>
-
-					<div class="user-preference-container is-align-items-center">
-						<input id="pref-limit-user-songs-by" class="user-preference-input input" type="number" min="0" max="99" data-pref="limit_user_songs_by" data-start-value="{{ limit_user_songs_by }}" value="{{ limit_user_songs_by }}" />
-						<label class="label" for="pref-limit-user-songs-by">
-							{# MSG: Numberbox label for limitting the number of songs for each player #} {% trans %}Limit of songs an individual user can add to the queue (0 = unlimited){% endtrans %}
-						</label>
-					</div>
-
-					<div class="user-preference-container is-align-items-center">
-						<div class="select">
-							<select id="pref-random-min-views" class="user-preference-input" data-pref="random_min_views" data-start-value="{{ random_min_views }}">
-								<option value="100000000" {% if random_min_views == 100000000 %}selected{% endif %}>{# MSG: Choice in the random songs dropdown: songs with at least 100 million YouTube views #} {% trans %}Well known songs (100M+ views){% endtrans %}</option>
-								<option value="300000000" {% if random_min_views == 300000000 %}selected{% endif %}>{# MSG: Choice in the random songs dropdown: songs with at least 300 million YouTube views #} {% trans %}Very well known songs (300M+ views){% endtrans %}</option>
-								<option value="1000000000" {% if random_min_views == 1000000000 %}selected{% endif %}>{# MSG: Choice in the random songs dropdown: songs with at least 1 billion YouTube views #} {% trans %}The biggest songs only (1B+ views){% endtrans %}</option>
-							</select>
-						</div>
-						<label class="label" for="pref-random-min-views">
-							{# MSG: Label for the dropdown that sets how well known the admin's random songs must be #} {% trans %}Random songs come from{% endtrans %}
-						</label>
-					</div>
-
-					<div class="user-preference-container is-align-items-center">
-						<div class="select">
-							<select id="pref-random-hide" class="user-preference-input" data-pref="random_hide" data-start-value="{{ random_hide }}">
-								<option value="show" {% if random_hide == "show" %}selected{% endif %}>{# MSG: Choice in the random songs hiding dropdown: nothing about a random pick is hidden #} {% trans %}Show all{% endtrans %}</option>
-								<option value="song" {% if random_hide == "song" %}selected{% endif %}>{# MSG: Choice in the random songs hiding dropdown: guests and the TV don't see a random pick's song until it plays #} {% trans %}Hide song{% endtrans %}</option>
-								<option value="song_and_singer" {% if random_hide == "song_and_singer" %}selected{% endif %}>{# MSG: Choice in the random songs hiding dropdown: guests and the TV see neither the song nor the singer of a random pick until it plays #} {% trans %}Hide song and singer{% endtrans %}</option>
-							</select>
-						</div>
-						<label class="label" for="pref-random-hide">
-							{# MSG: Label for the dropdown that sets how much of a random pick is hidden until it plays #} {% trans %}Random songs{% endtrans %}
-						</label>
-					</div>
-				</div>
-			</div>
-
-			<hr class="my-0">
-
-			<header class="card-header py-3 px-5 collapsible-header is-collapsed">
-				{# MSG: Title text for the advanced settings section of preferences #}
-				<h3 class="m-0">{% trans %}Advanced{% endtrans %}</h3>
-			</header>
-			<div class="card-content collapsible-content">
-				<div class="content">
-					<div class="user-preference-container">
-						<input id="pref-high-quality" type="checkbox" class="user-preference-checkbox checkbox" data-pref="high_quality" {% if high_quality == True  %}checked{% endif %}>
-						<label class="label" for="pref-high-quality">{# MSG: Checkbox label which enable/disables high quality video downloads #} {% trans %}Download high quality videos{% endtrans %}
-						</label>
-					</div>
-
-					<div class="user-preference-container" style="flex-direction: column">
-						<label class="label" for="pref-temp-dir">Temporary files directory (blank = ~/.pikaraoke/tmp)</label>
-						<input id="pref-temp-dir" class="user-preference-input input" type="text"
-							   data-pref="temp_dir" data-start-value="{{ temp_dir }}" value="{{ temp_dir }}"
-							   style="width: 100%; margin-right: 0" />
-					</div>
-
-					<div class="user-preference-container" style="flex-direction: column">
-						{# MSG: Label for the blocked processing words preference. Comma-separated list. #}
-						<label class="label" for="pref-blocked-processing-words">{% trans %}Skip processing for titles containing these words (comma-separated, blank = none){% endtrans %}</label>
-						<input id="pref-blocked-processing-words" class="user-preference-input input" type="text"
-							   data-pref="blocked_processing_words" data-start-value="{{ blocked_processing_words }}" value="{{ blocked_processing_words }}"
-							   style="width: 100%; margin-right: 0" />
-					</div>
-
-					<div class="user-preference-container is-align-items-center">
-						<div class="select">
-							<select id="pref-language" class="user-preference-input" data-pref="preferred_language" data-start-value="{{ preferred_language }}">
-								{% for lang_code, lang_name in languages.items() %}
-								<option value="{{ lang_code }}" {% if preferred_language == lang_code %}selected{% endif %}>{{ lang_name }}</option>
-								{% endfor %}
-							</select>
-						</div>
-						<label class="label" for="pref-language">{# MSG: Label for language selection dropdown #} {% trans %}Preferred language (requires restart){% endtrans %}
-						</label>
-					</div>
-
-					<div style="margin-top: 20px">
-						{# MSG: Text for the link where the user can clear all user preferences #}
-						<a id="clear-preferences-link" class="button is-danger is-outlined" href="{{ url_for('preferences.clear_preferences') }}">{% trans %}Clear preferences{% endtrans %}</a>
-					</div>
-				</div>
-			</div>
+		<div class="si-card ip-group is-hidden" data-pill="advanced">
+			{# MSG: Checkbox label which enable/disables high quality video downloads #}
+			{{ ip_check('pref-high-quality', 'high_quality', _('Download high quality videos'), high_quality) }}
+			{# MSG: Label for language selection dropdown #}
+			{% call ip_select('pref-language', 'preferred_language', preferred_language, _('Language'), restart_note) %}
+				{% for lang_code, lang_name in languages.items() %}
+				<option value="{{ lang_code }}" {% if preferred_language == lang_code %}selected{% endif %}>{{ lang_name }}</option>
+				{% endfor %}
+			{% endcall %}
+			{# MSG: Label for the folder where PiKaraoke keeps its temporary files. #}
+			{% call ip_text('pref-temp-dir', 'temp_dir', _('Temporary files folder'), temp_dir, 'text') %}
+				{# MSG: Note for the temporary files folder: blank uses ~/.pikaraoke/tmp; PiKaraoke works in a pikaraoke-tmp folder inside the chosen folder and empties it when it quits; a change applies after a restart. #}{% trans %}Blank uses ~/.pikaraoke/tmp. PiKaraoke works in a pikaraoke-tmp folder inside the one you pick and empties it when it quits. Takes effect after a restart.{% endtrans %}
+			{% endcall %}
+			{# MSG: Label for the blocked processing words preference. #}
+			{% call ip_text('pref-blocked-processing-words', 'blocked_processing_words', _('Skip processing for titles with'), blocked_processing_words, 'text') %}
+				{# MSG: Note for the blocked words field: words separated by commas, blank skips none. #}{% trans %}Words separated by commas. Blank skips none.{% endtrans %}
+			{% endcall %}
+			{# MSG: Label for the Genius lyrics API token field. #}
+			{% call ip_text('pref-genius-token', 'genius_token', _('Genius API token'), genius_token, 'password', 'https://genius.com/api-clients', genius_link) %}
+				{# MSG: Note for the Genius token: blank turns Genius lyrics off, and a change applies after a restart. #}{% trans %}Blank turns Genius lyrics off. Takes effect after a restart.{% endtrans %}
+			{% endcall %}
 		</div>
 
 		</div>
@@ -572,6 +541,11 @@
 
 		<div class="ip-panel is-hidden" id="tab-power">
 
+		<div class="mb-5">
+			{# MSG: Text for the link where the user can clear all user preferences #}
+			<a id="clear-preferences-link" class="button is-danger is-outlined" href="{{ url_for('preferences.clear_preferences') }}">{% trans %}Clear preferences{% endtrans %}</a>
+		</div>
+
 		{% if admin_password != none %}
 			{# MSG: Title of the admin section. #}
 			<h1>{% trans %}Admin{% endtrans %}</h1>
@@ -622,25 +596,6 @@
 	{% endif %}
 
 	<style>
-	.user-preference-container {
-		display: flex;
-		margin-bottom: 8px;
-	}
-	.user-preference-input {
-		min-width: 80px;
-		margin-right: 8px;
-	}
-	.user-preference-container .input {
-		width: 80px;
-	}
-	.user-preference-checkbox {
-		accent-color: hsl(141, 71%, 48%);
-		margin-right: 8px;
-		min-width: 20px;
-	}
-	textarea::placeholder {
-		color: #bbb !important;
-	}
 	/* Collapsible sections */
 	.collapsible-header {
 		cursor: pointer;
