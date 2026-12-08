@@ -8,9 +8,7 @@ import time
 from pathlib import Path
 from typing import Any
 
-import qrcode
 from flask_babel import _
-from qrcode.image.pure import PyPNGImage
 
 from pikaraoke.lib.download_manager import DownloadManager
 from pikaraoke.lib.events import EventSystem
@@ -78,7 +76,6 @@ class Karaoke:
     now_playing_notification: str | None = None
     _volume: float  # backing field; access via .volume property
 
-    qr_code_path: str | None = None
     base_path: str = os.path.dirname(__file__)
     loop_interval: int = 500  # in milliseconds
     default_logo_path: str = os.path.join(base_path, "static", "images", "logo.png")
@@ -208,8 +205,6 @@ class Karaoke:
         self.song_manager = SongManager(self.download_path, db=self.db, events=self.events)
         self._scanner = LibraryScanner(self.db)
         self._sync_lock = threading.Lock()
-
-        self.generate_qr_code()
 
         # Set preferred language from command line if provided (persists to config)
         if preferred_language:
@@ -493,22 +488,6 @@ class Karaoke:
         for key, value in sorted(vars(self).items()):
             output += f"  {key}: {value}\n"
         logging.debug("\n\n" + output)
-
-    def generate_qr_code(self) -> None:
-        """Generate a QR code image for the web interface URL."""
-        logging.debug("Generating URL QR code")
-        qr = qrcode.QRCode(
-            version=1,
-            box_size=1,
-            border=4,
-        )
-        qr.add_data(self.url)
-        qr.make()
-        img = qr.make_image(image_factory=PyPNGImage)
-        # Use writable data directory instead of program directory
-        data_dir = get_data_directory()
-        self.qr_code_path = os.path.join(data_dir, "qrcode.png")
-        img.save(self.qr_code_path)  # type: ignore[arg-type]
 
     def send_notification(self, message: str, color: str = "primary") -> None:
         """Send a notification to the web interface.

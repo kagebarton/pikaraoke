@@ -102,6 +102,42 @@
 			$(this).next(".collapsible-content").slideToggle(200);
 		});
 
+			$("#ip-copy").click(function () {
+				copyLink({{ url|tojson }});
+			});
+
+			// Plain http on the LAN is not a secure origin, so navigator.clipboard is missing there;
+			// execCommand needs this tap's gesture, so it runs synchronously in the click.
+			function copyLink(url) {
+				// {# MSG: Toast after the page's web address was copied. #}
+				const copied = "{{ _('Link copied') }}";
+				// {# MSG: Toast when copying the web address failed; the address on the page can be pressed and held to copy it. #}
+				const failed = "{{ _('Could not copy. Press and hold the link to copy it.') }}";
+				if (window.isSecureContext && navigator.clipboard) {
+					navigator.clipboard.writeText(url).then(
+						function () { showNotification(copied, "is-success"); },
+						function () { showNotification(failed, "is-danger"); }
+					);
+					return;
+				}
+				const field = document.createElement("textarea");
+				field.value = url;
+				field.setAttribute("readonly", "");
+				field.style.position = "fixed";
+				field.style.left = "-9999px";
+				document.body.appendChild(field);
+				field.select();
+				field.setSelectionRange(0, url.length);
+				let ok = false;
+				try {
+					ok = document.execCommand("copy");
+				} catch (e) {
+					console.error("Copy failed:", e);
+				}
+				document.body.removeChild(field);
+				showNotification(ok ? copied : failed, ok ? "is-success" : "is-danger");
+			}
+
 			// Fetch system stats asynchronously
 			$.getJSON("{{ url_for('info.get_system_stats') }}", function(data) {
 				if (data.error) {
@@ -118,6 +154,19 @@
 	</script>
 {% endblock %}
 
+{% block styles %}
+<link rel="stylesheet" href="{{ url_for('static', filename='phone-rows.css') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='library-pages.css') }}">
+<style>
+  /* What only Info draws; rows, pills, tabs, tiles and buttons are the shared stylesheets. */
+  .ip-card { display: flex; flex-direction: column; gap: 10px; padding: 14px; border-radius: 8px; background: var(--dark-bg-secondary); }
+  .ip-url { font-size: 20px; font-weight: 700; line-height: 1.25; color: var(--dark-link); word-break: break-all; }
+  .ip-login label { font-size: 15px; color: var(--dark-text-light); }
+  .ip-login-row { display: flex; gap: 8px; }
+  .ip-login-row .input { flex: 1; min-width: 0; height: 44px; background-color: var(--dark-bg-primary); }
+</style>
+{% endblock %}
+
 {% block header %}
 	<h1>
 		{% block title %}
@@ -129,47 +178,27 @@
 
 {% block content %}
 
-	<div class="card">
-		<div class="card-content">
-			<div class="content has-text-centered">
-				<p>
-					{# MSG: Label which appears before a url which links to the current page. #}
-					{%- trans -%}
-						URL of {{site_title}}:
-					{%- endtrans -%}
-				</p>
-				<p class="is-size-4 has-text-warning has-text-centered">{{ url }}</p>
-				{# MSG: Label before a QR code which brings a frind (pal) to the main page if scanned, so they can also add songs. QR code follows this text. #}
-				<p>{% trans %}Handy URL QR code to share with a pal:{% endtrans %}</p>
-				<img id="qr-img" width="300px" src="{{ url_for('images.qrcode') }}" style="image-rendering: pixelated" />
-			</div>
-		</div>
+	<div class="ip-card">
+		{# MSG: Label above the page's web address, which a friend can type in to add songs. The site name follows "Join" and the address follows "at". #}
+		<span class="sr-sub">{% trans %}Join {{ site_title }} at{% endtrans %}</span>
+		<a class="ip-url" href="{{ url }}">{{ url }}</a>
+		{# MSG: Button which copies the page's web address so it can be pasted into a message. #}
+		<button type="button" id="ip-copy" class="button pr-btn is-fullwidth">{% trans %}Copy link{% endtrans %}</button>
 	</div>
 
 	{% if not admin and admin_password != none %}
 		{# MSG: Title of the admin section. #}
-		<h1>{% trans %}Admin{% endtrans %}</h1>
-
-		<div class="card">
-			<div class="card-content">
-				<div class="content">
-					{# MSG: Title fo the form to enter the administrator password. #}
-					<p>{% trans %}Enter the administrator password{% endtrans %}</p>
-					<form action="{{ url_for('admin.auth') }}" method="post">
-						<input type="hidden" name="next" value="{{ request.path }}" />
-						<div class="field has-addons mb-2">
-							<div class="control" style="width: 100%; max-width: 350px">
-								<input type="password" name="admin_password" class="input" />
-							</div>
-							<div class="control">
-								{# MSG: Text on submit button for the admin login form. #}
-								<button class="button is-rounded is-primary">{% trans %}Login{% endtrans %}</button>
-							</div>
-						</div>
-					</form>
-				</div>
+		<div class="pr-sec"><span>{% trans %}Admin{% endtrans %}</span></div>
+		<form class="ip-card ip-login" action="{{ url_for('admin.auth') }}" method="post">
+			<input type="hidden" name="next" value="{{ request.path }}" />
+			{# MSG: Label of the field for the administrator password. #}
+			<label for="ip-admin-password">{% trans %}Admin password{% endtrans %}</label>
+			<div class="ip-login-row">
+				<input id="ip-admin-password" type="password" name="admin_password" class="input" autocomplete="current-password" />
+				{# MSG: Text on submit button for the admin login form. #}
+				<button class="button pr-btn">{% trans %}Log in{% endtrans %}</button>
 			</div>
-		</div>
+		</form>
 	{% endif %}
 
 	{% if admin %}
