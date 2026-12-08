@@ -39,31 +39,55 @@
 	</div>
 {% endmacro %}
 
+{# A card's confirm, empty until a data-ask button in the card fills it (setConfirm). #}
+{% macro ask_confirm(id, danger=true) %}
+	<div class="pr-confirm is-hidden" id="{{ id }}">
+		<span data-confirm-text></span>
+		<div class="pr-buttons">
+			<a class="button pr-btn{% if danger %} is-danger{% endif %}" data-confirm-go href="#"></a>
+			{# MSG: Button which closes a question without doing anything. #}
+			<button type="button" class="button pr-btn is-outline" data-cancel>{% trans %}Cancel{% endtrans %}</button>
+		</div>
+	</div>
+{% endmacro %}
+
 {% block scripts %}
 	<script>
 		$(function () {
 			const SAVE_DELAY_MS = 1000;
 			const prefTimers = {};
 
+			// {# MSG: Toast when a setting could not be saved: the server did not answer, or this phone is no longer signed in as admin. #}
+			const notSaved = {{ _('Could not save the setting.') | tojson }};
+
 			// Resolves true when the server accepted the value. The toast is the server's message.
 			function savePreference(pref, val) {
 				if (pref == "volume" || pref == "vocal_volume") val = val / 100;
 				return $.get("{{ url_for('preferences.change_preferences') }}", {"pref": pref, "val": val})
 					.then(function (data) {
+						// A browser that is no longer admin is sent the Information page instead.
+						if (!Array.isArray(data)) {
+							showNotification(notSaved, "is-danger");
+							return false;
+						}
 						showNotification(data[1], data[0] ? "is-success" : "is-danger");
 						return data[0];
 					}, function () {
-						// {# MSG: Toast when a setting could not be saved because the server did not answer. #}
-						showNotification("{{ _('Could not save the setting.') }}", "is-danger");
+						showNotification(notSaved, "is-danger");
 						return false;
 					});
 			}
 
-			// Number, select and text fields save one second after the last change, once.
+			// Number, select and text fields save one second after the last change, once. An emptied
+			// number box goes back to the saved value: a blank volume would save as 0.
 			$(".ip-save").on("change", function () {
 				const $field = $(this);
 				const pref = $field.attr("data-pref");
 				clearTimeout(prefTimers[pref]);
+				if ($field.is(".ip-num") && $field.val() === "") {
+					$field.val($field.attr("data-start-value"));
+					return;
+				}
 				prefTimers[pref] = setTimeout(function () {
 					const val = $field.val();
 					if (val == $field.attr("data-start-value")) return;
@@ -99,8 +123,8 @@
 			});
 
 			$(".si-tabs li").on("click", function (e) {
-				if ($(e.target).closest(".info-tip").length) return;
 				e.preventDefault();
+				closeConfirms();
 				$(".si-tabs li").removeClass("is-active").find("a").attr("aria-selected", "false");
 				$(this).addClass("is-active").find("a").attr("aria-selected", "true");
 				$(".ip-panel").addClass("is-hidden");
@@ -108,22 +132,20 @@
 				if ($(this).data("tab") == "system") loadStats();
 			});
 
-			// A card's one confirm. A button with data-ask-url fills it with its own question, label and
-			// link; opening one closes every other confirm on the page; a tap on the open button or on
-			// Cancel closes it.
+			// A card's one confirm, filled from the button's data-ask-text, -label and -url. Opening one
+			// closes every other; a tap on the open button, on Cancel or on another tab closes it.
 			function setConfirm(card, open, button) {
-				if (open) {
-					$(".pr-run").not(card).each(function () { setConfirm($(this), false); });
-				}
+				if (open) closeConfirms(card);
 				const confirm = card.find(".pr-confirm");
 				card.find("[data-ask]").attr("aria-expanded", "false");
 				confirm.toggleClass("is-hidden", !open);
 				if (!open) return;
 				button.attr("aria-expanded", "true");
-				if (button.is("[data-ask-url]")) {
-					confirm.find("[data-confirm-text]").text(button.attr("data-ask-text"));
-					confirm.find("[data-confirm-go]").text(button.attr("data-ask-label")).attr("href", button.attr("data-ask-url"));
-				}
+				confirm.find("[data-confirm-text]").text(button.attr("data-ask-text"));
+				confirm.find("[data-confirm-go]").text(button.attr("data-ask-label")).attr("href", button.attr("data-ask-url"));
+			}
+			function closeConfirms(except) {
+				$(".pr-run").not(except).each(function () { setConfirm($(this), false); });
 			}
 			$("[data-ask]").click(function () {
 				const button = $(this);
@@ -141,9 +163,9 @@
 			// execCommand needs this tap's gesture, so it runs synchronously in the click.
 			function copyLink(url) {
 				// {# MSG: Toast after the page's web address was copied. #}
-				const copied = "{{ _('Link copied') }}";
+				const copied = {{ _('Link copied') | tojson }};
 				// {# MSG: Toast when copying the web address failed; the address on the page can be pressed and held to copy it. #}
-				const failed = "{{ _('Could not copy. Press and hold the link to copy it.') }}";
+				const failed = {{ _('Could not copy. Press and hold the link to copy it.') | tojson }};
 				if (window.isSecureContext && navigator.clipboard) {
 					navigator.clipboard.writeText(url).then(
 						function () { showNotification(copied, "is-success"); },
@@ -156,6 +178,7 @@
 				field.setAttribute("readonly", "");
 				field.style.position = "fixed";
 				field.style.left = "-9999px";
+				field.style.fontSize = "12pt"; // iOS zooms the page into a focused field under 16px
 				document.body.appendChild(field);
 				field.select();
 				field.setSelectionRange(0, url.length);
@@ -176,13 +199,17 @@
 			function percent(n) {
 				return n === null ? "\u2014" : Math.round(n) + "%";
 			}
+			// A decimal only when little is left, where "0 GB" would read as full.
+			function gigabytes(n) {
+				return n < 10 ? n.toFixed(1) : Math.round(n);
+			}
 			function loadStats() {
 				if (statsLoaded) return;
 				statsLoaded = true;
 				$.getJSON("{{ url_for('info.get_system_stats') }}", function (data) {
 					$("#system-cpu").text(percent(data.cpu));
 					$("#system-disk").text(percent(data.disk));
-					$("#system-disk-free").text(freeText.replace("{n}", Math.round(data.disk_free_gb)));
+					$("#system-disk-free").text(freeText.replace("{n}", gigabytes(data.disk_free_gb)));
 					$("#system-memory").text(percent(data.memory));
 				}).fail(function () {
 					statsLoaded = false;
@@ -202,7 +229,8 @@
   .ip-url { font-size: 20px; font-weight: 700; line-height: 1.25; color: var(--dark-link); word-break: break-all; }
   .ip-login label { font-size: 15px; color: var(--dark-text-light); }
   .ip-login-row { display: flex; gap: 8px; }
-  .ip-login-row .input { flex: 1; min-width: 0; height: 44px; background-color: var(--dark-bg-primary); }
+  .ip-login-row .input { flex: 1; min-width: 0; }
+  .ip-login-row .input, .ip-row .input, .ip-row .select select { height: 44px; background-color: var(--dark-bg-primary); }
 
   /* A setting: label left, control right. A checkbox sits in the number boxes' column; a text field
      goes under its label. */
@@ -212,7 +240,6 @@
   .ip-row:first-child { border-top: 0; }
   .ip-row label { flex: 1; min-width: 5.5em; margin: 0; font-size: 16px; color: var(--dark-text-light); overflow-wrap: anywhere; }
   .ip-row .info-tip-btn { width: 44px; height: 44px; margin: 0 -8px; }
-  .ip-row .input, .ip-row .select select { height: 44px; background-color: var(--dark-bg-primary); }
   .ip-num { flex: none; width: 88px; }
   .ip-row .select { flex: 0 1 180px; min-width: 120px; }
   .ip-row .select select { width: 100%; }
@@ -289,7 +316,7 @@
 		{# MSG: Link next to the Genius token field, to the page where a token is made. #}
 		{% set genius_link %}{% trans %}Get a token{% endtrans %}{% endset %}
 
-		<div class="pr-pills ip-pills" role="group" aria-label="{# MSG: Screen-reader name of the Audio / Subtitles / Display / Queue / Advanced switch on the Information page's Settings tab. #}{% trans %}Settings group{% endtrans %}">
+		<div class="pr-pills ip-pills" role="group" aria-label="{# MSG: Screen-reader name of the Audio / Subtitles / Display / Queue / Advanced switch on the Information page's Settings tab. #}{% filter forceescape %}{% trans %}Settings group{% endtrans %}{% endfilter %}">
 			{# MSG: Name of the group of settings about sound. #}
 			<button type="button" class="pr-pill" data-pill="audio" aria-pressed="true">{% trans %}Audio{% endtrans %}</button>
 			{# MSG: Name of the group of settings about subtitles and karaoke words. #}
@@ -311,10 +338,8 @@
 			{% call ip_num('pref-vocal-volume', 'vocal_volume', _('Original vocals'), vocal_volume, 0, 100, 1) %}
 				{# MSG: Note for the original vocals level: it applies to songs whose vocals were separated, and each guest can change their own. #}{% trans %}How loud the recording's singer is at first, on songs with separated vocals. Each guest can change their own. From 0 to 100.{% endtrans %}
 			{% endcall %}
-			<div class="ip-row">
-				<label for="pref-normalize">{# MSG: Checkbox label which enable/disables audio volume normalization #}{% trans %}Normalize audio volume{% endtrans %}</label>
-				<input id="pref-normalize" type="checkbox" class="checkbox ip-box" data-pref="normalize_audio" {% if normalize_audio == True %}checked{% endif %}>
-			</div>
+			{# MSG: Checkbox label which enable/disables audio volume normalization #}
+			{{ ip_check('pref-normalize', 'normalize_audio', _('Normalize audio volume'), normalize_audio) }}
 			{# MSG: Numberbox label for the loudness that Normalize audio volume aims for, in LUFS (a unit of perceived loudness; closer to 0 is louder). #}
 			{% call ip_num('pref-loudness-target', 'loudness_target', _('Target loudness (LUFS)'), loudness_target, loudness_target_range[0]|int, loudness_target_range[1]|int, 1, sub=true, off=(normalize_audio != True)) %}
 				{# MSG: Note for the target loudness: higher is louder, the range is -30 to -20. #}{% trans %}How loud normalized songs play. Higher is louder: raise it for a quiet TV. From -30 to -20.{% endtrans %}
@@ -488,19 +513,14 @@
 						{# MSG: Line under "Update yt-dlp": the version installed now. #}
 						<span class="sr-sub">{% trans %}Installed {{ youtubedl_version }}{% endtrans %}</span>
 					</span>
-					{# MSG: Button which opens the question before yt-dlp is updated. #}
-					<button type="button" class="button pr-btn" data-ask aria-expanded="false">{% trans %}Update{% endtrans %}</button>
+					<button type="button" class="button pr-btn" aria-expanded="false" aria-controls="ytdl-confirm"
+						data-ask data-ask-url="{{ url_for('admin.update_ytdl') }}"
+						{# MSG: Question before yt-dlp is updated. #}
+						data-ask-text="{% filter forceescape %}{% trans %}Update yt-dlp now? Downloads in progress may fail.{% endtrans %}{% endfilter %}"
+						{# MSG: Button which updates yt-dlp, the tool that downloads from YouTube, and the same button in the question that follows it. #}
+						data-ask-label="{% filter forceescape %}{% trans %}Update{% endtrans %}{% endfilter %}">{% trans %}Update{% endtrans %}</button>
 				</div>
-				<div class="pr-confirm is-hidden">
-					{# MSG: Question before yt-dlp is updated. #}
-					<span>{% trans %}Update yt-dlp now? Downloads in progress may fail.{% endtrans %}</span>
-					<div class="pr-buttons">
-						{# MSG: Button which updates yt-dlp, the tool that downloads from YouTube. #}
-						<a class="button pr-btn" href="{{ url_for('admin.update_ytdl') }}">{% trans %}Update{% endtrans %}</a>
-						{# MSG: Button which closes a question without doing anything. #}
-						<button type="button" class="button pr-btn is-outline" data-cancel>{% trans %}Cancel{% endtrans %}</button>
-					</div>
-				</div>
+				{{ ask_confirm('ytdl-confirm', danger=false) }}
 			</div>
 		</div>
 
@@ -523,18 +543,14 @@
 							{# MSG: Line under "Expand filesystem": the computer reboots. #}
 							<span class="sr-sub">{% trans %}Reboots the Pi{% endtrans %}</span>
 						</span>
-						{# MSG: Button which opens the question before the filesystem is expanded. #}
-						<button type="button" class="button pr-btn is-delete" data-ask aria-expanded="false">{% trans %}Expand{% endtrans %}</button>
+						<button type="button" class="button pr-btn is-delete" aria-expanded="false" aria-controls="expand-confirm"
+							data-ask data-ask-url="{{ url_for('admin.expand_fs') }}"
+							{# MSG: Question before the filesystem of a Raspberry Pi is expanded. #}
+							data-ask-text="{% filter forceescape %}{% trans %}Expand the filesystem now? The Pi reboots.{% endtrans %}{% endfilter %}"
+							{# MSG: Button which expands the filesystem of a Raspberry Pi, and the same button in the question that follows it. #}
+							data-ask-label="{% filter forceescape %}{% trans %}Expand{% endtrans %}{% endfilter %}">{% trans %}Expand{% endtrans %}</button>
 					</div>
-					<div class="pr-confirm is-hidden">
-						{# MSG: Question before the filesystem of a Raspberry Pi is expanded. #}
-						<span>{% trans %}Expand the filesystem now? The Pi reboots.{% endtrans %}</span>
-						<div class="pr-buttons">
-							{# MSG: Button which expands the filesystem of a Raspberry Pi. #}
-							<a class="button pr-btn is-danger" href="{{ url_for('admin.expand_fs') }}">{% trans %}Expand{% endtrans %}</a>
-							<button type="button" class="button pr-btn is-outline" data-cancel>{% trans %}Cancel{% endtrans %}</button>
-						</div>
-					</div>
+					{{ ask_confirm('expand-confirm') }}
 				</div>
 			</div>
 		{% endif %}
@@ -576,14 +592,7 @@
 							data-ask-label="{% filter forceescape %}{% trans %}Shut down{% endtrans %}{% endfilter %}">{% trans %}Shut down{% endtrans %}</button>
 					{% endif %}
 				</div>
-				<div class="pr-confirm is-hidden" id="power-confirm">
-					<span data-confirm-text></span>
-					<div class="pr-buttons">
-						<a class="button pr-btn is-danger" data-confirm-go href="#"></a>
-						{# MSG: Button which closes a question without doing anything. #}
-						<button type="button" class="button pr-btn is-outline" data-cancel>{% trans %}Cancel{% endtrans %}</button>
-					</div>
-				</div>
+				{{ ask_confirm('power-confirm') }}
 			</div>
 		</div>
 
@@ -604,13 +613,7 @@
 					data-ask-text="{% filter forceescape %}{% trans %}Clear every preference? All settings go back to their defaults.{% endtrans %}{% endfilter %}"
 					{# MSG: Button in the question before the preferences are cleared. #}
 					data-ask-label="{% filter forceescape %}{% trans %}Clear{% endtrans %}{% endfilter %}">{% trans %}Clear preferences{% endtrans %}</button>
-				<div class="pr-confirm is-hidden" id="clear-confirm">
-					<span data-confirm-text></span>
-					<div class="pr-buttons">
-						<a class="button pr-btn is-danger" data-confirm-go href="#"></a>
-						<button type="button" class="button pr-btn is-outline" data-cancel>{% trans %}Cancel{% endtrans %}</button>
-					</div>
-				</div>
+				{{ ask_confirm('clear-confirm') }}
 			</div>
 		</div>
 
