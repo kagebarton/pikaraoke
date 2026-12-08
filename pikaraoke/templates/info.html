@@ -102,6 +102,15 @@
 			$(this).next(".collapsible-content").slideToggle(200);
 		});
 
+			$(".si-tabs li").on("click", function (e) {
+				if ($(e.target).closest(".info-tip").length) return;
+				e.preventDefault();
+				$(".si-tabs li").removeClass("is-active").find("a").attr("aria-selected", "false");
+				$(this).addClass("is-active").find("a").attr("aria-selected", "true");
+				$(".ip-panel").addClass("is-hidden");
+				$("#tab-" + $(this).data("tab")).removeClass("is-hidden");
+			});
+
 			$("#ip-copy").click(function () {
 				copyLink({{ url|tojson }});
 			});
@@ -202,6 +211,19 @@
 	{% endif %}
 
 	{% if admin %}
+
+		<div class="tabs is-fullwidth si-tabs" role="tablist">
+			<ul>
+				{# MSG: Name of the tab on the Information page that holds the preferences. #}
+				<li class="is-active" data-tab="settings"><a href="#" role="tab" aria-selected="true">{% trans %}Settings{% endtrans %}</a></li>
+				{# MSG: Name of the tab on the Information page that shows the computer's versions, disk and memory, and updates. #}
+				<li data-tab="system"><a href="#" role="tab" aria-selected="false">{% trans %}System{% endtrans %}</a></li>
+				{# MSG: Name of the tab on the Information page that holds quitting, rebooting and shutting down. #}
+				<li data-tab="power"><a href="#" role="tab" aria-selected="false">{% trans %}Power{% endtrans %}</a></li>
+			</ul>
+		</div>
+
+		<div class="ip-panel" id="tab-settings">
 
 		{# MSG: Title of the user preferences section. #}
 		<h1>{% trans %}User Preferences{% endtrans %}</h1>
@@ -443,6 +465,10 @@
 			</div>
 		</div>
 
+		</div>
+
+		<div class="ip-panel is-hidden" id="tab-system">
+
 		{# MSG: Title of the system data section. #}
 		<h1>{% trans %}System Data{% endtrans %}</h1>
 
@@ -542,6 +568,10 @@
 
 		{% endif %}
 
+		</div>
+
+		<div class="ip-panel is-hidden" id="tab-power">
+
 		{% if admin_password != none %}
 			{# MSG: Title of the admin section. #}
 			<h1>{% trans %}Admin{% endtrans %}</h1>
@@ -585,6 +615,8 @@
 
 				</div>
 			</div>
+		</div>
+
 		</div>
 
 	{% endif %}
