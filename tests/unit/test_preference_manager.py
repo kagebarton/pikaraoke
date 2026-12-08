@@ -109,7 +109,7 @@ def test_preference_manager_type_conversion_string(temp_config_file):
 
 
 def test_preference_manager_clear(temp_config_file):
-    """Test clearing user preferences removes [USERPREFERENCES] section."""
+    """Test clearing user preferences removes their keys from [USERPREFERENCES]."""
     prefs = PreferenceManager(temp_config_file)
 
     # Set some preferences
@@ -648,7 +648,7 @@ def test_reset_all_restores_defaults(temp_config_file):
     assert success is True
     assert "successfully" in message.lower()
 
-    # Config file should still exist (section removed, not file deleted)
+    # Config file should still exist (keys removed, not file deleted)
     assert os.path.exists(temp_config_file)
 
     # Verify target attributes are reset to defaults
@@ -668,7 +668,7 @@ def test_reset_all_without_target(temp_config_file):
     success, message = prefs.reset_all()
     assert success is True
 
-    # Config file should still exist (section removed, not file deleted)
+    # Config file should still exist (keys removed, not file deleted)
     assert os.path.exists(temp_config_file)
 
     # Preferences should return defaults
@@ -735,6 +735,28 @@ def test_reset_all_preserves_other_sections(temp_config_file):
 
     # Admin section should survive the reset
     assert prefs.get("db_path", section="ADMIN") == "/data/db.sqlite"
+
+
+def test_reset_all_keeps_hidden_settings(temp_config_file):
+    """reset_all() removes the page's preferences but not the admin password or song folder."""
+    target = MockTarget()
+    prefs = PreferenceManager(temp_config_file, target=target)
+    prefs.set("volume", "0.5")
+    prefs.set("high_quality", "true")
+    prefs.set("admin_password", "hunter2")
+    prefs.set("download_path", "/music/library")
+    prefs.apply_all()
+    assert target.admin_password == "hunter2"
+
+    success, _ = prefs.reset_all()
+
+    assert success is True
+    assert prefs.get("admin_password", "") == "hunter2"
+    assert prefs.get("download_path", "") == "/music/library"
+    assert prefs.get("volume", "gone") == "gone"
+    assert prefs.get("high_quality", "gone") == "gone"
+    assert target.volume == 0.85
+    assert target.admin_password == "hunter2"
 
 
 # --- Tests for scaffolding hidden (config-only) settings ---

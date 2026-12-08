@@ -171,13 +171,21 @@ class PreferenceManager:
             return (False, _("Something went wrong! Your preferences were not changed"))
 
     def clear(self) -> tuple[bool, str]:
-        """Remove only USERPREFERENCES section, preserving other config sections."""
+        """Remove every [USERPREFERENCES] key except HIDDEN_SETTINGS, keeping other sections.
+
+        The hidden settings (admin password, song folder) have no field on the settings page, so
+        the page's "reset" must not erase them: that would make every guest an admin after the
+        next restart and send the library back to the default folder.
+        """
         try:
             with self._lock:
                 self._config_obj.read(self.config_file_path, encoding="utf-8")
 
                 if self._config_obj.has_section("USERPREFERENCES"):
-                    self._config_obj.remove_section("USERPREFERENCES")
+                    prefs = self._config_obj["USERPREFERENCES"]
+                    for key in list(prefs):
+                        if key not in self.HIDDEN_SETTINGS:
+                            del prefs[key]
 
                     with open(self.config_file_path, "w", encoding="utf-8") as conf:
                         self._config_obj.write(conf)
@@ -288,12 +296,15 @@ class PreferenceManager:
                 setattr(self._target, pref, self.get(pref, default))
 
     def reset_all(self) -> tuple[bool, str]:
-        """Clear config file and reset target to defaults.
+        """Clear the settings page's preferences and reset the target to their defaults.
+
+        HIDDEN_SETTINGS stay as they are, in the file and on the target (see ``clear``).
 
         Returns (success, message) tuple.
         """
         success, message = self.clear()
         if success and self._target is not None:
             for pref, default in self.DEFAULTS.items():
-                setattr(self._target, pref, default)
+                if pref not in self.HIDDEN_SETTINGS:
+                    setattr(self._target, pref, default)
         return success, message
