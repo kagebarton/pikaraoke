@@ -391,20 +391,8 @@ def test_info_expand_card_only_on_a_pi(get_info, pi):
     assert ("/expand_fs" in system) is pi
 
 
-@pytest.mark.parametrize("route", ["/update_ytdl", "/expand_fs"])
-def test_info_system_actions_confirm_inside_their_card(get_info, route):
-    k = _mock_karaoke()
-    k.is_raspberry_pi = True
-
-    system = panel_html(get_info(karaoke=k), "system")
-    cards = re.findall(r'<div class="pr-confirm is-hidden">.*?</div>\s*</div>', system, re.S)
-
-    assert sum(route in card for card in cards) == 1
-    assert system.count(route) == 1
-
-
 class _AskButtons(HTMLParser):
-    """The Power tab's `data-ask` buttons by visible text: their attributes."""
+    """A tab's `data-ask` buttons by visible text: their attributes."""
 
     def __init__(self):
         super().__init__()
@@ -422,10 +410,16 @@ class _AskButtons(HTMLParser):
             self._pending = None
 
 
-def ask_buttons(body: str) -> dict[str, dict]:
+def ask_buttons(body: str, panel: str = "power") -> dict[str, dict]:
     parser = _AskButtons()
-    parser.feed(panel_html(body, "power"))
+    parser.feed(panel_html(body, panel))
     return parser.buttons
+
+
+def assert_confirms_open_in_the_body(body: str, buttons: dict[str, dict]) -> None:
+    for button in buttons.values():
+        assert button["data-ask-text"] and button["data-ask-label"]
+        assert f'id="{button["aria-controls"]}"' in body
 
 
 @pytest.mark.parametrize(
@@ -455,9 +449,20 @@ def test_info_power_confirms_point_at_their_routes(get_info):
         "Shut down": "/shutdown",
         "Clear preferences": "/__stub/preferences.clear_preferences",
     }
-    for button in buttons.values():
-        assert button["data-ask-text"] and button["data-ask-label"]
-        assert f'id="{button["aria-controls"]}"' in body
+    assert_confirms_open_in_the_body(body, buttons)
+
+
+def test_info_system_confirms_point_at_their_routes(get_info):
+    k = _mock_karaoke()
+    k.is_raspberry_pi = True
+    body = get_info(karaoke=k)
+    buttons = ask_buttons(body, "system")
+
+    assert {name: b["data-ask-url"] for name, b in buttons.items()} == {
+        "Update": "/update_ytdl",
+        "Expand": "/expand_fs",
+    }
+    assert_confirms_open_in_the_body(body, buttons)
 
 
 def test_info_has_no_browser_confirm(get_info):

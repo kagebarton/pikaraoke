@@ -56,6 +56,10 @@ class PreferenceManager:
     # keys whose empty string is a valid "use default" sentinel belong here.
     HIDDEN_SETTINGS = ("download_path", "admin_password")
 
+    # Defaults the Karaoke instance reads at each song start; its attribute is the current song's
+    # live value (the now-playing sliders), so saving or resetting a default must not touch it.
+    LIVE_OVERRIDES = ("subtitle_delay", "volume", "vocal_volume")
+
     def __init__(self, config_file_path: str = "config.ini", target: object | None = None) -> None:
         """Initialize with config path and optional target object to sync.
 
@@ -155,11 +159,7 @@ class PreferenceManager:
 
             # Auto-sync target object if registered
             if self._target is not None:
-                # Skip preferences that have per-song live overrides on the Karaoke
-                # instance — saving a new default should not affect the current song.
-                # volume:        k.volume tracks live playback; default applies at song start
-                # subtitle_delay: same pattern — per-song override via the now-playing slider
-                if preference in ("subtitle_delay", "volume", "vocal_volume"):
+                if preference in self.LIVE_OVERRIDES:
                     return (True, _("Your preferences were changed successfully"))
                 default = self.DEFAULTS.get(preference)
                 typed_val = str(val) if isinstance(default, str) else self._convert_value(val)
@@ -298,13 +298,14 @@ class PreferenceManager:
     def reset_all(self) -> tuple[bool, str]:
         """Clear the settings page's preferences and reset the target to their defaults.
 
-        HIDDEN_SETTINGS stay as they are, in the file and on the target (see ``clear``).
+        HIDDEN_SETTINGS stay as they are, in the file and on the target (see ``clear``), and
+        LIVE_OVERRIDES stay as they are on the target: the next song starts at the default.
 
         Returns (success, message) tuple.
         """
         success, message = self.clear()
         if success and self._target is not None:
             for pref, default in self.DEFAULTS.items():
-                if pref not in self.HIDDEN_SETTINGS:
+                if pref not in self.HIDDEN_SETTINGS and pref not in self.LIVE_OVERRIDES:
                     setattr(self._target, pref, default)
         return success, message

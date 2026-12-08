@@ -108,7 +108,7 @@ def get_system_stats():
         return jsonify({"error": "Unauthorized"}), 403
 
     try:
-        # We can afford to block a bit here since it is async
+        # Samples for a second; the page asks once, when System first opens.
         cpu = psutil.cpu_percent(interval=1)
     except (psutil.Error, OSError) as e:
         logger.debug("CPU usage query unsupported: %s", e)
