@@ -40,8 +40,9 @@ songs (whisper never guesses `yue`), already answered by rulings 11 and 12. Phas
 the same day (the picks, their cost, where they failed, what a build would need) and GATE L
 closed with it (see Results log). Phase 4 (lyric sourcing, GATE ZS) was added after rulings
 13-15 and run the same day; GATE ZS was read the same day (both arms fail on line counts) and Ken
-ruled the build's lyric source (rulings 16 and 17: the Genius pick, its own line breaks). Ken
-rules whether to plan a build.
+ruled the build's lyric source (rulings 16 and 17: the Genius pick, its own line breaks). **Ken
+ruled the same day to build (ruling 18)**, with the build's open calls answered (rulings 19-25);
+the build gets its own plan and branch off `dev`. This probe plan is complete.
 
 ## Why now, and what this replaces
 
@@ -135,6 +136,34 @@ Closed 2026-12-09, in the Phase 3 entry of the Results log.
     No NetEase, LRCLIB or transcript matching for now: on this corpus the Genius pick ties or
     beats them. Supersedes GATE ZS's outcome (lyric sourcing as its own project); the way back
     is Chinese songs with no usable Genius page. Results log, 2026-12-09, GATE ZS read.
+
+## Ken's rulings (2026-12-09, the build)
+
+18. **Build.** A production build of this probe's result: H for Mandarin, Hal for Cantonese, on
+    rulings 11-17 and 19-25. It gets its own plan and its own branch off `dev`.
+19. **Character conversion for timing only.** When the model's vocabulary lacks a character as
+    written, the aligner may look it up in its other script (OpenCC,
+    `opencc-python-reimplemented`). The display is unchanged (rulings 2 and 12).
+20. **`transformers` and the models.** The new dependency is accepted. Each model is downloaded as
+    its weights files only, pinned to a revision, when its language is first picked, never while
+    a song is processing.
+21. **The fit reading comes first, on the production box.** The build's first phase is one
+    device-wide reading on the Linux production box (RTX 2060 6 GB), not on the Windows A2000:
+    free memory with the stem worker loaded and whisper stopped, then H's and Hal's fp16 peaks,
+    load and align times. Ken runs that phase there, through his Claude session on that box; the
+    VM has no GPU.
+22. **No end snap in the first build.** Held endings are tried as a later step, checked by Ken's
+    ear.
+23. **Existing Chinese songs** take the same backstop as new ones: Chinese lyrics and no language
+    set put a song on the list waiting for a pick; the edit page's language setting reprocesses.
+24. **The kana veto reads the title only**, so a Japanese-script channel name does not hide a
+    Chinese title (#5).
+25. **The build's pitfalls, handled as recommended.** A song whose timing has a long sweep inside
+    a line gets a warning (a Genius page with repeats not written out, #2); every whisper caller is
+    listed and checked to skip Chinese songs; the Chinese align step waits for whisper to be idle,
+    and back-to-back Chinese songs share one stop and restart; the English-caption hole (GATE ZS
+    read) is not built for and goes into `plans/open-issues.md` when the build lands; success is
+    Ken's listen on the build's output for the sixteen songs.
 
 ## Ground rules
 
@@ -2725,3 +2754,45 @@ playlist add the Chinese-lyrics backstop would.
   that made #5 *few bad*. Ruling 17 has no answer for it beyond the user's own pick.
 - Not checked: whether a playlist add forces a Genius pick (believed: through the library pick
   pass), and whether the dialog's caption check passes #2's caption.
+
+### 2026-12-09 — The build ruled (Opus 5.5): rulings 18-25, and what the build plan starts from
+
+Ken asked for the open calls and remaining pitfalls before ruling on a build; the list went to
+him in chat with a recommendation on each, and he answered it the same day. Rulings 18-25 (top of
+plan) record the answers. Two of his answers changed the list, as below.
+
+**Call 3 moved to the production box (ruling 21).** The recommendation had the fit reading on the
+Windows A2000, where every GPU run of this probe was made. Production is the Linux box's RTX 2060
+6 GB, where the stem model (Roformer) and whisper `large-v3-turbo` already sit together at about
+5.4 of 6 GB (Ken's environment notes). Consequences for the build plan, not measured:
+
+- Neither H nor Hal has run on the 2060. Stopping whisper should free about 3.2 GB (its load
+  peak on the A2000, 3159-3167 MB allocated, before its CUDA context), against fp16 rises of
+  1468 MB (H) and 2090-2159 MB (Hal) measured on the A2000 (GATE Z1b). The reading settles it.
+- On Linux the CUDA driver does not borrow system memory, so a non-fit raises an out-of-memory
+  error instead of the silent 1.75-6x slowdown seen under Windows' WDDM driver (GATE Z1b). The
+  build can catch it; Phase 3's "a build cannot detect it" was a Windows finding.
+- Ken's ear calls were made on A2000 output; fp16 on the 2060 may move characters slightly. The
+  sixteen-song listen (ruling 25) covers it.
+
+**Pitfall 4 (the font) was already handled on `dev`**, as Ken said. Checked on `dev` at
+`631fb24e`: playback redraws every lyric `.ass` in the bundled Lato Bold 66
+(`lib/mpv_controller.py` `KARAOKE_STYLE_OVERRIDES`, fonts from `pikaraoke/static/fonts/`), and
+libass draws characters Lato lacks from Noto Sans CJK, which `lib/tv/text_fit.py` already assumes
+(`WIDE_EM` = 0.83, "holds only while Noto Sans CJK is the fallback"). So ruling 15's "a CJK font
+set per machine" needs no new work; the host needs Noto Sans CJK installed (it is not bundled;
+the VM has it). Ruling 15's long-line shrink can reuse `text_fit`'s wide-character width.
+
+**Correction to the chat relay.** When ruling 17 was proposed, the relay said "no OpenCC" with
+it. Phase 3's build list (item 2) still needs OpenCC for H's token lookup (365 of 477 characters
+of a Traditional #1 text in H's vocabulary as written, 473 after conversion); ruling 19 covers it.
+Ruling 17 drops OpenCC only from lyric search.
+
+**The order proposed for the build plan** (Ken: "otherwise agreed"): (1) the fit reading on the
+production box; (2) the language pick and the dialog changes (rulings 11, 17, 23, 24); (3) the
+Chinese align step with the fp16 fallback (rulings 13, 19, 20, 25); (4) the `.ass` writer changes
+(ruling 15); (5) Ken's listen on the sixteen; (6) the held-endings try (ruling 22). Inputs on
+this branch: Phase 3's build list (Results log, Phase 3 write-up), the ruling 11 design (Rulings
+11 and 12 entry), the GATE ZS read's notes for the build plan, and the probe code the build
+replaces (`scripts/zh_probe/arms.py` for H/Hal and the windowed `forced_align`,
+`scripts/zh_probe/track.py` for the writer rules Ken heard).
