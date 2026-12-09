@@ -159,8 +159,9 @@ From the `library_tools` real-world run, 2026-10-20. Record: `library-tools.md`.
 - A manual English caption that is a translation (Jay Chou, 龍捲風) passes the
   caption gate: no language check, and no way to send it to Genius instead.
 - Mandarin on the joint route breaks (晴天: 24 of 42 lines absent, transcribe
-  adds nothing, the LRCLIB fill finds no mapping). Input for GATE L and the
-  `chinese_karaoke` work.
+  adds nothing, the LRCLIB fill finds no mapping). GATE L (`archive/edge_snap_refine`) closed
+  2026-12-09, superseded by `chinese_karaoke`: character CTC times Mandarin and Cantonese
+  (`plans/chinese-character-timing.md`, Phase 3 entry). Whether to plan a build is Ken's call.
 - The default Genius query strips all CJK characters (`EMOJI_PATTERN`'s range
   `U+24C2-U+1F251`).
 - `stable_whisper.align` raises on its own failed-alignment `None`; the stage
