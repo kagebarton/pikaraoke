@@ -31,6 +31,7 @@ song's worksheet reference version, listed in `zh_probe/sheets/GUESSED.txt` (see
 The Phase 2 runner and review were built and smoke-tested on CPU the same day (`3d6b401b`);
 Ken ran both on Windows the same day, and entered his overall calls for the twelve the same day,
 with a check of four Cantonese sheets against karaoke videos; GATE Z2 and ZL are next (see Results log).
+Phase 2b (routing by lyric fit, GATE ZR) was added the same day, to run before Phase 3.
 
 ## Why now, and what this replaces
 
@@ -193,6 +194,7 @@ arm behaves on a mismatched sheet is a later question, not this one.
 | 1 | pilot: all arms on 4 songs, GATE Z1 | Sonnet | Opus + Ken eyeball |
 | 1b | half precision next to the app's models (GATE Z1b); language guess on the pilot + English controls | Sonnet | Opus + Ken eyeball |
 | 2 | corpus: H and Hal, language guess, GATE Z2 + GATE ZL | Sonnet | Opus + Ken eyeball |
+| 2b | routing: both models on all 16 songs, which fits the sheet better (GATE ZR) | Sonnet | Opus |
 | 3 | write-up: per-language pick, cost, what a build needs | Opus | Ken rules |
 
 ### Phase 0 — corpus, sheets, models
@@ -311,11 +313,75 @@ Phase 3 lists the misses with the stock guess and the
 colloquial-character count beside each, and the build needs another
 source for the label.
 
+### Phase 2b — routing by lyric fit (GATE ZR)
+
+Added 2026-12-09 at Ken's request, after the Phase 2 language guess showed whisper never says
+`yue` (every Cantonese song guessed `zh`, #16 `en`) and the colloquial count was 0 on every
+sheet. A build has to send each Chinese song to H or Hal (ruling 9), so this is tested before
+Phase 3 writes up a build. If no audio signal works, the fallback is a per-song language label
+set by the admin; that keeps the timing result usable, so Phase 2b decides how a build routes,
+not whether it can exist.
+
+**Question.** Given a Chinese song's sheet and its vocal stem, does the sheet fit the singing
+better under the model of the song's own language? The same characters are read very
+differently in Mandarin and Cantonese, so the wrong model should hear other characters. A build
+has the sheet anyway, and runs one of the two models for timing anyway: routing this way costs
+one extra emission pass of the other model plus its load (both priced in the Phase 2 run table).
+
+**Songs.** All sixteen (pilot four and the twelve), labels from `corpus.py`, each with its sheet
+in `zh_probe/sheets/` (pilot confirmed; #12-15 checked by Ken against karaoke-video text; #3-8,
+#10, #16 guessed). No English controls: an English song has no Han sheet and would never reach
+this step; whether a song is Chinese at all comes from its lyric text, recorded here as each
+sheet's Han share. The hardest cases are the Eason Chan pairs (#7 and #9, #8 and #10): the same
+singer and melody, sung in each language.
+
+**Method** (fixed before the run; nothing in it changes after the first songs run, unless the
+script crashes). New script `scripts/zh_probe/phase2b_route.py`. For each song, both H and Hal
+(fp32) emit over the whole vocal stem with the arms' own windowed emission (`HfArm.emit` through
+`chunked_emission`, same windows as Phase 2). From each model's emission:
+
+1. **Heard text (gated).** Greedy CTC decode: the most likely token per frame, repeats
+   collapsed, blank dropped, Han characters kept. Compared with the sheet's Han characters, both
+   passed through `phase0b_score.simplified` (Traditional to Simplified, plus its two same-sound
+   variants), by `phase0b_score.lcs_pairs`: recall = LCS / sheet characters, precision = LCS /
+   heard characters, **fit = F1** of the two (the Phase 0b measure).
+2. **Alignment confidence (recorded, not gated).** The sheet forced-aligned against the same
+   emission with the arm's own `unit_tokens` and `forced_align`; per model, the mean over aligned
+   characters of each character's mean frame probability (`merge_tokens` scores), and the count of
+   sheet characters with no token in that model's vocabulary. Reuse `ctc_unit_spans`'s path (let
+   it also return the span scores) rather than copying it.
+
+Routed model per song = the one with the higher fit. Also recorded: the gap (H fit minus Hal fit,
+signed) and which model the confidence would pick.
+
+**Outputs** under `zh_probe/phase2b/`: `<video id>.json` per song (label, sheet Han share, and per
+model: heard text, recall, precision, fit, LCS, heard and sheet character counts, mean confidence,
+characters with no token, emission wall time and device) and `route.txt`, one row per song with
+those numbers, the routed model and the confidence pick. Raw only.
+
+**Where it runs.** The VM, on CPU, because both models are already in its Hugging Face cache and
+nothing here needs the GPU's speed: conda `pik` Python with `-P`, `transformers` and
+`opencc-python-reimplemented` from a scratch `pip install --target` directory on `PYTHONPATH` (as
+the Phase 2 smoke test did; the env itself unchanged), `ZH_PROBE_LIBRARY` set to the
+RDP-redirected library (needs Ken's RDP session connected), run in the background, one song at a
+time. Emission wall times are CPU times, not a production cost. If the first song shows the run
+would take more than about three hours, the executor stops and hands Ken the Windows command
+instead (`uv run --with transformers --with huggingface_hub --with opencc-python-reimplemented python scripts/zh_probe/phase2b_route.py`, app closed).
+
+**GATE ZR (pre-registered; Ken may adjust before the run, not after).** Lyric fit **routes** if,
+on all sixteen songs, the higher-fit model is the song's own language model (H on Mandarin, Hal
+on Cantonese). Opus reports the smallest gap and its song, without a threshold. If it routes,
+Phase 3 routes on it. If it misses any song, Opus lists the misses with the confidence pick
+beside each; a switch to the confidence measure, chosen after seeing these numbers, is Ken's
+ruling, not the gate's. Then the next candidate is a dedicated language-ID model (Meta's MMS-LID,
+which has Cantonese as its own language; about 1 billion parameters, so its fit beside the app is
+checked first), specified as Phase 2c only if Ken asks.
+
 ### Phase 3 — write-up
 
 Opus writes the record: the pick per language (or none), its cost, and
 where it failed. It also lists what a production build would need,
-without committing to one: language routing (from GATE ZL), how the
+without committing to one: language routing (from GATE ZL and GATE ZR), how the
 model sits next to whisper on a 6 GB card (from GATE Z1b), the sheet
 problems Phase 0b worked around, the caption-translation and Genius-query
 issues, and how a per-character track meets the existing `.ass` writer.
