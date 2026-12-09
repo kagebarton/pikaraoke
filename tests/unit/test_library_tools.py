@@ -4806,6 +4806,26 @@ class TestChineseListing:
         download.processing.enqueue.assert_called_once_with(download.song)
         assert listed(download.tools) == []
 
+    def test_the_language_the_dialog_picked_is_stored_before_the_check(self, download):
+        manager = download.tools._song_manager
+        languages = {}
+        manager.get_language.side_effect = languages.get
+        manager.set_language.side_effect = languages.__setitem__
+        write_choice(VIDEO_ID, {"genius_id": 7, "language": "yue"})
+
+        download.tools.on_song_downloaded(download.song)
+
+        assert languages == {download.song: "yue"}
+        download.processing.enqueue.assert_called_once_with(download.song)  # not listed
+
+    @pytest.mark.parametrize("choice", [{"genius_id": 7}, {"genius_id": 7, "language": "ja"}])
+    def test_no_language_or_an_unknown_one_stores_nothing(self, download, choice):
+        write_choice(VIDEO_ID, choice)
+
+        download.tools.on_song_downloaded(download.song)
+
+        download.tools._song_manager.set_language.assert_not_called()
+
     def test_a_song_a_job_stopped_for_a_pick_is_listed_with_its_source(self, download):
         download.tools._list_for_pick(download.song, "no_caption", "playlist")
         download.events.clear()

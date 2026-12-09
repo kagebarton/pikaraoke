@@ -1108,13 +1108,22 @@ class LibraryTools:
 
         Wired after the pipeline tracker, which hears the same event first and
         gives its row the song path. A video queued from a playlist is listed
-        with that source.
+        with that source. A language the download dialog picked is stored on the
+        song's row before anything else is decided.
         """
         video_id = extract_youtube_id(song_path)
         with self._state_lock:
             source = "playlist" if video_id in self._playlist_ids else "download"
             self._playlist_ids.discard(video_id)
+        self._store_picked_language(song_path, video_id)
         self._check_download(song_path, source)
+
+    def _store_picked_language(self, song_path: str, video_id: str | None) -> None:
+        """Copy the language the download dialog picked, carried by its choice file, to the row."""
+        choice = read_choice(video_id) if video_id else None
+        language = choice.get("language") if choice else None
+        if language in LANGUAGES:
+            self._song_manager.set_language(song_path, language)
 
     def _check_download(self, song_path: str, source: str) -> bool:
         """Queue a song for processing, or list it as needing a lyrics pick; True when queued.

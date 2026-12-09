@@ -512,6 +512,10 @@
 #lyrics-custom-row { display: flex; gap: 8px; }
 #lyrics-queue-btn { height: 48px; margin-top: 8px; border-radius: 6px; font-size: var(--lyrics-dropdown-font-size); font-weight: 700; }
 /* Why Queue did not go through, under it; it stays until the next tap or the dialog closes. */
+#lyrics-language { margin-top: 8px; }
+#lyrics-language-row { display: flex; gap: 8px; margin-top: 4px; }
+.lyrics-language-btn { flex: 1; height: 44px; border-radius: 999px; border: 1px solid var(--dark-border); background: transparent; color: var(--dark-text-primary); font: inherit; font-weight: 700; cursor: pointer; }
+.lyrics-language-btn.is-on { background: #dbdee0; color: #1f2424; border-color: #dbdee0; }
 #lyrics-send-error { margin: -4px 0 0; text-align: center; font-size: 13px; color: var(--dark-danger-text); }
 /* "In library" on a button shows a green folder. */
 #lyrics-queue-btn .icon-folder-open-empty,
@@ -982,6 +986,8 @@ function resetDialog() {
   $("#lyrics-search-open").removeClass("is-hidden");
   $("#lyrics-dropdown").empty().prop("disabled", false);
   $("#lyrics-custom-input").val("");
+  $("#lyrics-language").addClass("is-hidden");
+  $(".lyrics-language-btn").removeClass("is-on").prop("disabled", false);
   $("#modal-js-example .info-tip").removeClass("is-open is-pinned")
     .find(".info-tip-btn").attr("aria-expanded", "false");
   $("#lyrics-queue-btn")
@@ -992,22 +998,41 @@ function resetDialog() {
   $("#lyrics-send-error").addClass("is-hidden").text("");
 }
 
-// Whether the captions view shows: the caption passed and the guest has not asked for the list.
-function inCaptionsView(d) {
-  return d.caption === "passed" && d.view === "captions";
+// Whether the YouTube captions are an option: the caption passed, and the song is not a Chinese
+// one (those are timed from Genius lyrics only).
+function captionsOffered(d) {
+  return d.caption === "passed" && !d.chinese;
 }
 
-// Whether the list offers anything to pick: the YouTube group (only when the caption passed)
-// or Genius hits.
+// Whether the captions view shows: captions are offered and the guest has not asked for the list.
+function inCaptionsView(d) {
+  return captionsOffered(d) && d.view === "captions";
+}
+
+// Whether the list offers anything to pick: the YouTube group or Genius hits.
 function listOffers(d) {
-  return d.caption === "passed" || d.genius.hits.length > 0;
+  return captionsOffered(d) || d.genius.hits.length > 0;
+}
+
+// The Genius hit the list has selected, or null (also for the YouTube group's captions).
+function selectedHit(d) {
+  var id = parseInt($("#lyrics-dropdown").val(), 10);
+  if (!d.genius || isNaN(id)) return null;
+  return d.genius.hits.filter(function (hit) { return hit.id === id; })[0] || null;
+}
+
+// Whether the song being queued is a Chinese one: its video looks like one, or the picked hit
+// does. Then its language is asked, and the lyrics must be the Genius ones.
+function isChinese(d) {
+  var hit = selectedHit(d);
+  return d.chinese || (hit !== null && hit.chinese === true);
 }
 
 // The list's contents, from the dialog's Genius answer: the YouTube group, the Genius group,
 // and "Choose the lyrics" first when the server found no hit safe to preselect.
 function fillList(d) {
   var $sel = $("#lyrics-dropdown").empty();
-  if (d.caption === "passed") {
+  if (captionsOffered(d)) {
     $("<optgroup>").attr("label", TEXT.groupYouTube)
       .append($("<option>").val("__srt__").text(TEXT.youtubeCaptions))
       .appendTo($sel);
@@ -1044,6 +1069,7 @@ function renderList(d) {
   // The (i) says why this source is offered: the caption's state, then the Genius search's.
   var shown = {};
   shown[d.caption] = true;
+  if (isChinese(d)) shown.chinese = true;
   shown[d.genius.source === "typed" ? "typed-hits" : d.genius.hits.length ? "title-hits" : "title-none"] = true;
   if (!offers) shown.empty = true;
   $("#lyrics-list-view .info-tip-line").each(function () {
@@ -1060,7 +1086,7 @@ function syncQueue() {
   $("#lyrics-queue-btn")
     .text(queued ? TEXT.queue : TEXT.addToLibrary)
     .toggleClass("is-success", queued)
-    .prop("disabled", !captions && !$("#lyrics-dropdown").val());
+    .prop("disabled", !captions && (!$("#lyrics-dropdown").val() || (isChinese(d) && d.language === null)));
 }
 
 // Sets the lyric section from the open dialog's state. Called when an answer arrives and when
@@ -1069,9 +1095,11 @@ function renderLyrics() {
   var d = _dialog;
   if (!d || d.sent) return;
   var captions = inCaptionsView(d);
-  var listReady = d.caption !== "pending" && !captions && d.genius !== null;
+  // A Chinese song has no caption shortcut, so the caption check is not waited for.
+  var captionPending = d.caption === "pending" && !d.chinese;
+  var listReady = !captionPending && !captions && d.genius !== null;
   var waiting = null;
-  if (d.caption === "pending") waiting = TEXT.checkingCaptions;
+  if (captionPending) waiting = TEXT.checkingCaptions;
   else if (d.searching || (!captions && d.genius === null)) waiting = TEXT.searchingGenius;
 
   $("#lyrics-section").removeClass("is-hidden");
@@ -1080,6 +1108,11 @@ function renderLyrics() {
   if (listReady) renderList(d);
   if (waiting) $("#lyrics-wait").text(waiting);
   $("#lyrics-wait").toggleClass("is-hidden", !waiting);
+  $("#lyrics-language").toggleClass("is-hidden", !(listReady && isChinese(d)));
+  $(".lyrics-language-btn").each(function () {
+    $(this).toggleClass("is-on", d.language === $(this).attr("data-language"))
+      .prop("disabled", d.sent);
+  });
   $("#lyrics-queue-btn").toggleClass("is-hidden", !!waiting || !(captions || listReady));
   syncQueue();
 }
@@ -1173,7 +1206,15 @@ function askTitleLyrics(d) {
 
 // Queue is off until the list has a pick. The list is disabled once Queue is tapped.
 $(document).on("change.search", "#lyrics-dropdown", function () {
-  if (_dialog) syncQueue();
+  if (_dialog) renderLyrics();
+});
+
+// A Chinese song's language: one of two, nothing preselected.
+$(document).on("click.search", ".lyrics-language-btn", function () {
+  var d = _dialog;
+  if (!d || d.sent) return;
+  d.language = $(this).attr("data-language");
+  renderLyrics();
 });
 
 // Searching for other lyrics: the button gives way to the box.
@@ -1211,7 +1252,7 @@ function doCustomLyricsSearch() {
   $.ajax({
     url: "{{ url_for('search.lyrics_search') }}",
     type: "get",
-    data: { q: query },
+    data: { q: query, video_title: d.title },
     success: answered,
     error: function () {
       answered({ hits: [], preselect: null });
@@ -1253,6 +1294,7 @@ $(document).on("click.search", "#lyrics-queue-btn", function () {
   if (!picked) return;
   var queued = queueAfterDownload();
   var choice = picked === "__srt__" ? { mode: "srt" } : { genius_id: parseInt(picked, 10) };
+  if (picked !== "__srt__" && isChinese(d)) choice.language = d.language;
   d.sent = true;
   $("#lyrics-send-error").addClass("is-hidden").text("");
   $("#lyrics-dropdown").prop("disabled", true);
@@ -1570,6 +1612,8 @@ function openPreviewModal($li) {
     typedSeq: 0, // the latest typed search wins
     sent: false, // Queue was tapped
     view: "captions", // captions | list: what shows once the caption has passed
+    chinese: $li.attr("data-chinese") === "1", // the card's video looks like a Chinese song
+    language: null, // zh | yue, picked for a Chinese song; nothing is preselected
   });
   resetDialog();
 
@@ -1737,6 +1781,7 @@ $(document).on("click.search", ".search_result_items_select", function () {
 						<span class="info-tip-line" data-note="title-hits">{% trans %}These are Genius lyrics found from the video's title. Wrong song? Pick another, or search for other lyrics.{% endtrans %}</span>
 						<span class="info-tip-line" data-note="title-none">{% trans %}Genius found nothing for the video's title.{% endtrans %}</span>
 						<span class="info-tip-line" data-note="typed-hits">{% trans %}These are Genius lyrics found for what you typed. Pick the one that matches this video.{% endtrans %}</span>
+						<span class="info-tip-line" data-note="chinese">{% trans %}This looks like a Chinese song. Pick its language and its Genius lyrics: Chinese songs are timed from Genius lyrics only.{% endtrans %}</span>
 						<span class="info-tip-line" data-note="empty">{% trans %}A song needs lyrics to become karaoke: search by title and artist, or pick another video.{% endtrans %}</span>
 						{% endcall %}
 					</div>
@@ -1758,6 +1803,13 @@ $(document).on("click.search", ".search_result_items_select", function () {
 					</div>
 				</div>
 				<p id="lyrics-wait" class="is-hidden"></p>
+				<div id="lyrics-language" class="is-hidden">
+					<span class="lyrics-hint">{# MSG: Label above the Mandarin and Cantonese buttons in the download dialog, for a Chinese song. #}{% trans %}Language of the song{% endtrans %}</span>
+					<div id="lyrics-language-row" role="group">
+						<button type="button" class="lyrics-language-btn" data-language="zh">{% trans %}Mandarin{% endtrans %}</button>
+						<button type="button" class="lyrics-language-btn" data-language="yue">{% trans %}Cantonese{% endtrans %}</button>
+					</div>
+				</div>
 				<button id="lyrics-queue-btn" type="button" class="button is-fullwidth is-hidden"></button>
 				<p id="lyrics-send-error" class="is-hidden" role="alert"></p>
 				<button id="lyrics-other" type="button" class="is-hidden">{% trans %}Other lyrics…{% endtrans %}</button>

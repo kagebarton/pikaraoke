@@ -19,6 +19,7 @@ from flask import (
 from flask_smorest import Blueprint
 from marshmallow import Schema, fields
 
+from pikaraoke.lib.chinese_text import LANGUAGES, title_triggers
 from pikaraoke.lib.current_app import get_karaoke_instance, get_site_name
 from pikaraoke.lib.genius import HITS_PER_QUERY, GeniusHit, write_choice
 from pikaraoke.lib.genius_query import LIBRARY_CALLS, SEARCH_PAGE_CALLS, find_song
@@ -76,6 +77,11 @@ class SearchRow:
     existing_path: str | None
     official: OfficialKind | None
     library_copies: tuple[str, ...] = ()
+
+    @property
+    def chinese(self) -> bool:
+        """Whether the card's video is probably a Chinese song (the dialog then asks its language)."""
+        return title_triggers(self.result.title, self.result.channel)
 
 
 def _note_library_copies(songs: Iterable[str], rows: list[SearchRow]) -> list[SearchRow]:
@@ -242,14 +248,29 @@ def download(form):
     return jsonify({"status": "ok"})
 
 
-def _hit_json(hit: GeniusHit) -> dict:
-    return {"id": hit.id, "title": hit.title, "artist": hit.artist, "year": hit.year}
+def _hit_json(hit: GeniusHit, video_title: str, channel: str) -> dict:
+    """A Genius hit for the page; ``chinese`` says whether picking it makes the song a Chinese one.
+
+    The video's title and channel count too, and a kana in the video's title vetoes the hit
+    (ruling 24), as it does the video.
+    """
+    return {
+        "id": hit.id,
+        "title": hit.title,
+        "artist": hit.artist,
+        "year": hit.year,
+        "chinese": title_triggers(video_title, channel, hit.title, hit.artist),
+    }
 
 
 @search_bp.route("/lyrics_search")
 def lyrics_search():
-    """GET ``?title=<video title>[&channel=..&typed=..]`` or ``?q=<typed text>`` →
-    ``{hits: [{id, title, artist, year}], preselect: id | null}``.
+    """GET ``?title=<video title>[&channel=..&typed=..]`` or ``?q=<typed text>[&video_title=..]`` →
+    ``{hits: [{id, title, artist, year, chinese}], preselect: id | null, chinese}``.
+
+    ``chinese`` is the video's own flag (its title and channel, ``title`` searches only); each
+    hit's says whether picking it makes the song a Chinese one. A typed search takes the video's
+    title as ``video_title`` so a kana in it still vetoes.
 
     ``title`` finds the song the video is of (``genius_query.find_song``); a ``channel``
     parameter, even an empty one, marks the search page and allows three Genius calls rather
@@ -262,11 +283,13 @@ def lyrics_search():
     k = get_karaoke_instance()
     title = request.args.get("title", "").strip()
     typed_text = request.args.get("q", "").strip()
+    channel = request.args.get("channel", "")
+    video_title = title or request.args.get("video_title", "").strip()
     if title:
         found = find_song(
             lambda query: k.genius_client.search(query, limit=HITS_PER_QUERY),
             title,
-            channel=request.args.get("channel", ""),
+            channel=channel,
             typed=request.args.get("typed", ""),
             max_calls=SEARCH_PAGE_CALLS if "channel" in request.args else LIBRARY_CALLS,
         )
@@ -274,18 +297,27 @@ def lyrics_search():
     else:
         hits = k.genius_client.search(typed_text) if typed_text else []
         preselect = None
-    return jsonify({"hits": [_hit_json(h) for h in hits], "preselect": preselect})
+    return jsonify(
+        {
+            "hits": [_hit_json(h, video_title, channel) for h in hits],
+            "preselect": preselect,
+            "chinese": bool(title) and title_triggers(title, channel),
+        }
+    )
 
 
 @search_bp.route("/lyrics_select", methods=["POST"])
 def lyrics_select():
-    """POST ``{ yt_id, genius_id?, mode?, yt_title? }`` → 204.
+    """POST ``{ yt_id, genius_id?, mode?, yt_title?, language? }`` → 204.
 
     Validates *yt_id* is the 11-char YouTube ID.  One of
     ``{genius_id, mode}`` must be present, and ``mode`` can only be ``srt``
     (the video's own caption).  Writes the sidecar; does not fetch lyrics yet.
     A video the library already has is answered ``{"status": "in_library", "song_path"}``
     instead, and nothing is written.
+
+    ``language`` (``zh`` or ``yue``) rides the choice for a Chinese song and goes with a Genius
+    pick only: the download handler copies it to the song's row.
 
     Replaces the prototype's ``/lyrics_download`` route — the prototype
     fetched and saved lyrics text immediately; we only record the choice.
@@ -308,6 +340,9 @@ def lyrics_select():
     genius_id = data.get("genius_id")
     mode = data.get("mode")
     yt_title = str(data.get("yt_title", "")).strip()
+    language = data.get("language")
+    if language is not None and (language not in LANGUAGES or genius_id is None):
+        return jsonify({"error": "language must be zh or yue, with a Genius pick"}), 400
 
     if genius_id is not None:
         try:
@@ -315,6 +350,8 @@ def lyrics_select():
         except (ValueError, TypeError):
             return jsonify({"error": "genius_id must be an integer"}), 400
         payload = {"yt_id": yt_id, "genius_id": genius_id, "yt_title": yt_title}
+        if language is not None:
+            payload["language"] = language
     elif mode is not None:
         mode_str = str(mode).strip()
         if mode_str != "srt":
