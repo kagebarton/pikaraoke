@@ -533,6 +533,7 @@ def song_info():
         can_regenerate=video and tools.can_regenerate(song),
         can_edit_words=video and tools.can_edit_words(song),
         busy=video and tools.is_busy(song),
+        language=k.song_manager.get_language(song),
         rename_refusal=song_change_refusal(k, song),
         delete_refusal=song_change_refusal(k, song, deleting=True),
         busy_refusal=busy_text(),
@@ -556,6 +557,23 @@ def regenerate():
     except RegenError as e:
         return _error(str(e), 400)
     return jsonify({"success": True})
+
+
+@song_info_bp.route("/song_info/language", methods=["POST"])
+def language():
+    """Set a Chinese song's language and retime it, or list it for a lyrics pick."""
+    if not is_admin():
+        return _error(_("Admin only"), 403)
+    k = get_karaoke_instance()
+    song = posted_song(k)
+    if song is None:
+        return _error(_("Not a song in the library"), 400)
+    body = request.get_json(silent=True)
+    try:
+        queued = k.library_tools.set_language(song, body.get("language"))
+    except RegenError as e:
+        return _error(str(e), 400)
+    return jsonify({"success": True, "queued": queued})
 
 
 def _current_source(status: SongStatus) -> str | None:

@@ -4993,3 +4993,93 @@ class TestChinesePick:
         assert download.tools.pick_reason(download.song) is None
         self.listed_chinese(download)
         assert download.tools.pick_reason(download.song) == "chinese"
+
+
+class TestSetLanguage:
+    """The song page's language setting: retime from the recorded pick, or list the song."""
+
+    @pytest.fixture
+    def song(self, tmp_path):
+        folder = tmp_path / "library"
+        folder.mkdir()
+        video = make_video(folder, "Song---aaaaaaaaaaa")
+        tools, processing = make_tools(folder, [str(video)])
+        languages = {}
+        tools._song_manager.get_language.side_effect = languages.get
+        tools._song_manager.set_language.side_effect = languages.__setitem__
+        return SimpleNamespace(
+            tools=tools, processing=processing, folder=folder, path=str(video), languages=languages
+        )
+
+    def test_a_genius_song_is_queued_as_a_regenerate_and_keeps_its_language(self, song):
+        genius_bundle(song.folder, "Song---aaaaaaaaaaa")
+
+        assert song.tools.set_language(song.path, "zh") is True
+
+        assert song.languages[song.path] == "zh"
+        [call] = song.processing.enqueue_regen.call_args_list
+        assert (call.args[0].label, call.args[0].reset) == ("Regenerate", False)
+        assert listed(song.tools) == []
+
+    def test_queueing_the_retime_drops_the_song_from_the_pick_list(self, song):
+        genius_bundle(song.folder, "Song---aaaaaaaaaaa")
+        song.tools._list_for_pick(song.path, "chinese", "library")
+
+        song.tools.set_language(song.path, "zh")
+
+        assert song.tools.pick_reason(song.path) is None
+
+    def test_a_custom_sheet_song_is_queued_too(self, song):
+        write_sheet(song.folder, "Song---aaaaaaaaaaa")
+
+        assert song.tools.set_language(song.path, "yue") is True
+
+    @pytest.mark.parametrize("origin", ["srt", "lrclib_srt"])
+    def test_a_song_timed_from_something_else_is_listed_not_queued(self, song, origin):
+        write_bundle(
+            song.folder,
+            "Song---aaaaaaaaaaa",
+            lyrics={"origin": origin, "lines": ["one"], "genius": GENIUS},
+        )
+
+        assert song.tools.set_language(song.path, "zh") is False
+
+        song.processing.enqueue_regen.assert_not_called()
+        assert song.languages[song.path] == "zh"
+        [row] = listed(song.tools)
+        assert (row["reason"], row["source"]) == ("chinese", "library")
+
+    def test_an_unprocessed_song_is_listed(self, song):
+        assert song.tools.set_language(song.path, "zh") is False
+        [row] = listed(song.tools)
+        assert row["reason"] == "chinese"
+
+    def test_a_failed_queue_puts_the_language_back(self, song):
+        genius_bundle(song.folder, "Song---aaaaaaaaaaa")
+        song.languages[song.path] = "zh"
+        song.processing.enqueue_regen.return_value = False
+
+        with pytest.raises(RegenError):
+            song.tools.set_language(song.path, "yue")
+
+        assert song.languages[song.path] == "zh"
+
+    @pytest.mark.parametrize(
+        "language, message", [("ja", "Mandarin or Cantonese"), ("zh", "already this song's")]
+    )
+    def test_refusals_leave_everything_alone(self, song, language, message):
+        genius_bundle(song.folder, "Song---aaaaaaaaaaa")
+        song.languages[song.path] = "zh"
+
+        with pytest.raises(RegenError, match=message):
+            song.tools.set_language(song.path, language)
+
+        song.processing.enqueue_regen.assert_not_called()
+
+    def test_a_busy_song_is_refused(self, song):
+        song.processing.get_active_job.return_value = song.path
+
+        with pytest.raises(RegenError, match="regen waiting or running"):
+            song.tools.set_language(song.path, "zh")
+
+        assert song.path not in song.languages
