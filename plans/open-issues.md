@@ -163,6 +163,16 @@ From the `library_tools` real-world run, 2026-10-20. Record: `library-tools.md`.
   `chinese_karaoke` work.
 - The default Genius query strips all CJK characters (`EMOJI_PATTERN`'s range
   `U+24C2-U+1F251`).
+- **Which script Chinese lyrics show in (Traditional or Simplified) is not ruled.** The
+  `chinese_karaoke` probe shows each sheet as its source wrote it (ruling 2 there), and the #13
+  少女的祈禱 sheet came out Simplified because its sources were mainland lyric sites. Ken
+  (2026-12-09): a Cantonese song "should be in traditional". Script follows the singer's region
+  more than the language (Taiwan and Hong Kong use Traditional, the mainland and Singapore
+  Simplified), so the open choice is a fixed script, the region's script, or the source's.
+  Simplified to Traditional is the lossy direction: one Simplified character can map to several
+  Traditional ones, which OpenCC resolves by phrase and sometimes gets wrong. Not ruled; for the
+  build plan after Phase 3. Record: `plans/chinese-character-timing.md` on `chinese_karaoke`,
+  ruling 2 and the 2026-12-09 Phase 2 calls entry.
 - `stable_whisper.align` raises on its own failed-alignment `None`; the stage
   recovers but logs a traceback.
 - **The end snap can stretch a song's last line into the outro.** NSYNC -
