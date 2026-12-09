@@ -2131,3 +2131,43 @@ Two facts outside the rule, for Phase 3:
 
 **Next:** Phase 3 write-up. GATE L closes with a pointer to this plan now that Z2 is read
 (`route-line-timing.md` / `PROGRAM.md`, not yet edited).
+
+### 2026-12-09 — Onset snap on the H/Hal outputs, a check for Phase 3 (Opus 5.5)
+
+Ken asked whether the shipped onset snap would fix the #12/#13 first character at 0.00 s, and
+whether it would cost errors elsewhere. A CPU check on the VM, nothing re-aligned: the shipped
+`snap_line_onsets` (`pikaraoke/lib/onset_snap.py` on `dev` at `80c59789`, no transcriber words,
+no doubted sources) run over the saved outputs of all sixteen songs (Phase 1 `H`/`Hal` for the
+pilot four, Phase 2 for the twelve), each character as a word, each sheet line as a line, with
+the envelope from the song's `vocal/` stem. The end snap was not run. Scripts, inputs and output
+are saved under `zh_probe/snap_check/` (`snap_probe.py` -> `snap_probe.txt`, `snap_probe.json`;
+`snap_detail.py` + `songs.json` -> `snap_detail.txt`, which also lists every gap over 1 s inside
+a line).
+
+**Moves: 8 of 587 lines.**
+
+| song | line | text | old start | shift s |
+|---|---|---|---|---|
+| #12 | 0 | 我勸… | 0:00.00 | +33.35 |
+| #13 | 0 | 沿途… | 0:00.00 | +10.65 |
+| #1 | 13 | 颳風這天我試過握著你手 | 1:37.84 | +1.635 |
+| #12 | 1 | 妳說妳不想歸去 | 0:36.38 | +0.62 |
+| #12 | 22 | 妳也令我痴痴醉 | 2:14.82 | +0.855 |
+| #12 | 28 | 妳說妳不想歸去 | 3:00.30 | +0.425 |
+| #12 | 33 | 妳叫我怎捨得去 | 3:14.91 | +0.418 |
+| #12 | 49 | 妳也令我痴痴醉 | 4:38.66 | +0.89 |
+
+Both glitches land just before the second character (33.64 s, 10.88 s). In the six other lines
+the first character's claimed span is quiet in the stem (the #1 line falls to -91 dB) and the
+envelope rises just before the second character; #12 line 49 is the exception, a steady -30 dB
+floor before the rise. Ken called #1 and #12 *as is* without noting these spots; whether the
+six moves are fixes is for his ear. Fired lines that did not move (shift under the 0.15 s
+minimum) are 12-32 per Hal song and 0-4 per H song. No move on the duets (#4, #16).
+
+Not the snap's reach: the long gaps inside lines on #4 (12.16 s after 等 at 1:46.92, the
+background-vocal spot) and #5 (6.16 s after 我 at 0:32.76, the missing-line spot) are sheet
+mismatches, mid-line.
+
+**For Phase 3:** a build can run the existing onset snap on the character track; on this corpus it
+fixes the first-character glitch and moves nothing else by more than 1.6 s, forward only and
+never past the line's second character.
