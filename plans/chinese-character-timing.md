@@ -32,7 +32,8 @@ The Phase 2 runner and review were built and smoke-tested on CPU the same day (`
 Ken ran both on Windows the same day, and entered his overall calls for the twelve the same day,
 with a check of four Cantonese sheets against karaoke videos; GATE Z2 and ZL are next (see Results log).
 Phase 2b (routing by lyric fit, GATE ZR) was added the same day, to run before Phase 3. It ran the
-same day on Windows; GATE ZR misses on one song (#5), and the route is Ken's call (see Results log).
+same day on Windows; GATE ZR misses on one song (#5); Ken ruled
+the same day that a build asks the user instead (rulings 11 and 12; see Results log).
 
 ## Why now, and what this replaces
 
@@ -86,6 +87,17 @@ Cantonese. When GATE Z2 is read, GATE L closes with a pointer here.
 9. **Language detection is in scope** (amends ruling 4): a build has to
    route a song to H or Hal, so the probe measures how to tell Mandarin
    from Cantonese. The other items in ruling 4 stay out.
+
+## Ken's rulings (2026-12-09, after the GATE ZR read)
+
+11. **A build asks the user for the language; no lyric-fit routing.** Lyric fit missed one song
+    in sixteen and is too large to build for that. A Chinese song gets a required Mandarin or
+    Cantonese pick in the download dialog and in the YouTube playlist add, the two most-used
+    ways songs come in. Amends ruling 9: Phase 2c (a language-ID model) is not specified. Design
+    in the Results log, 2026-12-09.
+12. **Two choices, and the lyrics as the source gives them** (ruling 2 holds for a build). No
+    Traditional/Simplified conversion, because conversion is error-prone; so no third
+    Taiwan-Mandarin choice to carry a script.
 
 ## Ground rules
 
@@ -382,7 +394,7 @@ checked first), specified as Phase 2c only if Ken asks.
 
 Opus writes the record: the pick per language (or none), its cost, and
 where it failed. It also lists what a production build would need,
-without committing to one: language routing (from GATE ZL and GATE ZR), how the
+without committing to one: language routing (the user's pick, rulings 11 and 12), how the
 model sits next to whisper on a 6 GB card (from GATE Z1b), the sheet
 problems Phase 0b worked around, the caption-translation and Genius-query
 issues, and how a per-character track meets the existing `.ass` writer.
@@ -2004,3 +2016,34 @@ whether the miss rate is acceptable.
 could the download dialog detect a Chinese song and make the user pick Mandarin or Cantonese?
 Raised for Phase 3's list of what a build would need; the answer is in the conversation, not
 recorded as a design.
+
+### 2026-12-09 — Rulings 11 and 12: the user picks the language (Opus 5.5)
+
+Ken, after the GATE ZR read: lyric-fit routing is left out of a build, as too large to build for
+the one miss; his note in the entry above (revisit the miss rate as the Chinese set grows) is the
+way back to it. The user picks Mandarin or Cantonese instead, in the download dialog and the
+YouTube playlist add. Ken asked whether a third choice, Taiwanese Mandarin, would settle the
+script open issue (each choice carrying its region's script); it would, but it needs
+Simplified-to-Traditional conversion, which is error-prone, so Ken kept two choices and the
+lyrics as they come. "Taiwanese" was also an unsafe label: it usually means Taiwanese Hokkien.
+
+Design for the build plan, as proposed in the conversation (Ken ruled the two choices and the
+two places, not each detail below):
+
+- **Trigger.** Chinese characters, and no Japanese kana, in the YouTube title or channel; in the
+  download dialog also the Genius match's title and artist once the lyric search answers. No
+  question for other songs.
+- **Download dialog.** A required Mandarin / Cantonese choice above Queue, nothing preselected
+  (a preselect gets tapped through); Queue waits for it. Saved with the lyric choice, which the
+  dialog already saves before the download starts.
+- **Playlist add.** The choice on each new row that triggers, with All Mandarin / All Cantonese
+  at the head of the new videos; Add waits until every ticked Chinese row has one.
+- **Songs the trigger misses** (Chinese songs with English or pinyin titles; Advanced's
+  Download, pasted links, random picks): when the fetched lyrics are Chinese and no language
+  was picked, the song waits before timing and is listed for a pick, the way playlist songs are
+  already listed for a lyrics pick. No guess and no default.
+- **A wrong pick** is fixed by a language setting on the song's edit page, which retimes it.
+
+**Open, not ruled.** A song in another Chinese language (Taiwanese Hokkien is common in
+karaoke) triggers the choice but fits neither model; an "Other" choice that skips character
+timing was proposed and not taken up.
