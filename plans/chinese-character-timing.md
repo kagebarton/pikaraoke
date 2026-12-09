@@ -28,6 +28,8 @@ for a GPU transcribe (see Results log). Ken ran that transcribe 2026-11-03; the 
 artifacts, and wait for his friend's sheets (see Results log). Ken ruled 2026-12-09
 (ruling 10) that Phase 2 does not wait for them: the twelve run on guessed sheets, each
 song's worksheet reference version, listed in `zh_probe/sheets/GUESSED.txt` (see Results log).
+The Phase 2 runner and review were built and smoke-tested on CPU the same day (`3d6b401b`);
+the GPU run on Windows is next (see Results log).
 
 ## Why now, and what this replaces
 
@@ -1677,3 +1679,51 @@ Phase 2 arm re-run and Ken's call redone, and GATE Z2 recounted.
 **Next:** Phase 2 needs its runner: `phase1_run.py`, `phase1_review.py` and `phase1b_lang.py`
 read only the pilot songs. Then Ken's Windows run (H on #3-8, Hal on #10 and #12-16, full
 precision, language guess on all twelve), then his calls.
+
+### 2026-12-09 — Phase 2 runner built (Opus 5.5), GPU run next
+
+**Scripts** (`3d6b401b`). `phase2_run.py` (GPU): H on #3-8, Hal on #10 and #12-16, fp32, each
+aligning `zh_probe/sheets/<video id>.txt`; then the 1b-ii language guess (same windows, stock and
+aggregate rules, colloquial count) on the same twelve. `phase2_review.py` (CPU). Both reuse the
+Phase 1 code: `phase1_run.py`, `phase1_review.py` and `phase1b_lang.py` now take their songs and
+output folder as arguments (`run_arms`, `write_commands`, `write_runs`, `run_lang`), with their
+own defaults unchanged. One behaviour change there: `commands.txt` skips a song with no saved
+arm output instead of failing on it.
+
+**Output**, all under `zh_probe/phase2/`:
+
+- `<video id>/<arm>.{json,ass}`, as Phase 1.
+- `lang/<video id>.json`, `lang_songs.txt`, `lang_windows.txt`, as 1b-ii, for the twelve.
+- `review.csv`: one row per song and arm: sheet (`guessed, version X of N` from `GUESSED.txt`,
+  else `confirmed`), the worksheet spot time spans, blank `call` and `note`.
+- `spots.txt`: per song, each spot's time span and every version's wording there, the
+  difference in brackets, the sheet's version marked `(sheet)`. Spots are rebuilt with
+  `phase0b_worksheet`'s own `shortlist` and `build_spots`.
+- `commands.txt` (mpv per song and arm) and `runs.txt` (same columns as Phase 1).
+- `lang_songs_all.txt`: the `lang_songs.txt` row of all twenty songs, pilot four and English
+  controls read from `phase1b/lang/`, the twelve from `phase2/lang/`, with a `phase` column. It is
+  built from the JSONs, so a rerun of some songs with `--songs` (which rewrites
+  `lang_songs.txt` with only those) still gives the full table.
+
+**Smoke test, not Phase 2 data.** On the VM (CPU, torch 2.11, transformers 5.27 and OpenCC from a
+scratch `pip --target`), against a scratch library linking the real stems and videos and
+`zh_probe/phase0`, with copies of `sheets/` and `phase1b/lang/`; nothing written to the library.
+`phase2_run.py --songs 5,13` ran both steps: #5 H 186 units, #13 Hal 389 units (7 interpolated),
+both matching the sheets' unit counts, no nonfinite emissions. `phase2_review.py` then wrote all
+six outputs; per-song spot counts in `spots.txt` equal the worksheet build table (11, 2, 3, 0, 0,
+3, 1, 15, 7, 2, 15, 2), and the eight `phase1b` rows of `lang_songs_all.txt` match
+`phase1b/lang_songs.txt` (apart from its Windows line endings).
+
+**Windows run** (PowerShell, repo root of the `chinese_karaoke` worktree after fetching remote
+`vm`, app closed):
+
+```
+$env:PYTHONUTF8 = "1"
+uv run --with transformers --with huggingface_hub --with opencc-python-reimplemented `
+  python scripts/zh_probe/phase2_run.py
+uv run --with opencc-python-reimplemented python scripts/zh_probe/phase2_review.py
+```
+
+**Next:** Ken's Windows run, then the executor records the run table, the language table and
+the artifact list, raw. Then Ken's overall call per song (from `review.csv` and `commands.txt`,
+or a listening page built from them), noting when a bad line sits on a spot in `spots.txt`.
