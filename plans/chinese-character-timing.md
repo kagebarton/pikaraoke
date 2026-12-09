@@ -36,7 +36,9 @@ same day on Windows; GATE ZR misses on one song (#5); Ken ruled
 the same day that a build asks the user instead (rulings 11 and 12; see Results log).
 GATE Z2 and ZL were read the same day: Z2 works for both languages (H and Hal each singable on
 8 of 8), so H is the Mandarin pick and Hal the Cantonese pick; ZL misses all eight Cantonese
-songs (whisper never guesses `yue`), already answered by rulings 11 and 12. Phase 3 is next.
+songs (whisper never guesses `yue`), already answered by rulings 11 and 12. Phase 3 was written
+the same day (the picks, their cost, where they failed, what a build would need) and GATE L
+closed with it (see Results log). Ken rules whether to plan a build.
 
 ## Why now, and what this replaces
 
@@ -61,6 +63,7 @@ whether romanized text helps the old CTC aligner beat whisper on the
 retired line route. Its arms survive here as Arm R and Arm H, now
 measured against whisper run in the right language and extended to
 Cantonese. When GATE Z2 is read, GATE L closes with a pointer here.
+Closed 2026-12-09, in the Phase 3 entry of the Results log.
 
 ## Ken's rulings (2026-10-20)
 
@@ -2171,3 +2174,149 @@ mismatches, mid-line.
 **For Phase 3:** a build can run the existing onset snap on the character track; on this corpus it
 fixes the first-character glitch and moves nothing else by more than 1.6 s, forward only and
 never past the line's second character.
+
+### 2026-12-09 — Phase 3 write-up (Opus 5.5): H for Mandarin, Hal for Cantonese; what a build would need
+
+Written from this Results log and two read-only checks made for it; nothing was re-run on the GPU.
+It does not commit to a build: Ken rules whether to plan one.
+
+**Checks made for this entry.** (1) The sixteen H/Hal JSONs (Phase 1 `H`/`Hal` for the pilot four,
+Phase 2 for the twelve), read for each character's span (`end - start`) and for what the app's
+`generate_ass` (`pikaraoke/pipeline/stages/lyric_align.py` on `dev` at `80c59789`) would draw from
+them, each character passed as a word. The drift column below is, per sheet line, the sum over all
+characters but the last of `max(0.10, span rounded to cs) - span`, the amount by which that writer's
+10 cs floor pushes the line's last character late; the script was a one-off in the session
+scratchpad, not saved. (2) On `dev` at `80c59789`: `pyproject.toml`, `pipeline/config.py`,
+`generate_ass`, `lib/genius_query.py` and `lib/metadata_parser.py`; and `zh_probe/sheets/GUESSED.txt`
+for each guessed sheet's source files.
+
+**The pick per language.**
+
+| lang | pick | model | weights MB | frame | GATE Z2 | calls (16 songs) |
+|---|---|---|---|---|---|---|
+| Mandarin | H | `jonatasgrosman/wav2vec2-large-xlsr-53-chinese-zh-cn` (apache-2.0) | 1276 | 20 ms | works, 8 of 8 | 7 as is, 1 few bad (#5) |
+| Cantonese | Hal | `alvanlii/wav2vec2-BERT-cantonese` (apache-2.0) | 2434 | 40 ms | works, 8 of 8 | 8 as is |
+
+Both are character-CTC models: the sheet's characters are forced-aligned to the model's emission
+(30 s windows with 2 s of context each side, `torchaudio.functional.forced_align`). Whisper in the
+right language (W), romanized CTC (R) and the other Cantonese model (Hsk) lost to them at the pilot
+by Ken's ear (ruling 7, GATE Z1).
+
+**Cost.** RTX A2000 6 GB; from Phase 0c, 1, 1b and 2.
+
+| | H (zh) | Hal (yue) |
+|---|---|---|
+| first-use download (Hugging Face snapshot, all formats) | 2552 MB | 4538 MB |
+| load, fp32 | 6.3 s in Phase 0c; 35.6, 65.2, 79.0, 137.2 s in the four full runs | 6.9-9.9 s |
+| load, fp16 | 3.4-3.9 s | 7.7-8.1 s |
+| align per song, fp32, app closed | 3.2-6.0 s | 10.7-16.4 s |
+| align per song, fp16, app closed | 1.6-2.6 s | 5.1-7.2 s |
+| torch peak in align, fp32 (allocated / reserved) | 2081 / 2876-3082 MB | 3458 / 4082-4090 MB |
+| device-wide rise in align, fp16, with its CUDA context (Z1b) | 1468 MB | 2090-2159 MB |
+
+H's fp32 load time is not explained (first model of a run in three of the four, third in Phase 1);
+it is the largest figure in the fallback below and should be measured before a build prices it.
+
+**Beside the app (GATE Z1b).** Neither model fits next to the app's loaded whisper and stem workers
+at either precision; at fp16 the overshoot is about 1.0 GB (H) and 1.6 GB (Hal). On this card a
+non-fit shows as a slowdown (align 1.75-6x slower), not an out-of-memory error, so a build cannot
+detect it by catching one: it has to make room before it loads.
+
+**The fallback, priced.** Unload whisper while a Chinese song aligns, then reload it. Whisper's
+model is released only when its worker process exits (Z1b's code check), so unload means stopping
+the worker and reload means starting it again.
+
+| step | H, fp16 | Hal, fp16 |
+|---|---|---|
+| stop the whisper worker | not measured | not measured |
+| load the model | 3.4-3.9 s | 7.7-8.1 s |
+| align | 1.6-2.6 s | 5.1-7.2 s |
+| reload whisper | 9.8-12.8 s | 9.8-12.8 s |
+| per song, sum | 15-19 s | 23-28 s |
+
+Back-to-back songs of one language can share one load and one reload. Whether the fallback fits is
+still unmeasured. Z1b put the room needed at about 1.0 GB (H) and 1.6 GB (Hal) at fp16, and 2.4-2.6
+GB (H) and about 3.6 GB (Hal) at fp32. Whisper's own load peak is 3159-3167 MB allocated and
+3230-3250 MB reserved, before its CUDA context, so stopping it frees more than either fp16 need,
+while Hal at fp32 is within a few hundred MB either way. **The write-up's recommendation: the
+fallback at fp16 for both languages.** Ken's fp16 calls were no worse than fp32 on all four pilot
+songs (Hal's `.ass` files byte-identical; H moved 10 and 1 characters, by at most 0.40 s). One
+device-wide reading with whisper stopped and the stem worker loaded would confirm the fit. A third
+option seen in Z1b and not tested: leave whisper loaded and let Windows page it out.
+
+**Where it failed or came close.**
+
+- **#5 (H), the one *few bad*:** the guessed sheet lacks a line sung at 0:27-0:29, so the next line
+  comes on early and crawls. The sheet, not the timing.
+- **#4 (H):** background-vocal lines the sheet lacks leave a 12.16 s gap inside a line at 1:46.92.
+  Ken called it *as is*.
+- **#12 and #13 (Hal):** the first character is aligned to the stem's first frame and sweeps from
+  the song's start to the first sung line (33.64 s, 10.88 s). Ken called both *as is*, noting it.
+- **#1 (H):** the second of two overlapping lines (4:35.58) is squeezed into 2.14 s, at fp32 and
+  fp16. Phase 2 took no per-line marks, so whether this recurs on the twelve is unknown.
+- **Held endings:** CTC times a character as a spike, so a line's last character has no length of
+  its own (the probe's writer gives it 0.2 s); Ken's H note on #2, "mostly missed held endings".
+- **Characters with no token** in the model's vocabulary are placed evenly between their
+  neighbours: 0 to 26 per song (#12, Hal, the most). No call or note pointed at them.
+- **Routing:** whisper never guesses `yue` (GATE ZL) and lyric fit misses #5 (GATE ZR). Rulings 11
+  and 12 answer both.
+
+**What a production build would need.**
+
+1. **The language from the user** (rulings 11 and 12, design in that entry): a required Mandarin /
+   Cantonese pick in the download dialog and the playlist add; songs the trigger misses wait for a
+   pick; a language setting on the edit page retimes. Open there: an "Other" choice (Hokkien), and
+   Ken's note to rerun lyric-fit routing as the Chinese set grows.
+2. **A Chinese alignment path** in the lyric-align stage, in place of whisper align, transcribe and
+   the joint matcher for these songs: H or Hal by the pick; sheet to units (a Han character, or a
+   Latin word); windowed emission; `forced_align`; a token lookup that tries the character, then its
+   other script (for alignment only; the display stays as the source wrote it, rulings 2 and 12).
+   New dependencies: `transformers` (not in `pyproject.toml` today) and OpenCC for the lookup, which
+   H needs: its vocabulary is Simplified, and on a Traditional #1 candidate 365 of 477 characters
+   are in it as written, 473 after conversion.
+3. **GPU room:** the fallback above, unloading by design. Two measurements before pricing it: the
+   room freed by stopping whisper, and H's fp32 load (or skip it: fp16 loads in 3.4-3.9 s).
+4. **The `.ass` writer.** The app's `generate_ass` cannot take the track as it is. 97% of Hal's and
+   99% of H's characters (6112 across the sixteen) span one frame. Passed as words, each sweep is
+   floored to 10 cs while the cursor restarts from the spike's real end, so the drawn sweep falls
+   behind through a line: by the worst line's last character, 0.56 to 1.69 s per song. It also puts
+   a space between words, uses Arial (no Han glyphs; which fallback font libass picks is not
+   checked) and relies on wrapping at spaces. Ken's calls were on the probe's writer
+   (`scripts/zh_probe/track.py`): each character sweeps until the next one starts, no added spaces,
+   a CJK font (Microsoft JhengHei, a Windows font), a long line shrunk to fit one row. A build
+   adopts those rules, or Ken listens again on whatever it writes.
+5. **Line edges:** the shipped onset snap on the character track is the guard for the #12/#13
+   first character. On this corpus it fixes both and moves six other lines forward by 0.42-1.64 s
+   (whether those are fixes is for Ken's ear), nothing on the duets (2026-12-09 snap entry). The end
+   snap (held endings) was not tried on this track.
+6. **The sheet:** the aligner trusts it, so a missing line (#5) or an unsung one shows as a crawl or
+   a gap (#4); mismatch handling stays out of scope. The twelve ran on the version with the best
+   Han-character f1 against a whisper transcript in the song's language (Phase 0b's rule; whisper
+   has to run in `zh`/`yue` for it). 11 of those 12 versions are among the Genius or LRCLIB files,
+   which the app already fetches; #4's is NetEase only. How the app's own lyric pick does on Chinese
+   songs is not measured.
+7. **Fetch-side items** (ruling 4's list): a translated English caption passes the caption gate
+   (#2's), so a Chinese song needs Han text before a caption serves as its sheet. The open issue
+   "the default Genius query strips all CJK characters" looks stale: on `dev`, `EMOJI_PATTERN` now
+   ends at U+2BFF and `genius_query.py` reads CJK titles; not checked against these songs. Any
+   whisper call on a Chinese song needs the pick's language passed in: whisper's own first-window
+   guess says `en` on #1, #3 and #12.
+8. **Display:** the lyrics as the source gives them (ruling 12); #13's Simplified sheet for a
+   Cantonese song stays Simplified (open issue closed on `dev`, `80c59789`).
+
+**Not measured, for a build plan to weigh:** the fallback's fit; H's fp32 load; the app's lyric pick
+on Chinese songs; the end snap on this track, and the onset snap's six other moves by ear; per-line
+quality on the twelve (overall calls only, so the overlap squeeze is unchecked); the friend's
+sheets (ruling 10; a recount fails only if two songs in one language drop to *not singable*); a
+fast Cantonese song; a Linux host (every GPU run was on Windows).
+
+**GATE L closed.** Its question, whether romanized text helps a CTC aligner beat whisper on
+Mandarin, is answered at the pilot: on both Mandarin songs Ken called romanized CTC (R, GATE L's
+L-A) *few bad*, whisper in `zh` *not singable* and *few bad*, and character CTC (H, L-B) *as is*;
+ruling 7 retired W and R. GATE L's own files are on tag `archive/edge_snap_refine` (`PROGRAM.md`
+"GATE L", `route-line-timing.md`) and stay as they are; the live pointer is in `dev`'s
+`plans/open-issues.md`, "Pipeline and Chinese lyrics".
+
+**For Ken to rule.** Whether to plan a build. If yes, that plan's open choices: the fallback at
+fp16 (recommended) or fp32 after measuring; the probe's writer rules or a new listen; an "Other"
+language choice; whether the onset snap's six other moves are fixes.
