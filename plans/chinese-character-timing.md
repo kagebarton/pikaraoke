@@ -30,10 +30,13 @@ artifacts, and wait for his friend's sheets (see Results log). Ken ruled 2026-12
 song's worksheet reference version, listed in `zh_probe/sheets/GUESSED.txt` (see Results log).
 The Phase 2 runner and review were built and smoke-tested on CPU the same day (`3d6b401b`);
 Ken ran both on Windows the same day, and entered his overall calls for the twelve the same day,
-with a check of four Cantonese sheets against karaoke videos; GATE Z2 and ZL are next (see Results log).
+with a check of four Cantonese sheets against karaoke videos (see Results log).
 Phase 2b (routing by lyric fit, GATE ZR) was added the same day, to run before Phase 3. It ran the
 same day on Windows; GATE ZR misses on one song (#5); Ken ruled
 the same day that a build asks the user instead (rulings 11 and 12; see Results log).
+GATE Z2 and ZL were read the same day: Z2 works for both languages (H and Hal each singable on
+8 of 8), so H is the Mandarin pick and Hal the Cantonese pick; ZL misses all eight Cantonese
+songs (whisper never guesses `yue`), already answered by rulings 11 and 12. Phase 3 is next.
 
 ## Why now, and what this replaces
 
@@ -2047,3 +2050,84 @@ two places, not each detail below):
 **Open, not ruled.** A song in another Chinese language (Taiwanese Hokkien is common in
 karaoke) triggers the choice but fits neither model; an "Other" choice that skips character
 timing was proposed and not taken up.
+
+### 2026-12-09 — GATE Z2 and GATE ZL read (Opus 5.5): Z2 works for both languages, ZL misses every Cantonese song
+
+Read from Ken's twelve Phase 2 calls with the four pilot calls, and from `lang_songs_all.txt`,
+against the rules as pre-registered under Phase 2. Nothing was re-run.
+
+**Checks made.** The twelve `marks` documents in the Phase 2 Listening Sheet's store, read again
+with `db_list`, match the calls entry above on every call, bad spot, note, document version and
+saved time. The `phase2/` outputs were written 14:49-14:53Z (09:49-09:53 EST on the D: copy),
+before Ken's first mark at 15:42Z, so his calls are on this run. Both language guesses were
+recomputed from the per-window `probs` in all twenty `lang/<video id>.json` (stock: the first
+window's top language; aggregate: highest summed log-probability over the windows within 20 dB of
+the loudest, floor 1e-30, as `phase1b_lang.aggregate_guess` does); they agree with the saved
+guesses, counted windows and top-three sums on every row of `lang_songs_all.txt`. The #4 and #5
+ticked spots were checked in `spots.txt`; the #12 and #13 first units in their `Hal.json`.
+
+**GATE Z2: works for both languages.** Rule: singable (as is, or with a few bad lines) on at
+least 7 of 8 songs. The pilot calls are the Phase 1 full-precision ones (Z1b switched neither
+language; the fp16 calls were the same anyway).
+
+| lang | arm | as is | few bad | not singable | singable | 7 of 8? |
+|---|---|---|---|---|---|---|
+| zh | H | 7 (#1 #2 #3 #4 #6 #7 #8) | 1 (#5) | 0 | 8 of 8 | works |
+| yue | Hal | 8 (#9 #10 #11 #12 #13 #14 #15 #16) | 0 | 0 | 8 of 8 | works |
+
+H is the pick for Mandarin and Hal for Cantonese. Ken gave no veto.
+
+Under the count:
+
+- **#5's one *few bad* is the sheet, not the timing.** The ticked spot (0:27-0:29) is where
+  version C has the line 月亮代表我的心 and the guessed sheet (version B) has nothing; Ken's
+  note says a line is missing there, so the next line comes on early and crawls.
+- **#4:** Ken ticked the 1:43-1:47 spot and still called *as is*. The other four versions have
+  four lines there that the sheet lacks; his note calls them background vocals, to 2:03.
+- **#12 and #13 (Hal): the first character is aligned to the stem's first 40 ms frame**
+  (`我` 0.00-0.04 s, next unit 33.64 s; `沿` 0.00-0.04 s, next 10.88 s), so it sweeps from the
+  song's start to the first sung line. Ken called both *as is*, noting it. The pilot Hal songs
+  start at 16.56 s (#9) and 18.96 s (#11). A build needs a guard against it; for Phase 3.
+- **The overlapping-lines squeeze** that Z1b asked the corpus listen to watch for: no Phase 2 note
+  reports it. No per-line marks were taken, so that is no report, not a clean check.
+- **Margin under ruling 10.** All twelve ran on guessed sheets; Ken checked #12-#15 against
+  karaoke-video text, not #10, #16 or the six Mandarin songs. At 8 of 8, either language still
+  passes with one more song not singable; a recount after the friend's sheets fails only if two
+  songs in one language drop to *not singable*.
+
+**GATE ZL: misses on all eight Cantonese songs.** Rule: the aggregate guess says `zh` on all 8
+Mandarin songs, `yue` on all 8 Cantonese songs, and neither on the 4 English controls.
+
+| group | aggregate guess | rule |
+|---|---|---|
+| zh, 8 songs | `zh` on all 8 | met |
+| yue, 8 songs | `zh` on 7, `en` on #16 | missed on all 8 |
+| en, 4 controls | `en` on all 4 | met |
+
+The misses, with the stock guess and the colloquial count beside each, as the rule asks:
+
+| song | label | aggregate | stock (p) | colloquial chars |
+|---|---|---|---|---|
+| #9 明年今日 | yue | zh | zh (0.8109) | 0 |
+| #10 富士山下 | yue | zh | zh (0.8225) | 0 |
+| #11 海闊天空 | yue | zh | zh (0.9186) | 0 |
+| #12 風繼續吹 | yue | zh | en (0.3346) | 0 |
+| #13 少女的祈禱 | yue | zh | zh (0.9473) | 0 |
+| #14 容易受傷的女人 | yue | zh | zh (0.8731) | 0 |
+| #15 男兒當自強 | yue | zh | zh (0.8478) | 0 |
+| #16 下一站天后 | yue | en | zh (0.6364) | 0 |
+
+It is not a near miss: across all 181 windows of the twenty songs, p(`yue`) is at most 1.5e-9,
+and `yue` ranks 96th or lower of 100 languages in every window. By the rule, the build needs
+another source for the label; rulings 11 and 12 already supply it (the user picks).
+
+Two facts outside the rule, for Phase 3:
+
+- **#16, a Cantonese song, aggregates to `en`** (5 of its 7 counted windows have `en` on top).
+  Whisper's guess cannot serve even as the "is this song Chinese" trigger; the ruling 11 design
+  triggers on Han characters in the title and lyrics, which does not depend on it.
+- **The stock guess is `en` on three Chinese songs** (#1, #3, #12): whisper's own first-window
+  detection would send them to English if the pipeline's hard-coded `en` were simply removed.
+
+**Next:** Phase 3 write-up. GATE L closes with a pointer to this plan now that Z2 is read
+(`route-line-timing.md` / `PROGRAM.md`, not yet edited).
