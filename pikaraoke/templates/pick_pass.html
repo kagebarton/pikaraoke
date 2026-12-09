@@ -33,6 +33,9 @@
   .pp-empty { padding: 12px; color: var(--dark-text-muted); font-size: 13px; }
   .pp-tag { font-size: 11px; font-weight: 700; border: 1px solid var(--dark-border-light); color: var(--dark-text-light); border-radius: 4px; padding: 1px 6px; margin-left: 6px; white-space: nowrap; }
   .pp-warn { color: var(--dark-warning); }
+  .pp-lang { display: flex; gap: 8px; }
+  .pp-lang-btn { flex: 1; min-height: 44px; border-radius: 999px; border: 1px solid var(--dark-border); background: transparent; color: var(--dark-text-primary); font: inherit; font-size: 14px; font-weight: 700; cursor: pointer; }
+  .pp-lang-btn.is-on { background: #dbdee0; color: #1f2424; border-color: #dbdee0; }
   .pp-buttons { display: flex; gap: 8px; }
   .pp-buttons .button { flex: 1; min-height: 44px; font-weight: 700; }
   .pp-foot { display: flex; flex-direction: column; gap: 10px; margin-top: 14px; }
@@ -78,6 +81,9 @@
       current: {{ _('current') | tojson }},
       yourPick: {{ _('your pick') | tojson }},
       transcribe: {{ _('Transcribe') | tojson }},
+      language: {{ _('Language') | tojson }},
+      mandarin: {{ _('Mandarin') | tojson }},
+      cantonese: {{ _('Cantonese') | tojson }},
       skip: {{ _('Skip song') | tojson }},
       usePick: {{ _('Use pick') | tojson }},
       keepAll: {{ _('Keep current pick for all %(n)s not yet picked', n='{n}') | tojson }},
@@ -95,8 +101,9 @@
       sending: false,
       seq: 0             // Genius searches: only the latest answer counts
     };
-    // What the open picker holds: the search text, its results and the selected hit.
-    var picker = { query: '', hits: null, message: null, selected: null };
+    // What the open picker holds: the search text, its results, the selected hit and, for a
+    // Chinese song, the language (nothing preselected unless the song already has one).
+    var picker = { query: '', hits: null, message: null, selected: null, language: null };
 
     var fill = libraryPages.fill;
     var el = libraryPages.el;
@@ -204,22 +211,39 @@
         .attr('aria-label', T.searchLabel);
       search.on('click', function () { searchGenius(song); });
       var use = el('button', 'button is-primary', T.usePick).attr('type', 'button')
-        .prop('disabled', picker.selected === null || state.sending);
+        .prop('disabled', picker.selected === null || state.sending || (song.chinese && picker.language === null));
       use.on('click', function () {
-        savePick(song, {
+        var pick = {
           kind: 'genius', genius_id: picker.selected.id, title: picker.selected.title, artist: picker.selected.artist
-        });
+        };
+        if (song.chinese) pick.language = picker.language;
+        savePick(song, pick);
       });
-      var buttons = el('div', 'pp-buttons').append(
-        el('button', 'button', T.transcribe).attr('type', 'button').prop('disabled', state.sending)
-          .on('click', function () { savePick(song, { kind: 'transcribe' }); })
-      );
+      var buttons = el('div', 'pp-buttons');
+      // A Chinese song is timed from Genius lyrics only: no transcribing it.
+      if (!song.chinese) {
+        buttons.append(el('button', 'button', T.transcribe).attr('type', 'button').prop('disabled', state.sending)
+          .on('click', function () { savePick(song, { kind: 'transcribe' }); }));
+      }
       if (!LIST) {
         buttons.append(el('button', 'button', T.skip).attr('type', 'button').prop('disabled', state.sending)
           .on('click', function () { savePick(song, { kind: 'skip' }); }));
       }
       buttons.append(use);
-      return box.append(top, el('span', 'pp-muted', now), el('div', 'pp-search').append(input, search), hitList(song), buttons);
+      var parts = [top, el('span', 'pp-muted', now)];
+      if (song.chinese) parts.push(languageChoice());
+      parts.push(el('div', 'pp-search').append(input, search), hitList(song), buttons);
+      return box.append(parts);
+    }
+
+    function languageChoice() {
+      var row = el('div', 'pp-lang').attr('role', 'group').attr('aria-label', T.language);
+      $.each([['zh', T.mandarin], ['yue', T.cantonese]], function (i, option) {
+        row.append(el('button', 'pp-lang-btn' + (picker.language === option[0] ? ' is-on' : ''), option[1])
+          .attr('type', 'button').attr('aria-pressed', picker.language === option[0])
+          .on('click', function () { picker.language = option[0]; render(); }));
+      });
+      return row;
     }
 
     function hitList(song) {
@@ -263,7 +287,7 @@
         state.open = null;
       } else {
         state.open = song.song;
-        picker = { query: song.query, hits: null, message: null, selected: null };
+        picker = { query: song.query, hits: null, message: null, selected: null, language: song.language || null };
       }
       render();
       if (state.open === song.song && picker.hits === null) searchGenius(song);

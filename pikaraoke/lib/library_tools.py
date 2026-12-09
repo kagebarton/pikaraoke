@@ -21,6 +21,7 @@ from urllib.parse import parse_qs, urlparse
 import srt
 
 from pikaraoke.lib import lrc_auto_pick, lrclib
+from pikaraoke.lib.chinese_text import LANGUAGES, title_triggers
 from pikaraoke.lib.download_manager import DownloadManager
 from pikaraoke.lib.events import EventSystem
 from pikaraoke.lib.genius import (
@@ -1162,27 +1163,68 @@ class LibraryTools:
         picker writes, so the pipeline's lyrics stage does the rest (LRCLIB
         included). The song stays listed, as picked, while it waits or runs, and
         is dropped when it finishes; if its job ends some other way it can be
-        picked again. Raises :class:`RegenError`, with a message for the admin,
-        when nothing was queued.
+        picked again.
+
+        A Chinese song (see :meth:`_is_chinese_entry`) takes a Genius pick and a
+        ``"language"`` (``zh`` or ``yue``) and nothing else. The language is
+        stored on the song; a song already processed is repaired with the Genius
+        pick instead of queued as a download. Raises :class:`RegenError`, with a
+        message for the admin, when nothing was queued.
         """
         choice = self._choice_for(pick)
+        language = pick.get("language")
+        if language is not None and language not in LANGUAGES:
+            raise RegenError("Pick Mandarin or Cantonese.")
         with self._state_lock:
             entry = self._needs_pick.get(song_path)
             if entry is None:
                 raise RegenError("That song isn't waiting for a pick.")
             if self._is_picked(entry):
                 raise RegenError("That song is already waiting or processing.")
+            if self._is_chinese_entry(entry):
+                if language is None:
+                    raise RegenError("Pick Mandarin or Cantonese.")
+                if "genius_id" not in choice:
+                    raise RegenError("A Chinese song takes Genius lyrics.")
             entry.picking = True
+        previous = self._song_manager.get_language(song_path)
         try:
-            write_choice(extract_youtube_id(song_path), choice)
-        except OSError as e:
+            if language is not None:
+                self._song_manager.set_language(song_path, language)
+            self._queue_pick(song_path, choice)
+        except (RegenError, OSError) as e:
+            if language is not None:
+                self._song_manager.set_language(song_path, previous)
+            if isinstance(e, RegenError):
+                raise
             logger.error("Could not save the lyrics pick for %s: %s", Path(song_path).name, e)
             raise RegenError("Could not save that pick.") from e
-        else:
-            self._processing.enqueue(song_path)
         finally:
             with self._state_lock:
                 entry.picking = False
+
+    def _queue_pick(self, song_path: str, choice: dict) -> None:
+        """Queue a picked song: a processed one as a repair, a fresh download by its choice file."""
+        if self._song_manager.get_pipeline_state(song_path) == "ready":
+            self.repair(song_path, "genius", genius_id=choice["genius_id"])
+        else:
+            write_choice(extract_youtube_id(song_path), choice)
+            self._processing.enqueue(song_path)
+
+    def _is_chinese_entry(self, entry: _NeedsPick) -> bool:
+        """Whether a listed song's pick is a Chinese one: it waits for a language, or its name says so.
+
+        The name is the library's file name, which the YouTube title became.
+        """
+        return entry.reason == "chinese" or title_triggers(
+            self._song_manager.filename_from_path(entry.song), None
+        )
+
+    def pick_reason(self, song_path: str) -> str | None:
+        """Why a song waits for a lyrics pick, or None when it is not listed."""
+        with self._state_lock:
+            entry = self._needs_pick.get(song_path)
+            return entry.reason if entry is not None else None
 
     def needs_pick_view(self) -> dict:
         """The needs-a-pick list for its page, shaped like :meth:`run_view` for the pick pass.
@@ -1199,6 +1241,8 @@ class LibraryTools:
                     "title": self._song_manager.filename_from_path(entry.song),
                     "needs_pick": True,
                     "now": {"source": entry.source, "reason": entry.reason},
+                    "chinese": self._is_chinese_entry(entry),
+                    "language": self._song_manager.get_language(entry.song),
                     **genius_start(Path(entry.song)),
                     "poor": False,
                     "genius_id": None,  # no current pick to keep
