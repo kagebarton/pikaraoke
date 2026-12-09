@@ -38,8 +38,10 @@ GATE Z2 and ZL were read the same day: Z2 works for both languages (H and Hal ea
 8 of 8), so H is the Mandarin pick and Hal the Cantonese pick; ZL misses all eight Cantonese
 songs (whisper never guesses `yue`), already answered by rulings 11 and 12. Phase 3 was written
 the same day (the picks, their cost, where they failed, what a build would need) and GATE L
-closed with it (see Results log). Ken rules whether to plan a build,
-after Phase 4 (lyric sourcing, GATE ZS), added the same day; rulings 13-15 came first.
+closed with it (see Results log). Phase 4 (lyric sourcing, GATE ZS) was added after rulings
+13-15 and run the same day; GATE ZS was read the same day (both arms fail on line counts) and Ken
+ruled the build's lyric source (rulings 16 and 17: the Genius pick, its own line breaks). Ken
+rules whether to plan a build.
 
 ## Why now, and what this replaces
 
@@ -119,6 +121,20 @@ Closed 2026-12-09, in the Phase 3 entry of the Results log.
     changes only for Chinese lines: no added spaces between Han characters (the sheet's own spaces
     kept), a CJK font set per machine (Arial has no Han glyphs), and a long line shrunk to fit one
     row. The app's own line lead-in (0.8 s, as for English songs) replaces the probe's 1.5 s.
+
+## Ken's rulings (2026-12-09, after the GATE ZS read)
+
+16. **Line breaks as the source gives them.** A Chinese song keeps its lyric text's own line
+    breaks. Ken: the lines are generally split more than needed, "but it doesn't really affect
+    karaoke much". A text that differs from the sheet only by split or joined lines is not a
+    failure for a build, whatever GATE ZS's line counts say.
+17. **The Genius pick is the lyric source.** A Chinese song aligns the Genius text chosen in the
+    download dialog, which already requires a pick when it has no confident preselect. When the
+    Chinese trigger (ruling 11 design) fires, the dialog skips the YouTube caption shortcut and
+    requires a Genius pick; a song with Mandarin or Cantonese set never falls back to a `.srt`.
+    No NetEase, LRCLIB or transcript matching for now: on this corpus the Genius pick ties or
+    beats them. Supersedes GATE ZS's outcome (lyric sourcing as its own project); the way back
+    is Chinese songs with no usable Genius page. Results log, 2026-12-09, GATE ZS read.
 
 ## Ground rules
 
@@ -450,8 +466,7 @@ spaced words; that fit is not run here (recorded as not run, with the reason).
 **Arms** (per song, each text saved raw under `zh_probe/phase4/<video id>/`):
 
 - **A. Genius, as the dialog.** Title and channel from `yt-dlp --dump-single-json --skip-download`
-  (saved as `meta.json`). `find_song(GeniusClient.search, title, channel=channel,
-  max_calls=SEARCH_PAGE_CALLS)`; record the queries asked, the hits in order (id, title, artist)
+  (saved as `meta.json`). `find_song(GeniusClient.search, title, channel=channel, max_calls=SEARCH_PAGE_CALLS)`; record the queries asked, the hits in order (id, title, artist)
   and the preselect. Fetch every listed hit with `GeniusClient.fetch_song`. **A-pre** is the
   preselected hit's text (none if no preselect); **A-best** is the listed hit that scores best
   against the reference, with its rank.
@@ -2571,8 +2586,7 @@ hit count in the order asked.
 
 - #2: A-best is rank 3, the Mayday cover that features Jay Chou, so arm C searched its title and
   artist (`龍捲風 五月天`). LRCLIB answered empty on all 5 attempts (no errors, an empty list each
-  time); no C text exists for #2. A-pre is none, and B is present: `Jay Chou 周杰倫 - 龍捲風
-  (Tornado)---RPWDeLqsN0g.srt`, 55 cues, 0 Han and 1493 Latin letters.
+  time); no C text exists for #2. A-pre is none, and B is present: `Jay Chou 周杰倫 - 龍捲風 (Tornado)---RPWDeLqsN0g.srt`, 55 cues, 0 Han and 1493 Latin letters.
 - LRCLIB answered the first attempt for the other 15 songs (20 records each, its page size; #9 has
   19 with plain lyrics). No 503 was logged.
 - B is "no" for the other 15. For #1 and #9 the `subtitles/` folder holds an `.srt` with a
@@ -2605,3 +2619,109 @@ hit count in the order asked.
 - Arm D scores each A text and each C text, after `clean_lyrics`, against the saved whisper
   transcript with `transcript_chars`, `simplified` and `lcs_pairs`; the highest f1 is picked (the
   first of equals, A before C). Every candidate's transcript scores are in the JSON's `D`.
+
+### 2026-12-09 — GATE ZS read (Opus 5.5); Ken's rulings 16 and 17
+
+Read from `zh_probe/phase4/summary.txt` and the sixteen `<video id>.json` files of the run entry
+above (code `3d4aa83b`). Counts are measure 2's missing and extra lines; the lines themselves are
+the JSON's `missing` and `extra` lists (A-pre under `A.pre.measure`, B under `B.measure`, D under
+`D.measure`, every Genius hit under `A.hits[].measure`).
+
+**ZS-1, today's path (A-pre, else B): fails 10 of 16, not enough.**
+
+| # | text | missing | extra | the lines |
+|---|---|---|---|---|
+| 1 | A-pre `A_6347511.txt` | 0 | 2 | extra `還要多久 我才能在你身邊？`, `等到放晴的那天 也許我會比較好一點` |
+| 2 | B, the library `.srt` | 24 | 55 | every sheet line missing; all 55 cues English, tagged `no_han` |
+| 4 | A-pre `A_101238.txt` | 68 | 28 | no line paired: Genius writes three sheet lines as one (`屋檐如懸崖 風鈴如滄海 我等燕歸來`); four of its lines (`聞淚聲入林…` twice, `天在山之外…` twice) are not in the sheet at all |
+| 5 | A-pre `A_684979.txt` | 0 | 1 | extra `月亮代表我的心` after the first verse (tagged `title_or_artist`) |
+| 6, 12-16 | none | all | 0 | no preselect and no B: the stage gets no text |
+
+Without the six no-text songs ZS-1 is 3 (#1, #2, #4), still over 2.
+
+**ZS-2, the Phase 0b rule on app sources (D): fails 5 of 16, not enough.**
+
+| # | D's text | missing | extra | the lines |
+|---|---|---|---|---|
+| 1 | `C_34884008.txt` | 8 | 18 | the four two-phrase chorus lines (`為妳翹課的那一天 花落的那一天` …), both passes, missing; as 16 half-lines extra; plus the `還要多久` / `等到放晴的那天` pair extra |
+| 2 | `A_7581612.txt`, Genius rank 3, 五月天 (Mayday) ft. 周杰倫 | 23 | 48 | 1 line paired; Simplified half-lines, opening with the chorus |
+| 4 | `C_29897801.txt` | 1 | 4 | missing `屋檐如悬崖` (the text starts at `風鈴如滄海`); extra the four `聞淚聲入林` / `天在山之外` lines |
+| 5 | `A_9103082.txt` | 5 | 11 | `我的情也真 我的愛也真`, `我的情不移 我的愛不變`, `你去想一想 你去看一看` (three times) missing; as 10 halves extra, plus `月亮代表我的心` |
+| 13 | `C_41027490.txt` | 41 | 20 | no line paired: two sheet lines per line; Han f1 0.997 |
+
+Both not enough, so by the plan lyric sourcing would be its own project. Ruling 17 supersedes that.
+
+**ZS-3, recorded.** B present with Han share under 0.5: #2 (0.000; 55 cues, 1493 Latin letters).
+No listed Genius hit reaching Han f1 0.8: none (the lowest best is #2's 0.913, the Mayday hit).
+
+**Facts checked for the read.**
+
+- #5: A-pre's extra `月亮代表我的心` is the line the guessed sheet lacks and Ken heard missing
+  around 0:29 (GATE Z2 entry). There the reference is wrong, not the text.
+- #4: the four bridge lines are the 1:43-1:47 spot of Ken's #4 note (Phase 2 calls).
+- #1 (confirmed sheet): the pair is at Genius lines 18-19 and 34-35 (plus `等到放晴那天…` at 44),
+  in the sheet at 16-17 (plus 36). Whether it is sung the second time is Ken's ear.
+
+**ZS-1 modelled the stage with no lyric choice; the dialog requires one.** `templates/search.html`
+on `dev` at `631fb24e` (the flow comment before the dialog code, and line 1174): with no preselect
+the Genius list opens on "Choose the lyrics" and Queue stays off; only a passed manual English
+caption ("Lyrics: YouTube captions") queues with no Genius pick. So the six no-text songs get the
+user's pick. The Genius pick (the preselect, else rank 1) against D, line counts as measured:
+
+| # | pick | Genius text | f1 | missing | extra | D's text | f1 | missing | extra |
+|---|---|---|---|---|---|---|---|---|---|
+| 1 | preselect | `A_6347511.txt` | 0.967 | 0 | 2 | `C_34884008.txt` | 0.971 | 8 | 18 |
+| 2 | rank 1 | `A_425304.txt` | 0.693 | 23 | 25 | `A_7581612.txt` | 0.913 | 23 | 48 |
+| 3 | preselect | `A_2445894.txt` | 1.000 | 0 | 0 | `A_2445894.txt` | 1.000 | 0 | 0 |
+| 4 | preselect | `A_101238.txt` | 0.922 | 68 | 28 | `C_29897801.txt` | 0.915 | 1 | 4 |
+| 5 | preselect | `A_684979.txt` | 0.971 | 0 | 1 | `A_9103082.txt` | 0.971 | 5 | 11 |
+| 6 | rank 1 | `A_12381819.txt` | 1.000 | 0 | 0 | `A_12381819.txt` | 1.000 | 0 | 0 |
+| 7 | preselect | `A_6923121.txt` | 1.000 | 0 | 0 | `A_6923121.txt` | 1.000 | 0 | 0 |
+| 8 | preselect | `A_6989722.txt` | 1.000 | 0 | 0 | `A_6989722.txt` | 1.000 | 0 | 0 |
+| 9 | preselect | `A_5401147.txt` | 1.000 | 0 | 0 | `A_5401147.txt` | 1.000 | 0 | 0 |
+| 10 | preselect | `A_6990681.txt` | 1.000 | 0 | 0 | `A_6990681.txt` | 1.000 | 0 | 0 |
+| 11 | preselect | `A_4642002.txt` | 1.000 | 0 | 0 | `A_4642002.txt` | 1.000 | 0 | 0 |
+| 12 | rank 1 | `A_9542464.txt` | 1.000 | 0 | 0 | `A_9542464.txt` | 1.000 | 0 | 0 |
+| 13 | rank 1 | `A_13611803.txt` | 0.991 | 0 | 0 | `C_41027490.txt` | 0.997 | 41 | 20 |
+| 14 | rank 1 | `A_11781900.txt` | 1.000 | 0 | 0 | `A_11781900.txt` | 1.000 | 0 | 0 |
+| 15 | rank 1 | `A_3267037.txt` | 0.976 | 15 | 10 | `C_16234489.txt` | 1.000 | 0 | 0 |
+| 16 | rank 1 | `A_13961721.txt` | 1.000 | 0 | 0 | `A_13961721.txt` | 1.000 | 0 | 0 |
+
+Word differences, line breaks aside: the same text on #3, #6-12, #14 and #16; #13 the same words,
+Genius pairing every line and D joining them; #5 Genius has the line the sheet lacks; #4 Genius
+keeps `屋檐如懸崖`, and both have the bridge; #1 both have the extra pair; #15 Genius has Han
+precision 1.000 and recall 0.954, the missing characters being the shouts (`(哈 啊 嘿)` and
+the like), written `Hoo, ha, hey` (its 10 extra and 15 missing lines are otherwise joins); #2
+Genius rank 1 is Jay Chou's own page, Han precision 1.000 and recall 0.530: the verse,
+pre-chorus, chorus and `不知不覺` bridge each written once, the second pre-chorus and the later
+choruses not written out, while D took the Mayday cover. The twelve guessed references were
+picked by D's rule, so this table favours D.
+
+**Corrections to the chat relay** that rulings 16 and 17 were made on: #2's Genius was described
+as having only the Mayday cover (rank 1 is the original, repeats not written out), and #15's
+Genius as stopping before the last `熱勝紅日光` repeats (it has them; only the shouts differ).
+Neither changes the comparison: on #2 no app text fits, on #15 D's text is the sheet's own source.
+
+**Ken's rulings 16 and 17** (top of plan), in chat after the read. 16 answers whether split lines
+matter. 17 followed his proposal of a separate Chinese path that feeds the Genius pick's title and
+artist into NetEase and drops LRCLIB; the data above (NetEase's search hides Jay Chou's official
+tracks, and for #12 had only a live version; LRCLIB was the sole source of #15's sheet; the Genius
+pick ties or beats D) led to Genius alone.
+
+**The trigger on the sixteen** (ruling 11 design: Han characters and no kana in the YouTube title
+or channel), from each `meta.json`: fires on 15. #5 does not: its channel
+`鄧麗君 Teresa Teng テレサ・テン` has kana. In the dialog its preselect
+`月亮代表我的心 (The Moon Represents My Heart) / 鄧麗君 (Teresa Teng)` would fire it; in a
+playlist add the Chinese-lyrics backstop would.
+
+**For the build plan, proposed, not ruled.**
+
+- Test the kana veto on the title alone, so a Japanese-script channel name does not hide a
+  Chinese title (#5).
+- Recorded, not built for: a Chinese song the trigger misses (English or pinyin title, Genius
+  match without Han) that has a manual English caption is timed as English with the translation
+  as lyrics; the backstop does not see a translation as Chinese.
+- A Genius page that does not write out repeats (#2) leaves sung lines with no text, the failure
+  that made #5 *few bad*. Ruling 17 has no answer for it beyond the user's own pick.
+- Not checked: whether a playlist add forces a Genius pick (believed: through the library pick
+  pass), and whether the dialog's caption check passes #2's caption.
