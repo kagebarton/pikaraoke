@@ -13,11 +13,12 @@ from __future__ import annotations
 import csv
 import json
 import sys
+from collections.abc import Sequence
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent))
 
-from corpus import PILOT, PROBE_ROOT, find_in_library  # noqa: E402
+from corpus import PILOT, PROBE_ROOT, Song, find_in_library  # noqa: E402
 from sheet import load_sheet  # noqa: E402
 from track import ARM_NAMES  # noqa: E402
 
@@ -30,11 +31,11 @@ def mmss(t: float) -> str:
     return f"{int(t // 60)}:{t % 60:04.1f}"
 
 
-def load_records(video_id: str) -> dict[str, dict]:
+def load_records(out_dir: Path, video_id: str) -> dict[str, dict]:
     """Saved arm records for a song, in ARM_NAMES order."""
     records = {}
     for name in ARM_NAMES:
-        path = OUT_DIR / video_id / f"{name}.json"
+        path = out_dir / video_id / f"{name}.json"
         if path.exists():
             records[name] = json.loads(path.read_text(encoding="utf-8"))
     return records
@@ -68,14 +69,18 @@ def write_review(video_id: str, records: dict[str, dict]) -> None:
         out.writerow(["", f"OVERALL call per arm ({CALLS}):"] + [""] * (2 * len(arms) + 1))
 
 
-def write_commands() -> None:
+def write_commands(songs: Sequence[Song], out_dir: Path) -> None:
+    """commands.txt: the mpv line for every saved song and arm (and the app's .ass on #1, #2)."""
     lines = []
-    for song in PILOT:
+    for song in songs:
+        records = load_records(out_dir, song.video_id)
+        if not records:
+            continue
         videos = [p for p in find_in_library(song.video_id) if p.suffix in VIDEO_SUFFIXES]
         (video,) = videos
         lines.append(f"# #{song.num} {song.title} ({song.lang})")
-        for name in load_records(song.video_id):
-            ass = OUT_DIR / song.video_id / f"{name}.ass"
+        for name in records:
+            ass = out_dir / song.video_id / f"{name}.ass"
             lines.append(f'{name:4} mpv "{video}" --sub-file="{ass}"')
         if song.num in (1, 2):
             (baseline,) = [
@@ -85,18 +90,19 @@ def write_commands() -> None:
                 f'base mpv "{video}" --sub-file="{baseline}"  # the app as it is, contrast only'
             )
         lines.append("")
-    (OUT_DIR / "commands.txt").write_text("\n".join(lines), encoding="utf-8")
+    (out_dir / "commands.txt").write_text("\n".join(lines), encoding="utf-8")
 
 
-def write_runs() -> None:
+def write_runs(songs: Sequence[Song], out_dir: Path) -> None:
+    """runs.txt: wall time, peak VRAM and unit counts per song and arm, no tallies."""
     header = [
         "song", "arm", "model", "device", "load_s", "load_peak_alloc_mb", "load_peak_reserved_mb",
         "align_s", "align_peak_alloc_mb", "align_peak_reserved_mb", "units", "shared",
         "interpolated", "zero_duration", "frames",
     ]  # fmt: skip
     rows = [header]
-    for song in PILOT:
-        for name, rec in load_records(song.video_id).items():
+    for song in songs:
+        for name, rec in load_records(out_dir, song.video_id).items():
             run, units = rec["run"], rec["units"]
             rows.append(
                 [
@@ -111,18 +117,18 @@ def write_runs() -> None:
                     run.get("frames", ""),
                 ]
             )  # fmt: skip
-    (OUT_DIR / "runs.txt").write_text(
+    (out_dir / "runs.txt").write_text(
         "\n".join("\t".join(str(c) for c in row) for row in rows) + "\n", encoding="utf-8"
     )
 
 
 def main() -> None:
     for song in PILOT:
-        records = load_records(song.video_id)
+        records = load_records(OUT_DIR, song.video_id)
         if records:
             write_review(song.video_id, records)
-    write_commands()
-    write_runs()
+    write_commands(PILOT, OUT_DIR)
+    write_runs(PILOT, OUT_DIR)
     print(f"wrote review sheets, commands.txt and runs.txt in {OUT_DIR}")
 
 

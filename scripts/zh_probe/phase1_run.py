@@ -25,6 +25,7 @@ import subprocess
 import sys
 import time
 import traceback
+from collections.abc import Sequence
 from pathlib import Path
 
 import numpy as np
@@ -33,7 +34,7 @@ import torch
 sys.path.insert(0, str(Path(__file__).parent))
 
 from arms import DEVICE, SAMPLE_RATE, free_memory, make_arm  # noqa: E402
-from corpus import PILOT, PROBE_ROOT, find_in_library  # noqa: E402
+from corpus import PILOT, PROBE_ROOT, Song, find_in_library  # noqa: E402
 from sheet import load_sheet  # noqa: E402
 from track import ARM_NAMES, track_record, write_ass, write_json  # noqa: E402
 
@@ -69,19 +70,16 @@ def measure(fn):
     return value, stats
 
 
-def main() -> None:
-    parser = argparse.ArgumentParser()
-    parser.add_argument("--arms", default=",".join(ARM_NAMES))
-    parser.add_argument("--songs", default=",".join(str(s.num) for s in PILOT))
-    args = parser.parse_args()
-    songs = [s for s in PILOT if str(s.num) in args.songs.split(",")]
-    device = torch.cuda.get_device_name(0) if DEVICE == "cuda" else "cpu"
-    print(f"device {device}, torch {torch.__version__}", flush=True)
+def run_arms(songs: Sequence[Song], arm_names: list[str], out_dir: Path, device: str) -> list[str]:
+    """Align each song with each arm of its language; save <out_dir>/<video_id>/<arm>.{json,ass}.
 
+    Returns the "#num arm" pairs that failed: one song or arm failing must not cost the rest of
+    a GPU session.
+    """
     sheets = {s.video_id: load_sheet(s.video_id) for s in songs}
     stems = {s.video_id: load_stem(s.video_id) for s in songs}
     failures = []
-    for name in args.arms.split(","):
+    for name in arm_names:
         arm = make_arm(name)
         todo = [s for s in songs if s.lang in arm.languages]
         if not todo:
@@ -94,7 +92,6 @@ def main() -> None:
                     lambda: arm.align(stems[song.video_id], sheets[song.video_id], song.lang)
                 )
             except (ValueError, RuntimeError):
-                # one song or arm failing must not cost the rest of a GPU session
                 traceback.print_exc()
                 failures.append(f"#{song.num} {name}")
                 continue
@@ -103,13 +100,29 @@ def main() -> None:
                 sheets[song.video_id], timings,
                 arm=name, model=arm.model_id, lang=song.lang, run=run,
             )  # fmt: skip
-            out = OUT_DIR / song.video_id
+            out = out_dir / song.video_id
             out.mkdir(parents=True, exist_ok=True)
             write_json(out / f"{name}.json", record)
             write_ass(out / f"{name}.ass", sheets[song.video_id], timings)
             print(f"#{song.num} {name}: {json.dumps(run)}", flush=True)
         arm.unload()
         free_memory()
+    return failures
+
+
+def device_name() -> str:
+    return torch.cuda.get_device_name(0) if DEVICE == "cuda" else "cpu"
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--arms", default=",".join(ARM_NAMES))
+    parser.add_argument("--songs", default=",".join(str(s.num) for s in PILOT))
+    args = parser.parse_args()
+    songs = [s for s in PILOT if str(s.num) in args.songs.split(",")]
+    device = device_name()
+    print(f"device {device}, torch {torch.__version__}", flush=True)
+    failures = run_arms(songs, args.arms.split(","), OUT_DIR, device)
     if failures:
         sys.exit(f"failed: {', '.join(failures)}")
 

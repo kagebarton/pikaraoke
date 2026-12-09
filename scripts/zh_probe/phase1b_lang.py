@@ -41,7 +41,7 @@ from corpus import (  # noqa: E402
     han_chars,
 )
 from phase0c_gpu import rms_db  # noqa: E402
-from phase1_run import load_stem  # noqa: E402
+from phase1_run import device_name, load_stem  # noqa: E402
 
 OUT_DIR = PROBE_ROOT / "phase1b"
 WINDOW_S = 30  # whisper's own window
@@ -124,38 +124,40 @@ def colloquial_count(video_id: str) -> dict:
     return {"total": sum(by_char.values()), "by_char": by_char, "han_chars": len(han_chars(text))}
 
 
-def write_tables(records: list[dict]) -> None:
-    """The two TSV tables, built from the same records as the JSON files."""
+SONG_COLUMNS = [
+    "song", "label", "audio_s", "windows", "counted", "loudest_rms_dbfs", "stock", "stock_p",
+    "aggregate", "aggregate_top3_log_prob_sums", "colloquial_chars",
+]  # fmt: skip
 
-    def tsv(header: list[str], rows: list[list]) -> str:
-        return "\n".join("\t".join(str(c) for c in r) for r in [header, *rows]) + "\n"
 
-    songs, windows = [], []
+def tsv(header: list[str], rows: list[list]) -> str:
+    return "\n".join("\t".join(str(c) for c in r) for r in [header, *rows]) + "\n"
+
+
+def song_row(rec: dict) -> list:
+    agg, stock, colloquial = rec["aggregate"], rec["stock"], rec["colloquial"]
+    return [
+        rec["title"], rec["label"], rec["audio_s"], agg["windows"], agg["windows_counted"],
+        agg["loudest_rms_dbfs"], stock["language"], stock["p"], agg["language"],
+        "; ".join(f"{lang} {s}" for lang, s in agg["top3_log_prob_sums"]),
+        "" if colloquial is None else colloquial["total"],
+    ]  # fmt: skip
+
+
+def write_tables(records: list[dict], out_dir: Path) -> None:
+    """lang_songs.txt and lang_windows.txt, built from the same records as the JSON files."""
+    windows = []
     for rec in records:
-        agg, stock, colloquial = rec["aggregate"], rec["stock"], rec["colloquial"]
-        songs.append(
-            [
-                rec["title"], rec["label"], rec["audio_s"], agg["windows"], agg["windows_counted"],
-                agg["loudest_rms_dbfs"], stock["language"], stock["p"], agg["language"],
-                "; ".join(f"{lang} {s}" for lang, s in agg["top3_log_prob_sums"]),
-                "" if colloquial is None else colloquial["total"],
-            ]
-        )  # fmt: skip
         for w in rec["windows"]:
             top = [f"{lang} {p}" for lang, p in w["top3"]]
             windows.append(
                 [rec["title"], w["index"], w["start_s"], w["len_s"], w["rms_dbfs"], w["counted"],
                  *top, w["p_zh"], w["p_yue"]]
             )  # fmt: skip
-    (OUT_DIR / "lang_songs.txt").write_text(
-        tsv(
-            ["song", "label", "audio_s", "windows", "counted", "loudest_rms_dbfs", "stock",
-             "stock_p", "aggregate", "aggregate_top3_log_prob_sums", "colloquial_chars"],
-            songs,
-        ),
-        encoding="utf-8",
-    )  # fmt: skip
-    (OUT_DIR / "lang_windows.txt").write_text(
+    (out_dir / "lang_songs.txt").write_text(
+        tsv(SONG_COLUMNS, [song_row(rec) for rec in records]), encoding="utf-8"
+    )
+    (out_dir / "lang_windows.txt").write_text(
         tsv(
             ["song", "window", "start_s", "len_s", "rms_dbfs", "counted", "top1", "top2", "top3",
              "p_zh", "p_yue"],
@@ -165,16 +167,14 @@ def write_tables(records: list[dict]) -> None:
     )  # fmt: skip
 
 
-def main() -> None:
+def run_lang(songs: list[tuple[str, str, str]], out_dir: Path, device: str) -> None:
+    """Language guess on each (video id, label, title); saves lang/<video_id>.json and the tables."""
     import stable_whisper
 
-    (OUT_DIR / "lang").mkdir(parents=True, exist_ok=True)
-    device = torch.cuda.get_device_name(0) if DEVICE == "cuda" else "cpu"
-    print(f"device {device}, torch {torch.__version__}", flush=True)
+    (out_dir / "lang").mkdir(parents=True, exist_ok=True)
     model = stable_whisper.load_model(str(WHISPER_PATH), device=DEVICE)
-
     records = []
-    for video_id, label, title in SONGS:
+    for video_id, label, title in songs:
         audio = load_stem(video_id)
         t0 = time.perf_counter()
         windows = detect_windows(model, audio)
@@ -192,7 +192,7 @@ def main() -> None:
             "windows": windows,
         }
         records.append(record)
-        (OUT_DIR / "lang" / f"{video_id}.json").write_text(
+        (out_dir / "lang" / f"{video_id}.json").write_text(
             json.dumps(record, ensure_ascii=False, indent=1), encoding="utf-8"
         )
         agg = record["aggregate"]
@@ -202,8 +202,14 @@ def main() -> None:
             f"{agg['windows_counted']}/{agg['windows']} windows, {record['wall_s']} s",
             flush=True,
         )
-    write_tables(records)
-    print(f"wrote lang/*.json, lang_songs.txt and lang_windows.txt in {OUT_DIR}")
+    write_tables(records, out_dir)
+    print(f"wrote lang/*.json, lang_songs.txt and lang_windows.txt in {out_dir}")
+
+
+def main() -> None:
+    device = device_name()
+    print(f"device {device}, torch {torch.__version__}", flush=True)
+    run_lang(SONGS, OUT_DIR, device)
 
 
 if __name__ == "__main__":
