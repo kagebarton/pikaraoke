@@ -31,7 +31,8 @@ song's worksheet reference version, listed in `zh_probe/sheets/GUESSED.txt` (see
 The Phase 2 runner and review were built and smoke-tested on CPU the same day (`3d6b401b`);
 Ken ran both on Windows the same day, and entered his overall calls for the twelve the same day,
 with a check of four Cantonese sheets against karaoke videos; GATE Z2 and ZL are next (see Results log).
-Phase 2b (routing by lyric fit, GATE ZR) was added the same day, to run before Phase 3.
+Phase 2b (routing by lyric fit, GATE ZR) was added the same day, to run before Phase 3. It ran the
+same day on Windows; GATE ZR misses on one song (#5), and the route is Ken's call (see Results log).
 
 ## Why now, and what this replaces
 
@@ -1970,3 +1971,36 @@ song	video_id	label	own_model	sheet_han	han_share	H_fit	H_recall	H_precision	H_h
 No verdicts here. Opus reads GATE ZR (the higher-fit model against each song's own language
 model, and the smallest gap with its song). Per-song heard text, counts and run records are in the
 JSONs.
+
+### 2026-12-09 — GATE ZR read (Opus 5.5): misses on one song
+
+Read from `route.txt` above (the copy on D: matches it, apart from CRLF line endings).
+
+**GATE ZR: misses.** The higher-fit model is the song's own language model on fifteen of sixteen
+songs. The miss:
+
+| song | video_id | label | own model | routed (fit) | gap_H_minus_Hal | conf_pick |
+|---|---|---|---|---|---|---|
+| #5 | IgvDMB5fR-8 | zh | H | Hal | -0.229 | Hal |
+
+The confidence pick agrees with the fit pick on all sixteen songs, #5 included, so a switch to
+the confidence measure would not change the miss.
+
+**Smallest gap:** #4 (`ocDo3ySyHSI`, zh), +0.031, routed H (correct). Every gap under 0.1 in
+size is a Mandarin song (#4 +0.031, #6 +0.063, #7 +0.095); the smallest Cantonese gap is #15,
+-0.370.
+
+**#5's decodes** (from `IgvDMB5fR-8.json`, an observation, not gated): Hal's greedy decode is
+mostly the song's Mandarin lyric in Cantonese near-homophones (你為我愛你有多聲我愛你有似費…,
+for 你問我愛你有多深 我愛你有幾分), so the label and the guessed sheet look right. H's decode
+follows the Mandarin syllables but in transliteration characters (米韦波安尼耶多圣沃阿妮亲…, for
+ni wen wo ai ni you duo shen): sounds heard, words not.
+
+**Ken's note (2026-12-09).** One miss in sixteen is not ruled out as a production error rate. As
+the Chinese song selection grows, revisit this: rerun the routing on the larger set and see
+whether the miss rate is acceptable.
+
+**Open (Ken asked 2026-12-09, not ruled).** Instead of the admin labelling a song's language,
+could the download dialog detect a Chinese song and make the user pick Mandarin or Cantonese?
+Raised for Phase 3's list of what a build would need; the answer is in the conversation, not
+recorded as a design.
