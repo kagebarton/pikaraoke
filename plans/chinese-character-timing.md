@@ -2487,3 +2487,121 @@ answered in chat: "the snap fix is better in all case". Recorded as *snapped bet
 onset snap on the character track is the build's first-character guard (Phase 3, item 5), and
 its other six moves on this corpus are fixes by Ken's ear. Rulings 13-15 (top of plan) were made
 the same day, after the Phase 3 write-up.
+
+### 2026-12-09 — Phase 4 lyric sourcing executed (Sonnet 5.5), awaiting Opus's GATE ZS read
+
+All sixteen songs, CPU only, network on, on the VM. Raw tables, no verdicts, no gate read.
+`pikaraoke/` untouched; the script imports fetch and parse code only. Code is `3d4aa83b`
+(`scripts/zh_probe/phase4_lyrics.py`, committed before the full run). A test run of #1 and #9 came
+first; the full run overwrote their outputs.
+
+**Command** (repo root of the `chinese_karaoke` worktree; `$SCR/pyextra` holds
+`opencc-python-reimplemented`, installed with `pip install --target`; the env is unchanged):
+
+```
+PYTHONPATH=/home/ken/pikaraoke:$SCR/pyextra \
+ZH_PROBE_LIBRARY=/home/ken/shared-drives/D:/Shared/pikaraoke-songs \
+/home/ken/miniconda3/envs/pik/bin/python -P scripts/zh_probe/phase4_lyrics.py
+```
+
+The `dev` checkout at `/home/ken/pikaraoke` was at `631fb24e`. Run 14:00:56 to 14:06:13 (library clock),
+exit 0, no warnings or errors logged.
+
+**Artifacts** under `/home/ken/shared-drives/D:/Shared/pikaraoke-songs/zh_probe/phase4/`:
+`summary.txt`; `<video id>.json` per song (every number, per arm and per text, with the missing and
+extra lines listed; arm A hit rows, arm B, arm C queries, per-attempt log and records, arm D's
+candidate table against the transcript, and `app_text`, the A-pre-else-B text); and a folder
+`<video id>/` with `meta.json` (the full yt-dlp dump), the raw texts `A_<genius id>.txt`,
+`C_<lrclib id>.txt`, `B_caption.txt` when a caption was taken, and `D_<file>` (the cleaned text arm
+D picked).
+
+**summary.txt, verbatim:**
+
+```
+# | video id | A-pre f1 miss extra | A-best rank f1 miss extra | B present han-share f1 | C records/with-plain best-f1 | D source f1 miss extra
+#1 | DYptgVvkVLQ | 0.967 0 2 | 1 0.967 0 2 | no - - | 20/20 0.964 | C_34884008.txt 0.971 8 18
+#2 | RPWDeLqsN0g | - - - | 3 0.913 23 48 | yes 0.000 0.000 | 0/0 - | A_7581612.txt 0.913 23 48
+#3 | OR-0wptI_u0 | 1.000 0 0 | 1 1.000 0 0 | no - - | 20/20 0.968 | A_2445894.txt 1.000 0 0
+#4 | ocDo3ySyHSI | 0.922 68 28 | 1 0.922 68 28 | no - - | 20/20 0.920 | C_29897801.txt 0.915 1 4
+#5 | IgvDMB5fR-8 | 0.971 0 1 | 1 0.971 0 1 | no - - | 20/20 0.982 | A_9103082.txt 0.971 5 11
+#6 | m4nu_F_9dWU | - - - | 1 1.000 0 0 | no - - | 20/20 1.000 | A_12381819.txt 1.000 0 0
+#7 | JM9rx_hN1Ko | 1.000 0 0 | 1 1.000 0 0 | no - - | 20/20 1.000 | A_6923121.txt 1.000 0 0
+#8 | RIq7Tz9nYD8 | 1.000 0 0 | 1 1.000 0 0 | no - - | 20/20 0.996 | A_6989722.txt 1.000 0 0
+#9 | 8NJVNkzhJM4 | 1.000 0 0 | 1 1.000 0 0 | no - - | 20/19 1.000 | A_5401147.txt 1.000 0 0
+#10 | 7qeShSmmsNg | 1.000 0 0 | 1 1.000 0 0 | no - - | 20/20 1.000 | A_6990681.txt 1.000 0 0
+#11 | qu_FSptjRic | 1.000 0 0 | 1 1.000 0 0 | no - - | 20/20 1.000 | A_4642002.txt 1.000 0 0
+#12 | UmTB6E5mU5w | - - - | 1 1.000 0 0 | no - - | 20/20 0.988 | A_9542464.txt 1.000 0 0
+#13 | CvKvXNiXQZc | - - - | 1 0.991 0 0 | no - - | 20/20 0.995 | C_41027490.txt 0.997 41 20
+#14 | tDw_ULjZWA8 | - - - | 1 1.000 0 0 | no - - | 20/20 1.000 | A_11781900.txt 1.000 0 0
+#15 | U_EgeFUTbW4 | - - - | 1 0.976 15 10 | no - - | 20/20 1.000 | C_16234489.txt 1.000 0 0
+#16 | cPKfUWDmNbo | - - - | 1 1.000 0 0 | no - - | 20/20 1.000 | A_13961721.txt 1.000 0 0
+
+library: /home/ken/shared-drives/D:/Shared/pikaraoke-songs
+f1, miss and extra are against zh_probe/sheets/<video id>.txt; '-' is not applicable.
+C fit to whisper's heard words: not run (needs English-style spaced words).
+```
+
+Reading the columns: "A-pre" `- - -` is no preselect. "B present" `no - -` is no uploader caption
+taken. "C records/with-plain" is records returned over records carrying plain lyrics. D's f1, miss
+and extra are measured on the cleaned text of the file it picked.
+
+**Genius listing per song** (from the `<video id>.json` files): hits listed, and each Genius call's
+hit count in the order asked.
+
+| # | listed | calls (hits each) | preselect |
+|---|---|---|---|
+| 1 | 3 | 3 | yes |
+| 2 | 3 | 2, 3 | none |
+| 3 | 2 | 2 | yes |
+| 4 | 1 | 1 | yes |
+| 5 | 4 | 0, 4 | yes |
+| 6 | 8 | 1, 18, 20 | none |
+| 7 | 2 | 2 | yes |
+| 8 | 1 | 1 | yes |
+| 9 | 1 | 1 | yes |
+| 10 | 1 | 1 | yes |
+| 11 | 1 | 1 | yes |
+| 12 | 8 | 1, 20, 1 | none |
+| 13 | 8 | 1, 4, 18 | none |
+| 14 | 8 | 1, 2, 18 | none |
+| 15 | 2 | 1, 2 | none |
+| 16 | 1 | 1, 1 | none |
+
+**Run facts, not readings.**
+
+- #2: A-best is rank 3, the Mayday cover that features Jay Chou, so arm C searched its title and
+  artist (`龍捲風 五月天`). LRCLIB answered empty on all 5 attempts (no errors, an empty list each
+  time); no C text exists for #2. A-pre is none, and B is present: `Jay Chou 周杰倫 - 龍捲風
+  (Tornado)---RPWDeLqsN0g.srt`, 55 cues, 0 Han and 1493 Latin letters.
+- LRCLIB answered the first attempt for the other 15 songs (20 records each, its page size; #9 has
+  19 with plain lyrics). No 503 was logged.
+- B is "no" for the other 15. For #1 and #9 the `subtitles/` folder holds an `.srt` with a
+  `.srt.generated` marker, which `_find_srt` skips (the marker file is listed in `generated_markers`
+  in the JSON).
+- Arm C ran on A-best's key and, where different, A-pre's; every song's `queries` list in the JSON
+  shows one key, so for every song with a preselect A-pre and A-best are the same hit.
+
+**How the design text was read where it left a choice** (all in `phase4_lyrics.py`):
+
+- Arm A's search callable is `lambda q: client.search(q, limit=HITS_PER_QUERY)`, as
+  `routes/search.py` `lyrics_search` builds it. The plan's `GeniusClient.search` bare would use the
+  default limit `HITS_LISTED` (8), 20 in the route. No `typed` argument was passed. The channel is
+  yt-dlp's `channel` field (else `uploader`).
+- Measures run on lines as the stage reads them: `parse_lyric_lines` on a Genius or LRCLIB text, the
+  cue texts from `cue_spans_from_srt` for a caption; reference lines from `sheet.parse_sheet`. Han
+  f1 is over those lines' Han characters: recall over the reference's, precision over the arm's, as
+  Phase 2b. D alone is measured on the cleaned text (`clean_lyrics`, `netease=False`).
+- Line pairing: `SequenceMatcher` over the two normalised line lists pairs identical lines; inside
+  each stretch it leaves as "replace", lines are paired in order, most pairs first, where the lines'
+  own ratio is at least 0.8 (a small dynamic-programming match, since `SequenceMatcher` over lists
+  only pairs equal items). Normalised lines are Han characters folded Simplified plus lower-cased
+  Latin letters; a line empty after that is dropped.
+- A-best is the listed hit with the best Han f1 against the reference; ties go to the lower rank.
+- Arm C uses `lrclib.search_query(lrclib.query_text(title, artist))` with the fetched song's own
+  title and artist. It raises on failure rather than returning `[]`, so the retry covers both an
+  empty answer and a raised error (5 attempts, sleeping 2, 4, 6, 8 s).
+- Extra lines in measure 3 are tagged `no_han` and, for each kind `clean_lyrics` would drop the
+  line as, that kind (singer-label stripping is not a drop). The JSON carries the count per kind.
+- Arm D scores each A text and each C text, after `clean_lyrics`, against the saved whisper
+  transcript with `transcript_chars`, `simplified` and `lcs_pairs`; the highest f1 is picked (the
+  first of equals, A before C). Every candidate's transcript scores are in the JSON's `D`.
