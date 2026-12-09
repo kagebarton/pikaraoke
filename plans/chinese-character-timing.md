@@ -2320,3 +2320,55 @@ ruling 7 retired W and R. GATE L's own files are on tag `archive/edge_snap_refin
 **For Ken to rule.** Whether to plan a build. If yes, that plan's open choices: the fallback at
 fp16 (recommended) or fp32 after measuring; the probe's writer rules or a new listen; an "Other"
 language choice; whether the onset snap's six other moves are fixes.
+
+### 2026-12-09 — Onset snap listening files built (Sonnet 5.5), awaiting Ken's calls
+
+Built for Ken's ear on the eight lines the onset snap moved (entry "Onset snap on the H/Hal
+outputs"). CPU on the VM; nothing in `pikaraoke/`, nothing in the library outside
+`zh_probe/snap_check/listen/`.
+
+**Script.** `scripts/zh_probe/snap_listen.py` (`edbd427e`). Run on the VM (conda env `pik`):
+`ZH_PROBE_LIBRARY=<library> python scripts/zh_probe/snap_listen.py <dev checkout>`. It runs the
+shipped `snap_line_onsets` from the `dev` checkout (this branch's `onset_snap.py` is older; `dev`'s
+is identical to `80c59789`'s, the version the snap entry measured), no transcriber words, no
+doubted sources, envelope from each song's `vocal/` stem, the end snap not run. It asserts the
+moved lines are exactly the eight.
+
+**Files** (VM `/home/ken/shared-drives/D:/Shared/pikaraoke-songs/zh_probe/snap_check/listen/`,
+Windows `d:\shared\pikaraoke-songs\zh_probe\snap_check\listen\`):
+
+| song | video id | files |
+|---|---|---|
+| #1 | `DYptgVvkVLQ` | `original.ass` (copy of phase1 `H.ass`), `snapped.ass` |
+| #12 | `UmTB6E5mU5w` | `original.ass` (copy of phase2 `Hal.ass`), `snapped.ass` |
+| #13 | `CvKvXNiXQZc` | `original.ass` (copy of phase2 `Hal.ass`), `snapped.ass` |
+
+plus `listen/LISTEN.txt`: eight rows (song, line text, old start, new start, the two mpv commands,
+answer line), video paths taken from `phase1/commands.txt` and `phase2/commands.txt`. Row order:
+#12 line 0, #13 line 0, #1 line 13, #12 lines 1, 22, 28, 33, 49.
+
+**Diff check.**
+
+- The saved `.ass` of each song is byte-identical to `track.write_ass` run on its saved JSON
+  (the Windows runs saved CRLF line endings; the script writes CRLF to match), so the original
+  and snapped files differ by the snap alone.
+- Everything outside `[Events]` is identical in each pair.
+- Events that differ, by 0-based sheet line:
+
+| song | moved by the snap | events that differ |
+|---|---|---|
+| #1 | 13 | 13 |
+| #12 | 0, 1, 22, 28, 33, 49 | 0, 1, 22, 28, **32**, 33, 49 |
+| #13 | 0 | 0 |
+
+#12 line 32 is not a move. The writer ends a line's event at the next line's first character,
+so its end moves with line 33's start (3:14.91 to 3:15.32); its character sweeps are
+unchanged. LISTEN.txt tells Ken not to judge it.
+
+**Deviation from the brief.** Rows 1 and 2 (#12 and #13, line 0) have an old start of 0.00 s, so
+"4 s before the earlier start" would be the start of the video, 33 s and 11 s before the first
+sung character. Their commands start 4 s before the snapped start (`--start=29.35`, `--start=6.65`)
+and LISTEN.txt says so. Every other row starts 4 s before the old start.
+
+**Open.** Ken's answer per row: snapped better / original better / same / both wrong, plus a
+note. Recorded in a later entry.
