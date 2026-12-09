@@ -23,6 +23,7 @@
   .si-chg { color: #a9d8f7; }
   .si-kv code { color: var(--dark-text-light); word-break: break-all; }
   .si-actions { margin-top: 18px; padding-top: 14px; border-top: 1px solid var(--dark-border); display: flex; gap: 8px; }
+  .si-lang { display: flex; gap: 6px; }
   .si-btn { flex: 1; min-height: 44px; font-weight: 700; padding-left: 0.5em; padding-right: 0.5em; }
   .si-file { margin-top: 16px; display: flex; flex-direction: column; gap: 8px; }
   .si-file-row { display: flex; gap: 8px; }
@@ -94,6 +95,39 @@
         e.preventDefault();
         $('#rename-save').trigger('click');
       }
+    });
+
+    $('.si-lang-btn').on('click', function () {
+      var button = $(this);
+      if (button.hasClass('is-primary')) return;
+      $('.si-lang-btn, #regenerate, #repair, #edit-words').prop('disabled', true);
+      $.ajax({
+        url: {{ url_for("song_info.language") | tojson }},
+        method: 'POST',
+        contentType: 'application/json',
+        data: JSON.stringify({ song: {{ song | tojson }}, language: button.attr('data-language') })
+      }).done(function (answer) {
+        $('.si-lang-btn').removeClass('is-primary');
+        button.addClass('is-primary');
+        var note = $('#regen-note').removeClass('is-hidden').empty();
+        if (answer.queued) {
+          note.text({{ _('Queued. It runs after any new downloads.') | tojson }});
+          $('#rename-open, #delete-open').prop('disabled', true);
+          {% if not delete_refusal %}
+          $('#file-refusal').text({{ busy_refusal | tojson }}).removeClass('is-hidden');
+          {% endif %}
+        } else {
+          $('.si-lang-btn, #regenerate, #repair, #edit-words').prop('disabled', false);
+          {# MSG: Song Info note after a language change for a song with no Genius pick or custom lyrics to retime from. #}
+          note.text({{ _('This song has no Genius pick or custom lyrics to retime. Pick its lyrics on the Processing page.') | tojson }} + ' ');
+          note.append($('<a class="no-spa"></a>').attr('href', {{ url_for('processing.processing') | tojson }}).text({{ _('Processing') | tojson }}));
+        }
+      }).fail(function (xhr) {
+        var message = '';
+        try { message = JSON.parse(xhr.responseText).error; } catch (err) {}
+        showNotification(message || {{ _('Could not set the language.') | tojson }}, 'is-danger');
+        $('.si-lang-btn, #regenerate, #repair, #edit-words').prop('disabled', false);
+      });
     });
 
     $('#regenerate').on('click', function () {
@@ -183,6 +217,16 @@
     {% endif %}
     {% if lrclib_row %}
     <div class="si-row"><span class="si-key">LRCLIB</span><span class="si-val">{{ lrclib_pick }}{% if lrclib_check %}<br><span class="si-muted">{{ lrclib_check }}</span>{% endif %}</span></div>
+    {% endif %}
+    {% if language or status.chinese_lyrics %}
+    <div class="si-row">
+      {# MSG: Song Info row: the Chinese language (Mandarin or Cantonese) the song's lyrics are timed in. #}
+      <span class="si-key">{% trans %}Language{% endtrans %}</span>
+      <span class="si-val si-lang" role="group">
+        <button type="button" class="button is-small si-lang-btn{% if language == 'zh' %} is-primary{% endif %}" data-language="zh"{% if busy %} disabled{% endif %}>{% trans %}Mandarin{% endtrans %}</button>
+        <button type="button" class="button is-small si-lang-btn{% if language == 'yue' %} is-primary{% endif %}" data-language="yue"{% if busy %} disabled{% endif %}>{% trans %}Cantonese{% endtrans %}</button>
+      </span>
+    </div>
     {% endif %}
     {% if status.lrclib_state != 'n/a' %}
     <div class="si-row">

@@ -41,6 +41,7 @@ from pikaraoke.lib.library_links import (
     read_playlist,
 )
 from pikaraoke.lib.library_regen import (
+    CUSTOM_ORIGIN,
     LRC_AUTO_ORIGIN,
     SHEETS,
     VIDEO_EXTS,
@@ -559,6 +560,38 @@ class LibraryTools:
         if job is None:
             raise RegenError("Pick lyrics with Repair lyrics first.")
         self._queue(job, reset=False, label="Regenerate")
+
+    def set_language(self, song_path: str, language: object) -> bool:
+        """Set a song's Chinese language and retime it; True when a regen was queued.
+
+        The regen replays the song's recorded Genius pick or custom text sheet. A song with
+        neither (a caption, LRCLIB or movie-subtitle song, or an unprocessed one) can't be
+        retimed from what it has: it is listed with reason ``chinese`` for the pick page
+        instead, and False comes back. Raises :class:`RegenError`, with a message for the
+        admin, when the language is not one, or the song is busy or already has it.
+        """
+        if language not in LANGUAGES:
+            raise RegenError("Pick Mandarin or Cantonese.")
+        if not self.is_video(song_path):
+            raise RegenError("Lyrics tools work on video songs only.")
+        if self.is_busy(song_path):
+            raise RegenError(BUSY_MESSAGE)
+        previous = self._song_manager.get_language(song_path)
+        if previous == language:
+            raise RegenError("That is already this song's language.")
+        job = self._regen_job(song_path)
+        origin = job.plan.seed.get("lyrics_origin") if job is not None else None
+        self._song_manager.set_language(song_path, language)
+        if origin not in ("genius", CUSTOM_ORIGIN):
+            self._list_for_pick(song_path, "chinese", "library")
+            return False
+        try:
+            self._queue(job, reset=False, label="Regenerate")
+        except RegenError:
+            self._song_manager.set_language(song_path, previous)
+            raise
+        self._forget_needs_pick(song_path)  # the regen is its pick
+        return True
 
     def genius_song(self, genius_id: int) -> GeniusSong:
         """A Genius song's lyrics and canonical title and artist, from the last few fetched.

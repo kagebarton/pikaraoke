@@ -971,6 +971,86 @@ class TestSongInfoHistory:
         assert "No earlier versions yet." in history
 
 
+CHINESE_LINES = ["故事的小黃花", "從出生那年就飄著", "童年的盪鞦韆"]
+
+
+def chinese_genius_bundle() -> dict:
+    bundle = poor_genius_bundle()
+    bundle["lyrics"] = {**bundle["lyrics"], "lines": CHINESE_LINES}
+    return bundle
+
+
+class TestLanguageSetting:
+    def test_the_page_offers_the_setting_for_a_song_with_chinese_lyrics(self, env):
+        html = text(env.page(env.add_song("A---aaaaaaaaaaa.mp4", chinese_genius_bundle())))
+
+        assert 'data-language="zh"' in html and 'data-language="yue"' in html
+        assert 'is-primary" data-language' not in html  # nothing chosen yet
+
+    def test_the_current_language_is_marked(self, env):
+        song = env.add_song("A---aaaaaaaaaaa.mp4", chinese_genius_bundle())
+        env.k.song_manager.get_language.return_value = "yue"
+
+        html = text(env.page(song))
+
+        assert 'is-primary" data-language="yue"' in html
+        assert 'is-primary" data-language="zh"' not in html
+
+    def test_a_song_with_english_lyrics_and_no_language_has_no_setting(self, env):
+        html = text(env.page(env.add_song("A---aaaaaaaaaaa.mp4", poor_genius_bundle())))
+
+        assert 'data-language="' not in html
+
+    def test_a_language_with_english_lyrics_still_shows_it(self, env):
+        song = env.add_song("A---aaaaaaaaaaa.mp4", poor_genius_bundle())
+        env.k.song_manager.get_language.return_value = "zh"
+
+        assert 'is-primary" data-language="zh"' in text(env.page(song))
+
+    def post(self, env, song, language):
+        return env.client.post("/song_info/language", json={"song": song, "language": language})
+
+    def test_a_guest_cannot(self, env):
+        song = env.add_song("A---aaaaaaaaaaa.mp4", chinese_genius_bundle())
+        env.admin = False
+
+        assert self.post(env, song, "zh").status_code == 403
+        env.k.song_manager.set_language.assert_not_called()
+
+    def test_a_genius_song_is_retimed_with_the_new_language(self, env):
+        song = env.add_song("A---aaaaaaaaaaa.mp4", chinese_genius_bundle())
+
+        response = self.post(env, song, "yue")
+
+        assert response.get_json() == {"success": True, "queued": True}
+        env.k.song_manager.set_language.assert_called_once_with(song, "yue")
+        [job] = [c.args[0] for c in env.processing.enqueue_regen.call_args_list]
+        assert (job.label, job.reset) == ("Regenerate", False)
+
+    def test_a_song_with_no_pick_to_retime_from_is_listed_instead(self, env):
+        song = env.add_song("A---aaaaaaaaaaa.mp4")
+
+        response = self.post(env, song, "zh")
+
+        assert response.get_json() == {"success": True, "queued": False}
+        env.processing.enqueue_regen.assert_not_called()
+        assert env.k.library_tools.pick_reason(song) == "chinese"
+
+    @pytest.mark.parametrize("language", [None, "ja", 5, ["zh"]])
+    def test_an_unknown_language_is_refused(self, env, language):
+        song = env.add_song("A---aaaaaaaaaaa.mp4", chinese_genius_bundle())
+
+        response = self.post(env, song, language)
+
+        assert response.status_code == 400
+        env.k.song_manager.set_language.assert_not_called()
+
+    def test_a_path_outside_the_library_is_refused(self, env):
+        env.add_song("A---aaaaaaaaaaa.mp4", chinese_genius_bundle())
+
+        assert self.post(env, str(env.folder / "elsewhere.mp4"), "zh").status_code == 400
+
+
 class TestRegenerateRoute:
     def test_a_guest_cannot(self, env):
         song = env.add_song("A---aaaaaaaaaaa.mp4", poor_genius_bundle())
