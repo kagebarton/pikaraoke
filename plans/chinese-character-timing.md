@@ -38,7 +38,8 @@ GATE Z2 and ZL were read the same day: Z2 works for both languages (H and Hal ea
 8 of 8), so H is the Mandarin pick and Hal the Cantonese pick; ZL misses all eight Cantonese
 songs (whisper never guesses `yue`), already answered by rulings 11 and 12. Phase 3 was written
 the same day (the picks, their cost, where they failed, what a build would need) and GATE L
-closed with it (see Results log). Ken rules whether to plan a build.
+closed with it (see Results log). Ken rules whether to plan a build,
+after Phase 4 (lyric sourcing, GATE ZS), added the same day; rulings 13-15 came first.
 
 ## Why now, and what this replaces
 
@@ -229,6 +230,7 @@ arm behaves on a mismatched sheet is a later question, not this one.
 | 2 | corpus: H and Hal, language guess, GATE Z2 + GATE ZL | Sonnet | Opus + Ken eyeball |
 | 2b | routing: both models on all 16 songs, which fits the sheet better (GATE ZR) | Sonnet | Opus |
 | 3 | write-up: per-language pick, cost, what a build needs | Opus | Ken rules |
+| 4 | lyric sourcing: what text the app's own path would align, against the singable sheets (GATE ZS) | Sonnet | Opus |
 
 ### Phase 0 — corpus, sheets, models
 
@@ -419,6 +421,96 @@ model sits next to whisper on a 6 GB card (from GATE Z1b), the sheet
 problems Phase 0b worked around, the caption-translation and Genius-query
 issues, and how a per-character track meets the existing `.ass` writer.
 Ken rules whether to plan a build.
+
+### Phase 4 — lyric sourcing (GATE ZS)
+
+Added 2026-12-09 at Ken's request, after Phase 3. Every song so far aligned a sheet chosen outside
+the app (the friend's, or the Phase 0b pick). The aligner times whatever text it is given, so a
+missing line crawls (#5) and an extra one pulls the timing. Before a build plan is written, this
+phase measures what text the app's own lyric path would hand a Chinese alignment step, and whether
+the Phase 0b rule, limited to sources the app already fetches, gets the singable sheet instead.
+Amends "Out of scope" (lyric sourcing quality) for this phase only. No GPU, no `pikaraoke/` change.
+
+**Songs and reference.** All sixteen. The reference is `zh_probe/sheets/<video id>.txt`: the four
+pilot sheets confirmed, the twelve guessed (`GUESSED.txt`, ruling 10). Ken called every one
+singable, so "matches the reference" here means "matches a sheet Ken sang to", not "is the true
+lyric". For the twelve the reference *is* the Phase 0b pick, so arm D below is only an independent
+test on the pilot four; on the twelve it checks that the limit to app sources loses nothing.
+
+**What the app does today** (`dev` at `80c59789`, read for this design). The download dialog runs
+`genius_query.find_song` on the YouTube title and channel (`routes/search.py`, `max_calls` =
+`SEARCH_PAGE_CALLS` when a channel is given), lists up to `HITS_LISTED` (8) hits and preselects
+the first when it is confident. A Genius choice makes `LyricsFetchStage` fetch `song.text`; the
+align stage reads it through `genius_lyrics.parse_lyric_lines`. With no choice, the stage takes
+`subtitles/<stem>.en.srt` or `<stem>.srt` if present (branch c). LRCLIB enters through
+`lrc_auto_timing.check`: query `lrclib.query_text(genius title, artist)`, records searched with
+`lrclib.search_query`, picked by fitting them to whisper's heard words, which needs English-style
+spaced words; that fit is not run here (recorded as not run, with the reason).
+
+**Arms** (per song, each text saved raw under `zh_probe/phase4/<video id>/`):
+
+- **A. Genius, as the dialog.** Title and channel from `yt-dlp --dump-single-json --skip-download`
+  (saved as `meta.json`). `find_song(GeniusClient.search, title, channel=channel,
+  max_calls=SEARCH_PAGE_CALLS)`; record the queries asked, the hits in order (id, title, artist)
+  and the preselect. Fetch every listed hit with `GeniusClient.fetch_song`. **A-pre** is the
+  preselected hit's text (none if no preselect); **A-best** is the listed hit that scores best
+  against the reference, with its rank.
+- **B. YouTube caption, as branch c.** The file `LyricsFetchStage._find_srt` would return for the
+  library song, if any; its cue text, and its Han share (Han characters over Han plus Latin
+  letters, as Phase 2b).
+- **C. LRCLIB, as the auto check would search.** `lrclib.search_query(lrclib.query_text(...))`
+  with A-best's title and artist (and A-pre's, if different); every record's plain lyrics. Same
+  retry on an empty answer as Phase 0b (5 attempts, 2-10 s apart; log each 503).
+- **D. The Phase 0b rule on app sources.** Among the A and C texts, the one with the best Han f1
+  against the saved whisper transcript `zh_probe/phase0/transcripts/<video id>.json`
+  (`phase0b_score.transcript_chars`, `simplified`, `lcs_pairs`, unchanged), after the Phase 0b
+  cleaning (`phase0b_worksheet.clean_lyrics`, unchanged).
+
+**Measures** (each text against the reference; raw, no verdicts):
+
+1. Han f1, recall, precision (`phase0b_score.simplified` and `lcs_pairs`, as Phase 2b).
+2. **Line match.** Both texts to lines as the align stage would read them (`parse_lyric_lines` on
+   the arm's text; the reference through `sheet.parse_sheet`'s line split), each line normalised
+   to its Han characters folded Simplified plus lower-cased Latin letters, empty lines dropped.
+   Lines paired in order with `difflib.SequenceMatcher` over the two line lists, a pair counting as
+   the same line when the lines' own `SequenceMatcher` ratio is at least 0.8. Recorded: reference
+   lines with no counterpart (**missing**), arm lines with no counterpart (**extra**), and each of
+   them listed with its text.
+3. **Non-lyric lines:** the extra lines that have no Han character, or that
+   `phase0b_worksheet.clean_lyrics` would drop, listed by kind.
+4. For B, the Han share; for A, the preselect's rank and whether any listed hit is the song at all
+   (A-best's Han f1).
+
+**Outputs** under `zh_probe/phase4/`: per song `meta.json`, the raw texts, `<video id>.json` (every
+number above, per arm and text), and `summary.txt`, one row per song: A-pre f1 / missing / extra,
+A-best rank / f1 / missing / extra, B present / Han share / f1, C record count and best f1, D's
+source file / f1 / missing / extra. Code in `scripts/zh_probe/phase4_lyrics.py`.
+
+**Where it runs.** The VM, CPU, network on: conda `pik` Python with `-P`, app modules imported from
+the `dev` checkout on `PYTHONPATH` (as `snap_listen.py` does; this branch's `pikaraoke/` is older),
+`opencc-python-reimplemented` from a scratch `pip install --target`, `ZH_PROBE_LIBRARY` set to the
+RDP-redirected library, Genius token from `~/.pikaraoke/config.ini`. It imports fetch and parse
+code only (`genius`, `genius_query`, `genius_lyrics`, `lrclib`, the stage's `_find_srt`), never
+alignment. Nothing written outside `zh_probe/phase4/`.
+
+**GATE ZS (pre-registered as failure conditions; Ken may adjust the numbers before the run, not
+after).** A song **fails** on a text if that text has one or more missing or extra lines.
+
+- **ZS-1, today's path.** The app's text for a song is A-pre, or B when there is no preselect.
+  Today's path is **not enough** if it fails on more than 2 of the 16 songs. Then the build needs
+  its own sheet step.
+- **ZS-2, the Phase 0b rule on app sources.** D is **not enough** if it fails on more than 2 of
+  the 16 songs. If ZS-1 says not enough and ZS-2 does not, the build's sheet step is D (a whisper
+  transcript in the picked language, then the best match among Genius and LRCLIB). If both say not
+  enough, lyric sourcing is its own project and Phase 3's build list grows by it.
+- **ZS-3, recorded, not gated.** Every song where B is present with a Han share under 0.5 (a
+  translated caption the stage would take on its own), and every song where no listed Genius hit
+  reaches Han f1 0.8 (Genius cannot find it).
+
+Opus reads the gate, listing each failing song with its missing and extra lines. Line counts are
+the gate because a missing line is what made #5 *few bad*; a wrong character inside a line was
+never called out by Ken. Whether a song that fails here would still be singable is his ear, not
+this gate.
 
 ## Out of scope
 
