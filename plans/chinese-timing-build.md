@@ -1,0 +1,622 @@
+Model: Claude Sonnet 5.5 (executor, every phase); Claude Opus 5.5 reads GATE F and GATE K. Plan
+written by Claude Opus 5.5, 2026-12-09.
+
+# Chinese character timing — build (Mandarin + Cantonese)
+
+**Goal.** Mandarin and Cantonese songs get per-character karaoke timing in the app, as the probe
+measured it: the Mandarin character-CTC model (H) and the Cantonese one (Hal) at half precision,
+on the language the user picks, drawn by the app's own `.ass` writer. Success is Ken's listen on
+the sixteen probe songs as the build times them (ruling 25).
+
+**Status: DRAFT 2026-12-09.** Written; awaiting Ken's review before Phase 1.
+
+**Branch** `chinese_build`, off `dev` at `631fb24e`, worktree `.claude/worktrees/chinese_build`.
+**Probe record:** `plans/chinese-character-timing.md` on `chinese_karaoke` at `40abf9f8` (pushed to
+`gh-ssh`): rulings 1-25 at its top; the Results log entries "Phase 3 write-up", "Rulings 11 and 12",
+"GATE ZS read" and "The build ruled" are this plan's inputs. Read it with
+`git show chinese_karaoke:plans/chinese-character-timing.md` (on the production box:
+`git show gh-ssh/chinese_karaoke:...`). Probe code to read, never import:
+`scripts/zh_probe/arms.py` (models, windowed emission, `forced_align`, token lookup, untimed fill),
+`track.py` (the writer rules Ken heard), `sheet.py` (units), `phase1b_half.py` (device readings).
+
+## Rulings this build rests on
+
+Numbering is the probe plan's. Short form; the probe plan has the full text and the why.
+
+- **2, 12.** The lyrics show as the source gives them: no pinyin, no Traditional/Simplified
+  conversion on screen.
+- **11, 14.** The user picks Mandarin or Cantonese (two choices, no "Other"): required in the
+  download dialog and the YouTube playlist add; songs the trigger misses wait for a pick; the
+  song's edit page has the setting and retimes. Design: probe Results log, "Rulings 11 and 12".
+- **13.** fp16. While a Chinese song aligns, the whisper worker is stopped, then started again.
+- **15.** The app's `.ass` writer, fed the probe's timing: each character ends where the next one
+  starts, a line's last character gets 0.2 s; Chinese-only writer changes: no added spaces, a long
+  line shrunk to one row. The app's 0.8 s lead-in. (The font needs no work: playback draws Lato and
+  libass falls back to Noto Sans CJK; "The build ruled" entry.)
+- **16, 17.** The source's own line breaks. The lyric source is the Genius pick; when the Chinese
+  trigger fires the dialog skips the YouTube caption shortcut and requires a Genius pick; a song
+  with a language set never falls back to a `.srt`. No NetEase, LRCLIB or transcript matching.
+- **19.** OpenCC (`opencc-python-reimplemented`) for the aligner's token lookup only.
+- **20.** `transformers` accepted. Each model downloads as its weights files only, pinned to a
+  revision, when its language is first picked, never while a song is processing.
+- **21.** Phase 1 is one device-wide fit reading on the Linux production box (RTX 2060 6 GB), run by
+  Ken's Claude session there.
+- **22.** No end snap in the first build; held endings are tried later, by Ken's ear.
+- **23.** Existing Chinese songs take the same backstop: Chinese lyrics and no language set put a
+  song on the list waiting for a pick; the edit page's language setting reprocesses.
+- **24.** The kana veto reads the YouTube title only.
+- **25.** A long sweep inside a line gets a warning; every whisper caller is listed and skips
+  Chinese songs; the Chinese align step waits for whisper to be idle and back-to-back Chinese songs
+  share one stop and restart; the English-caption hole goes into `plans/open-issues.md` at landing;
+  success is Ken's listen on the sixteen.
+
+## Ken's rulings (2026-12-09, at the plan)
+
+26. **Chinese lines drop the writer's 10 cs floor.** Each character's `\kf` comes from rounded
+    absolute times, as the probe's writer drew it; English lines keep the floor. Why: fed
+    end = next start, `generate_ass`'s floor still bites 69 of 5525 characters on the sixteen probe
+    tracks, worst line 0.42 s late (#1), 0.22 s (#2), 0.16 s (#3) (Results log, plan entry).
+27. **Kana in the lyrics wins.** A song whose lyric text is Japanese (test below) is timed the
+    normal way whatever language was picked. The pick itself stays as ruled and is still asked.
+    Why: rulings 14 and 24 together give a Japanese song with an all-kanji YouTube title (紅蓮華,
+    千本桜, 残響散歌) a required Mandarin/Cantonese pick with no way out; this makes a needless pick
+    harmless. The same test (below, "Chinese text") also sends mostly-English lyrics the normal way
+    under a picked language, which follows from it; flagged for Ken's review.
+
+## Ground rules
+
+- **Branch and landing** per CLAUDE.md: commits grouped by feature, tests with their code; land by
+  copying the code commits onto `dev` in order, plan edits stripped.
+- **No probe imports.** Nothing under `pikaraoke/` or `scripts/zh_build/` imports
+  `scripts/zh_probe/`. Reimplement from reading it; cite the probe file in the docstring.
+- **Environment.** VM: conda `pik` (`/home/ken/miniconda3/envs/pik/bin/python`), no GPU, no `uv`.
+  Tests: `/home/ken/miniconda3/envs/pik/bin/python -m pytest`; pre-commit on changed files only.
+  The sixteen probe songs and `zh_probe/` outputs are in the Windows library, on the VM at
+  `/home/ken/shared-drives/D:/Shared/pikaraoke-songs` only while an RDP session is connected.
+  Production box: conda `pik`, library `/home/ken/pikaraoke-songs`, RTX 2060 6 GB.
+- **One GPU inference at a time** (`concurrent-gpu-inference-rejected`). Phase 1's back-to-back
+  check holds a model *resident* beside a separation; it never runs two inferences at once.
+- **Executor and judge.** Gate phases save artifacts and paste raw tables with paths, no verdicts;
+  Opus reads the gate against the rule written here; Ken's ear rules on timing.
+- **Production profile, for every `/code-review` prompt:** one admin (Ken); songs on a local disk on
+  the Linux box, in one library folder that is not a drive root.
+- **Stop after each phase's relay** for a `/compact` or `/clear` (CLAUDE.md "Checkpoints").
+
+## What the code has today (`dev` at `631fb24e`)
+
+Facts the design rests on, checked while writing this plan.
+
+- **Workers.** `StemWorker` and `WhisperWorker` (`pipeline/workers/`) are spawned subprocesses whose
+  models load at start and stay loaded; a model leaves the card only when its process exits.
+  `ProcessingManager` (`lib/processing_manager.py`) owns both, starts them on its loop thread, and
+  after every job (`_run_job`'s `finally`) restarts whichever is not alive.
+- **One loop runs every job.** `ProcessingManager._run_loop` takes the download lane first and the
+  regen lane only when it is empty; a job's stages run on the orchestrator's thread while the loop
+  waits for it. So no two jobs use the GPU at once, and a Chinese align step inside a job already
+  runs only when whisper is idle (ruling 25's wait holds by construction).
+- **Whisper callers (ruling 25's list).** Only `LyricAlignStage` (`pipeline/stages/lyric_align.py`)
+  calls the worker: `transcribe_refine` (transcription mode), `transcribe_words` (the de-reverb gate
+  and its retry), `align_refine` (the joint route, the windowed re-align, the cue route's slice
+  align). The stage is built in three places: `ProcessingManager.start` (download lane),
+  `library_regen.build_stages` (regen lane), and the CLI tools `scripts/regen_alignment_bundles.py`
+  and `scripts/backfill_artifacts.py` (each with its own workers).
+- **Lyric source.** `LyricsFetchStage` (`pipeline/stages/lyrics_fetch.py`): a Genius choice →
+  that text; `raw` → transcribe; `srt` choice → the caption; no choice → the caption if one exists,
+  else transcribe. The choice is a file per video id (`lib/genius.py` `write_choice`), written by
+  `/lyrics_select` (`routes/search.py`) and `LibraryTools.pick_lyrics`, deleted once read.
+- **Waiting for a pick.** A download with no usable lyric source is listed
+  (`LibraryTools._check_download`, reasons `no_caption` and `sparse_caption`; page `pick_pass.html`
+  at `/library/needs_pick`); the pick writes the choice file and enqueues the song. A `ready` song
+  cannot go back through `enqueue` (`_process_song` returns early), only through the regen lane.
+- **Database.** `songs` table (`lib/karaoke_database.py`); new columns go in `_add_missing_columns`.
+- **Writer.** `generate_ass` (`lyric_align.py`): per word `\kf` = `max(10, round(span in cs))`, the
+  cursor advanced from the real word ends, a space between words, lead-in 0.8 s, lead-out 0.2 s,
+  style Arial 60. At playback mpv overrides the style to Lato Bold 66
+  (`lib/mpv_controller.py` `KARAOKE_STYLE_OVERRIDES`) with `sub-ass-override=scale`, which keeps
+  inline tags. Lato has no Han glyphs; libass falls back to Noto Sans CJK, which
+  `lib/tv/text_fit.py` measures (`WIDE_EM`, `text_width`). Installed on the VM; on the production
+  box unchecked until Phase 1.
+- **Onset snap.** `lib/onset_snap.py`: `snap_line_onsets`, `snap_line_ends`, `snap_line_edges`.
+  Ken heard the shipped onset snap on the probe's tracks as better on all eight moved lines (probe
+  Results log, "Onset snap listening: Ken's calls").
+- **Packages on the VM's `pik`:** huggingface_hub 1.12.0, safetensors 0.7.0, tokenizers 0.23.1,
+  torch and torchaudio 2.11.0, numpy 2.4.4; no transformers, no OpenCC. Latest on PyPI today:
+  transformers 5.27.0 (the probe's VM smoke test used it), opencc-python-reimplemented 0.1.7.
+
+## The models (ruling 20)
+
+Checked against the Hugging Face API 2026-12-09; both repositories were last changed before the
+probe ran, so these revisions are the ones the probe used.
+
+| lang | user sees | repo | revision | weights | frame | folder under `models/` |
+|---|---|---|---|---|---|---|
+| `zh` | Mandarin | `jonatasgrosman/wav2vec2-large-xlsr-53-chinese-zh-cn` | `99ccb2737be22b8bb50dcfcc39ad4d567fb90cfd` | `pytorch_model.bin` 1276.3 MB | 0.02 s | `zh-align/mandarin` |
+| `yue` | Cantonese | `alvanlii/wav2vec2-BERT-cantonese` | `5644c5d64120b3110af5b4f761d3ffa5c02dd1f0` | `model.safetensors` 2433.9 MB | 0.04 s | `zh-align/cantonese` |
+
+Files fetched per model: `config.json`, `preprocessor_config.json`, `special_tokens_map.json`,
+`vocab.json` and the weights file; nothing else (the repos also hold a Flax copy, and Hal's an
+optimizer state, 2.1 GB). Both apache-2.0. Downloaded with `huggingface_hub.hf_hub_download(repo,
+file, revision=..., local_dir=...)`. Loaded the probe's way: `AutoModelForCTC.from_pretrained` on
+the CPU, cast to fp16, then moved to the card, so fp32 weights never reach it; logits cast back to
+fp32 before `log_softmax`. Risk to watch: transformers 5 loads a `.bin` only on torch 2.6 or later;
+the VM has 2.11, the production box's torch is recorded in Phase 1.
+
+## Design
+
+### Chinese text and the trigger
+
+New `pikaraoke/lib/chinese_text.py`, pure:
+
+- Han: the probe's range `[㐀-䶿一-鿿豈-﫿\U00020000-\U0002fa1f]`. Kana: U+3040-30FF, U+31F0-31FF,
+  U+FF66-FF9F.
+- `title_triggers(title, channel, genius_title=None, genius_artist=None) -> bool`: Han in any of
+  them, and no kana in the YouTube title (rulings 11, 24).
+- `is_chinese_text(text) -> bool` for lyrics: count units as the probe's sheet splits a line (a
+  Han character or a Latin word), plus each kana character as one unit; Chinese when Han units
+  are at least half of all units and kana are under 10% of the Han and kana characters. Japanese
+  lyrics run far above 10% kana; a stray の in a Chinese lyric is far below. Used by the backstop,
+  the align stage (ruling 27) and the CLI tools.
+- The pages never compute the trigger themselves: the server returns a `chinese` flag with the
+  data they already fetch (one source of truth).
+
+### Language data
+
+- `songs.language TEXT`, NULL when not set, else `zh` or `yue`. `SongManager.get_language`,
+  `set_language`.
+- Before a song exists: the dialog's language rides its choice file (`/lyrics_select` gains
+  `language`); a playlist add holds it per video id beside `_playlist_ids` (in memory, as that set
+  is). `LibraryTools.on_song_downloaded` copies it into the row before it decides anything else.
+  The choice file is deleted by the fetch stage later; the row keeps the language.
+- Every pipeline run gets the song's language in `ctx.artifacts["language"]`, passed in by
+  `ProcessingManager` for both lanes (`run_one_async` gains the argument). The CLI tools pass None.
+
+### The backstop and the pick (rulings 11, 17, 23, 27)
+
+- One new needs-pick reason, `chinese`: "Chinese song: pick its language and lyrics".
+- **Fetch stage** (download lane, before any audio work): a song with a language set and no Genius
+  text (no choice, a `raw` or `srt` choice, a failed Genius fetch) raises `ChinesePickNeeded`; a
+  Genius text that `is_chinese_text` with no language set raises it too.
+- **Align stage** (every lane, the last guard): alignment mode with Chinese lyric lines and no
+  language raises `ChinesePickNeeded`; language set with no lyrics raises it. Language set and
+  lyrics not Chinese text: the normal route, with a log line (ruling 27).
+- `ProcessingManager` turns `ChinesePickNeeded` into a listing, not a failure: an event that
+  `LibraryTools` handles by adding the song with reason `chinese` (as it already listens to
+  `processing_complete`); `pipeline_state` is left alone.
+- **Existing songs** (ruling 23): once per app start, on `LibraryTools`' background thread, every
+  processed song whose bundle's lyric lines are Chinese text and whose language is unset is listed
+  with reason `chinese`; nothing is queued. `SongStatus` (`lib/library_status.py`) gains the flag,
+  read from the bundle it already loads.
+- **The pick page** for a `chinese` entry, and for any listed song whose title, channel or chosen
+  Genius hit triggers: a required Mandarin/Cantonese choice (the current language preset when one
+  is set) and a Genius pick; no transcribe, no caption. Saving sets the language, writes the Genius
+  choice, starts the model download, and queues the song: a fresh download through `enqueue`, a
+  processed song as a regen job with that Genius pick.
+- **`_pick_reason`** for a song with a language set and no Genius choice: reason `chinese`, even
+  when its caption passes the gate (ruling 17). This also answers the probe's open check of the
+  playlist path: a playlist song has no choice file, so it always comes to the pick page.
+- The fetch stage raises before it deletes the choice file, so a Genius pick already made stays
+  and the pick page offers it preselected.
+
+### The model files (ruling 20)
+
+New `pikaraoke/lib/chinese_models.py`: the table above as the one source of truth;
+`is_ready(lang)` (every file present at its size); `request_download(lang)` (a background thread,
+one download at a time, idempotent, logs, keeps `downloading`/`failed` state with the message).
+Called where a language is picked: `/lyrics_select`, the playlist add, the pick page, the song
+page. Never from the pipeline. A Chinese job whose model is not ready: if a download is running,
+the job waits for it before its first stage (the Processing row says so; the queue behind it waits
+too, once per language per machine); if none is running or it failed, the song is listed with
+reason `chinese`, and the pick starts the download again.
+
+### The CTC align worker
+
+New `pikaraoke/pipeline/workers/ctc_align_worker.py`, `CtcAlignWorker`, shaped like
+`WhisperWorker`: a spawned subprocess, IPC pipes, the PTY path, a ready handshake with a load
+timeout, `start(language)`, `stop()` (sentinel, then kill), `kill()`, `is_alive()`, `language`.
+
+- `start(language)` loads that language's model at fp16 on CUDA (fp32 on CPU, where fp16 is slow
+  or unsupported), with `PYTORCH_CUDA_ALLOC_CONF` set as the other workers set it.
+- `align(vocal_path, units, cancel_event) -> list[tuple[float, float] | None]`: the stem decoded to
+  16 kHz mono; emission in 30 s windows with 2 s of context each side, context frames dropped
+  (`arms.chunked_emission`); cancel checked between windows; `torchaudio.functional.forced_align`
+  and `merge_tokens` on the CPU emission; per unit its first and end frame in seconds, None for a
+  unit with no token. Token lookup per character: as written, upper, lower, OpenCC `t2s`, `s2t`
+  (`arms.HfArm.char_id`, ruling 19); a Latin word looks up each letter; any letter or character
+  with no token makes the unit None. `transformers` and OpenCC are imported in the subprocess only.
+- Out of memory in the subprocess comes back as an error with that text; the job fails with it.
+
+### GPU room (rulings 13, 25)
+
+New `pikaraoke/pipeline/gpu_room.py`, `GpuRoom`, owned by `ProcessingManager`, the only code that
+starts or stops the whisper and CTC workers after startup. Invariants:
+
+1. Whisper and a CTC model are never loaded together. The stem worker is never touched.
+2. `for_chinese(lang)` stops whisper if it is up, stops a CTC worker of the other language, starts
+   one of this language if none is up, and returns it.
+3. `for_whisper()` stops the CTC worker if it is up and starts whisper if it is down.
+4. The align stage calls `for_chinese` in its Chinese branch and `for_whisper` before its first
+   whisper call; so a job finds what it needs whichever lane it came from.
+5. When the loop goes idle, `for_whisper()`: the idle app is in today's state.
+6. Back-to-back Chinese songs: whisper stays stopped between them and a same-language CTC model
+   stays loaded through the next song's stem separation, **if GATE F-2 passes**; if it fails, the
+   Chinese branch releases the CTC worker after its align (the whisper stop is still shared).
+7. After every job, `GpuRoom.recover()` (from `_run_job`'s `finally`) restarts whisper only when no
+   CTC worker holds the card (a deliberate stop is not a crash); the stem worker's restart stays
+   as today.
+
+Calls come from the loop thread or the job thread the loop is waiting on, never both at once; a
+lock in `GpuRoom` makes that safe to rely on. Without a `GpuRoom` (the CLI tools, which skip
+Chinese songs) the normal route runs as today.
+
+### The Chinese branch of the align stage
+
+New `pikaraoke/lib/chinese_timing.py`, pure (no torch):
+
+- `split_units(line)`: a Han character or a Latin word per unit, with the untimed text before it
+  (`pre`) and after the line's last unit (`tail`); the line rebuilt from them equals the display
+  text (`sheet.parse_sheet`).
+- `fill_untimed(spans)`: units with no timing placed evenly between timed neighbours, 0.25 s each
+  at a song edge (`arms.fill_untimed`, `place_between`).
+- `line_objects(lines, units, spans)`: words are units, each word's text `pre + text` (plus `tail`
+  on the last), each word's end the next unit's start, the last word's end
+  `max(own end, start + 0.2 s)` (ruling 15); starts kept non-decreasing across the song
+  (`track.write_ass`); the shape the writer, the snap and the SRT writer expect (read a joint-route
+  line object for it); a line marker the writer reads (`cjk: True`).
+- `long_sweeps(line_objects, threshold_s=5.0)`: (line, unit, gap) where one character's sweep
+  inside a line exceeds 5 s. On the sixteen probe tracks, after the onset snap, that marks #5's
+  missing-line crawl (6.18 s), and #4 (12.18 s) and #15 (6.12 s), both called *as is*; no other
+  song has a sweep over 4 s (Results log, plan entry). The warning reads as a prompt to check the
+  lyrics, not a failure.
+
+In `LyricAlignStage.run`, alignment mode, language set and `is_chinese_text` over the display lines:
+the display lines (a `.txt`'s `parse_lyric_lines` text; a `.srt`'s cue text, cue times ignored);
+units; `gpu_room.for_chinese(lang).align(...)` inside `_model_call(ctx, Phase.ALIGN, ...)`;
+`fill_untimed`; `line_objects`; `snap_line_onsets` on the stem's envelope with no heard words and
+no doubted sources (as Ken heard it); then the writer. Not run for these songs: the de-reverb gate,
+LRCLIB auto timing and fill, the YouTube ASR source, the evidence veto, the end snap (ruling 22),
+`show_parens` (the display text already carries the sheet's brackets). The debug bundle is written
+by the same `_write_debug_capture`, `method_used = "ctc"`, plus a `ctc` section: language, repo,
+revision, unit count, untimed count, long sweeps, each unit's start and end. `lyric_method` is
+`<origin>+ctc`. `SongStatus` exposes the long-sweep count; the song page shows a warning line when
+it is not zero.
+
+### The writer (rulings 15, 26)
+
+`generate_ass`, for lines marked `cjk` only: no space between words (each word carries the
+sheet's own spaces and punctuation); no 10 cs floor, each `\kf` the difference of rounded absolute
+times, so the line's sum cannot drift; a line wider than the frame at the playback style shrinks to
+one row with `{\fscx<p>\fscy<p>}`, `p = floor(100 × room / width)`, the width from
+`text_fit.text_width` at the size and weight in `KARAOKE_STYLE_OVERRIDES` (read from that constant)
+and the room `1920 - MarginL - MarginR`. A scale tag, not `\fs`, so the shrink stays relative to
+whatever size playback sets. English lines unchanged.
+
+### Out of scope
+
+Lyric-fit routing (ruling 11; Ken: revisit the miss rate as the Chinese set grows); an "Other" or
+Hokkien choice (ruling 14); Traditional/Simplified display (ruling 12); NetEase/LRCLIB for Chinese
+(ruling 17); the English-caption hole (ruling 25, into open issues at landing); hiding the repair
+page's caption and LRCLIB sources for Chinese songs (an admin's explicit repair pick is aligned
+as text by the Chinese branch); the end snap until Phase 6; a per-language CJK font (Noto Sans CJK
+draws Japanese glyph forms for a few Han characters; Phase 5 notes it if Ken sees it).
+
+## Phases
+
+| Phase | What | Where | Executor | Read by |
+|---|---|---|---|---|
+| 1 | fit reading (GATE F) | 1a VM: script; 1b production box: run | Sonnet; 1b Ken's Claude session on the production box | Opus |
+| 2 | the language pick: data, backstop, pick page, song page, dialog, playlist | VM | Sonnet | Self-Review, `/code-review` |
+| 3 | model files, CTC worker, Chinese branch, GPU room | VM (CPU checks) | Sonnet | `/code-review` |
+| 4 | the writer | VM | Sonnet | Self-Review |
+| 5 | Ken's listen on the sixteen (GATE K) | production box | Sonnet prepares | Opus tabulates, Ken rules |
+| 6 | held endings | VM, Ken's ear | Sonnet | Ken |
+
+Phase 2 does not depend on GATE F and may start once 1a is pushed. Phase 3 waits for the GATE F
+read.
+
+### Phase 1 — fit reading on the production box (GATE F)
+
+**Question.** With the app's stem model resident, whisper stopped and a video playing in mpv, do H
+and Hal at fp16 load and align on the RTX 2060, and can Hal stay resident through the next song's
+stem separation? And what do the stop, load, align and restart cost there?
+
+**1a (VM, Sonnet): the script.** `scripts/zh_build/fit_reading.py`, one file. Self-contained: it
+imports the standard library, numpy, torch, transformers, huggingface_hub, python-mpv, and from the
+installed app only `pikaraoke.pipeline.workers.stem_worker.StemWorker`,
+`pikaraoke.pipeline.workers.whisper_worker.WhisperWorker`, `pikaraoke.pipeline.config.PipelineConfig`
+and `pikaraoke.lib.ffmpeg.probe_duration`, all unchanged on this branch, so the production
+checkout's own installed copy serves. Nothing from `scripts/zh_probe/` or from this branch's new
+code. It carries its own copy of the model table above.
+
+Arguments: `--library DIR` (picks the first top-level video by sorted file name, `.mp4`/`.webm`/`.mkv`, whose
+`probe_duration` is 200-300 s) or `--song FILE`; `--out DIR` (results go to a new
+`<out>/<YYYYmmdd-HHMMSS>/`); `--models-dir` (default `PipelineConfig().separator_model_dir`, the
+installed app's `models/`; fails at once if the stem or whisper checkpoint is missing there);
+`--clip-s N` (cut the audio, smoke runs only); `--no-mpv`.
+
+What it does, in order. The parent never calls into CUDA, so every reading holds the workers, the
+CTC child and mpv only. It sets `PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True` before spawning
+anything, as `ProcessingManager.start` does. Device-wide used memory comes from `nvidia-smi
+--query-gpu=memory.used,memory.total` polled on a thread through every step (`phase1b_half.py`'s
+`DeviceMonitor`), per-process memory from `nvidia-smi --query-compute-apps=pid,used_memory` at each
+reading. Each step is wrapped (`phase1b_half.py`'s `attempt`): an out-of-memory or error is
+recorded with its first line and the run goes on where it can. Every worker, the child and mpv are
+torn down in a `finally` (an `ExitStack`), so a crash leaves nothing on the card.
+
+| step | what | reading after |
+|---|---|---|
+| `download` | fetch any model file missing from `<models-dir>/zh-align/` (bytes, seconds) | |
+| `baseline` | nothing started | yes |
+| `mpv` | libmpv playing the song on loop, muted, 5 s settle | yes |
+| `stem_job` | `StemWorker` started, one separation of the song (ffmpeg to 44.1 kHz stereo s16 WAV as `FFmpegExtractStage`); seconds include the model load | yes |
+| `whisper_start` | `WhisperWorker.start()` (blocks until loaded) | yes |
+| `whisper_job` | `transcribe_words(vocal stem, refine=False)`, the de-reverb gate's call | yes: the state a Chinese song meets |
+| `whisper_stop` | `WhisperWorker.stop()`, reading 2 s later | yes |
+| `ctc_load zh` | spawned child loads H at fp16 (seconds, torch peak allocated and reserved) | yes |
+| `ctc_align zh` | child aligns the vocal stem (16 kHz mono) against a synthetic text (seconds, torch peaks, frames, non-finite count) | yes |
+| `ctc_exit zh` | child exits | yes |
+| `ctc_load yue`, `ctc_align yue` | the same for Hal | yes |
+| `stem_beside yue` | a second separation of the song while the Hal child stays loaded and idle | yes |
+| `ctc_exit yue` | child exits | yes |
+| `whisper_restart` | `WhisperWorker.start()` again | yes |
+
+The child is a `multiprocessing` spawn of a module-level function: it loads the model from the
+local folder the probe's way (above), builds a synthetic text of `round(1.6 × duration s)`
+characters cycling through the model's Han vocabulary entries in id order (the sixteen averaged
+about 1.6 characters a second; the text's fit to the audio does not change memory or the
+`forced_align` cost), aligns with 30 s windows and 2 s of context, `forced_align` on the CPU, then
+waits for the parent's word to exit.
+
+Each row: step, status (`ok`/`oom`/`error`), seconds, device used after, device peak during and
+sample count, MB per process (stem worker, whisper worker, CTC child), torch peaks (child steps),
+frames and non-finite count (align steps), message. Saved as `fit_reading.json` (rows plus the
+environment) and `fit_reading.txt` (a TSV of the rows, then the environment lines). Environment:
+GPU name, driver, total MB; Python, torch (and its CUDA), transformers, huggingface_hub versions;
+`PYTORCH_CUDA_ALLOC_CONF`; `pikaraoke.__file__` and that checkout's branch and HEAD; the models
+folder; each model's revision and on-disk size; the song, its duration and any clip; the synthetic
+text's length per model; mpv on or off; the lines of `fc-list` naming Noto Sans CJK.
+
+**Smoke on the VM (CPU).** Install transformers in the VM's `pik` (`pip install
+transformers==5.27.0`; Phase 3 needs it anyway) after checking free disk for the 3.7 GB of weights,
+which go to the VM's `models/zh-align/` and are reused by Phase 3's checks. Run
+`--song "<D: library>/<#9 明年今日 video>" --clip-s 20 --out <session scratchpad>`: every step runs
+on the CPU, device columns empty. Also load each model folder with `AutoProcessor` and
+`AutoModelForCTC` and record vocabulary size and blank id against the probe's (H and Hal as the
+probe loaded them from full snapshots). Record in the Results log that the smoke ran, with the
+commit; its numbers are not data.
+
+**Commit and push.** Commit the script (`feat(zh_build): Phase 1 fit reading script`) with this
+plan's Results log entry, then `git push gh-ssh chinese_build`.
+
+**1b (production box, Ken's Claude session there).** PiKaraoke closed, not during a party. Exact
+commands (if the production checkout is not `/home/ken/pikaraoke`, use its path in both places):
+
+```
+nvidia-smi --query-compute-apps=pid,process_name,used_memory --format=csv   # expect no python
+cd /home/ken/pikaraoke
+git fetch gh-ssh chinese_build
+git worktree add -b chinese_build .claude/worktrees/chinese_build gh-ssh/chinese_build
+/home/ken/miniconda3/envs/pik/bin/python -m venv --system-site-packages /home/ken/.local/share/pik-zh-fit
+/home/ken/.local/share/pik-zh-fit/bin/python -m pip install transformers==5.27.0
+/home/ken/.local/share/pik-zh-fit/bin/python .claude/worktrees/chinese_build/scripts/zh_build/fit_reading.py \
+    --library /home/ken/pikaraoke-songs --out /home/ken/pikaraoke-songs/zh_build/phase1
+```
+
+The venv sees `pik`'s packages, the editable `pikaraoke` install included, and keeps
+`transformers` out of the production environment until the build lands; copy pip's
+"Successfully installed ..." line into the Results log (it says what landing must add to `pik`).
+The first run also downloads 3.7 GB into `/home/ken/pikaraoke/models/zh-align/`, where the build
+will look for it. Then: paste `fit_reading.txt` into a new Results log entry (paths, raw rows, no
+verdicts), commit on `chinese_build` in that worktree
+(`docs(plans): Phase 1 fit reading on the production box`), `git push gh-ssh chinese_build`.
+
+**GATE F (pre-registered).** Total is the card's MB; headroom 256 MB, as GATE Z1b.
+
+- **F-1, fits (per language):** its `ctc_load` and `ctc_align` rows are `ok` and their device peaks
+  are at most total − 256.
+- **F-2, back-to-back:** `stem_beside yue` is `ok` with a device peak at most total − 256.
+- **F-3, whisper comes back:** `whisper_restart` is `ok` and the whisper worker's own MB there is
+  within 150 MB of its MB at `whisper_start` (its own figure, since the second separation in
+  between may change the stem worker's).
+
+Outcomes. F-1 and F-3 pass for both languages: Phase 3 builds the GPU room as designed, and F-2
+decides invariant 6. F-1 or F-3 fails: Phase 3 waits for Ken's ruling; the read says what the rows
+show, without proposing new runs. The read also prices a Chinese song from the rows (stop whisper,
+load, align; restart once per run of Chinese songs) and reports the Noto Sans CJK line.
+
+### Phase 2 — the language pick (rulings 11, 12, 14, 17, 23, 24, 27)
+
+Commits, in order. Each with tests (mocked I/O; real `EventSystem` and `PreferenceManager`); pages
+checked with the `ui-check` skill (`.claude/skills/ui-check/`; join form, port and Genius-token
+notes in memory).
+
+1. **`chinese_text.py` and `songs.language`.** The text tests (cases: the sixteen titles from the
+   probe's corpus table, #5's kana channel, 紅蓮華 and 千本桜 titles, a Chinese lyric with one の,
+   a Japanese lyric, an English lyric with one Chinese line), the column, the `SongManager` calls.
+2. **The backstop.** `ChinesePickNeeded`, the fetch-stage and align-stage guards, the
+   `ProcessingManager` event, the `chinese` reason in `LibraryTools`, `_pick_reason`'s rule, the
+   language passed into runs, existing songs listed at start (`SongStatus` flag).
+3. **The pick page.** The language choice and Genius-only pick for `chinese` entries and for any
+   listed song that triggers; a processed song's pick queues a regen job.
+4. **The song page.** A Language setting (Mandarin, Cantonese) shown when the language is set or
+   the song's lyrics are Chinese text. A change sets the language and regenerates with the
+   recorded Genius pick or custom sheet; a song with neither is listed with reason `chinese`
+   instead.
+5. **The download dialog.** `/lyrics_search` returns `chinese` for the video (title, channel) and
+   per hit (title, artist); when the video's or the selected hit's flag is set: the caption view is
+   skipped, no YouTube group in the list, a Genius pick required, the Mandarin/Cantonese choice
+   above Queue with nothing preselected, Queue off until both are made. `/lyrics_select` takes and
+   validates `language`; `on_song_downloaded` writes it to the row.
+6. **The playlist add.** `check_playlist` returns `chinese` per new video; each ticked Chinese row
+   gets the choice; All Mandarin / All Cantonese at the head of the new videos when any row
+   triggers; Add off until every ticked Chinese row has one; `add_playlist` carries it to the row.
+7. **i18n.** Regenerate the catalogs (`pikaraoke/_TRANSLATION.md`), its own commit as the repo does.
+
+The model-download calls at the pick points come in Phase 3, commit 1. Until Phase 3, a song with a
+language set and Chinese lyrics goes down today's route on this branch; nothing reaches `dev`
+before landing.
+
+**Review due** after commit 6 (multi-file; pipeline control flow): `/code-review` over Phase 2's
+range, the production profile, three finder angles: correctness (a song that skips or loops the
+pick, a language lost between pick and row), simplicity (duplicate trigger logic, the
+listing path), robustness (choice-file and row races in the download handler, stale pages).
+
+### Phase 3 — the Chinese align step and the GPU fallback (rulings 13, 19, 20, 22, 25)
+
+Starts after the GATE F read; invariant 6 per F-2.
+
+1. **Dependencies and model files.** `pyproject.toml`: `transformers>=5.27,<6`,
+   `opencc-python-reimplemented>=0.1.7`; `uv.lock` cannot be regenerated on the VM (no `uv`): note it
+   in the Results log for Ken (`uv lock` on Windows). Install OpenCC in the VM's `pik`.
+   `chinese_models.py` and its calls at the four pick points. Tests mock `hf_hub_download`.
+2. **`CtcAlignWorker`.** Tests for the pure parts (windowing, the token lookup, span conversion,
+   untimed units) with a fake model; the subprocess lifecycle with a stub load, as the whisper
+   worker's tests do.
+3. **`chinese_timing.py`.** Tests: unit split round trip on the sixteen titles' shapes (spaces,
+   brackets, Latin words, digits), fill, line objects (end = next start, last 0.2 s, monotonic),
+   long sweeps.
+4. **The Chinese branch, `GpuRoom` and the wiring.** The stage branch, the debug section,
+   `SongStatus` long sweeps and the song page warning, `GpuRoom` in `ProcessingManager` (the
+   invariants above, the model-ready wait), the idle restore, the `finally` change. Tests with fake
+   workers: whisper never up beside a CTC worker across mixed queues (zh, en, yue, yue, en, idle).
+5. **The CLI tools skip Chinese songs.** `regen_alignment_bundles.py` and `backfill_artifacts.py`
+   skip a song whose lyric text is Chinese, with a log line naming the song page.
+
+**Checks on the VM (CPU, D: library connected).** Saved under
+`<D: library>/zh_build/phase3/`, raw tables in the Results log, no verdicts.
+
+- **Same timing as the probe.** The worker on CPU (fp32) with the probe's confirmed sheets
+  (`zh_probe/sheets/<id>.txt`) on #1 (H) and #9 (Hal): each unit's start against the probe's
+  Phase 1 fp32 JSON (`zh_probe/phase1/<id>/<arm>.json`). Expected: equal to the frame; any unit
+  that is not is listed.
+- **Same snap as Ken heard.** `line_objects` built from the sixteen probe JSONs, then
+  `snap_line_onsets` as the stage runs it: the lines moved and their new starts, against the eight
+  in the probe's snap listening entry (#12 lines 0, 1, 22, 28, 33, 49; #13 line 0; #1 line 13).
+- **One song through the stage.** #9 (its vocal stem and Genius text from the library, language
+  `yue`) through `LyricAlignStage` with `GpuRoom` on CPU workers: the `.ass`, the bundle's `ctc`
+  section, the log.
+
+**Review due** after commit 5: `/code-review` over Phase 3's range, the production profile, three
+finder angles: correctness (the worker's spans against the probe's, the stage's guards), simplicity
+(one owner of worker starts and stops, no duplicated probe logic), robustness (whisper and CTC
+loaded together on any queue order, a cancel mid-align, a dead worker, the model-ready wait).
+
+### Phase 4 — the writer (rulings 15, 26)
+
+One commit: `generate_ass`'s Chinese-only rules, with tests (no spaces, no floor, the telescoping
+sum, the shrink on a long line, English lines byte-identical to before).
+
+**Checks on the VM.**
+
+- **Same sweeps as Ken heard.** For each of the sixteen probe JSONs, built into line objects and
+  written by the build's `generate_ass`: every character's `\kf` against the probe's saved `.ass`
+  (`zh_probe/phase1/<id>/H.ass` or `Hal.ass` for the pilot four, `zh_probe/phase2/<id>/...` for the
+  twelve). Only the line's lead-in `\k` and the event bounds should differ (0.8 s against 1.5 s).
+  Mismatches counted and listed.
+- **Render.** libmpv on the VM's RDP display with the playback overrides (memory: a minimized
+  1920x1080 window renders, `screenshot-to-file <path> window`): #1's longest line, a #3 line,
+  #11's longest line. Glyphs drawn (Noto Sans CJK), no added spaces, the long line on one row.
+  Screenshots under `<D: library>/zh_build/phase4/` for Ken.
+
+### Phase 5 — Ken's listen on the sixteen (GATE K)
+
+On the production box, so the listen covers fp16 on the 2060 and the production fonts (ruling 21's
+consequence). Proposed, Ken picks at the start of the phase: Ken adds the sixteen through the
+branch's own download dialog, picking the language and the Genius lyrics the probe's GATE ZS read
+lists as the Genius pick (its "The Genius pick ... against D" table), which tests Phase 2 end to
+end; the branch app runs from the `chinese_build` worktree on a scratch `HOME` database copy (the
+standing practice for branch apps). The other way: copy the sixteen from the Windows library and
+set each language on the song page.
+
+The executor prepares a listening sheet (per song: the play command or the app's queue, the
+long-sweep warnings, where the Genius text differs from the probe's sheet per the GATE ZS read:
+#1, #2 repeats not written out, #4, #5, #13, #15) and records Ken's calls on the probe's three-way
+scale (*as is* / *few bad* / *not singable*) with his notes.
+
+**GATE K.** Ken's listen is the bar (ruling 25). Opus tabulates his sixteen calls against the
+probe's (Phase 1 and Phase 2 H/Hal calls) and, for each song called worse, says whether the
+difference is the lyric text (the Genius pick against the probe's sheet) or the timing, from the
+bundles; Ken rules: land, or fix first.
+
+### Phase 6 — held endings (ruling 22)
+
+The shipped `snap_line_ends` on the sixteen Phase 5 bundles' `ctc` sections (CPU), listening files
+for the lines it moves (as the probe's snap listening: `original.ass`, `snapped.ass`, one row per
+line), Ken's call per line. If better, one commit turns the end snap on for Chinese lines. May run
+after landing, on this branch.
+
+### Landing
+
+After GATE K (and Phase 6 if Ken wants it in): copy the code commits onto `dev` in order; pip
+install the two packages into `pik` on the production box (the VM has them from Phases 1 and 3);
+Ken regenerates `uv.lock` on Windows. `plans/open-issues.md` on `dev`: the "Mandarin on the joint route breaks" bullet points to
+this build; new entries for the English-caption hole (a Chinese song the trigger misses that has a
+manual English caption is timed as English with the translation as lyrics; the probe's GATE ZS
+read), an "Other"/Hokkien choice (ruling 14), lyric-fit routing as the Chinese set grows (ruling
+11). Retire `chinese_karaoke` and later `chinese_build` as archive tags (CLAUDE.md).
+
+## Results log
+
+### 2026-12-09 — plan written (Opus 5.5)
+
+Written from the probe plan at `40abf9f8` (rulings 1-25; "Phase 3 write-up", "Rulings 11 and 12",
+"GATE ZS read", "The build ruled"), the probe code (`arms.py`, `track.py`, `sheet.py`,
+`phase1b_half.py`) and `dev` at `631fb24e` (files named under "What the code has today"). Ken
+answered two questions in chat before it was written; rulings 26 and 27 record his answers (both
+the recommended option). Two read-only measurements on the sixteen probe tracks (the pilot four
+from `zh_probe/phase1/<id>/<arm>.json`, the twelve from `zh_probe/phase2/<id>/<arm>.json`); the
+one-off scripts were in the session scratchpad, not saved.
+
+**`generate_ass`'s 10 cs floor with end = next start** (ruling 26). Per song: intervals between
+consecutive characters' starts inside a line (starts made non-decreasing as the probe's writer
+does), how many are under 0.10 s, and the worst line's drift at its last character from summing
+`max(10, round(span cs))` per character (floor and per-word rounding), then from rounding alone.
+
+| song | arm | intervals | under 0.10 s | worst line drift s, floor | worst, rounding only |
+|---|---|---|---|---|---|
+| `8NJVNkzhJM4` (#9) | Hal | 268 | 0 | 0.00 | 0.00 |
+| `DYptgVvkVLQ` (#1) | H | 427 | 17 | 0.42 | 0.00 |
+| `RPWDeLqsN0g` (#2) | H | 455 | 8 | 0.22 | 0.01 |
+| `qu_FSptjRic` (#11) | Hal | 324 | 2 | 0.06 | 0.00 |
+| `7qeShSmmsNg` (#10) | Hal | 498 | 0 | 0.00 | 0.00 |
+| `CvKvXNiXQZc` (#13) | Hal | 348 | 0 | 0.00 | 0.00 |
+| `IgvDMB5fR-8` (#5) | H | 161 | 0 | 0.00 | 0.00 |
+| `JM9rx_hN1Ko` (#7) | H | 272 | 0 | 0.00 | 0.00 |
+| `OR-0wptI_u0` (#3) | H | 556 | 38 | 0.16 | 0.00 |
+| `RIq7Tz9nYD8` (#8) | H | 498 | 0 | 0.00 | 0.00 |
+| `U_EgeFUTbW4` (#15) | Hal | 212 | 1 | 0.02 | 0.00 |
+| `UmTB6E5mU5w` (#12) | Hal | 368 | 0 | 0.00 | 0.00 |
+| `cPKfUWDmNbo` (#16) | Hal | 310 | 0 | 0.00 | 0.00 |
+| `m4nu_F_9dWU` (#6) | H | 212 | 1 | 0.08 | 0.00 |
+| `ocDo3ySyHSI` (#4) | H | 271 | 2 | 0.08 | 0.00 |
+| `tDw_ULjZWA8` (#14) | Hal | 345 | 0 | 0.00 | 0.00 |
+| total | | 5525 | 69 | | |
+
+**Longest sweeps inside a line** (the long-sweep threshold). Gap = next character's start minus
+this one's, same line, on the saved JSONs (before any snap). Top three per song as
+`gap s (line @ start s)`, and counts over 2, 3, 4 and 6 s.
+
+| song | arm | top three | >2 | >3 | >4 | >6 |
+|---|---|---|---|---|---|---|
+| `8NJVNkzhJM4` (#9) | Hal | 2.64 (1 @ 24.84), 2.56 (21 @ 177.72), 2.44 (3 @ 40.56) | 3 | 0 | 0 | 0 |
+| `DYptgVvkVLQ` (#1) | H | 2.22 (13 @ 97.84), 2.2 (26 @ 195.88), 1.34 (20 @ 153.46) | 2 | 0 | 0 | 0 |
+| `RPWDeLqsN0g` (#2) | H | 2.4 (18 @ 201.3), 1.32 (2 @ 60.54), 1.24 (9 @ 113.88) | 1 | 0 | 0 | 0 |
+| `qu_FSptjRic` (#11) | Hal | 2.96 (5 @ 44.48), 2.76 (0 @ 19.68), 2.72 (14 @ 103.92) | 5 | 0 | 0 | 0 |
+| `7qeShSmmsNg` (#10) | Hal | 1.0 (39 @ 225.88), 0.88 (39 @ 222.84), 0.88 (35 @ 201.48) | 0 | 0 | 0 | 0 |
+| `CvKvXNiXQZc` (#13) | Hal | 10.88 (0 @ 0.0), 1.04 (25 @ 129.52), 1.04 (9 @ 47.6) | 1 | 1 | 1 | 1 |
+| `IgvDMB5fR-8` (#5) | H | 6.18 (3 @ 32.74), 2.04 (3 @ 30.7), 1.46 (24 @ 190.52) | 2 | 1 | 1 | 1 |
+| `JM9rx_hN1Ko` (#7) | H | 2.58 (1 @ 24.76), 2.54 (21 @ 177.7), 2.3 (3 @ 40.56) | 3 | 0 | 0 | 0 |
+| `OR-0wptI_u0` (#3) | H | 1.64 (55 @ 168.22), 0.76 (1 @ 34.64), 0.64 (50 @ 157.34) | 0 | 0 | 0 | 0 |
+| `RIq7Tz9nYD8` (#8) | H | 0.86 (35 @ 202.26), 0.86 (27 @ 157.5), 0.8 (11 @ 76.74) | 0 | 0 | 0 | 0 |
+| `U_EgeFUTbW4` (#15) | Hal | 6.12 (20 @ 199.36), 4.0 (16 @ 170.4), 4.0 (11 @ 119.28) | 13 | 3 | 1 | 1 |
+| `UmTB6E5mU5w` (#12) | Hal | 33.64 (0 @ 0.0), 2.48 (13 @ 90.4), 2.44 (40 @ 234.28) | 7 | 1 | 1 | 1 |
+| `cPKfUWDmNbo` (#16) | Hal | 2.0 (24 @ 198.4), 1.32 (19 @ 147.56), 1.28 (17 @ 136.44) | 0 | 0 | 0 | 0 |
+| `m4nu_F_9dWU` (#6) | H | 1.06 (4 @ 54.5), 1.06 (2 @ 37.14), 1.06 (2 @ 35.78) | 0 | 0 | 0 | 0 |
+| `ocDo3ySyHSI` (#4) | H | 12.18 (27 @ 106.9), 2.22 (67 @ 244.26), 2.22 (27 @ 104.08) | 3 | 1 | 1 | 1 |
+| `tDw_ULjZWA8` (#14) | Hal | 1.68 (15 @ 137.56), 1.6 (24 @ 181.12), 1.6 (13 @ 122.96) | 0 | 0 | 0 | 0 |
+
+#12's and #13's line-0 gaps are the first character pinned to 0.00 s, which the onset snap fixes
+(probe snap entry); with those gone, the gaps over 4 s are #5's 6.18, #4's 12.18 and #15's 6.12.
+
+**Other checks.** Hugging Face API, 2026-12-09: the revisions and file sizes in "The models".
+VM `pik` packages and PyPI versions as under "What the code has today"; `which uv` finds nothing
+on the VM; `fc-list` on the VM lists Noto Sans CJK (`NotoSansCJK-Regular.ttc`).
