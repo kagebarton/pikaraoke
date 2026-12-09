@@ -92,7 +92,7 @@ class TestLyricsSearch:
         for url in ("/lyrics_search", "/lyrics_search?q=", "/lyrics_search?q=+&title="):
             resp = client.get(url)
             assert resp.status_code == 200
-            assert resp.json == {"hits": [], "preselect": None}
+            assert resp.json == {"hits": [], "preselect": None, "chinese": False}
         genius.search.assert_not_called()
 
     @patch("pikaraoke.routes.search.get_karaoke_instance")
@@ -101,11 +101,11 @@ class TestLyricsSearch:
         mock_get_k.return_value = _get_karaoke(client.application)
         typed = client.get("/lyrics_search?q=rick+astley")
         assert typed.status_code == 200
-        assert typed.json == {"hits": [], "preselect": None}
+        assert typed.json == {"hits": [], "preselect": None, "chinese": False}
 
         found = client.get("/lyrics_search", query_string={"title": self.TITLE, "channel": ""})
         assert found.status_code == 200
-        assert found.json == {"hits": [], "preselect": None}
+        assert found.json == {"hits": [], "preselect": None, "chinese": False}
 
     def test_typed_text_is_one_call_as_typed_in_genius_order(self, client, genius):
         genius.search.return_value = [
@@ -118,15 +118,23 @@ class TestLyricsSearch:
         assert resp.status_code == 200
         assert resp.json == {
             "hits": [
-                {"id": 200, "title": "Together Forever", "artist": "Rick Astley", "year": 1988},
+                {
+                    "id": 200,
+                    "title": "Together Forever",
+                    "artist": "Rick Astley",
+                    "year": 1988,
+                    "chinese": False,
+                },
                 {
                     "id": 100,
                     "title": "Never Gonna Give You Up",
                     "artist": "Rick Astley",
                     "year": None,
+                    "chinese": False,
                 },
             ],
             "preselect": None,
+            "chinese": False,
         }
 
     def test_title_with_channel_asks_three_calls_of_twenty_hits(self, client, genius):
@@ -165,10 +173,48 @@ class TestLyricsSearch:
         assert len(self._queries(genius)) == 1
         assert resp.json == {
             "hits": [
-                {"id": 1, "title": "Never Gonna Give You Up", "artist": "Rick Astley", "year": 1987}
+                {
+                    "id": 1,
+                    "title": "Never Gonna Give You Up",
+                    "artist": "Rick Astley",
+                    "year": 1987,
+                    "chinese": False,
+                }
             ],
             "preselect": 1,
+            "chinese": False,
         }
+
+    def test_a_chinese_video_is_flagged_and_so_is_each_hit(self, client, genius):
+        genius.search.return_value = [GeniusHit(id=5, title="晴天", artist="周杰倫")]
+
+        resp = client.get("/lyrics_search", query_string={"title": "周杰倫 晴天", "channel": "Jay Chou"})
+
+        assert resp.json["chinese"] is True
+        assert resp.json["hits"][0]["chinese"] is True
+
+    def test_a_chinese_hit_flags_itself_for_an_english_video(self, client, genius):
+        genius.search.return_value = [
+            GeniusHit(id=5, title="晴天", artist="周杰倫"),
+            GeniusHit(id=6, title="Sunny Day", artist="Jay Chou"),
+        ]
+
+        resp = client.get(
+            "/lyrics_search", query_string={"title": "Jay Chou - Sunny Day", "channel": "Jay"}
+        )
+
+        assert resp.json["chinese"] is False
+        assert {hit["id"]: hit["chinese"] for hit in resp.json["hits"]} == {5: True, 6: False}
+
+    def test_a_typed_search_flags_hits_and_kana_in_the_video_title_vetoes(self, client, genius):
+        genius.search.return_value = [GeniusHit(id=5, title="晴天", artist="周杰倫")]
+
+        plain = client.get("/lyrics_search", query_string={"q": "晴天"})
+        vetoed = client.get("/lyrics_search", query_string={"q": "晴天", "video_title": "テスト 晴天"})
+
+        assert plain.json["hits"][0]["chinese"] is True
+        assert plain.json["chinese"] is False  # a typed search has no video
+        assert vetoed.json["hits"][0]["chinese"] is False
 
     def test_title_wins_when_both_are_sent(self, client, genius):
         client.get("/lyrics_search", query_string={"title": self.TITLE, "q": "something typed"})
@@ -206,6 +252,48 @@ class TestLyricsSelect:
         call_args = mock_write.call_args
         assert call_args[0][0] == "dQw4w9WgXcQ"
         assert call_args[0][1]["genius_id"] == 4848515
+
+    @patch("pikaraoke.routes.search.write_choice")
+    @patch("pikaraoke.routes.search.get_karaoke_instance")
+    def test_a_language_rides_a_genius_pick(self, mock_get_k, mock_write, client):
+        mock_get_k.return_value = _get_karaoke(client.application)
+
+        resp = client.post(
+            "/lyrics_select",
+            json={"yt_id": "dQw4w9WgXcQ", "genius_id": 5, "language": "yue"},
+        )
+
+        assert resp.status_code == 204
+        assert mock_write.call_args[0][1]["language"] == "yue"
+
+    @pytest.mark.parametrize(
+        "body",
+        [
+            {"genius_id": 5, "language": "ja"},
+            {"genius_id": 5, "language": ""},
+            {"mode": "srt", "language": "zh"},
+        ],
+    )
+    @patch("pikaraoke.routes.search.write_choice")
+    @patch("pikaraoke.routes.search.get_karaoke_instance")
+    def test_a_language_that_is_not_one_or_has_no_genius_pick_is_turned_away(
+        self, mock_get_k, mock_write, client, body
+    ):
+        mock_get_k.return_value = _get_karaoke(client.application)
+
+        resp = client.post("/lyrics_select", json={"yt_id": "dQw4w9WgXcQ", **body})
+
+        assert resp.status_code == 400
+        mock_write.assert_not_called()
+
+    @patch("pikaraoke.routes.search.write_choice")
+    @patch("pikaraoke.routes.search.get_karaoke_instance")
+    def test_no_language_writes_none(self, mock_get_k, mock_write, client):
+        mock_get_k.return_value = _get_karaoke(client.application)
+
+        client.post("/lyrics_select", json={"yt_id": "dQw4w9WgXcQ", "genius_id": 5})
+
+        assert "language" not in mock_write.call_args[0][1]
 
     @patch("pikaraoke.routes.search.write_choice")
     @patch("pikaraoke.routes.search.get_karaoke_instance")

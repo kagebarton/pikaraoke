@@ -193,7 +193,14 @@
       return item;
     }
 
+    // A Chinese song takes a language and Genius lyrics only: the listed song says so, or the hit
+    // picked does (the server flags each hit). Only the listed songs' picks carry a language.
+    function isChinese(song) {
+      return LIST && (song.chinese || (picker.selected !== null && picker.selected.chinese === true));
+    }
+
     function pickerBox(song) {
+      var chinese = isChinese(song);
       var box = el('div', 'pp-picker');
       var top = el('div', 'pp-picker-top').append(
         el('span', null, song.title).css({ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }),
@@ -211,17 +218,17 @@
         .attr('aria-label', T.searchLabel);
       search.on('click', function () { searchGenius(song); });
       var use = el('button', 'button is-primary', T.usePick).attr('type', 'button')
-        .prop('disabled', picker.selected === null || state.sending || (song.chinese && picker.language === null));
+        .prop('disabled', picker.selected === null || state.sending || (chinese && picker.language === null));
       use.on('click', function () {
         var pick = {
           kind: 'genius', genius_id: picker.selected.id, title: picker.selected.title, artist: picker.selected.artist
         };
-        if (song.chinese) pick.language = picker.language;
+        if (chinese) pick.language = picker.language;
         savePick(song, pick);
       });
       var buttons = el('div', 'pp-buttons');
       // A Chinese song is timed from Genius lyrics only: no transcribing it.
-      if (!song.chinese) {
+      if (!chinese) {
         buttons.append(el('button', 'button', T.transcribe).attr('type', 'button').prop('disabled', state.sending)
           .on('click', function () { savePick(song, { kind: 'transcribe' }); }));
       }
@@ -231,7 +238,7 @@
       }
       buttons.append(use);
       var parts = [top, el('span', 'pp-muted', now)];
-      if (song.chinese) parts.push(languageChoice());
+      if (chinese) parts.push(languageChoice());
       parts.push(el('div', 'pp-search').append(input, search), hitList(song), buttons);
       return box.append(parts);
     }
