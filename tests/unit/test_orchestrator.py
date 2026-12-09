@@ -253,6 +253,19 @@ class TestAsyncExecution:
             orch.stop()
         assert ctx.song_path == song
 
+    def test_the_language_reaches_the_stages(self, song):
+        seen = []
+        orch = _make_orch([RecordingStage("s", [], hook=lambda ctx: seen.append(ctx.artifacts))])
+        orch.start()
+        try:
+            orch.run_one_async(song, language="yue")
+            orch.join(timeout=5)
+            orch.run_one_async(song)
+            orch.join(timeout=5)
+        finally:
+            orch.stop()
+        assert [artifacts["language"] for artifacts in seen] == ["yue", None]
+
     def test_stage_exception_propagates_through_join(self, song):
         # A stage that rejects the job by raising must surface through join,
         # untouched — this is the orchestrator's rejection seam.

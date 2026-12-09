@@ -184,6 +184,7 @@ class Env:
 
         song_manager = MagicMock()
         song_manager.songs = self.songs
+        song_manager.get_language.return_value = None
         song_manager.filename_from_path = SongManager.filename_from_path
         self.k = MagicMock()
         self.k.song_manager = song_manager

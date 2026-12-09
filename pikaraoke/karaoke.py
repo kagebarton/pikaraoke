@@ -389,6 +389,7 @@ class Karaoke:
 
         logging.info(f"Scan complete: {result}")
         self.library_tools.start_loudness_sweep()
+        self.library_tools.start_chinese_check()
 
     def sync_library(self, force: bool = False) -> bool:
         """Trigger a background library scan.

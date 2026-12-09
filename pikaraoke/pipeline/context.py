@@ -84,6 +84,13 @@ class PipelineCancelled(Exception):
             super().__init__("Pipeline cancelled")
 
 
+class ChinesePickNeeded(Exception):
+    """Raised when a Chinese song has no language or no Genius lyrics yet.
+
+    Not a failure: the song is listed for the admin to pick its language and lyrics.
+    """
+
+
 # ---------------------------------------------------------------------------
 # CancelToken
 # ---------------------------------------------------------------------------
