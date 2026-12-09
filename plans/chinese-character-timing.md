@@ -29,7 +29,7 @@ artifacts, and wait for his friend's sheets (see Results log). Ken ruled 2026-12
 (ruling 10) that Phase 2 does not wait for them: the twelve run on guessed sheets, each
 song's worksheet reference version, listed in `zh_probe/sheets/GUESSED.txt` (see Results log).
 The Phase 2 runner and review were built and smoke-tested on CPU the same day (`3d6b401b`);
-the GPU run on Windows is next (see Results log).
+Ken ran both on Windows the same day; Ken's overall calls are next (see Results log).
 
 ## Why now, and what this replaces
 
@@ -1727,3 +1727,82 @@ uv run --with opencc-python-reimplemented python scripts/zh_probe/phase2_review.
 **Next:** Ken's Windows run, then the executor records the run table, the language table and
 the artifact list, raw. Then Ken's overall call per song (from `review.csv` and `commands.txt`,
 or a listening page built from them), noting when a bad line sits on a spot in `spots.txt`.
+
+### 2026-12-09 — Phase 2 GPU run (Opus 5.5), artifacts saved, awaiting Ken's calls
+
+Ken ran `phase2_run.py` then `phase2_review.py` on Windows from the `chinese_karaoke` worktree,
+fast-forwarded from remote `vm` to `4c4a3023` (the block he was given; the Windows HEAD was not
+read back from here). Output file times on D: run 09:49-09:53. App closed. No arm-song failed:
+all 12 artifact pairs and all 12 language records exist.
+
+Saved under `zh_probe/phase2/`: `<video id>/H.{json,ass}` (#3-8), `<video id>/Hal.{json,ass}`
+(#10, #12-16), `lang/<video id>.json` (12), `lang_songs.txt`, `lang_windows.txt`, `review.csv`,
+`spots.txt`, `commands.txt` (Windows paths), `runs.txt`, `lang_songs_all.txt`.
+
+Mechanical check of the 12 JSONs (data validity only, not quality): unit counts equal the sheets'
+(the table below); every sheet line has units; unit starts are non-decreasing; no unit ends before
+it starts; no nonfinite emission values.
+
+**Run table** (`runs.txt`; RTX A2000, fp32; MB are torch peak allocated / reserved):
+
+| song | arm | align s | align peak MB | units | shared | interpolated | zero-duration | frames |
+|---|---|---|---|---|---|---|---|---|
+| #3 | H | 4.40 | 2081 / 2876 | 616 | 0 | 3 | 0 | 10229 |
+| #4 | H | 4.56 | 2081 / 3082 | 339 | 0 | 4 | 0 | 13570 |
+| #5 | H | 3.22 | 2081 / 3076 | 186 | 0 | 0 | 0 | 10422 |
+| #6 | H | 3.31 | 2081 / 3076 | 237 | 0 | 0 | 0 | 10331 |
+| #7 | H | 3.26 | 2081 / 3076 | 294 | 0 | 3 | 0 | 10211 |
+| #8 | H | 4.31 | 2081 / 3076 | 539 | 0 | 4 | 0 | 13000 |
+| #10 | Hal | 13.35 | 3458 / 4082 | 539 | 0 | 10 | 0 | 6479 |
+| #12 | Hal | 16.16 | 3458 / 4082 | 424 | 0 | 26 | 0 | 7974 |
+| #13 | Hal | 11.08 | 3458 / 4088 | 389 | 0 | 7 | 0 | 5425 |
+| #14 | Hal | 13.29 | 3458 / 4082 | 380 | 0 | 1 | 0 | 6496 |
+| #15 | Hal | 13.10 | 3458 / 4082 | 239 | 0 | 4 | 0 | 6526 |
+| #16 | Hal | 11.00 | 3458 / 4090 | 335 | 0 | 5 | 0 | 5318 |
+
+**Model load** (once per arm): H 78.98 s, 1217 / 1220 MB (first model of the run, as in Phase 1);
+Hal 9.65 s, 2329 / 2340 MB.
+
+**First start and last end per song** (seconds in the stem, from the JSONs): #3 30.68 -> 180.12;
+#4 26.04 -> 247.34; #5 12.30 -> 193.50; #6 25.16 -> 192.46; #7 16.60 -> 181.54; #8 22.88 ->
+239.82; #10 22.11 -> 238.92; #12 0.00 -> 301.28; #13 0.00 -> 196.20; #14 18.84 -> 235.60; #15
+21.20 -> 249.84; #16 22.96 -> 200.44.
+
+On #12 and #13 the 0.00 is the song's first character, aligned (not interpolated) to the first
+frame; the second character starts at 33.64 s (#12, `我` then `勸`) and 10.88 s (#13, `沿` then
+`途`). No other unit in either song starts before 1.0 s. In the `.ass`, a character sweeps until
+the next one starts, so the first line's first character sweeps from 0.00 to that time.
+
+**Language guess** (`lang_songs_all.txt`, verbatim columns; the eight `phase1b` rows are 1b-ii's,
+with the app closed, not re-run):
+
+| phase | song | label | audio s | windows | counted | loudest dBFS | stock | stock p | aggregate | aggregate top 3 log-prob sums | colloquial |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| phase1b | #1 周杰倫 晴天 | zh | 318.3 | 11 | 10 | -21.05 | en | 0.4971 | zh | zh -5.304; en -41.902; ja -67.917 | 0 |
+| phase1b | #2 周杰倫 龍捲風 | zh | 254.2 | 9 | 8 | -20.71 | zh | 0.9625 | zh | zh -0.132; en -41.429; ja -57.827 | 0 |
+| phase1b | #9 陳奕迅 明年今日 | yue | 205.0 | 7 | 7 | -16.53 | zh | 0.8109 | zh | zh -1.558; en -14.948; ja -36.679 | 0 |
+| phase1b | #11 Beyond 海闊天空 | yue | 317.6 | 11 | 9 | -16.14 | zh | 0.9186 | zh | zh -3.944; en -16.194; ja -46.545 | 0 |
+| phase1b | Adele - Someone Like You | en | 285.0 | 10 | 9 | -12.29 | en | 0.9724 | en | en -0.244; es -49.627; fr -50.205 | |
+| phase1b | Eminem - Lose Yourself | en | 327.6 | 11 | 9 | -21.53 | en | 0.5934 | en | en -0.083; es -59.458; fr -62.927 | |
+| phase1b | Queen - Bohemian Rhapsody | en | 359.5 | 12 | 11 | -16.93 | en | 0.9858 | en | en -0.215; es -66.438; fr -67.836 | |
+| phase1b | Ed Sheeran - Shape of You | en | 263.3 | 9 | 8 | -10.94 | en | 0.99 | en | en -0.115; es -49.646; fr -51.244 | |
+| phase2 | #3 周杰倫 雙截棍 | zh | 204.6 | 7 | 6 | -21.56 | en | 0.3826 | zh | zh -5.33; en -17.646; ja -34.154 | 0 |
+| phase2 | #4 周杰倫 & 費玉清 千里之外 | zh | 271.4 | 10 | 9 | -20.11 | zh | 0.9969 | zh | zh -0.225; en -41.999; ja -59.964 | 0 |
+| phase2 | #5 鄧麗君 月亮代表我的心 | zh | 208.4 | 7 | 7 | -15.63 | zh | 0.8288 | zh | zh -1.026; en -17.377; ja -36.292 | 0 |
+| phase2 | #6 孫燕姿 遇見 | zh | 206.6 | 7 | 7 | -22.79 | zh | 0.9609 | zh | zh -0.226; en -28.828; ja -45.14 | 0 |
+| phase2 | #7 陳奕迅 十年 | zh | 204.2 | 7 | 7 | -17.88 | zh | 0.9952 | zh | zh -0.082; en -36.183; ja -49.691 | 0 |
+| phase2 | #8 陳奕迅 愛情轉移 | zh | 260.0 | 9 | 8 | -12.29 | zh | 0.9973 | zh | zh -0.029; en -49.998; ja -60.959 | 0 |
+| phase2 | #10 陳奕迅 富士山下 | yue | 259.2 | 9 | 8 | -14.34 | zh | 0.8225 | zh | zh -2.081; en -13.432; ja -40.674 | 0 |
+| phase2 | #12 張國榮 風繼續吹 | yue | 318.9 | 11 | 10 | -17.46 | en | 0.3346 | zh | zh -0.435; en -39.138; ja -61.157 | 0 |
+| phase2 | #13 楊千嬅 少女的祈禱 | yue | 217.0 | 8 | 7 | -19.91 | zh | 0.9473 | zh | zh -3.258; en -9.969; ja -35.781 | 0 |
+| phase2 | #14 王菲 容易受傷的女人 (粵語版) | yue | 259.9 | 9 | 8 | -16.49 | zh | 0.8731 | zh | zh -4.034; en -14.854; ko -37.467 | 0 |
+| phase2 | #15 林子祥 男兒當自強 | yue | 261.1 | 9 | 9 | -22.41 | zh | 0.8478 | zh | zh -1.053; en -21.858; ja -47.967 | 0 |
+| phase2 | #16 Twins 下一站天后 | yue | 212.7 | 8 | 7 | -12.95 | zh | 0.6364 | en | en -4.831; zh -6.55; ja -30.312 | 0 |
+
+Per-window rows are in `lang_windows.txt` and `lang/<video id>.json`. Whisper wall time per song
+1.3-2.2 s.
+
+No verdicts here. Ken gives one overall call per song (singable as is / singable with a few bad
+lines / not singable) from `commands.txt`, using `review.csv`'s spot times and `spots.txt` to note
+when a bad line sits on a worksheet spot. Opus then reads GATE Z2 (with the four pilot calls) and
+GATE ZL (from the table above).
