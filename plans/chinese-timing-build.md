@@ -1,5 +1,5 @@
-Model: Claude Sonnet 5.5 (executor, every phase); Claude Opus 5.5 reads GATE F and GATE K. Plan
-written by Claude Opus 5.5, 2026-12-09.
+Model: Claude Sonnet 5.5 (executor, every phase); Claude Opus 5.5 reads GATE F and GATE K. Phase 1 runs
+in Ken's Claude session on the production box. Plan written by Claude Opus 5.5, 2026-12-09.
 
 # Chinese character timing — build (Mandarin + Cantonese)
 
@@ -303,14 +303,15 @@ draws Japanese glyph forms for a few Han characters; Phase 5 notes it if Ken see
 
 | Phase | What | Where | Executor | Read by |
 |---|---|---|---|---|
-| 1 | fit reading (GATE F) | 1a VM: script; 1b production box: run | Sonnet; 1b Ken's Claude session on the production box | Opus |
+| 1 | fit reading (GATE F): write, test and run the script | production box | Ken's Claude session there | Opus |
 | 2 | the language pick: data, backstop, pick page, song page, dialog, playlist | VM | Sonnet | Self-Review, `/code-review` |
 | 3 | model files, CTC worker, Chinese branch, GPU room | VM (CPU checks) | Sonnet | `/code-review` |
 | 4 | the writer | VM | Sonnet | Self-Review |
 | 5 | Ken's listen on the sixteen (GATE K) | production box | Sonnet prepares | Opus tabulates, Ken rules |
 | 6 | held endings | VM, Ken's ear | Sonnet | Ken |
 
-Phase 2 does not depend on GATE F and may start once 1a is pushed. Phase 3 waits for the GATE F
+Phase 2 does not depend on GATE F and may run on the VM at the same time as Phase 1 (fetch
+before each commit; Phase 1 touches only `scripts/zh_build/` and the Results log). Phase 3 waits for the GATE F
 read.
 
 ### Phase 1 — fit reading on the production box (GATE F)
@@ -319,12 +320,28 @@ read.
 and Hal at fp16 load and align on the RTX 2060, and can Hal stay resident through the next song's
 stem separation? And what do the stop, load, align and restart cost there?
 
-**1a (VM, Sonnet): the script.** `scripts/zh_build/fit_reading.py`, one file. Self-contained: it
+**One session on the production box** (Ken's Claude session there; that box doubles as a dev box).
+It writes the script, tests it on the GPU, runs the reading, and records the raw rows. No VM step.
+
+**Setup** (if the checkout is not `/home/ken/pikaraoke`, use its path):
+
+```
+cd /home/ken/pikaraoke
+git fetch gh-ssh chinese_build chinese_karaoke
+git worktree add -b chinese_build .claude/worktrees/chinese_build gh-ssh/chinese_build
+/home/ken/miniconda3/envs/pik/bin/python -m pip install transformers==5.27.0
+```
+
+`transformers` goes straight into `pik` (ruling 20 accepts it; Phase 3 needs it); copy pip's
+"Successfully installed ..." line into the Results log. Read the probe code with
+`git show gh-ssh/chinese_karaoke:scripts/zh_probe/arms.py` (and `phase1b_half.py`).
+
+**The script.** `scripts/zh_build/fit_reading.py`, one file. Self-contained: it
 imports the standard library, numpy, torch, transformers, huggingface_hub, python-mpv, and from the
 installed app only `pikaraoke.pipeline.workers.stem_worker.StemWorker`,
 `pikaraoke.pipeline.workers.whisper_worker.WhisperWorker`, `pikaraoke.pipeline.config.PipelineConfig`
-and `pikaraoke.lib.ffmpeg.probe_duration`, all unchanged on this branch, so the production
-checkout's own installed copy serves. Nothing from `scripts/zh_probe/` or from this branch's new
+and `pikaraoke.lib.ffmpeg.probe_duration`, all unchanged on this branch, so the checkout's
+installed (editable) copy serves whatever branch it is on. Nothing from `scripts/zh_probe/` or from this branch's new
 code. It carries its own copy of the model table above.
 
 Arguments: `--library DIR` (picks the first top-level video by sorted file name, `.mp4`/`.webm`/`.mkv`, whose
@@ -375,39 +392,25 @@ GPU name, driver, total MB; Python, torch (and its CUDA), transformers, huggingf
 folder; each model's revision and on-disk size; the song, its duration and any clip; the synthetic
 text's length per model; mpv on or off; the lines of `fc-list` naming Noto Sans CJK.
 
-**Smoke on the VM (CPU).** Install transformers in the VM's `pik` (`pip install
-transformers==5.27.0`; Phase 3 needs it anyway) after checking free disk for the 3.7 GB of weights,
-which go to the VM's `models/zh-align/` and are reused by Phase 3's checks. Run
-`--song "<D: library>/<#9 明年今日 video>" --clip-s 20 --out <session scratchpad>`: every step runs
-on the CPU, device columns empty. Also load each model folder with `AutoProcessor` and
-`AutoModelForCTC` and record vocabulary size and blank id against the probe's (H and Hal as the
-probe loaded them from full snapshots). Record in the Results log that the smoke ran, with the
-commit; its numbers are not data.
+**Test runs** (PiKaraoke closed, not during a party; `nvidia-smi
+--query-compute-apps=pid,process_name,used_memory --format=csv` shows no python first). While
+writing, run with `--clip-s 30 --out <session scratchpad>` until every step comes back `ok`; those
+numbers are not data. The first run downloads 3.7 GB into `/home/ken/pikaraoke/models/zh-align/`,
+where the build will look for it. Also load each model folder with `AutoProcessor` and
+`AutoModelForCTC` and record vocabulary size and blank id (the probe loaded full snapshots; the
+weights-only folders must give the same). Commit the script
+(`feat(zh_build): Phase 1 fit reading script`).
 
-**Commit and push.** Commit the script (`feat(zh_build): Phase 1 fit reading script`) with this
-plan's Results log entry, then `git push gh-ssh chinese_build`.
-
-**1b (production box, Ken's Claude session there).** PiKaraoke closed, not during a party. Exact
-commands (if the production checkout is not `/home/ken/pikaraoke`, use its path in both places):
+**The reading** (exact command, from `/home/ken/pikaraoke`):
 
 ```
-nvidia-smi --query-compute-apps=pid,process_name,used_memory --format=csv   # expect no python
-cd /home/ken/pikaraoke
-git fetch gh-ssh chinese_build
-git worktree add -b chinese_build .claude/worktrees/chinese_build gh-ssh/chinese_build
-/home/ken/miniconda3/envs/pik/bin/python -m venv --system-site-packages /home/ken/.local/share/pik-zh-fit
-/home/ken/.local/share/pik-zh-fit/bin/python -m pip install transformers==5.27.0
-/home/ken/.local/share/pik-zh-fit/bin/python .claude/worktrees/chinese_build/scripts/zh_build/fit_reading.py \
+/home/ken/miniconda3/envs/pik/bin/python .claude/worktrees/chinese_build/scripts/zh_build/fit_reading.py \
     --library /home/ken/pikaraoke-songs --out /home/ken/pikaraoke-songs/zh_build/phase1
 ```
 
-The venv sees `pik`'s packages, the editable `pikaraoke` install included, and keeps
-`transformers` out of the production environment until the build lands; copy pip's
-"Successfully installed ..." line into the Results log (it says what landing must add to `pik`).
-The first run also downloads 3.7 GB into `/home/ken/pikaraoke/models/zh-align/`, where the build
-will look for it. Then: paste `fit_reading.txt` into a new Results log entry (paths, raw rows, no
-verdicts), commit on `chinese_build` in that worktree
-(`docs(plans): Phase 1 fit reading on the production box`), `git push gh-ssh chinese_build`.
+Then paste `fit_reading.txt` into a new Results log entry (the script's commit, paths, raw rows, no
+verdicts), commit (`docs(plans): Phase 1 fit reading on the production box`) and
+`git push gh-ssh chinese_build`.
 
 **GATE F (pre-registered).** Total is the card's MB; headroom 256 MB, as GATE Z1b.
 
@@ -466,7 +469,9 @@ Starts after the GATE F read; invariant 6 per F-2.
 
 1. **Dependencies and model files.** `pyproject.toml`: `transformers>=5.27,<6`,
    `opencc-python-reimplemented>=0.1.7`; `uv.lock` cannot be regenerated on the VM (no `uv`): note it
-   in the Results log for Ken (`uv lock` on Windows). Install OpenCC in the VM's `pik`.
+   in the Results log for Ken (`uv lock` on Windows). Install both in the VM's `pik`
+   (`transformers==5.27.0`), and fetch the weights into the VM's `models/zh-align/` with
+   `chinese_models` once it exists (3.7 GB; check free disk first), for the CPU checks below.
    `chinese_models.py` and its calls at the four pick points. Tests mock `hf_hub_download`.
 2. **`CtcAlignWorker`.** Tests for the pure parts (windowing, the token lookup, span conversion,
    untimed units) with a fake model; the subprocess lifecycle with a stub load, as the whisper
@@ -547,7 +552,8 @@ after landing, on this branch.
 ### Landing
 
 After GATE K (and Phase 6 if Ken wants it in): copy the code commits onto `dev` in order; pip
-install the two packages into `pik` on the production box (the VM has them from Phases 1 and 3);
+install OpenCC into `pik` on the production box (transformers is there from Phase 1; the VM has
+both from Phase 3);
 Ken regenerates `uv.lock` on Windows. `plans/open-issues.md` on `dev`: the "Mandarin on the joint route breaks" bullet points to
 this build; new entries for the English-caption hole (a Chinese song the trigger misses that has a
 manual English caption is timed as English with the translation as lyrics; the probe's GATE ZS
