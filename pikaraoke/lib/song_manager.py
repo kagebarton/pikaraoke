@@ -8,6 +8,7 @@ from collections import Counter
 from collections.abc import Iterable
 from pathlib import Path
 
+from pikaraoke.lib.chinese_text import LANGUAGES
 from pikaraoke.lib.events import EventSystem
 from pikaraoke.lib.genius_query import DASH, Parsed, parse
 from pikaraoke.lib.get_platform import is_windows
@@ -207,3 +208,17 @@ class SongManager:
     def get_paths_by_pipeline_state(self, states: Iterable[str]) -> list[str]:
         """Forwarder: the paths of songs whose pipeline_state is one of ``states``."""
         return self._db.get_paths_by_pipeline_state(states)
+
+    # ------------------------------------------------------------------
+    # Language (Mandarin or Cantonese, picked by the user)
+    # ------------------------------------------------------------------
+
+    def set_language(self, song_path: str, language: str | None) -> None:
+        """Record the song's Chinese language, or clear it with None."""
+        if language is not None and language not in LANGUAGES:
+            raise ValueError(f"Unknown language {language!r}; expected one of {LANGUAGES}")
+        self._db.set_language(song_path, language)
+
+    def get_language(self, song_path: str) -> str | None:
+        """The song's picked Chinese language, or None when none is set."""
+        return self._db.get_language(song_path)
