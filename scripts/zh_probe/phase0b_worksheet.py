@@ -319,11 +319,13 @@ def build_spots(versions: list[dict], ref_label: str, heard: str, segments: list
     return spots
 
 
-def build_song(song: Song, report: list[str]) -> tuple[dict, dict[str, list[str]], set[str]]:
+def shortlist(song: Song, report: list[str]) -> tuple[dict, list[dict], dict]:
+    """The song's transcript record, its versions, and the reference version (the best scorer
+    against the transcript), with the score table written to ``report``."""
     record = json.loads(
         (PHASE0_DIR / "transcripts" / f"{song.video_id}.json").read_text(encoding="utf-8")
     )
-    heard, segment_of = transcript_chars(record["segments"])
+    heard, _ = transcript_chars(record["segments"])
     rows, _ = score_candidates(song, heard)
     names = labels(song)
     report.append(f"\n#{song.num} {song.title} [{song.video_id}] transcript Han {len(heard)}")
@@ -335,6 +337,12 @@ def build_song(song: Song, report: list[str]) -> tuple[dict, dict[str, list[str]
         )
     versions = pick_versions(song, rows, report)
     best = max(versions, key=lambda v: max(s["f1"] for s in v["scores"]))
+    return record, versions, best
+
+
+def build_song(song: Song, report: list[str]) -> tuple[dict, dict[str, list[str]], set[str]]:
+    record, versions, best = shortlist(song, report)
+    heard, segment_of = transcript_chars(record["segments"])
     spots = build_spots(versions, best["label"], heard, record["segments"], segment_of)
     name, artist = DISPLAY[song.num]
     report.append(
