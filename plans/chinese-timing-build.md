@@ -8,7 +8,8 @@ measured it: the Mandarin character-CTC model (H) and the Cantonese one (Hal) at
 on the language the user picks, drawn by the app's own `.ass` writer. Success is Ken's listen on
 the sixteen probe songs as the build times them (ruling 25).
 
-**Status: DRAFT 2026-12-09.** Written; awaiting Ken's review before Phase 1.
+**Status: Phase 1 done, GATE F passed (2026-12-09).** Phase 2 and Phase 3 may run; invariant 6
+as written (Results log, "GATE F read").
 
 **Branch** `chinese_build`, off `dev` at `631fb24e`, worktree `.claude/worktrees/chinese_build`.
 **Probe record:** `plans/chinese-character-timing.md` on `chinese_karaoke` at `40abf9f8` (pushed to
@@ -240,6 +241,7 @@ starts or stops the whisper and CTC workers after startup. Invariants:
 6. Back-to-back Chinese songs: whisper stays stopped between them and a same-language CTC model
    stays loaded through the next song's stem separation, **if GATE F-2 passes**; if it fails, the
    Chinese branch releases the CTC worker after its align (the whisper stop is still shared).
+   F-2 passed (Results log, "GATE F read"): the model stays.
 7. After every job, `GpuRoom.recover()` (from `_run_job`'s `finally`) restarts whisper only when no
    CTC worker holds the card (a deliberate stop is not a crash); the stem worker's restart stays
    as today.
@@ -704,3 +706,69 @@ whisper_restart	ok	11.05	4231	4231	351	1034	3188	0	0	0
 # mpv: on
 # noto_sans_cjk: ['/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc: Noto Sans CJK JP:style=Regular', '/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc: Noto Sans CJK HK:style=Regular', '/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc: Noto Sans CJK KR:style=Regular', '/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc: Noto Sans CJK SC:style=Regular', '/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc: Noto Sans CJK TC:style=Regular', '/usr/share/fonts/opentype/noto/NotoSansCJK-Bold.ttc: Noto Sans CJK JP:style=Bold', '/usr/share/fonts/opentype/noto/NotoSansCJK-Bold.ttc: Noto Sans CJK KR:style=Bold', '/usr/share/fonts/opentype/noto/NotoSansCJK-Bold.ttc: Noto Sans CJK HK:style=Bold', '/usr/share/fonts/opentype/noto/NotoSansCJK-Bold.ttc: Noto Sans CJK TC:style=Bold', '/usr/share/fonts/opentype/noto/NotoSansCJK-Bold.ttc: Noto Sans CJK SC:style=Bold']
 ```
+
+### 2026-12-09 — GATE F read (Opus 5.5)
+
+Read against GATE F as pre-registered (Phase 1), on the rows in the entry above
+(`/home/ken/pikaraoke-songs/zh_build/phase1/20261209-171632/fit_reading.txt`, script `40ca4ec6`).
+Total 6144 MB; limit total − 256 = 5888 MB.
+
+| check | rows | status | figure | bar | result |
+|---|---|---|---|---|---|
+| F-1 zh | `ctc_load zh`, `ctc_align zh` | ok, ok | device peaks 1751, 2261 MB | ≤ 5888 MB | pass |
+| F-1 yue | `ctc_load yue`, `ctc_align yue` | ok, ok | device peaks 2291, 2943 MB | ≤ 5888 MB | pass |
+| F-2 | `stem_beside yue` | ok | device peak 4139 MB | ≤ 5888 MB | pass |
+| F-3 | `whisper_restart` against `whisper_start` | ok | `whisper_mb` 3188 against 3188, difference 0 | within 150 MB | pass |
+
+**Outcome, as pre-registered.** F-1 and F-3 pass for both languages: Phase 3 builds `GpuRoom` as
+designed. F-2 passes: invariant 6 holds as written. Back-to-back Chinese songs keep whisper
+stopped, and a same-language CTC worker stays loaded through the next song's stem separation; the
+Chinese branch does not release it after its align.
+
+**What the pass rests on** (from the rows; no new runs):
+
+- The CTC peaks are not a polling artefact. The child's per-process MB at each reading sits above
+  its torch reserved peak (load 624 → 708 and 1164 → 1248; align 1108 → 1218 and 1790 → 1900): the
+  allocator still held its high-water mark when read. The separation's rise is polled only (one
+  sample about every 29 ms); over what was resident it rose 1156 MB in `stem_job` and 1196 MB in
+  `stem_beside`.
+- Hal was read in `stem_beside` at 1900 MB, its post-align state (the allocator cache kept), not
+  its 1248 MB after load, so F-2 saw the state the worker is in after a real align. H's post-align
+  figure is smaller (1218 MB), so a Mandarin run has more room.
+- The emission goes to the CPU window by window (`_chunked_emission`, `.cpu()` per window), so the
+  align peak does not grow with song length; the 280 s song is not a ceiling on memory.
+- mpv used nothing on the RTX 2060: the display runs on the integrated GPU (`Xorg` 4 MiB on the
+  2060 at baseline, the `mpv` row unchanged at 6 MB). Every peak assumes the display stays there.
+  F-2 leaves 1749 MB under the limit.
+- fp16 gave no non-finite values in either emission (`nonfinite` 0; 13999 frames H, 7000 Hal).
+
+**Price of a Chinese song** (seconds, from the rows). The song is 280 s; align seconds scale with
+length (one emission window per 30 s). The model files are on a SATA SSD (`/dev/sda`,
+non-rotational); the loads ran just after two smoke runs had read the same files, so they may have
+come from the page cache, and a first load after a reboot may be slower.
+
+| | Mandarin (H) | Cantonese (Hal) |
+|---|---|---|
+| stop whisper (`whisper_stop`) | 1.03 | 1.03 |
+| load (`ctc_load`) | 8.09 | 7.06 |
+| align (`ctc_align`) | 2.51 | 6.10 |
+| first song of a run: stop + load + align | 11.63 | 14.19 |
+| each further song, same language (invariant 6): align only | 2.51 | 6.10 |
+| switching into this language inside a run: other model's exit + load + align | 1.08 + 8.09 + 2.51 = 11.68 | 1.22 + 7.06 + 6.10 = 14.38 |
+| once per run, at its end: `ctc_exit` + `whisper_restart` | 1.22 + 11.05 = 12.27 | 1.08 + 11.05 = 12.13 |
+
+For scale, from the same rows: the separation every song pays is 61.97 s (`stem_beside`, stem
+model already loaded); the de-reverb gate's whisper call alone, which a Chinese song skips, is
+17.32 s (`whisper_job`). The end-of-run restart falls on idle time unless an English song is next
+(invariant 5).
+
+**Noto Sans CJK** (the environment's `noto_sans_cjk` line). Installed on the production box:
+`/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc` and `NotoSansCJK-Bold.ttc`, each with the
+SC, TC, HK, JP and KR families. The Bold face is there for the playback style's Lato Bold to fall
+back to, so ruling 15's "the font needs no work" holds on this box, as does `text_fit.WIDE_EM`
+(which assumes Noto Sans CJK is the fallback). One read-only check beyond the rows (session shell,
+`LANG=en_US.UTF-8`): `fc-match -s 'sans-serif:outline=true'` ranks `Noto Sans CJK JP` first of the
+CJK families, and `fc-match 'sans-serif:charset=5e78:weight=bold'` (幸) gives
+`Noto Sans CJK JP:style=Bold`. libass's fallback walks the same `sans-serif` list (without the
+locale's language), so this is a close reading, not the app's own pick: the box will likely draw
+the Japanese glyph forms "Out of scope" names. Phase 5 notes it if Ken sees it, as planned.
