@@ -626,3 +626,81 @@ this one's, same line, on the saved JSONs (before any snap). Top three per song 
 **Other checks.** Hugging Face API, 2026-12-09: the revisions and file sizes in "The models".
 VM `pik` packages and PyPI versions as under "What the code has today"; `which uv` finds nothing
 on the VM; `fc-list` on the VM lists Noto Sans CJK (`NotoSansCJK-Regular.ttc`).
+
+### 2026-12-09 — Phase 1 fit reading on the production box (Sonnet 5.5)
+
+Script `scripts/zh_build/fit_reading.py`, commit `40ca4ec6`. Results:
+`/home/ken/pikaraoke-songs/zh_build/phase1/20261209-171632/` (`fit_reading.json`, `fit_reading.txt`);
+the TSV below is `fit_reading.txt` unedited. Raw rows, no verdicts.
+
+**Setup as run.** The checkout here is `/home/ken/projects/pikaraoke` (branch `chinese_build` is
+checked out in it, so no worktree was added; the installed editable `pikaraoke` is that checkout).
+The remote here is `origin` (same GitHub repo); there is no `gh-ssh` remote on this box, and
+`origin/chinese_karaoke` is there for the probe code. PiKaraoke was closed and
+`nvidia-smi --query-compute-apps` listed no process before the run. pip, into `pik`:
+
+```
+Successfully installed click-8.5.1 hf-xet-1.8.2 httpcore2-2.18.1 httpx2-2.18.1 huggingface-hub-2.6.0 idna-3.21 kernels-0.19.1 safetensors-0.8.0 tokenizers-0.23.3 tomlkit-0.15.3 transformers-5.27.0 truststore-0.10.5
+```
+
+It replaced huggingface_hub 1.8.0 and tokenizers 0.22.2 (the two the install's tail shows
+uninstalled); `pip check` finds no broken requirements. Nothing in `pikaraoke/` imports
+`huggingface_hub` or `transformers`. torch 2.11.0+cu126, torchaudio 2.11.0, numpy 2.4.4.
+
+**Test runs.** Two `--clip-s 30` smoke runs in the session scratchpad (the first downloaded 3.7 GB
+into `models/zh-align/`, 151 s); every step `ok`; their numbers are not data. Vocabulary check on the
+weights-only folders (`AutoProcessor`, `AutoConfig`, CPU), the Hub's file lists at the pinned
+revisions showing the same files the folders hold (H: `config.json`, `preprocessor_config.json`,
+`special_tokens_map.json`, `vocab.json`, weights; Hal the same plus training leftovers; neither repo
+has `tokenizer_config.json` or `added_tokens.json`):
+
+| lang | processor | `vocab.json` entries | `get_vocab()` | `config.vocab_size` | blank (`pad_token_id`) | single-Han entries |
+|---|---|---|---|---|---|---|
+| zh (H) | `Wav2Vec2Processor` | 3503 | 3503 | 3503 | 0 | 3439 |
+| yue (Hal) | `Wav2Vec2BertProcessor` | 2697 | 2699 (adds `<s>`, `</s>`) | 2699 | 2696 | 2635 |
+
+**The reading** (command run from `/home/ken/projects/pikaraoke`, the script in this checkout):
+
+```
+/home/ken/miniconda3/envs/pik/bin/python scripts/zh_build/fit_reading.py \
+    --library /home/ken/pikaraoke-songs --out /home/ken/pikaraoke-songs/zh_build/phase1
+```
+
+Song picked by the script: `A-Lin - 幸福在歌唱 (Happiness Is Singing)---jeRu6h4XbUU.mp4`. Used-MB
+columns are `nvidia-smi` on the whole card (6144 MB); `stem_mb`, `whisper_mb`, `ctc_mb`, `parent_mb`
+are the per-process figures from `--query-compute-apps` at the reading. The display here is on the
+integrated GPU (`Xorg` holds 4 MiB on the RTX 2060 at baseline); mpv reported `vo gpu-next` and
+`time-pos` 4.875 s after its 5 s settle, with the card's used MB unchanged at 6.
+
+```
+step	status	seconds	device_used_mb	device_peak_mb	device_samples	stem_mb	whisper_mb	ctc_mb	parent_mb	other_mb	torch_alloc_mb	torch_reserved_mb	frames	nonfinite	message
+download	ok	0.11		6	4										fetched 0 bytes
+baseline	ok	0.02	6	6	2	0	0	0	0	0					
+mpv	ok	5.14	6	6	166	0	0	0	0	0					vo gpu-next, time-pos 4.875
+stem_job	ok	68.58	1043	2199	2444	1034	0	0	0	0					
+whisper_start	ok	10.48	4231	4231	353	1034	3188	0	0	0					
+whisper_job	ok	17.32	4281	4453	641	1034	3238	0	0	0					
+whisper_stop	ok	1.03	1043	4281	40	1034	0	0	0	0					
+ctc_load zh	ok	8.09	1751	1751	284	1034	0	708	0	0	609	624			vocab 3503 blank 0
+ctc_align zh	ok	2.51	2261	2261	94	1034	0	1218	0	0	1057	1108	13999	0	synthetic text 448 characters
+ctc_exit zh	ok	1.22	1043	2261	50	1034	0	0	0	0					
+ctc_load yue	ok	7.06	2291	2291	232	1034	0	1248	0	0	1161	1164			vocab 2699 blank 2696
+ctc_align yue	ok	6.1	2943	2943	222	1034	0	1900	0	0	1749	1790	7000	0	synthetic text 448 characters
+stem_beside yue	ok	61.97	2943	4139	2135	1034	0	1900	0	0					
+ctc_exit yue	ok	1.08	1043	2943	39	1034	0	0	0	0					
+whisper_restart	ok	11.05	4231	4231	351	1034	3188	0	0	0					
+
+# gpu: NVIDIA GeForce RTX 2060, driver 580.196.07, 6144 MB
+# python: 3.11.15
+# torch: 2.11.0+cu126 (CUDA 12.6)
+# transformers: 5.27.0
+# huggingface_hub: 2.6.0
+# PYTORCH_CUDA_ALLOC_CONF: expandable_segments:True
+# pikaraoke: /home/ken/projects/pikaraoke/pikaraoke/__init__.py, chinese_build @ 40ca4ec6
+# models_dir: /home/ken/projects/pikaraoke/models
+# models: zh jonatasgrosman/wav2vec2-large-xlsr-53-chinese-zh-cn@99ccb273 1217.2 MB (pytorch_model.bin, 0.02 s frames); yue alvanlii/wav2vec2-BERT-cantonese@5644c5d6 2321.2 MB (model.safetensors, 0.04 s frames)
+# song: /home/ken/pikaraoke-songs/A-Lin - 幸福在歌唱 (Happiness Is Singing)---jeRu6h4XbUU.mp4 (280.0 s audio)
+# clip_s: None
+# mpv: on
+# noto_sans_cjk: ['/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc: Noto Sans CJK JP:style=Regular', '/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc: Noto Sans CJK HK:style=Regular', '/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc: Noto Sans CJK KR:style=Regular', '/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc: Noto Sans CJK SC:style=Regular', '/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc: Noto Sans CJK TC:style=Regular', '/usr/share/fonts/opentype/noto/NotoSansCJK-Bold.ttc: Noto Sans CJK JP:style=Bold', '/usr/share/fonts/opentype/noto/NotoSansCJK-Bold.ttc: Noto Sans CJK KR:style=Bold', '/usr/share/fonts/opentype/noto/NotoSansCJK-Bold.ttc: Noto Sans CJK HK:style=Bold', '/usr/share/fonts/opentype/noto/NotoSansCJK-Bold.ttc: Noto Sans CJK TC:style=Bold', '/usr/share/fonts/opentype/noto/NotoSansCJK-Bold.ttc: Noto Sans CJK SC:style=Bold']
+```
