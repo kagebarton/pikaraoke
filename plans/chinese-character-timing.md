@@ -29,7 +29,8 @@ artifacts, and wait for his friend's sheets (see Results log). Ken ruled 2026-12
 (ruling 10) that Phase 2 does not wait for them: the twelve run on guessed sheets, each
 song's worksheet reference version, listed in `zh_probe/sheets/GUESSED.txt` (see Results log).
 The Phase 2 runner and review were built and smoke-tested on CPU the same day (`3d6b401b`);
-Ken ran both on Windows the same day; Ken's overall calls are next (see Results log).
+Ken ran both on Windows the same day, and entered his overall calls for the twelve the same day,
+with a check of four Cantonese sheets against karaoke videos; GATE Z2 and ZL are next (see Results log).
 
 ## Why now, and what this replaces
 
@@ -1806,3 +1807,56 @@ No verdicts here. Ken gives one overall call per song (singable as is / singable
 lines / not singable) from `commands.txt`, using `review.csv`'s spot times and `spots.txt` to note
 when a bad line sits on a worksheet spot. Opus then reads GATE Z2 (with the four pilot calls) and
 GATE ZL (from the table above).
+
+### 2026-12-09 — Phase 2 listening calls recorded (Opus 5.5), GATE Z2 and ZL not yet read
+
+Ken entered one overall call per song in the Phase 2 Listening Sheet, a private artifact
+(https://claude.ai/artifact/8YUv2nf3osFTBYpALTFqq8, built from `review.csv`, `spots.txt` and
+`commands.txt`). The page stores collection `marks`, one document per video id; this entry is
+those twelve documents read back with `db_list` (versions and saved times below), nothing
+re-derived. `bad spots` are the worksheet spots Ken ticked as *a line went wrong here*; an empty
+list on a song with spots means none ticked.
+
+| song | lang | arm | sheet | call | bad spots | doc v | saved (Z) |
+|---|---|---|---|---|---|---|---|
+| #3 雙截棍 `OR-0wptI_u0` | zh | H | guessed, A of 5 | singable as is | | 4 | 15:42 |
+| #4 千里之外 `ocDo3ySyHSI` | zh | H | guessed, E of 5 | singable as is | 1:43-1:47 | 12 | 15:48 |
+| #5 月亮代表我的心 `IgvDMB5fR-8` | zh | H | guessed, B of 3 | singable with a few bad lines | 0:27-0:29 | 8 | 15:54 |
+| #6 遇見 `m4nu_F_9dWU` | zh | H | guessed, A of 3 | singable as is | (no spots) | 1 | 16:02 |
+| #7 十年 `JM9rx_hN1Ko` | zh | H | guessed, A of 3 | singable as is | (no spots) | 1 | 16:11 |
+| #8 愛情轉移 `RIq7Tz9nYD8` | zh | H | guessed, A of 5 | singable as is | | 1 | 16:17 |
+| #10 富士山下 `7qeShSmmsNg` | yue | Hal | guessed, A of 4 | singable as is | | 1 | 16:22 |
+| #12 風繼續吹 `UmTB6E5mU5w` | yue | Hal | guessed, A of 5 | singable as is | | 14 | 16:30 |
+| #13 少女的祈禱 `CvKvXNiXQZc` | yue | Hal | guessed, D of 5 | singable as is | | 8 | 16:33 |
+| #14 容易受傷的女人 `tDw_ULjZWA8` | yue | Hal | guessed, A of 4 | singable as is | | 1 | 16:47 |
+| #15 男兒當自強 `U_EgeFUTbW4` | yue | Hal | guessed, B of 6 | singable as is | | 10 | 17:00 |
+| #16 下一站天后 `cPKfUWDmNbo` | yue | Hal | guessed, A of 3 | singable as is | | 1 | 17:05 |
+
+**Notes**, verbatim (spelling and line breaks as typed; songs not listed left the note empty):
+
+- #3: "Short slow crawl at the end of the line at 2:47"
+- #4: "0:57, last 2 characters a bit stretched into the following pause / 1:43, the extra
+  characters are background, goes till 2:03"
+- #5: "missing a line around 0:29, so the next line comes on early and slow crawls"
+- #12: "first word at song start, slow crawl till line starts at 0:32, as already expected"
+- #13: "first word at song start, slow crawl till line starts at 0:10, as already expected / i
+  think lyrics are in simplified while the song is cantonese, so it should be in traditional"
+- #15: "for the shouts, this karaoke video itself has "woo, ha" and a third character I can't find
+  here, but it does sound like "hey", where the lyrics used different chinese characters for
+  them"
+
+**Ken in chat, same day, on the guessed sheets** (not in the sheet's store): "the cantonese titles
+are actual karaoke videos (other than eason and twins) that I could verify the wording from, and
+they are correct other than what's noted". So the wording of #12, #13, #14 and #15 was checked by
+Ken against the karaoke video's own on-screen text; #10 (Eason Chan) and #16 (Twins) were not,
+nor were the six Mandarin songs. "What's noted" is the #13 script note (the sheet is Simplified;
+its sources are `lrclib_24452076.txt` and `netease_3312508535.lrc`) and the #15 shout characters.
+
+Facts for the read, from the run entry above, not verdicts: the #12 and #13 notes are the 0.00 s
+first character recorded in the run entry; the #5 bad spot is the worksheet spot whose other
+version has an extra line `月亮代表我的心` where the sheet has none; the #4 bad spot is the spot
+whose other version has four extra lines at 1:43-1:47 where the sheet has none.
+
+No verdicts here. Opus reads GATE Z2 (these twelve calls with the four pilot calls) and GATE ZL
+(from the language table in the run entry). The marks live only in the artifact's store and in
+this entry; nothing was written to the library.
