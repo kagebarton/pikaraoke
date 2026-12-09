@@ -8,8 +8,8 @@ measured it: the Mandarin character-CTC model (H) and the Cantonese one (Hal) at
 on the language the user picks, drawn by the app's own `.ass` writer. Success is Ken's listen on
 the sixteen probe songs as the build times them (ruling 25).
 
-**Status: Phase 1 done, GATE F passed (2026-12-09).** Phase 2 and Phase 3 may run; invariant 6
-as written (Results log, "GATE F read").
+**Status: Phase 1 done, GATE F passed (2026-12-09). Phase 2 built (2026-12-09), `/code-review`
+due.** Phase 3 may run; invariant 6 as written (Results log, "GATE F read").
 
 **Branch** `chinese_build`, off `dev` at `631fb24e`, worktree `.claude/worktrees/chinese_build`.
 **Probe record:** `plans/chinese-character-timing.md` on `chinese_karaoke` at `40abf9f8` (pushed to
@@ -772,3 +772,59 @@ CJK families, and `fc-match 'sans-serif:charset=5e78:weight=bold'` (幸) gives
 `Noto Sans CJK JP:style=Bold`. libass's fallback walks the same `sans-serif` list (without the
 locale's language), so this is a close reading, not the app's own pick: the box will likely draw
 the Japanese glyph forms "Out of scope" names. Phase 5 notes it if Ken sees it, as planned.
+
+### 2026-12-09 — Phase 2 built on the production box (Sonnet 5.5)
+
+Seven commits on `chinese_build`, `50f3fc6b..efd38980`; suite 5993 passed (from 5884 at the
+start of the phase's first full run). Run on the production box rather than the VM: nothing in
+Phase 2 touches CUDA or a model. Pages driven with the `ui-check` skill (fake jobs) and Playwright
+route stand-ins for YouTube and Genius answers.
+
+| # | Commit | What |
+|---|---|---|
+| 1 | `10938d1d` | `chinese_text.py` (`title_triggers`, `is_chinese_text`, `LANGUAGES`), `songs.language`, `SongManager.get_language` / `set_language` |
+| 2 | `baf4bc3f` | `ChinesePickNeeded`, fetch and align guards, `chinese_pick_needed` event, reason `chinese`, source `library`, `SongStatus.chinese_lyrics`, startup listing, `language` through `run_one_async` |
+| 3 | `74719c20` | pick page: language choice, no Transcribe for a Chinese song; saving sets the language and queues (download by choice file, processed song by `repair`) |
+| 4 | `1802708b` | Song Info Language row; `LibraryTools.set_language`, `POST /song_info/language` |
+| 5 | `94cc453b` | download dialog: `data-chinese` on the card, `/lyrics_search` flags, `/lyrics_select` `language`, copied to the row on download |
+| 6 | `7cdea716` | playlist add: `check_playlist` flag, per-row choice, All Mandarin / All Cantonese, Add waits |
+| 7 | `efd38980` | i18n catalogs, 12 new msgids |
+
+**Where the build differs from the design text above** (each is in the code and its tests):
+
+- **Card flag.** The video's trigger rides each search card as `data-chinese` (`SearchRow.chinese`),
+  as well as in `/lyrics_search`'s `chinese`. Why: the dialog shows the caption shortcut as soon as
+  the caption check passes, whether or not Genius has answered; with the flag only in the Genius
+  answer, Queue could be tapped on a Chinese video's captions first. `/lyrics_search` also flags
+  each hit; a typed search takes `video_title` so a kana in the title still vetoes.
+- **Hit trigger.** The pick page and the dialog ask the language when the selected hit is flagged.
+  The server does not require a language for a hit-triggered pick (the backstop catches Chinese
+  lyrics with none). A listed song's own trigger (reason `chinese`, or a Han file name with no
+  kana) is enforced by `pick_lyrics`.
+- **Listing.** A job stopped by `ChinesePickNeeded` emits `chinese_pick_needed`; `LibraryTools`
+  lists the song and then emits the existing `needs_pick`, so the tracker row and a held queue item
+  reuse that path. A song not listed yet gets source `library` when its state is `ready`, else
+  `download`. The startup listing (source `library`) emits nothing, so a song in the queue is not
+  held. Processing rows say why through `pick_reason` (tracker rows) and `reason` (database rows).
+- **Song page.** A change reuses only a Genius pick or a custom text sheet (`seed` origin
+  `genius` or `custom`); a caption, LRCLIB or movie-subtitle song, or an unprocessed one, is listed
+  with reason `chinese`. A queued retime drops the song from the pick list; a failed queue puts the
+  old language back. The regen's label is `Regenerate`.
+- **Playlist.** The language waits in memory (`_playlist_languages`) beside `_playlist_ids`; the
+  add refuses a language that is not one before queueing anything. The info line on Add playlist
+  that says a real-lyrics caption is processed right away is unchanged and wrong for a Chinese
+  song (it always waits).
+
+**Not done here, by plan:** the model-download calls at the four pick points (Phase 3, commit 1).
+Until then a song with a language and Chinese Genius lyrics goes down today's route.
+
+**ui-check reads** (pages, not a real job): pick page on a Chinese `library` entry, a Han-named
+`no_caption` entry and an English entry: language chips only on the first two, Transcribe only on
+the third, Use pick off until a hit and a language, language saved as `yue` in the database. Song
+Info: Language row on Chinese lyrics only; Mandarin on a Genius song queued, Cantonese on a caption
+song listed. Dialog (stand-in answers): Chinese card has no caption view, no YouTube group, Queue
+off until a language, posted choice carried `language: zh`; English card unchanged
+(`mode: srt`); an English video with a Chinese hit asked for the language once that hit was
+selected. Playlist (stand-in check): Add off until both ticked Chinese rows had a language, All
+Cantonese set both, an unticked row dropped out of the requirement, the add carried `language`
+for the Chinese row only.
