@@ -156,8 +156,12 @@ def chunked_emission(emit, audio: np.ndarray, frame_s: float) -> torch.Tensor:
 
 def ctc_unit_spans(
     emission: torch.Tensor, unit_tokens: list[list[int]], blank: int
-) -> list[tuple[int, int] | None]:
-    """CTC forced alignment; the (first frame, end frame) of each unit's tokens, None if it has none."""
+) -> list[tuple[int, int, float] | None]:
+    """CTC forced alignment; each unit's (first frame, end frame, mean token probability).
+
+    None for a unit with no tokens. The probability is the mean over the unit's tokens of each
+    token's mean frame probability along the path, a confidence in how well the audio fits.
+    """
     flat = [t for tokens in unit_tokens for t in tokens]
     targets = torch.tensor([flat], dtype=torch.int32)
     aligned, scores = taf.forced_align(emission[None], targets, blank=blank)
@@ -167,7 +171,11 @@ def ctc_unit_spans(
     for tokens in unit_tokens:
         group = token_spans[k : k + len(tokens)]
         k += len(tokens)
-        out.append((group[0].start, group[-1].end) if group else None)
+        out.append(
+            (group[0].start, group[-1].end, sum(g.score for g in group) / len(group))
+            if group
+            else None
+        )
     return out
 
 
