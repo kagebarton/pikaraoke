@@ -25,7 +25,9 @@ the same day, see Results log).
 The worksheet builder for them was built and tested on the pilot the same day; it waits
 for a GPU transcribe (see Results log). Ken ran that transcribe 2026-11-03; the two pages
 (Mandarin #3-8, Cantonese #10 and #12-16) were then built and published as private
-artifacts, and wait for his friend's sheets (see Results log).
+artifacts, and wait for his friend's sheets (see Results log). Ken ruled 2026-12-09
+(ruling 10) that Phase 2 does not wait for them: the twelve run on guessed sheets, each
+song's worksheet reference version, listed in `zh_probe/sheets/GUESSED.txt` (see Results log).
 
 ## Why now, and what this replaces
 
@@ -281,7 +283,10 @@ no gate of its own; it feeds GATE ZL.
 ### Phase 2 — corpus (GATE Z2, GATE ZL)
 
 Needs Phase 0a and 0b for the 12 non-pilot songs first: only the pilot
-four are in the library with stems and confirmed sheets.
+four are in the library with stems and confirmed sheets. Since ruling 10
+(2026-12-09) the twelve run on guessed sheets (see Results log): a song's
+review notes whether a bad line sits on one of its worksheet spots, and a
+song whose sheet the friend later changes is re-run and its call redone.
 
 H on the Mandarin corpus and Hal on the Cantonese corpus, at the
 precision GATE Z1b picked. Artifacts are the same as in Phase 1, except that review sheets
@@ -1625,3 +1630,50 @@ version tables).
 **Next:** Ken shares the two links with his friend (sharing is set from each page's Share menu;
 the executor cannot change it). She pastes back the Copy-all or Download text; the executor then
 splits it into `zh_probe/sheets/<video id>.txt` per song, as for the pilot.
+
+### 2026-12-09 — Ruling 10: Phase 2 runs on guessed sheets (Opus 5.5)
+
+**Ruling 10 (Ken, 2026-12-09).** The friend will not return the two worksheets for some time.
+Phase 2 goes ahead on a best guess per song instead of waiting. Recorded before the Phase 2 run,
+so GATE Z2 and GATE ZL keep their numbers. Ken was told beforehand: bad text can only make
+an arm look worse, so the risk is a language wrongly getting no pick, not a bad arm passing;
+the risk is highest on the songs below with a low best f1 or many spots; in production no one
+confirms a sheet either, so guessed text is closer to real use.
+
+**Guess.** Per song, the worksheet's reference version: the cleaned candidate text with the best
+f1 against the whisper transcript, the version every worksheet spot is measured against.
+Nothing was hand-edited. `phase0b_guess.py` (new) writes it to `zh_probe/sheets/<video id>.txt`,
+skips a song that already has a sheet, and appends a row to `zh_probe/sheets/GUESSED.txt`
+(video id, song number, version, f1, files). `phase0b_worksheet.py` gained `shortlist()`, split
+out of `build_song()` so both scripts pick the version the same way; rebuilding both pages after
+the split gave byte-identical `.html`, `_labels.json` and `_build.txt` to the published copies.
+
+| # | video id | version | of | best f1 | worksheet spots | sheet lines | Han units | Latin units |
+|---|---|---|---|---|---|---|---|---|
+| 3 | `OR-0wptI_u0` | A | 5 | 0.402 | 11 | 60 | 616 | 0 |
+| 4 | `ocDo3ySyHSI` | E | 5 | 0.797 | 2 | 68 | 339 | 0 |
+| 5 | `IgvDMB5fR-8` | B | 3 | 0.966 | 3 | 25 | 186 | 0 |
+| 6 | `m4nu_F_9dWU` | A | 3 | 0.955 | 0 | 25 | 237 | 0 |
+| 7 | `JM9rx_hN1Ko` | A | 3 | 0.909 | 0 | 22 | 294 | 0 |
+| 8 | `RIq7Tz9nYD8` | A | 5 | 0.901 | 3 | 41 | 539 | 0 |
+| 10 | `7qeShSmmsNg` | A | 4 | 0.741 | 1 | 41 | 539 | 0 |
+| 12 | `UmTB6E5mU5w` | A | 5 | 0.778 | 15 | 56 | 424 | 0 |
+| 13 | `CvKvXNiXQZc` | D | 5 | 0.783 | 7 | 41 | 389 | 0 |
+| 14 | `tDw_ULjZWA8` | A | 4 | 0.846 | 2 | 35 | 380 | 0 |
+| 15 | `U_EgeFUTbW4` | B | 6 | 0.513 | 15 | 27 | 239 | 0 |
+| 16 | `cPKfUWDmNbo` | A | 3 | 0.779 | 2 | 25 | 334 | 1 |
+
+Units are as `sheet.parse_sheet` counts them; every sheet parsed. #6 and #7 are not guesses in
+effect: all their shortlisted versions agree. #8 and #10 share a tune and a Han count; their texts
+differ. #15 keeps six bracketed backing-vocal lines or parts (`(哈 啊 嘿)`, `(看碧波高壯)`) as
+the source wrote them; their characters are timed units, as the pilot's `(好想再問一遍)` was.
+Versus the transcript's Han count (build tables): #3 has 616 against 434 heard, #4 has 339
+against 389.
+
+**Handling the friend's answers if they arrive.** Diff each returned sheet against its guess;
+a song whose text changed has its guessed sheet replaced, its `GUESSED.txt` row removed, its
+Phase 2 arm re-run and Ken's call redone, and GATE Z2 recounted.
+
+**Next:** Phase 2 needs its runner: `phase1_run.py`, `phase1_review.py` and `phase1b_lang.py`
+read only the pilot songs. Then Ken's Windows run (H on #3-8, Hal on #10 and #12-16, full
+precision, language guess on all twelve), then his calls.
