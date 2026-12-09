@@ -1926,3 +1926,47 @@ whose other version has four extra lines at 1:43-1:47 where the sheet has none.
 No verdicts here. Opus reads GATE Z2 (these twelve calls with the four pilot calls) and GATE ZL
 (from the language table in the run entry). The marks live only in the artifact's store and in
 this entry; nothing was written to the library.
+
+### 2026-12-09 — Phase 2b routing run (Sonnet 5.5), artifacts saved, awaiting the Opus read
+
+`scripts/zh_probe/phase2b_route.py` (code `fa27db79`; it also made `arms.ctc_unit_spans` return each
+unit's mean token probability, the only change to a shared helper) ran on all sixteen songs. A CPU
+attempt on the VM was stopped by Ken's call after the first song began (about a minute in, no
+output written), as three hours was too long; Ken ran it on Windows (RTX A2000, app closed, same
+command as the other GPU phases). Every row below is from that GPU run. Outputs under
+`zh_probe/phase2b/`: `<video id>.json` per song and `route.txt`; nothing else written.
+
+Columns (tab-separated in the file): `H_*` and `Hal_*` are the two fp32 models' lyric fit (F1 of
+LCS recall and precision, Simplified, Han only), its recall and precision, and the number of Han
+characters in the greedy decode (`*_heard`); `sheet_han` and `han_share` are the sheet's Han
+characters and their share of Han characters plus Latin letters; `gap_H_minus_Hal` is H fit minus
+Hal fit; `routed` is the higher-fit model; `*_conf` is the mean over aligned Han characters of
+each character's mean frame probability, `conf_pick` the higher of the two; `*_no_token` the Han
+characters with no token in that model's vocabulary; `*_wall_s` the emission wall time, on the
+device named in the last column.
+
+`route.txt`, verbatim:
+
+```
+song	video_id	label	own_model	sheet_han	han_share	H_fit	H_recall	H_precision	H_heard	Hal_fit	Hal_recall	Hal_precision	Hal_heard	gap_H_minus_Hal	routed	H_conf	Hal_conf	conf_pick	H_no_token	Hal_no_token	H_wall_s	Hal_wall_s	device
+#1	DYptgVvkVLQ	zh	H	450	0.922	0.309	0.296	0.323	412	0.172	0.102	0.541	85	+0.137	H	0.230	0.079	H	4	12	20	38	NVIDIA RTX A2000
+#2	RPWDeLqsN0g	zh	H	477	0.984	0.349	0.331	0.369	428	0.119	0.069	0.423	78	+0.230	H	0.240	0.067	H	4	3	7	33	NVIDIA RTX A2000
+#3	OR-0wptI_u0	zh	H	616	1.000	0.185	0.172	0.200	529	0.056	0.029	0.562	32	+0.130	H	0.122	0.026	H	3	30	5	27	NVIDIA RTX A2000
+#4	ocDo3ySyHSI	zh	H	339	1.000	0.236	0.239	0.233	348	0.205	0.159	0.287	188	+0.031	H	0.190	0.130	H	4	8	17	24	NVIDIA RTX A2000
+#5	IgvDMB5fR-8	zh	H	186	1.000	0.145	0.140	0.150	173	0.374	0.339	0.417	151	-0.229	Hal	0.116	0.242	Hal	0	0	5	17	NVIDIA RTX A2000
+#6	m4nu_F_9dWU	zh	H	237	1.000	0.298	0.270	0.332	193	0.235	0.186	0.319	138	+0.063	H	0.244	0.149	H	0	0	4	15	NVIDIA RTX A2000
+#7	JM9rx_hN1Ko	zh	H	294	1.000	0.464	0.459	0.469	288	0.369	0.316	0.443	210	+0.095	H	0.381	0.261	H	3	1	4	15	NVIDIA RTX A2000
+#8	RIq7Tz9nYD8	zh	H	539	1.000	0.376	0.373	0.379	530	0.232	0.185	0.309	324	+0.144	H	0.328	0.151	H	4	7	6	20	NVIDIA RTX A2000
+#9	8NJVNkzhJM4	yue	Hal	290	1.000	0.086	0.083	0.089	270	0.790	0.793	0.788	292	-0.705	Hal	0.055	0.722	Hal	9	3	4	10	NVIDIA RTX A2000
+#10	7qeShSmmsNg	yue	Hal	539	1.000	0.060	0.058	0.063	491	0.706	0.692	0.720	518	-0.646	Hal	0.036	0.557	Hal	6	10	4	13	NVIDIA RTX A2000
+#11	qu_FSptjRic	yue	Hal	345	0.910	0.082	0.078	0.086	314	0.587	0.562	0.614	316	-0.505	Hal	0.045	0.453	Hal	5	6	5	19	NVIDIA RTX A2000
+#12	UmTB6E5mU5w	yue	Hal	424	1.000	0.063	0.064	0.062	438	0.601	0.587	0.615	405	-0.538	Hal	0.027	0.462	Hal	2	26	5	19	NVIDIA RTX A2000
+#13	CvKvXNiXQZc	yue	Hal	389	1.000	0.121	0.113	0.129	340	0.607	0.566	0.655	336	-0.486	Hal	0.082	0.439	Hal	6	7	4	15	NVIDIA RTX A2000
+#14	tDw_ULjZWA8	yue	Hal	380	1.000	0.103	0.097	0.108	341	0.718	0.697	0.740	358	-0.616	Hal	0.051	0.573	Hal	2	1	5	17	NVIDIA RTX A2000
+#15	U_EgeFUTbW4	yue	Hal	239	1.000	0.063	0.059	0.069	204	0.433	0.406	0.464	209	-0.370	Hal	0.027	0.328	Hal	0	4	13	17	NVIDIA RTX A2000
+#16	cPKfUWDmNbo	yue	Hal	334	0.994	0.112	0.105	0.120	291	0.681	0.671	0.691	324	-0.569	Hal	0.066	0.548	Hal	4	5	3	15	NVIDIA RTX A2000
+```
+
+No verdicts here. Opus reads GATE ZR (the higher-fit model against each song's own language
+model, and the smallest gap with its song). Per-song heard text, counts and run records are in the
+JSONs.
