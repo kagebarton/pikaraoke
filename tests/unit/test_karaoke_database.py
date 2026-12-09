@@ -446,3 +446,28 @@ class TestV2Migration:
         assert "loudnorm_offset_db" in cols
         assert db.get_pipeline_state("/songs/old.mp4") == "ready"
         db.close()
+
+
+class TestLanguageColumn:
+    def test_unset_by_default(self, db):
+        db.insert_songs([_song("/songs/a.mp4")])
+        assert db.get_language("/songs/a.mp4") is None
+
+    def test_set_clear_and_survive_a_rename(self, db):
+        db.insert_songs([_song("/songs/a.mp4")])
+        db.set_language("/songs/a.mp4", "yue")
+        db.update_path("/songs/a.mp4", "/songs/b.mp4")
+        assert db.get_language("/songs/b.mp4") == "yue"
+        db.set_language("/songs/b.mp4", None)
+        assert db.get_language("/songs/b.mp4") is None
+
+    def test_unknown_song_reads_none(self, db):
+        assert db.get_language("/songs/missing.mp4") is None
+
+    def test_a_database_without_the_column_gains_it_and_keeps_rows(self, tmp_path):
+        db_path = str(tmp_path / "v2.db")
+        TestViewCountColumn()._make_v2_db(db_path)
+        db = KaraokeDatabase(db_path)
+        assert db.get_language("/songs/old.mp4") is None
+        assert db.get_pipeline_state("/songs/old.mp4") == "ready"
+        db.close()
