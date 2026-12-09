@@ -1698,6 +1698,25 @@ class TestSongAndArtist:
 
     @patch(f"{ROUTE_PREFIX}.is_admin", return_value=True)
     @patch(f"{ROUTE_PREFIX}.get_karaoke_instance")
+    def test_a_row_waiting_for_a_pick_says_why(
+        self, mock_get_instance, mock_is_admin, client, library_env
+    ):
+        karaoke, paths = library_env
+        _download_row(
+            karaoke.pipeline_tracker,
+            "A",
+            song_path=paths[0],
+            status="needs_pick",
+        )
+        karaoke.library_tools._list_for_pick(paths[0], "chinese", "download")
+        mock_get_instance.return_value = karaoke
+
+        [row] = json.loads(client.get("/processing/status").data)
+
+        assert row["pick_reason"] == "chinese"
+
+    @patch(f"{ROUTE_PREFIX}.is_admin", return_value=True)
+    @patch(f"{ROUTE_PREFIX}.get_karaoke_instance")
     def test_a_title_with_no_split_is_all_song(
         self, mock_get_instance, mock_is_admin, client, library_env
     ):

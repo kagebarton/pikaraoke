@@ -530,7 +530,9 @@ class TestProcessingPage:
         assert '"No usable caption: pick lyrics"' in body and '"Pick lyrics"' in body
         assert '"/library/picks"' in body
         assert "if (has('pick'))" in body
-        assert "{ strip: 'amber', html: escapeHtml(T.noCaption) }" in body
+        assert "{ strip: 'amber', html: escapeHtml(pickText(row.pick_reason)) }" in body
+        assert "{ strip: 'amber', html: escapeHtml(pickText(row.reason)) }" in body
+        assert '"Chinese song: pick its language and lyrics"' in body
 
     def test_a_database_row_waiting_for_a_pick_reads_its_source_word_from_the_server(self, env):
         body = get(env, "/processing", admin=True).get_data(as_text=True)

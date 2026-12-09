@@ -307,6 +307,7 @@ var T = {
   failedRetryDelete: {{ _('Processing failed: retry or delete') | tojson }},
   failedRetry: {{ _('Processing failed: retry') | tojson }},
   noCaption: {{ _('No usable caption: pick lyrics') | tojson }},
+  chinesePick: {{ _('Chinese song: pick its language and lyrics') | tojson }},
   unfinished: {{ _("Didn't finish: reprocess or delete") | tojson }},
   optionsFor: {{ _('Options for %(song)s', song='{song}') | tojson }},
   retry: {{ _('Retry') | tojson }},
@@ -545,10 +546,15 @@ function doneLine(row) {
   return { strip: 'green', html: html };
 }
 
+// Why a song waits for the admin to pick its lyrics, in words.
+function pickText(reason) {
+  return reason === 'chinese' ? T.chinesePick : T.noCaption;
+}
+
 // How a list row stands: its strip colour, and line 3 as HTML.
 function lineOf(row) {
   if (row.db) {
-    if (row.state === 'needs_pick') return { strip: 'amber', html: escapeHtml(T.noCaption) };
+    if (row.state === 'needs_pick') return { strip: 'amber', html: escapeHtml(pickText(row.reason)) };
     if (row.state === 'failed') return failedLine(row);
     return { strip: 'amber', html: escapeHtml(T.unfinished) };
   }
@@ -557,7 +563,7 @@ function lineOf(row) {
       if (row.download_status === 'error') return { strip: 'red', html: escapeHtml(T.downloadFailed) };
       return failedLine(row);
     case 'needs_pick':
-      return { strip: 'amber', html: escapeHtml(T.noCaption) };
+      return { strip: 'amber', html: escapeHtml(pickText(row.pick_reason)) };
     case 'complete':
       return doneLine(row);
   }

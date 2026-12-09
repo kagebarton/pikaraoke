@@ -64,7 +64,11 @@ def processing_status():
     if not is_admin():
         return jsonify([])
     k = get_karaoke_instance()
-    return jsonify(_page_rows(k.pipeline_tracker.get_status()))
+    rows = _page_rows(k.pipeline_tracker.get_status())
+    for row in rows:
+        if row.get("processing_status") == "needs_pick":
+            row["pick_reason"] = k.library_tools.pick_reason(row["song_path"])
+    return jsonify(rows)
 
 
 @processing_bp.route("/processing/attention")

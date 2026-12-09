@@ -4184,12 +4184,33 @@ class TestNeedsPickView:
                 "now": {"source": "download", "reason": "no_caption"},
                 "file_title": "Song",
                 "query": "Song",
+                "chinese": False,
+                "language": None,
                 "poor": False,
                 "genius_id": None,
                 "caption": None,
                 "pick": None,
             }
         ]
+
+    def test_a_chinese_song_is_flagged_with_its_current_language(self, download):
+        download.tools._song_manager.get_language.return_value = "yue"
+        download.tools._events.emit("chinese_pick_needed", download.song)
+
+        [song] = download.tools.needs_pick_view()["songs"]
+
+        assert (song["chinese"], song["language"]) == (True, "yue")
+
+    def test_a_listed_song_whose_name_has_chinese_characters_is_flagged(self, tmp_path):
+        folder = tmp_path / "library"
+        folder.mkdir()
+        video = make_video(folder, "Jay Chou 周杰倫 - 晴天---aaaaaaaaaaa")
+        tools, _ = make_tools(folder, [str(video)])
+        tools._list_for_pick(str(video), "no_caption", "download")
+
+        [song] = tools.needs_pick_view()["songs"]
+
+        assert song["chinese"] is True
 
 
 # ---------------------------------------------------------------------------
@@ -4874,3 +4895,101 @@ class TestChineseListing:
         tools.start_chinese_check()
 
         assert not ran.wait(0.2)
+
+
+class TestChinesePick:
+    """The pick for a Chinese song: a language and Genius lyrics, then queued by what the song is."""
+
+    @staticmethod
+    def listed_chinese(download, state="pending"):
+        manager = download.tools._song_manager
+        manager.get_pipeline_state.return_value = state
+        languages = {}
+        manager.get_language.side_effect = languages.get
+        manager.set_language.side_effect = languages.__setitem__
+        download.tools._events.emit("chinese_pick_needed", download.song)
+        return languages
+
+    def test_a_pick_sets_the_language_writes_the_choice_and_queues_the_download(self, download):
+        languages = self.listed_chinese(download)
+
+        download.tools.pick_lyrics(
+            download.song, {"kind": "genius", "genius_id": 7, "language": "zh"}
+        )
+
+        assert languages[download.song] == "zh"
+        assert read_choice(VIDEO_ID)["genius_id"] == 7
+        download.processing.enqueue.assert_called_once_with(download.song)
+
+    def test_a_processed_song_is_repaired_with_the_pick_and_leaves_no_choice_file(self, download):
+        languages = self.listed_chinese(download, state="ready")
+        download.tools.repair = MagicMock()
+
+        download.tools.pick_lyrics(
+            download.song, {"kind": "genius", "genius_id": 7, "language": "yue"}
+        )
+
+        download.tools.repair.assert_called_once_with(download.song, "genius", genius_id=7)
+        assert languages[download.song] == "yue"
+        assert read_choice(VIDEO_ID) is None
+        download.processing.enqueue.assert_not_called()
+
+    def test_a_pick_that_cannot_be_queued_puts_the_language_back(self, download):
+        languages = self.listed_chinese(download, state="ready")
+        languages[download.song] = "zh"
+        download.tools.repair = MagicMock(side_effect=RegenError("busy"))
+
+        with pytest.raises(RegenError, match="busy"):
+            download.tools.pick_lyrics(
+                download.song, {"kind": "genius", "genius_id": 7, "language": "yue"}
+            )
+
+        assert languages[download.song] == "zh"
+        assert not download.tools.is_busy(download.song)
+        assert download.tools.is_waiting_for_pick(download.song)
+
+    @pytest.mark.parametrize(
+        "pick, message",
+        [
+            ({"kind": "genius", "genius_id": 7}, "Pick Mandarin or Cantonese."),
+            ({"kind": "genius", "genius_id": 7, "language": "ja"}, "Pick Mandarin or Cantonese."),
+            ({"kind": "transcribe", "language": "zh"}, "A Chinese song takes Genius lyrics."),
+        ],
+    )
+    def test_a_chinese_song_needs_a_language_and_a_genius_pick(self, download, pick, message):
+        self.listed_chinese(download)
+
+        with pytest.raises(RegenError, match=message):
+            download.tools.pick_lyrics(download.song, pick)
+
+        download.processing.enqueue.assert_not_called()
+        assert read_choice(VIDEO_ID) is None
+
+    def test_a_song_that_is_not_chinese_still_picks_without_a_language(self, download):
+        download.tools.on_song_downloaded(download.song)
+
+        download.tools.pick_lyrics(download.song, {"kind": "transcribe"})
+
+        download.processing.enqueue.assert_called_once_with(download.song)
+        download.tools._song_manager.set_language.assert_not_called()
+
+    def test_a_listed_song_with_a_chinese_name_needs_a_language_too(self, tmp_path, monkeypatch):
+        monkeypatch.setattr(
+            "pikaraoke.lib.genius.get_temp_directory", lambda *a: str(tmp_path / "tmp")
+        )
+        folder = tmp_path / "library"
+        folder.mkdir()
+        video = make_video(folder, "周杰倫 - 晴天---aaaaaaaaaaa")
+        tools, processing = make_tools(folder, [str(video)])
+        tools._list_for_pick(str(video), "no_caption", "download")
+
+        with pytest.raises(RegenError, match="Pick Mandarin or Cantonese."):
+            tools.pick_lyrics(str(video), {"kind": "genius", "genius_id": 7})
+
+        tools.pick_lyrics(str(video), {"kind": "genius", "genius_id": 7, "language": "zh"})
+        processing.enqueue.assert_called_once_with(str(video))
+
+    def test_the_pick_reason_is_the_listed_reason(self, download):
+        assert download.tools.pick_reason(download.song) is None
+        self.listed_chinese(download)
+        assert download.tools.pick_reason(download.song) == "chinese"

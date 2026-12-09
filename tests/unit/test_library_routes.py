@@ -4389,9 +4389,10 @@ class TestRunPages:
     def test_the_pick_page_takes_no_other_pick_while_one_saves(self, env, run):
         code = page_script(text(env.client.get("/library/run/picks")))
 
-        # Keep, Transcribe and Skip song; Use pick also waits for a selected hit.
+        # Keep, Transcribe and Skip song; Use pick also waits for a selected hit (and a
+        # Chinese song's language).
         assert code.count(".prop('disabled', state.sending)") == 3
-        assert ".prop('disabled', picker.selected === null || state.sending)" in code
+        assert "picker.selected === null || state.sending ||" in code
         # A save's answer closes only the picker it was made in.
         assert "if (state.open === song.song) state.open = null;" in code
 
@@ -4662,6 +4663,26 @@ class TestNeedsPickRoute:
         assert answer["run"]["songs"][0]["now"] == "Download · no caption"
         env.processing.enqueue.assert_called_once_with(listed_song)
         assert read_choice("aaaaaaaaaaa") == {"genius_id": 42, "yt_id": "aaaaaaaaaaa"}
+
+    def test_a_chinese_song_is_picked_with_its_language(self, env, tmp_path, monkeypatch):
+        monkeypatch.setattr(
+            "pikaraoke.lib.genius.get_temp_directory", lambda *a: str(tmp_path / "tmp")
+        )
+        env.processing.enqueue.side_effect = lambda path: env.processing.pending_jobs.append(path)
+        song = env.add_song("周杰倫 - 晴天---aaaaaaaaaaa.mp4")
+        env.k.library_tools.on_song_downloaded(song)
+        env.k.library_tools._list_for_pick(song, "no_caption", "download")
+
+        refused = post_pick(env, song=song, pick={"kind": "genius", "genius_id": 42})
+        accepted = post_pick(
+            env, song=song, pick={"kind": "genius", "genius_id": 42, "language": "yue"}
+        )
+
+        assert refused.status_code == 400
+        assert "Mandarin or Cantonese" in refused.get_json()["error"]
+        assert accepted.status_code == 200
+        env.k.song_manager.set_language.assert_called_once_with(song, "yue")
+        env.processing.enqueue.assert_called_once_with(song)
 
     def test_transcribe_is_a_pick_too(self, env, listed_song):
         response = post_pick(env, song=listed_song, pick={"kind": "transcribe"})
