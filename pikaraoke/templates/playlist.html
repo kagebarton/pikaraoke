@@ -42,6 +42,11 @@
   .pl-badge .pl-check { fill: none; stroke: #fff; stroke-width: 2.6; stroke-linecap: round; stroke-linejoin: round; }
   .pl-use, .pl-skip { flex: none; height: 44px; padding: 0 14px; font-size: 15px; font-weight: 700; }
   .pl-skip { background: transparent; color: var(--dark-text-light); font-weight: 400; }
+  /* A Chinese row's language choice, lined up with the title like the note under a row. */
+  .pl-lang { display: flex; align-items: center; gap: 8px; margin: -2px 8px 8px 56px; }
+  .pl-lang-btn { min-height: 40px; padding: 0 14px; border-radius: 999px; border: 1px solid var(--dark-border); background: transparent; color: var(--dark-text-primary); font: inherit; font-size: 14px; font-weight: 700; cursor: pointer; }
+  .pl-lang-btn.is-on { background: #dbdee0; color: #1f2424; border-color: #dbdee0; }
+  .pl-all { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin-bottom: 10px; font-size: 13px; color: var(--dark-text-sub); }
   .pl-foot { display: flex; flex-direction: column; gap: 10px; margin-top: 14px; }
   .pl-foot .button, .pl-outline { width: 100%; min-height: 44px; font-weight: 700; }
   .pl-outline { margin-top: 8px; background: transparent; color: var(--dark-text-light); font-weight: 400; }
@@ -104,7 +109,14 @@
       empty: {{ _('No videos in this playlist.') | tojson }},
       goBoth: {{ _('Download %(k)s and process %(m)s', k='{k}', m='{m}') | tojson }},
       goDownload: {{ _('Download %(k)s', k='{k}') | tojson }},
-      goProcess: {{ _('Process %(m)s', m='{m}') | tojson }}
+      goProcess: {{ _('Process %(m)s', m='{m}') | tojson }},
+      {# MSG: Buttons on the Add playlist page: the song's language, for a Chinese song. #}
+      mandarin: {{ _('Mandarin') | tojson }},
+      cantonese: {{ _('Cantonese') | tojson }},
+      {# MSG: Label above two buttons on the Add playlist page that set every Chinese song's language at once. #}
+      chineseAll: {{ _('Chinese songs') | tojson }},
+      allMandarin: {{ _('All Mandarin') | tojson }},
+      allCantonese: {{ _('All Cantonese') | tojson }}
     };
     var LIBRARY_SHOWN = 5; // "Already in library" rows shown before "Show N more"
 
@@ -113,6 +125,7 @@
       left: {},          // id -> true for a new video the admin left out (a possible duplicate starts left out)
       find: {},          // id -> {phase: idle|searching|open|none|failed, uploads, error} for a new video's Find official
       swap: {},          // id -> the official upload that is downloaded in place of the video
+      language: {},      // id -> zh | yue for a Chinese new video; nothing is preselected
       usedLeft: {},      // id -> true for a swapped video that was left out before Use ticked it, so Undo leaves it out again
       showAll: false,    // the whole "Already in library" list is showing
       sending: false,
@@ -156,6 +169,38 @@
 
     function takenNew() {
       return $.grep(withStatus('new'), function (video) { return !state.left[video.id]; });
+    }
+
+    // The ticked new videos that look Chinese and have no language yet: Add waits for them.
+    function needingLanguage() {
+      return $.grep(takenNew(), function (video) { return video.chinese && !state.language[video.id]; });
+    }
+
+    function languageButton(video, code, label) {
+      return el('button', 'pl-lang-btn' + (state.language[video.id] === code ? ' is-on' : ''), label)
+        .attr('type', 'button').attr('aria-pressed', state.language[video.id] === code)
+        .on('click', function () { state.language[video.id] = code; render(); });
+    }
+
+    // Under a ticked Chinese row: Mandarin or Cantonese.
+    function languageLine(video) {
+      if (!video.chinese || state.left[video.id]) return null;
+      return el('div', 'pl-lang').attr('role', 'group').append(
+        languageButton(video, 'zh', T.mandarin), languageButton(video, 'yue', T.cantonese));
+    }
+
+    // At the head of the new videos, when any is Chinese: one tap sets them all.
+    function allLanguages() {
+      var chinese = $.grep(withStatus('new'), function (video) { return video.chinese; });
+      if (!chinese.length) return null;
+      function all(code, label) {
+        return el('button', 'pl-lang-btn', label).attr('type', 'button').on('click', function () {
+          $.each(chinese, function (i, video) { state.language[video.id] = code; });
+          render();
+        });
+      }
+      return el('div', 'pl-all').append(
+        el('span', null, T.chineseAll), all('zh', T.allMandarin), all('yue', T.allCantonese));
     }
 
     // What a new video's row downloads: the upload it was swapped for, or itself.
@@ -354,7 +399,7 @@
       var pick = el('label', 'pl-pick').append(el('span', 'sr-strip is-' + strip), box, main);
       var line = el('div', 'pl-line').append(pick);
       if (!state.swap[video.id]) line.append(findButton(video));
-      return itemOf(line).append(noteLine(video), uploadsBox(video))
+      return itemOf(line).append(noteLine(video), languageLine(video), uploadsBox(video))
         .toggleClass('is-faded', !!state.left[video.id]);
     }
 
@@ -387,6 +432,7 @@
       var waiting = withStatus('waiting');
       var inLibrary = withStatus('in_library');
       var result = $('#pl-sections').empty();
+      result.append(allLanguages());
       if (state.playlist.groups.length) {
         result.append(section(fill(T.secSimilar, { n: Object.keys(groupedIds()).length }),
           el('div', 'pl-groups').append($.map(state.playlist.groups, groupBox)),
@@ -428,7 +474,9 @@
       var k = takenNew().length;
       var m = withStatus('not_processed').length;
       var label = k && m ? fill(T.goBoth, { k: k, m: m }) : (k ? fill(T.goDownload, { k: k }) : fill(T.goProcess, { m: m }));
-      $('#pl-go').text(label).prop('disabled', (k + m) === 0 || state.sending);
+      var missing = needingLanguage().length;
+      $('#pl-go').text(label).prop('disabled', (k + m) === 0 || state.sending || missing > 0);
+      $('#pl-need-language').toggleClass('is-hidden', missing === 0);
     }
 
     function showMessage(text, isError) {
@@ -443,6 +491,7 @@
       state.left = {};
       state.find = {};
       state.swap = {};
+      state.language = {};
       state.usedLeft = {};
       state.showAll = false;
       showMessage(T.reading, false);
@@ -479,7 +528,9 @@
       render();
       var videos = $.map(takenNew(), function (video) {
         var chosen = chosenOf(video);
-        return { id: chosen.id, title: chosen.title };
+        var sent = { id: chosen.id, title: chosen.title };
+        if (video.chinese) sent.language = state.language[video.id];
+        return sent;
       });
       var unprocessed = $.map(withStatus('not_processed'), function (video) { return video.song; });
       $.ajax({
@@ -524,6 +575,7 @@
   <div id="pl-sections"></div>
 
   <div class="pl-foot">
+    <p id="pl-need-language" class="pl-muted is-hidden">{# MSG: Under the Add button on the Add playlist page while a Chinese song still needs its language, which is required. #}{% trans %}Pick a language for each Chinese song.{% endtrans %}</p>
     <div class="go-row">
       <button type="button" id="pl-go" class="button" disabled></button>
       {% call info_tip() %}

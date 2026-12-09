@@ -3882,6 +3882,66 @@ class TestPlaylistSource:
         assert [r["source"] for r in listed(download.tools)] == ["download"]
 
 
+class TestPlaylistLanguage:
+    """The language picked for a Chinese video on the Add playlist page reaches its row."""
+
+    @staticmethod
+    def with_languages(download):
+        manager = download.tools._song_manager
+        languages = {}
+        manager.get_language.side_effect = languages.get
+        manager.set_language.side_effect = languages.__setitem__
+        return languages
+
+    def test_the_language_is_stored_when_the_download_lands_and_the_song_is_listed(self, download):
+        languages = self.with_languages(download)
+        download.tools.add_playlist(
+            [{"id": "aaaaaaaaaaa", "title": "周杰倫 晴天", "language": "yue"}], []
+        )
+        arrived = str(make_video(download.folder, "周杰倫 晴天---aaaaaaaaaaa"))
+
+        download.tools.on_song_downloaded(arrived)
+
+        assert languages == {arrived: "yue"}
+        [row] = [r for r in listed(download.tools) if r["song_path"] == arrived]
+        assert (row["reason"], row["source"]) == ("chinese", "playlist")  # no choice file: a pick
+        download.processing.enqueue.assert_not_called()
+
+    def test_the_language_is_used_up_by_the_first_download(self, download):
+        languages = self.with_languages(download)
+        download.tools.add_playlist(
+            [{"id": "aaaaaaaaaaa", "title": "周杰倫 晴天", "language": "zh"}], []
+        )
+        arrived = str(make_video(download.folder, "周杰倫 晴天---aaaaaaaaaaa"))
+        download.tools.on_song_downloaded(arrived)
+        languages.clear()
+
+        download.tools.on_song_downloaded(arrived)
+
+        assert languages == {}
+
+    def test_an_unknown_language_refuses_the_whole_add_before_anything_is_queued(self, download):
+        with pytest.raises(RegenError, match="Mandarin or Cantonese"):
+            download.tools.add_playlist(
+                [
+                    {"id": "aaaaaaaaaaa", "title": "First"},
+                    {"id": "bbbbbbbbbbb", "title": "Second", "language": "ja"},
+                ],
+                [],
+            )
+
+        download.tools._download_manager.queue_download.assert_not_called()
+
+    def test_a_video_with_no_language_stores_none(self, download):
+        languages = self.with_languages(download)
+        download.tools.add_playlist([{"id": "aaaaaaaaaaa", "title": "Plain"}], [])
+        arrived = str(make_video(download.folder, "Plain---aaaaaaaaaaa"))
+
+        download.tools.on_song_downloaded(arrived)
+
+        assert languages == {}
+
+
 class TestPickLyrics:
     def test_a_genius_pick_writes_the_choice_file_and_queues_the_song(self, download):
         download.tools.on_song_downloaded(download.song)
@@ -4224,8 +4284,8 @@ def playlist_of(*videos: tuple[str, str], title: str = "A playlist") -> Playlist
     return Playlist(title=title, videos=[PlaylistVideo(id=i, title=t) for i, t in videos])
 
 
-# What a video from a playlist that gave no channel or length carries.
-NO_DETAILS = {"channel": "", "duration": None}
+# What a video from a playlist that gave no channel or length (and no Chinese in its title) carries.
+NO_DETAILS = {"channel": "", "duration": None, "chinese": False}
 
 
 def read_as(monkeypatch, playlist: Playlist) -> list[str]:
@@ -4291,6 +4351,25 @@ class TestCheckPlaylist:
 
         assert (given["channel"], given["duration"]) == ("Some Channel", 213)
         assert (not_given["channel"], not_given["duration"]) == ("", None)
+
+    def test_a_video_that_looks_like_a_chinese_song_is_flagged(self, tmp_path, monkeypatch):
+        tools, _ = make_tools(tmp_path, [])
+        read_as(
+            monkeypatch,
+            Playlist(
+                "P",
+                [
+                    PlaylistVideo("aaaaaaaaaaa", "周杰倫 晴天", channel="Jay Chou"),
+                    PlaylistVideo("bbbbbbbbbbb", "Sunny Day", channel="周杰倫 Jay Chou"),
+                    PlaylistVideo("ccccccccccc", "Never Gonna Give You Up", channel="Rick"),
+                    PlaylistVideo("ddddddddddd", "米津玄師 - Lemon レモン", channel="米津玄師"),
+                ],
+            ),
+        )
+
+        videos = tools.check_playlist(PLAYLIST_URL)["videos"]
+
+        assert [v["chinese"] for v in videos] == [True, True, False, False]
 
     def test_an_unprocessed_video_the_library_has_not_picked_up_counts_as_in_the_library(
         self, tmp_path, monkeypatch
