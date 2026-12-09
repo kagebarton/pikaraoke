@@ -40,7 +40,12 @@ from pikaraoke.lib.preference_manager import PreferenceManager
 from pikaraoke.lib.process_terminal import ProcessTerminal
 from pikaraoke.lib.song_manager import SongManager
 from pikaraoke.pipeline.config import PipelineConfig
-from pikaraoke.pipeline.context import CancelToken, PipelineCancelled, StageContext
+from pikaraoke.pipeline.context import (
+    CancelToken,
+    ChinesePickNeeded,
+    PipelineCancelled,
+    StageContext,
+)
 from pikaraoke.pipeline.orchestrator import PipelineOrchestrator
 from pikaraoke.pipeline.stages.base import BaseStage
 from pikaraoke.pipeline.stages.ffmpeg_extract import FFmpegExtractStage
@@ -655,8 +660,10 @@ class ProcessingManager:
                 return
 
         logging.info(f"Processing started: {Path(song_path).name}", extra=LIFECYCLE_EXTRA)
+        language = self._language_of(song_path)
         self._launch_and_report(
-            song_path, lambda: self._orchestrator.run_one_async(Path(song_path))
+            song_path,
+            lambda: self._orchestrator.run_one_async(Path(song_path), language=language),
         )
 
     def _process_regen(self, regen: RegenJob, song_path: str) -> None:
@@ -696,13 +703,19 @@ class ProcessingManager:
             ]
             succeeded = self._launch_and_report(
                 song_path,
-                lambda: self._orchestrator.run_one_async(job.song_path, lyrics_path, stages),
+                lambda: self._orchestrator.run_one_async(
+                    job.song_path, lyrics_path, stages, language=self._language_of(song_path)
+                ),
                 regen=regen,
             )
         finally:
             shutil.rmtree(lyrics_dir, ignore_errors=True)
             if not succeeded:
                 put_back_lyric_files(files_before)
+
+    def _language_of(self, song_path: str) -> str | None:
+        """The song's picked Chinese language, as the pipeline's stages read it."""
+        return self._song_manager.get_language(song_path) if self._song_manager else None
 
     def _launch_and_report(
         self,
@@ -712,9 +725,11 @@ class ProcessingManager:
     ) -> bool:
         """Launch a pipeline run, wait for it, and report how it ended.
 
-        Returns True when the run succeeded and False when it was cancelled.
-        An error raises, and :meth:`_run_job` reports it. ``regen`` is None for
-        a download.
+        Returns True when the run succeeded and False when it was cancelled or
+        stopped for a pick (a Chinese song with no language or Genius lyrics: not
+        an error, so ``chinese_pick_needed`` is emitted and ``pipeline_state`` is
+        left alone). Any other error raises, and :meth:`_run_job` reports it.
+        ``regen`` is None for a download.
         """
         # Launch and register the active job under one lock hold: a cancel_active()
         # landing between the launch and the token assignment would otherwise be
@@ -740,6 +755,10 @@ class ProcessingManager:
             ctx = self._orchestrator.join()
         except PipelineCancelled:
             self._report_cancelled(song_path)
+            return False
+        except ChinesePickNeeded as e:
+            logging.info(f"Needs a Chinese pick: {Path(song_path).name} ({e})")
+            self._events.emit("chinese_pick_needed", song_path)
             return False
 
         if self._song_manager is not None:

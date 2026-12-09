@@ -171,6 +171,7 @@ def make_tools(
     song_manager = MagicMock()
     song_manager.songs = library
     song_manager.filename_from_path = SongManager.filename_from_path
+    song_manager.get_language.return_value = None
     processing = MagicMock()
     processing.get_active_job.return_value = active
     processing.pending_jobs = list(pending)
@@ -4745,3 +4746,131 @@ class TestNowSource:
         now = self.now(tmp_path, write_cue_caption)
 
         assert now == {"source": "captions"}
+
+
+class TestChineseListing:
+    """A Chinese song (a language set, or Chinese lyrics and none) waits for a pick (ruling 23)."""
+
+    @staticmethod
+    def set_language(download, language):
+        download.tools._song_manager.get_language.return_value = language
+
+    def test_a_song_with_a_language_is_listed_even_when_its_caption_passes(self, download):
+        self.set_language(download, "zh")
+        write_caption(download.folder, STEM, words=60)
+
+        download.tools.on_song_downloaded(download.song)
+
+        download.processing.enqueue.assert_not_called()
+        [row] = listed(download.tools)
+        assert (row["reason"], row["source"]) == ("chinese", "download")
+        assert download.events == [download.song]
+
+    @pytest.mark.parametrize("choice", [{"mode": "raw"}, {"mode": "srt"}])
+    def test_a_language_with_no_genius_pick_is_listed(self, download, choice):
+        self.set_language(download, "yue")
+        write_choice(VIDEO_ID, choice)
+
+        download.tools.on_song_downloaded(download.song)
+
+        [row] = listed(download.tools)
+        assert row["reason"] == "chinese"
+
+    def test_a_language_with_a_genius_pick_is_queued(self, download):
+        self.set_language(download, "yue")
+        write_choice(VIDEO_ID, {"genius_id": 7})
+
+        download.tools.on_song_downloaded(download.song)
+
+        download.processing.enqueue.assert_called_once_with(download.song)
+        assert listed(download.tools) == []
+
+    def test_a_song_a_job_stopped_for_a_pick_is_listed_with_its_source(self, download):
+        download.tools._list_for_pick(download.song, "no_caption", "playlist")
+        download.events.clear()
+
+        download.tools._events.emit("chinese_pick_needed", download.song)
+
+        [row] = listed(download.tools)
+        assert (row["reason"], row["source"]) == ("chinese", "playlist")
+        assert download.events == [download.song]
+
+    def test_a_song_with_no_listing_comes_from_a_download(self, download):
+        download.tools._events.emit("chinese_pick_needed", download.song)
+
+        [row] = listed(download.tools)
+        assert (row["reason"], row["source"]) == ("chinese", "download")
+
+    def test_a_processed_song_a_regen_stopped_comes_from_the_library(self, download):
+        download.tools._song_manager.get_pipeline_state.return_value = "ready"
+
+        download.tools._events.emit("chinese_pick_needed", download.song)
+
+        [row] = listed(download.tools)
+        assert row["source"] == "library"
+
+    def test_the_listing_survives_a_restart(self, download):
+        download.tools._events.emit("chinese_pick_needed", download.song)
+
+        restarted, _ = make_tools(download.folder, [download.song])
+
+        [row] = listed(restarted)
+        assert row["reason"] == "chinese"
+
+    @staticmethod
+    def processed(folder, stem, lines):
+        make_video(folder, stem)
+        write_bundle(
+            folder,
+            stem,
+            lyrics={"origin": "genius", "genius": GENIUS, "lines": lines},
+            output_summary={"line_count": len(lines), "lines_with_words": len(lines)},
+        )
+
+    def test_the_start_check_lists_processed_chinese_songs_without_a_language(self, tmp_path):
+        folder = tmp_path / "library"
+        folder.mkdir()
+        self.processed(folder, "晴天---aaaaaaaaaaa", ["故事的小黃花", "從出生那年就飄著"])
+        self.processed(folder, "Hello---bbbbbbbbbbb", ["Hello", "world"])
+        self.processed(folder, "龍捲風---ccccccccccc", ["故事的小黃花", "從出生那年就飄著"])
+        paths = [
+            str(folder / f"{stem}.mp4") for stem in sorted(p.stem for p in folder.glob("*.mp4"))
+        ]
+        tools, processing = make_tools(folder, paths)
+        picked = str(folder / "龍捲風---ccccccccccc.mp4")
+        tools._song_manager.get_language.side_effect = lambda path: "zh" if path == picked else None
+        heard = []
+        tools._events.on("needs_pick", heard.append)
+
+        tools._list_chinese_songs()
+
+        [row] = listed(tools)
+        assert row["song_path"] == str(folder / "晴天---aaaaaaaaaaa.mp4")
+        assert (row["reason"], row["source"]) == ("chinese", "library")
+        processing.enqueue.assert_not_called()
+        assert heard == []
+
+    def test_the_start_check_keeps_a_song_already_listed(self, tmp_path):
+        folder = tmp_path / "library"
+        folder.mkdir()
+        self.processed(folder, "晴天---aaaaaaaaaaa", ["故事的小黃花", "從出生那年就飄著"])
+        song = str(folder / "晴天---aaaaaaaaaaa.mp4")
+        tools, _ = make_tools(folder, [song])
+        tools._list_for_pick(song, "no_caption", "playlist")
+
+        tools._list_chinese_songs()
+
+        [row] = listed(tools)
+        assert (row["reason"], row["source"]) == ("no_caption", "playlist")
+
+    def test_the_start_check_runs_once(self, tmp_path):
+        tools, _ = make_tools(tmp_path, [])
+        ran = threading.Event()
+        tools._list_chinese_songs = ran.set
+
+        tools.start_chinese_check()
+        assert ran.wait(2)
+        ran.clear()
+        tools.start_chinese_check()
+
+        assert not ran.wait(0.2)

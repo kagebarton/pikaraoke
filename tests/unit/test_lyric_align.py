@@ -25,7 +25,44 @@ from pikaraoke.lib.srt_provenance import is_generated, mark_generated
 from pikaraoke.lib.srt_slice_fit import FITS, REFUSED, SliceFit
 from pikaraoke.lib.windowed_realign import merge_spans, replay_span
 from pikaraoke.pipeline.config import PipelineConfig
+from pikaraoke.pipeline.context import ChinesePickNeeded
 from pikaraoke.pipeline.stages.lyric_align import LyricAlignStage
+
+# ---------------------------------------------------------------------------
+# _check_language: the last guard for a Chinese song
+# ---------------------------------------------------------------------------
+
+
+class TestCheckLanguage:
+    CHINESE = ["故事的小黃花", "從出生那年就飄著", "童年的盪鞦韆"]
+
+    @pytest.fixture
+    def stage(self):
+        return LyricAlignStage(whisper_worker=MagicMock(), config=PipelineConfig())
+
+    def test_chinese_lines_and_a_language_go_on(self, stage):
+        stage._check_language("zh", self.CHINESE)
+
+    def test_chinese_lines_with_no_language_need_a_pick(self, stage):
+        with pytest.raises(ChinesePickNeeded):
+            stage._check_language(None, self.CHINESE)
+
+    def test_a_language_with_no_lyrics_needs_a_pick(self, stage):
+        with pytest.raises(ChinesePickNeeded):
+            stage._check_language("yue", None)
+
+    def test_no_language_and_no_lyrics_is_a_plain_transcription(self, stage):
+        stage._check_language(None, None)
+
+    def test_english_lines_go_on_with_or_without_a_language(self, stage, caplog):
+        stage._check_language(None, ["Hello world"])
+        with caplog.at_level("INFO"):
+            stage._check_language("zh", ["Hello world"])
+        assert "timing them the normal way" in caplog.text
+
+    def test_japanese_lines_under_a_picked_language_take_the_normal_route(self, stage):
+        stage._check_language("zh", ["夢を見ていた", "君の声が聞こえる"])
+
 
 # ---------------------------------------------------------------------------
 # _load_lyrics

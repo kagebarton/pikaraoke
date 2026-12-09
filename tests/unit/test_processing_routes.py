@@ -1834,6 +1834,14 @@ class TestAttentionRoute:
             assert pick_source_word(source)
             assert needs_pick_subline(source, "no_caption").startswith(pick_source_word(source))
 
+    @patch("pikaraoke.routes.library._", new=lambda text: text)
+    def test_every_reason_a_pick_can_wait_for_has_words(self):
+        from pikaraoke.lib.library_tools import NEEDS_PICK_REASONS
+        from pikaraoke.routes.library import needs_pick_subline
+
+        for reason in NEEDS_PICK_REASONS:
+            assert needs_pick_subline("download", reason).startswith("Download · ")
+
 
 class TestRetrySongRoute:
     @patch(f"{ROUTE_PREFIX}._", side_effect=lambda x: x)

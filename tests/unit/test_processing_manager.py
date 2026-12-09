@@ -27,7 +27,12 @@ from pikaraoke.lib.processing_manager import (
 )
 from pikaraoke.lib.song_list import SongList
 from pikaraoke.pipeline.config import PipelineConfig
-from pikaraoke.pipeline.context import CancelToken, PipelineCancelled, StageContext
+from pikaraoke.pipeline.context import (
+    CancelToken,
+    ChinesePickNeeded,
+    PipelineCancelled,
+    StageContext,
+)
 from pikaraoke.pipeline.stages.lyric_align import LyricAlignStage
 
 # ---------------------------------------------------------------------------
@@ -497,7 +502,7 @@ class TestProcessSongSuccess:
         mgr._orchestrator = mock_orchestrator
         locked_during = []
 
-        def fake_run(_path):
+        def fake_run(_path, **_kwargs):
             locked_during.append(mgr._state_lock.locked())
             return CancelToken(event=threading.Event())
 
@@ -663,6 +668,73 @@ class TestProcessSongError:
         mgr = _runnable_manager(events, preferences, mock_orchestrator, tmp_path)
         # Should complete without AttributeError
         _run_download(mgr, "/songs/Song---abc123.mp4")
+
+
+class TestChinesePick:
+    """A Chinese song stopped for a pick is listed, not failed; its language rides the run."""
+
+    SONG = "/songs/Song---abc123.mp4"
+
+    def _manager(self, events, preferences, orchestrator, tmp_path, language=None):
+        sm = MagicMock()
+        sm.get_pipeline_state.return_value = "pending"
+        sm.get_language.return_value = language
+        return _runnable_manager(events, preferences, orchestrator, tmp_path, sm), sm
+
+    def test_a_download_stopped_for_a_pick_emits_the_event_and_not_an_error(
+        self, events, preferences, mock_orchestrator, tmp_path
+    ):
+        mock_orchestrator.join.side_effect = ChinesePickNeeded("no language")
+        mgr, sm = self._manager(events, preferences, mock_orchestrator, tmp_path)
+        picks, errors, completes = [], [], []
+        events.on("chinese_pick_needed", picks.append)
+        events.on("processing_error", errors.append)
+        events.on("processing_complete", completes.append)
+
+        _run_download(mgr, self.SONG)
+
+        assert picks == [self.SONG]
+        assert errors == [] and completes == []
+        sm.set_pipeline_state.assert_not_called()
+
+    def test_a_regen_stopped_for_a_pick_puts_its_files_back_and_leaves_the_state(
+        self, events, preferences, mock_orchestrator, tmp_path
+    ):
+        mock_orchestrator.join.side_effect = ChinesePickNeeded("no language")
+        mgr, sm = self._manager(events, preferences, mock_orchestrator, tmp_path)
+        picks, errors = [], []
+        events.on("chinese_pick_needed", picks.append)
+        events.on("processing_error", errors.append)
+        regen = _regen_job(tmp_path)
+
+        with patch.object(
+            pm, "prepare_regen_job", return_value=(None, "lyric-stage")
+        ), patch.object(pm, "put_back_lyric_files") as put_back, patch.object(
+            pm, "finish_regen_job"
+        ) as finish:
+            mgr._process_regen(regen, str(regen.song.song_path))
+
+        assert picks == [str(regen.song.song_path)]
+        assert errors == []
+        put_back.assert_called_once()
+        finish.assert_not_called()
+        sm.set_pipeline_state.assert_not_called()
+
+    def test_the_songs_language_is_passed_to_a_download(
+        self, events, preferences, mock_orchestrator, tmp_path
+    ):
+        mgr, _ = self._manager(events, preferences, mock_orchestrator, tmp_path, language="yue")
+        mock_orchestrator.join.return_value = MagicMock(artifacts={})
+        _run_download(mgr, self.SONG)
+        assert mock_orchestrator.run_one_async.call_args.kwargs["language"] == "yue"
+
+    def test_no_song_manager_means_no_language(
+        self, events, preferences, mock_orchestrator, tmp_path
+    ):
+        mgr = _runnable_manager(events, preferences, mock_orchestrator, tmp_path)
+        mock_orchestrator.join.return_value = MagicMock(artifacts={})
+        _run_download(mgr, self.SONG)
+        assert mock_orchestrator.run_one_async.call_args.kwargs["language"] is None
 
 
 # ---------------------------------------------------------------------------

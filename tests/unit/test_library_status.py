@@ -74,6 +74,27 @@ class TestCategory:
         assert library_status.song_status(video).category == "not_processed"
 
 
+class TestChineseLyrics:
+    @pytest.mark.parametrize(
+        "lines, expected",
+        [
+            (["故事的小黃花", "從出生那年就飄著"], True),
+            (["夢を見ていた", "君の声が聞こえる"], False),
+            (["Hello", "world", "again", "晴天"], False),
+            ([], False),
+        ],
+    )
+    def test_the_bundles_lyric_lines_say_whether_the_song_is_chinese(
+        self, tmp_path, lines, expected
+    ):
+        video = make_video(tmp_path)
+        write_bundle(tmp_path, video.stem, lyrics={"origin": "genius", "lines": lines})
+        assert library_status.song_status(video).chinese_lyrics is expected
+
+    def test_a_song_with_no_bundle_is_not(self, tmp_path):
+        assert library_status.song_status(make_video(tmp_path)).chinese_lyrics is False
+
+
 class TestPoor:
     def test_exactly_the_threshold_is_poor(self, tmp_path):
         video = make_video(tmp_path)

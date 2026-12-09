@@ -12,6 +12,7 @@ from pathlib import Path
 
 from pikaraoke.lib import lrclib
 from pikaraoke.lib.alignment_capture import SCHEMA_VERSION
+from pikaraoke.lib.chinese_text import is_chinese_text
 from pikaraoke.lib.joint_match import _tokenise_lines
 from pikaraoke.lib.library_regen import (
     BACKUP_ROOT,
@@ -64,6 +65,7 @@ class SongStatus:
     words_guessed_lines: int | None = None
     words_missing: int | None = None
     words_missing_lines: int | None = None
+    chinese_lyrics: bool = False  # the bundle's lyric lines are Chinese text (lyrics.lines)
 
     @property
     def guessed(self) -> int | None:
@@ -148,6 +150,7 @@ def song_status(song: Path) -> SongStatus:
         timed_by=_timed_by(joint) if method == "joint" else None,
         media_duration_s=bundle.get("media_duration_s"),
         captured_at=bundle.get("captured_at"),
+        chinese_lyrics=is_chinese_text("\n".join(lyrics.get("lines") or ())),
         **cue_fields,
     )
 

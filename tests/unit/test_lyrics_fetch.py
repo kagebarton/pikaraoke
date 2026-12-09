@@ -16,7 +16,7 @@ from pikaraoke.lib.genius import (
 )
 from pikaraoke.lib.srt_provenance import mark_generated
 from pikaraoke.pipeline.config import PipelineConfig
-from pikaraoke.pipeline.context import StageContext
+from pikaraoke.pipeline.context import ChinesePickNeeded, StageContext
 from pikaraoke.pipeline.stages.lyrics_fetch import LyricsFetchStage
 
 # ---------------------------------------------------------------------------
@@ -689,3 +689,71 @@ class TestNoYouTubeId:
 
         assert ctx.artifacts["lyrics_path"] is None
         assert ctx.artifacts["lyrics_origin"] == "none"
+
+
+# ---------------------------------------------------------------------------
+# Chinese songs: the language and the Genius-only rule
+# ---------------------------------------------------------------------------
+
+CHINESE_LYRICS = "[Verse 1]\n故事的小黃花\n從出生那年就飄著\n童年的盪鞦韆\n隨記憶一直晃到現在\n"
+
+
+class TestChineseSongs:
+    """A language set means Genius lyrics or a pick; Chinese Genius lyrics need a language."""
+
+    def _run(self, tmp_path, mock_gtd, *, choice, language, text=CHINESE_LYRICS, genius=None):
+        mock_gtd.return_value = str(tmp_path / "temp")
+        (tmp_path / "temp" / "lyric_choices").mkdir(parents=True, exist_ok=True)
+        song_path = tmp_path / "Song---dQw4w9WgXcQ.mp4"
+        song_path.touch()
+        job_tmp = tmp_path / "job_tmp"
+        job_tmp.mkdir()
+        if choice is not None:
+            write_choice("dQw4w9WgXcQ", dict(choice))
+        if genius is None:
+            genius = MagicMock(spec=GeniusClient)
+            genius.fetch_song.return_value = GeniusSong(text=text, title="晴天", artist="周杰倫")
+        ctx = _make_ctx(song_path, job_tmp, {"language": language})
+        LyricsFetchStage(genius, PipelineConfig()).run(ctx)
+        return ctx
+
+    @patch("pikaraoke.lib.genius.get_temp_directory")
+    def test_a_genius_pick_and_a_language_go_on(self, mock_gtd, tmp_path):
+        ctx = self._run(tmp_path, mock_gtd, choice={"genius_id": 1}, language="zh")
+        assert ctx.artifacts["lyrics_origin"] == "genius"
+
+    @pytest.mark.parametrize(
+        "choice", [None, {"mode": "raw"}, {"mode": "srt"}], ids=["none", "raw", "srt"]
+    )
+    @patch("pikaraoke.lib.genius.get_temp_directory")
+    def test_a_language_without_a_genius_pick_needs_a_pick(self, mock_gtd, tmp_path, choice):
+        with pytest.raises(ChinesePickNeeded):
+            self._run(tmp_path, mock_gtd, choice=choice, language="yue")
+        if choice is not None:
+            assert read_choice("dQw4w9WgXcQ") is not None
+
+    @patch("pikaraoke.lib.genius.get_temp_directory")
+    def test_a_failed_genius_fetch_with_a_language_needs_a_pick_and_keeps_the_choice(
+        self, mock_gtd, tmp_path
+    ):
+        genius = MagicMock(spec=GeniusClient)
+        genius.fetch_song.side_effect = GeniusUnavailable("down")
+        with pytest.raises(ChinesePickNeeded):
+            self._run(tmp_path, mock_gtd, choice={"genius_id": 1}, language="zh", genius=genius)
+        assert read_choice("dQw4w9WgXcQ") == {"genius_id": 1, "yt_id": "dQw4w9WgXcQ"}
+
+    @patch("pikaraoke.lib.genius.get_temp_directory")
+    def test_chinese_genius_lyrics_without_a_language_need_a_pick_and_keep_the_choice(
+        self, mock_gtd, tmp_path
+    ):
+        with pytest.raises(ChinesePickNeeded):
+            self._run(tmp_path, mock_gtd, choice={"genius_id": 1}, language=None)
+        assert read_choice("dQw4w9WgXcQ") is not None
+
+    @patch("pikaraoke.lib.genius.get_temp_directory")
+    def test_english_genius_lyrics_without_a_language_go_on(self, mock_gtd, tmp_path):
+        ctx = self._run(
+            tmp_path, mock_gtd, choice={"genius_id": 1}, language=None, text="Hello world\n"
+        )
+        assert ctx.artifacts["lyrics_origin"] == "genius"
+        assert read_choice("dQw4w9WgXcQ") is None

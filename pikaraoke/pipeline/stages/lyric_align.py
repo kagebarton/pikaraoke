@@ -51,6 +51,7 @@ from tqdm import tqdm
 
 from pikaraoke.lib import alignment_capture, lrc_auto_timing, lrclib, lrclib_fill, ytasr
 from pikaraoke.lib.backing_vocals import ORIGINS, show_parens
+from pikaraoke.lib.chinese_text import is_chinese_text
 from pikaraoke.lib.cue_align import SOURCE_REALIGN, align_song
 from pikaraoke.lib.evidence_veto import veto_uncorroborated_lines
 from pikaraoke.lib.ffmpeg import probe_duration
@@ -72,7 +73,13 @@ from pikaraoke.lib.windowed_realign import (
     span_needs_realign,
 )
 from pikaraoke.pipeline.config import PipelineConfig
-from pikaraoke.pipeline.context import Phase, PipelineCancelled, SetEvent, StageContext
+from pikaraoke.pipeline.context import (
+    ChinesePickNeeded,
+    Phase,
+    PipelineCancelled,
+    SetEvent,
+    StageContext,
+)
 from pikaraoke.pipeline.stages._ffmpeg_helpers import run_ffmpeg
 from pikaraoke.pipeline.stages.base import BaseStage
 from pikaraoke.pipeline.workers.stem_worker import StemWorker, WorkerCancelledError
@@ -165,6 +172,7 @@ class LyricAlignStage(BaseStage):
         if lyrics_path is not None:
             # --- Alignment mode ---
             lyrics_lines, align_lines, cue_spans = self._load_lyrics(lyrics_path)
+            self._check_language(ctx.artifacts.get("language"), lyrics_lines)
             logger.info(f"[{self.name}] Aligning lyrics to vocal stem: {Path(vocal_wav).name}")
 
             gate = self._dereverb_gate(ctx, vocal_wav)
@@ -223,6 +231,7 @@ class LyricAlignStage(BaseStage):
             write_srt = self._should_write_srt(ctx.song_path)
         else:
             # --- Transcription mode ---
+            self._check_language(ctx.artifacts.get("language"), None)
             logger.info(f"[{self.name}] Transcribing vocal stem: {Path(vocal_wav).name}")
             line_objects = _model_call(
                 ctx,
@@ -598,6 +607,26 @@ class LyricAlignStage(BaseStage):
         display_lines = [item["text"] for item in parsed]
         align_lines = [item["align_text"] for item in parsed]
         return display_lines, align_lines, None
+
+    def _check_language(self, language: str | None, lyrics_lines: list[str] | None) -> None:
+        """The last guard for a Chinese song: raise :class:`ChinesePickNeeded` unless it can go on.
+
+        A song needs both a language and Chinese lyric lines (``None``: there are no lyrics,
+        the song would be transcribed). Lyrics that are not Chinese text under a picked
+        language, a Japanese song with an all-kanji title, take the normal route.
+        """
+        if lyrics_lines is None:
+            if language:
+                raise ChinesePickNeeded(f"Language {language} picked but no lyrics to time")
+            return
+        chinese = is_chinese_text("\n".join(lyrics_lines))
+        if chinese and not language:
+            raise ChinesePickNeeded("Chinese lyrics and no language picked")
+        if language and not chinese:
+            logger.info(
+                f"[{self.name}] Language {language} picked but the lyrics are not Chinese text; "
+                "timing them the normal way"
+            )
 
     def _generate_ass(self, line_objects: list[dict]) -> str:
         return generate_ass(line_objects, self._config)
