@@ -105,6 +105,20 @@ Closed 2026-12-09, in the Phase 3 entry of the Results log.
     Traditional/Simplified conversion, because conversion is error-prone; so no third
     Taiwan-Mandarin choice to carry a script.
 
+## Ken's rulings (2026-12-09, after the Phase 3 write-up)
+
+13. **Half precision.** A build runs H and Hal at fp16 in the fallback: stop the whisper worker
+    while a Chinese song aligns, then start it again. The fit beside the stem worker is still to be
+    confirmed by one device-wide reading.
+14. **No "Other" language choice for now.** The pick stays Mandarin or Cantonese; Hokkien and other
+    Chinese languages are not expected often enough to add one.
+15. **The app's `.ass` writer, fed the timing Ken heard.** No second writer. The Chinese alignment
+    step sets each character's end to the next character's start (a line's last character gets
+    0.2 s, or the end snap later), so `generate_ass` draws the probe's sweeps unchanged. The writer
+    changes only for Chinese lines: no added spaces between Han characters (the sheet's own spaces
+    kept), a CJK font set per machine (Arial has no Han glyphs), and a long line shrunk to fit one
+    row. The app's own line lead-in (0.8 s, as for English songs) replaces the probe's 1.5 s.
+
 ## Ground rules
 
 - **No `pikaraoke/` change.** Probe code lives in `scripts/zh_probe/` on
@@ -2372,3 +2386,12 @@ and LISTEN.txt says so. Every other row starts 4 s before the old start.
 
 **Open.** Ken's answer per row: snapped better / original better / same / both wrong, plus a
 note. Recorded in a later entry.
+
+### 2026-12-09 — Onset snap listening: Ken's calls (Opus 5.5)
+
+Ken listened to the eight rows of `zh_probe/snap_check/listen/LISTEN.txt` (entry above) and
+answered in chat: "the snap fix is better in all case". Recorded as *snapped better* on all eight:
+#12 line 0, #13 line 0, #1 line 13, #12 lines 1, 22, 28, 33, 49. No per-row notes. So the shipped
+onset snap on the character track is the build's first-character guard (Phase 3, item 5), and
+its other six moves on this corpus are fixes by Ken's ear. Rulings 13-15 (top of plan) were made
+the same day, after the Phase 3 write-up.
