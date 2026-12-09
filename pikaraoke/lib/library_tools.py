@@ -430,8 +430,10 @@ class LibraryTools:
         self._state_path = state_path
         self._state_lock = threading.Lock()
         self._checker: threading.Thread | None = None
-        # Video ids queued from a playlist, until their download lands.
+        # Video ids queued from a playlist, until their download lands, and the language the
+        # admin picked for each Chinese one.
         self._playlist_ids: set[str] = set()
+        self._playlist_languages: dict[str, str] = {}
         self._chinese_checked = threading.Event()
         self._loudness_sweep = LoudnessSweep(lambda: song_manager.songs, processing_manager.hold)
         state = self._read_state()
@@ -1115,13 +1117,19 @@ class LibraryTools:
         with self._state_lock:
             source = "playlist" if video_id in self._playlist_ids else "download"
             self._playlist_ids.discard(video_id)
-        self._store_picked_language(song_path, video_id)
+            playlist_language = self._playlist_languages.pop(video_id, None)
+        self._store_picked_language(song_path, video_id, playlist_language)
         self._check_download(song_path, source)
 
-    def _store_picked_language(self, song_path: str, video_id: str | None) -> None:
-        """Copy the language the download dialog picked, carried by its choice file, to the row."""
+    def _store_picked_language(
+        self, song_path: str, video_id: str | None, playlist_language: str | None
+    ) -> None:
+        """Copy the language picked before the download to the song's row.
+
+        The download dialog carries it in the choice file; a playlist add holds it in memory.
+        """
         choice = read_choice(video_id) if video_id else None
-        language = choice.get("language") if choice else None
+        language = (choice.get("language") if choice else None) or playlist_language
         if language in LANGUAGES:
             self._song_manager.set_language(song_path, language)
 
@@ -1300,7 +1308,8 @@ class LibraryTools:
         """Read a YouTube playlist and compare it with the library (D13).
 
         Returns ``{"title", "videos", "groups"}``; each video has its ``id``,
-        ``title``, ``channel`` and ``duration`` (seconds; either may be missing)
+        ``title``, ``channel`` and ``duration`` (seconds; either may be missing),
+        ``chinese`` (it looks like a Chinese song, so adding it asks its language)
         and ``status``: ``new``, ``not_processed`` (downloaded earlier and never
         processed; it carries its ``song`` path as the library spells it),
         ``waiting`` (still downloading, or unprocessed but already queued for
@@ -1348,6 +1357,7 @@ class LibraryTools:
                     "duration": video.duration,
                     "status": status,
                     "song": song if status == "not_processed" else None,
+                    "chinese": title_triggers(video.title, video.channel),
                 }
             )
         return {
@@ -1416,16 +1426,23 @@ class LibraryTools:
     def add_playlist(self, videos: object, unprocessed: object) -> dict:
         """Download the chosen playlist videos and process the chosen unprocessed songs (D13).
 
-        ``videos`` is a list of ``{"id", "title"}``; ``unprocessed`` is a list of
+        ``videos`` is a list of ``{"id", "title", "language"?}`` (``language``, ``zh`` or
+        ``yue``, for a Chinese song: kept until its download lands); ``unprocessed`` is a list of
         library song paths. A video already in the library or already waiting
         to download is left out, and so is a song that is busy, listed for a
         pick, or no longer unprocessed. Returns ``{"downloads", "processing",
         "listed"}``: the videos queued to download, the songs queued for
         processing, and the songs the caption check listed for a lyrics pick.
-        Raises :class:`RegenError` for a request that isn't lists.
+        Raises :class:`RegenError` for a request that isn't lists or names a language that
+        isn't one.
         """
         if not isinstance(videos, list) or not isinstance(unprocessed, list):
             raise RegenError("Not a playlist selection.")
+        if any(
+            isinstance(video, dict) and video.get("language") not in (None, *LANGUAGES)
+            for video in videos
+        ):
+            raise RegenError("Pick Mandarin or Cantonese.")  # before anything is queued
         in_library = library_files(self._folder)
         waiting = self._downloading_urls()
         downloads = 0
@@ -1434,9 +1451,12 @@ class LibraryTools:
             url = watch_url(video_id)
             if not is_video_id(video_id) or video_id in in_library or url in waiting:
                 continue
+            language = video.get("language")
             waiting.add(url)
             with self._state_lock:
                 self._playlist_ids.add(video_id)
+                if language is not None:
+                    self._playlist_languages[video_id] = language
             self._download_manager.queue_download(
                 url, enqueue=False, user=PLAYLIST_USER, title=pick_text(video.get("title")) or None
             )

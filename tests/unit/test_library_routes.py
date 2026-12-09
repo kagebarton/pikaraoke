@@ -4950,7 +4950,7 @@ class TestPlaylistPage:
         # Download sends the swapped upload's id and title, the video's own otherwise.
         assert "return state.swap[video.id] || video;" in html
         assert "var chosen = chosenOf(video);" in html
-        assert "return { id: chosen.id, title: chosen.title };" in html
+        assert "var sent = { id: chosen.id, title: chosen.title };" in html
 
     def test_an_upload_is_marked_this_video_then_in_library_then_in_this_playlist(self, env):
         html = text(env.client.get("/library/playlist"))
@@ -4998,7 +4998,12 @@ class TestPlaylistPage:
         html = text(env.client.get("/library/playlist"))
 
         assert "var k = takenNew().length;" in html
-        assert "prop('disabled', (k + m) === 0 || state.sending)" in html
+        # Add also waits for the language of every ticked Chinese row.
+        assert "prop('disabled', (k + m) === 0 || state.sending || missing > 0)" in html
+        assert (
+            "return $.grep(takenNew(), function (video) { return video.chinese && !state.language[video.id]; });"
+            in html
+        )
         assert "Download %(k)s and process %(m)s" not in html  # the slots reach the page as {k}
         assert "Download {k} and process {m}" in html
 
