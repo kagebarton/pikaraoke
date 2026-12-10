@@ -756,12 +756,14 @@ def build_stages(
     config: PipelineConfig,
     stem_worker,
     auto_lrc_timing: bool = False,
+    gpu_room=None,
 ):
     """Stem reuse/generation + the optional lyric stage + lyric-align.
 
     ``LyricAlignStage`` gets the stem worker so its de-reverb retry (and the
     de-reverb cache) is live — backfill omits it. ``auto_lrc_timing`` arms its
-    LRCLIB check, for a job's first download only.
+    LRCLIB check, for a job's first download only. ``gpu_room`` lets the stage
+    time a Chinese song; the CLI tools pass none and skip those songs.
     """
     stages: list = []
     if _stems_present(song):
@@ -775,7 +777,11 @@ def build_stages(
     stages.append(StemLoudnessStage(config))
     if lyric_stage is not None:
         stages.append(lyric_stage)
-    stages.append(LyricAlignStage(whisper, config, stem_worker, auto_lrc_timing=auto_lrc_timing))
+    stages.append(
+        LyricAlignStage(
+            whisper, config, stem_worker, auto_lrc_timing=auto_lrc_timing, gpu_room=gpu_room
+        )
+    )
     return stages
 
 

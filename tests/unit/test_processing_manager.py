@@ -791,6 +791,7 @@ def _runnable_manager(
     mgr._config = PipelineConfig(intermediate_dir=str(tmp_path))
     mgr._stem_worker = MagicMock()
     mgr._whisper_worker = MagicMock()
+    mgr._gpu_room = MagicMock()
     mgr._pty_slave_fd = None
     mgr._genius = MagicMock()
     return mgr
@@ -829,6 +830,42 @@ def _drive_loop(mgr, finished: threading.Event, during=None):
         mgr._stop_event.set()
         mgr._pending_queue.put(None)
         thread.join(timeout=5)
+
+
+class TestGpuRoomWiring:
+    def test_the_card_is_recovered_after_every_job_even_a_failed_one(
+        self, events, preferences, mock_orchestrator, tmp_path
+    ):
+        mock_orchestrator.join.side_effect = RuntimeError("boom")
+        song = tmp_path / "Song---abc123def45.mp4"
+        song.write_bytes(b"")
+        mgr = _runnable_manager(events, preferences, mock_orchestrator, tmp_path)
+
+        _run_download(mgr, str(song))
+
+        mgr._gpu_room.recover.assert_called_once_with()
+
+    def test_a_room_that_cannot_restart_whisper_does_not_end_the_loop(
+        self, events, preferences, mock_orchestrator, tmp_path, caplog
+    ):
+        mock_orchestrator.join.return_value = MagicMock(artifacts={})
+        song = tmp_path / "Song---abc123def45.mp4"
+        song.write_bytes(b"")
+        mgr = _runnable_manager(events, preferences, mock_orchestrator, tmp_path)
+        mgr._gpu_room.recover.side_effect = RuntimeError("no memory")
+
+        _run_download(mgr, str(song))
+
+        assert "Failed to restart whisper worker: no memory" in caplog.text
+
+    def test_the_idle_loop_gives_the_card_back_to_whisper(
+        self, events, preferences, mock_orchestrator, tmp_path
+    ):
+        mgr = _runnable_manager(events, preferences, mock_orchestrator, tmp_path)
+        released = threading.Event()
+        mgr._gpu_room.release_if_idle.side_effect = released.set
+
+        _drive_loop(mgr, released)
 
 
 class TestIsBlocked:

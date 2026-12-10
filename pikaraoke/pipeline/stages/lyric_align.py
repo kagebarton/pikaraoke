@@ -41,6 +41,7 @@ import itertools
 import logging
 import os
 import shutil
+import time
 import wave
 from pathlib import Path
 from typing import NamedTuple
@@ -49,7 +50,15 @@ import numpy as np
 import srt
 from tqdm import tqdm
 
-from pikaraoke.lib import alignment_capture, lrc_auto_timing, lrclib, lrclib_fill, ytasr
+from pikaraoke.lib import (
+    alignment_capture,
+    chinese_models,
+    chinese_timing,
+    lrc_auto_timing,
+    lrclib,
+    lrclib_fill,
+    ytasr,
+)
 from pikaraoke.lib.backing_vocals import ORIGINS, show_parens
 from pikaraoke.lib.chinese_text import is_chinese_text
 from pikaraoke.lib.cue_align import SOURCE_REALIGN, align_song
@@ -61,7 +70,7 @@ from pikaraoke.lib.joint_match import (
     match_words_to_lines_joint_with_stats,
 )
 from pikaraoke.lib.lrc_auto_pick import Entry
-from pikaraoke.lib.onset_snap import decode_env_db, snap_line_edges
+from pikaraoke.lib.onset_snap import decode_env_db, snap_line_edges, snap_line_onsets
 from pikaraoke.lib.srt_cues import ParenCue, cue_spans_from_srt, sheet_parens
 from pikaraoke.lib.srt_provenance import is_generated, mark_generated
 from pikaraoke.lib.windowed_realign import (
@@ -80,6 +89,7 @@ from pikaraoke.pipeline.context import (
     SetEvent,
     StageContext,
 )
+from pikaraoke.pipeline.gpu_room import GpuRoom
 from pikaraoke.pipeline.stages._ffmpeg_helpers import run_ffmpeg
 from pikaraoke.pipeline.stages.base import BaseStage
 from pikaraoke.pipeline.workers.stem_worker import StemWorker, WorkerCancelledError
@@ -143,6 +153,7 @@ class LyricAlignStage(BaseStage):
         config: PipelineConfig,
         stem_worker: StemWorker | None = None,
         auto_lrc_timing: bool = False,
+        gpu_room: GpuRoom | None = None,
     ) -> None:
         self._worker = whisper_worker
         self._config = config
@@ -150,6 +161,9 @@ class LyricAlignStage(BaseStage):
         self._stem_worker = stem_worker
         # Set for a first-time download: only then may an LRCLIB record time the song.
         self._auto_lrc_timing = auto_lrc_timing
+        # Set where Chinese songs are timed (the app); without it every song takes the normal
+        # route, as the CLI tools do, which skip Chinese songs.
+        self._gpu_room = gpu_room
 
     def run(self, ctx: StageContext) -> None:
         lyrics_path = ctx.artifacts.get("lyrics_path")
@@ -172,7 +186,16 @@ class LyricAlignStage(BaseStage):
         if lyrics_path is not None:
             # --- Alignment mode ---
             lyrics_lines, align_lines, cue_spans = self._load_lyrics(lyrics_path)
-            self._check_language(ctx.artifacts.get("language"), lyrics_lines)
+            chinese = self._check_language(ctx.artifacts.get("language"), lyrics_lines)
+            if chinese and self._gpu_room is not None:
+                self._run_chinese(ctx, Path(lyrics_path), lyrics_lines, align_lines, vocal_wav)
+                return
+            if chinese:
+                logger.warning(
+                    f"[{self.name}] No Chinese timing model in this run; timing the lyrics "
+                    "the normal way"
+                )
+            self._room_for_whisper()
             logger.info(f"[{self.name}] Aligning lyrics to vocal stem: {Path(vocal_wav).name}")
 
             gate = self._dereverb_gate(ctx, vocal_wav)
@@ -232,6 +255,7 @@ class LyricAlignStage(BaseStage):
         else:
             # --- Transcription mode ---
             self._check_language(ctx.artifacts.get("language"), None)
+            self._room_for_whisper()
             logger.info(f"[{self.name}] Transcribing vocal stem: {Path(vocal_wav).name}")
             line_objects = _model_call(
                 ctx,
@@ -361,11 +385,40 @@ class LyricAlignStage(BaseStage):
             # transcriber's own, with no lyric line to take them from.
             line_objects = show_parens(line_objects, lyrics_lines, align_lines)
 
+        self._write_outputs(ctx, line_objects, write_srt)
+
+        if auto_entry is not None:
+            lyrics_path = self._promote_auto_sheet(ctx, lyrics_path, auto_entry.record)
+
+        if self._config.capture_alignment_debug and lyrics_path is not None:
+            self._write_debug_capture(
+                ctx,
+                lyrics_path=lyrics_path,
+                lyrics_lines=lyrics_lines,
+                align_lines=align_lines,
+                words=capture_words,
+                words_source=capture_words_source,
+                joint_stats=capture_joint_stats,
+                cue_inputs=capture_cue_inputs,
+                transcribe_words=capture_transcribe_words,
+                method_used=capture_method_used,
+                line_objects=line_objects,
+                wrote_srt=write_srt,
+                lrclib_ref=capture_lrclib_ref,
+                lrclib_auto=capture_lrclib_auto,
+            )
+
+    # --- Helpers ---
+
+    def _write_outputs(self, ctx: StageContext, line_objects: list[dict], write_srt: bool) -> None:
+        """Write the karaoke ``.ass`` (and the generated ``.srt``) and move them into place.
+
+        Written to ``tmp_dir`` first and moved only after both writes succeed, so a cancel
+        leaves no orphan file.
+        """
         ass_content = self._generate_ass(line_objects)
         srt_content = self._generate_srt(line_objects) if write_srt else None
 
-        # Write to tmp_dir first, then move to final destinations — prevents
-        # orphan files on cancellation (tmp_dir is cleaned by orchestrator).
         tmp_ass = ctx.tmp_dir / f"{ctx.song_path.stem}.ass"
         tmp_ass.write_text(ass_content, encoding="utf-8")
 
@@ -391,28 +444,108 @@ class LyricAlignStage(BaseStage):
             ctx.artifacts["srt_file"] = final_srt
             logger.info(f"[{self.name}] SRT written: {final_srt}")
 
-        if auto_entry is not None:
-            lyrics_path = self._promote_auto_sheet(ctx, lyrics_path, auto_entry.record)
+    def _wait_for_model(self, ctx: StageContext, language: str) -> None:
+        """Wait for the language's model download that is running, if any.
 
-        if self._config.capture_alignment_debug and lyrics_path is not None:
+        The queue behind this song waits too: the download happens once per language per
+        machine. A model that is not on disk and not downloading (a failed download) puts the
+        song on the list waiting for a pick, whose save starts the download again.
+        """
+        announced = False
+        while chinese_models.is_downloading(language):
+            if not announced:
+                logger.info(f"[{self.name}] Waiting for the {language} timing model to download")
+                announced = True
+            if ctx.cancel is None:
+                time.sleep(1.0)
+                continue
+            ctx.cancel.check_cancelled()
+            ctx.cancel.event.wait(1.0)
+        state, message = chinese_models.status(language)
+        if state != chinese_models.READY:
+            raise ChinesePickNeeded(
+                f"The {language} timing model is not downloaded ({state}"
+                + (f": {message})" if message else ")")
+            )
+
+    def _room_for_whisper(self) -> None:
+        """Put whisper back on the card when a Chinese song's model holds it."""
+        if self._gpu_room is not None:
+            self._gpu_room.for_whisper()
+
+    def _run_chinese(
+        self,
+        ctx: StageContext,
+        lyrics_path: Path,
+        lyrics_lines: list[str],
+        align_lines: list[str],
+        vocal_wav: Path,
+    ) -> None:
+        """Time a Chinese song character by character with its language's CTC model.
+
+        The lyric lines are the sheet (a ``.srt``'s cue times are ignored). The de-reverb gate,
+        LRCLIB timing and fill, the YouTube ASR source, the evidence veto and the end snap do
+        not run: the probe's timing was heard without them.
+        """
+        language = ctx.artifacts["language"]
+        logger.info(f"[{self.name}] Timing Chinese lyrics ({language}): {Path(vocal_wav).name}")
+        sheet = chinese_timing.parse_lines(lyrics_lines)
+        units = sheet.texts()
+        self._wait_for_model(ctx, language)
+        worker = self._gpu_room.for_chinese(language)
+        spans = _model_call(
+            ctx,
+            Phase.ALIGN,
+            lambda: worker.align(vocal_wav, units, ctx.cancel.event if ctx.cancel else None),
+        )
+        untimed = sum(span is None for span in spans)
+        line_objects = chinese_timing.line_objects(sheet, chinese_timing.fill_untimed(spans))
+        line_objects, snap_stats = snap_line_onsets(line_objects, vocal_wav)
+        sweeps = chinese_timing.long_sweeps(line_objects)
+        if sweeps:
+            logger.warning(
+                f"[{self.name}] {len(sweeps)} character(s) held for over "
+                f"{chinese_timing.LONG_SWEEP_S:.0f} s inside a line; check the lyrics for a "
+                f"missing line (first: line {sweeps[0].line + 1}, {sweeps[0].gap:.1f} s)"
+            )
+
+        ctx.artifacts["lyric_method"] = f"{ctx.artifacts.get('lyrics_origin', 'none')}+ctc"
+        write_srt = self._should_write_srt(ctx.song_path)
+        self._write_outputs(ctx, line_objects, write_srt)
+
+        if self._config.capture_alignment_debug:
+            model = chinese_models.MODELS[language]
             self._write_debug_capture(
                 ctx,
                 lyrics_path=lyrics_path,
                 lyrics_lines=lyrics_lines,
                 align_lines=align_lines,
-                words=capture_words,
-                words_source=capture_words_source,
-                joint_stats=capture_joint_stats,
-                cue_inputs=capture_cue_inputs,
-                transcribe_words=capture_transcribe_words,
-                method_used=capture_method_used,
+                words=None,
+                words_source=None,
+                joint_stats=None,
+                cue_inputs=None,
+                transcribe_words=None,
+                method_used="ctc",
                 line_objects=line_objects,
                 wrote_srt=write_srt,
-                lrclib_ref=capture_lrclib_ref,
-                lrclib_auto=capture_lrclib_auto,
+                lrclib_ref=None,
+                lrclib_auto=None,
+                ctc={
+                    "language": language,
+                    "repo": model.repo,
+                    "revision": model.revision,
+                    "unit_count": len(units),
+                    "untimed_count": untimed,
+                    "long_sweeps": [sweep._asdict() for sweep in sweeps],
+                    "onset_snap": {
+                        k: v for k, v in snap_stats.items() if k in ("n_snapped", "snaps", "bailed")
+                    },
+                    "units": [
+                        None if span is None else [round(span[0], 3), round(span[1], 3)]
+                        for span in spans
+                    ],
+                },
             )
-
-    # --- Helpers ---
 
     def _check_lrclib(
         self, ctx: StageContext, words: list[dict]
@@ -470,6 +603,7 @@ class LyricAlignStage(BaseStage):
         wrote_srt: bool,
         lrclib_ref: dict | None,
         lrclib_auto: dict | None,
+        ctc: dict | None = None,
     ) -> None:
         """Assemble + write the alignment-debug JSON. Errors are logged
         and swallowed — capture failure must never fail the pipeline.
@@ -558,6 +692,7 @@ class LyricAlignStage(BaseStage):
                 joint_stats=joint_stats,
                 cue_inputs=cue_inputs,
                 transcribe_words=transcribe_words,
+                ctc=ctc,
                 output_summary=alignment_capture.summarize_line_objects(line_objects),
                 output_line_timings=alignment_capture.output_line_timings(line_objects),
                 ground_truth_refs=ground_truth_refs,
@@ -608,17 +743,18 @@ class LyricAlignStage(BaseStage):
         align_lines = [item["align_text"] for item in parsed]
         return display_lines, align_lines, None
 
-    def _check_language(self, language: str | None, lyrics_lines: list[str] | None) -> None:
+    def _check_language(self, language: str | None, lyrics_lines: list[str] | None) -> bool:
         """The last guard for a Chinese song: raise :class:`ChinesePickNeeded` unless it can go on.
 
         A song needs both a language and Chinese lyric lines (``None``: there are no lyrics,
         the song would be transcribed). Lyrics that are not Chinese text under a picked
-        language, a Japanese song with an all-kanji title, take the normal route.
+        language, a Japanese song with an all-kanji title, take the normal route. Returns
+        whether the song is timed as Chinese: a language is picked and the lyrics are Chinese.
         """
         if lyrics_lines is None:
             if language:
                 raise ChinesePickNeeded(f"Language {language} picked but no lyrics to time")
-            return
+            return False
         chinese = is_chinese_text("\n".join(lyrics_lines))
         if chinese and not language:
             raise ChinesePickNeeded("Chinese lyrics and no language picked")
@@ -627,6 +763,7 @@ class LyricAlignStage(BaseStage):
                 f"[{self.name}] Language {language} picked but the lyrics are not Chinese text; "
                 "timing them the normal way"
             )
+        return bool(language) and chinese
 
     def _generate_ass(self, line_objects: list[dict]) -> str:
         return generate_ass(line_objects, self._config)
