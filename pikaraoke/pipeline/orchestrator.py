@@ -112,9 +112,14 @@ class PipelineOrchestrator:
         finally:
             self.stop()
 
-    def run_one(self, song_path: Path, lyrics_path: Optional[Path] = None) -> StageContext:
-        """Run one song synchronously.  Workers must already be started."""
-        token = self.run_one_async(song_path, lyrics_path)
+    def run_one(
+        self, song_path: Path, lyrics_path: Optional[Path] = None, language: Optional[str] = None
+    ) -> StageContext:
+        """Run one song synchronously.  Workers must already be started.
+
+        ``language`` is as :meth:`run_one_async` takes it.
+        """
+        token = self.run_one_async(song_path, lyrics_path, language=language)
         return self.join()
 
     # ------------------------------------------------------------------

@@ -676,15 +676,16 @@ class ProcessingManager:
         preparing) raises; :meth:`_run_job` reports it as a processing error
         and the song's ``pipeline_state`` is left alone either way.
 
-        Anything but a successful run (an error, or a cancel during setup or
-        during the run) puts the song's ``lyrics/<stem>.lrc`` and custom sheet
-        back as they were: the old bundle stays, so the LRCLIB choice and the
-        lyrics it was timed from must stay with it.
+        Anything but a successful run (an error, a stop for a Chinese pick, or a
+        cancel during setup or during the run) puts the song's ``lyrics/<stem>.lrc``
+        and custom sheet back as they were, and for a reset the files its wipe
+        deleted: the old bundle stays, so the LRCLIB choice, the lyrics it was timed
+        from and the karaoke made from it must stay with it.
         """
         job = regen.song
         logging.info(f"Regen started ({regen.label}): {job.song_path.name}", extra=LIFECYCLE_EXTRA)
         # Taken before anything is changed; a file that can't be read fails the job here.
-        files_before = snapshot_lyric_files(job.song_path)
+        files_before = snapshot_lyric_files(job.song_path, reset=regen.reset)
         # Holds the reused-lyrics .txt for the run; the orchestrator validates
         # that the path exists, so it must outlive the job.
         lyrics_dir = Path(

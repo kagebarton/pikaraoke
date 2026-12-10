@@ -233,6 +233,21 @@ html {
     max-width: 12rem;
   }
 }
+/* A Mandarin or Cantonese choice: a round pill, filled once picked. Each page sizes its own. */
+.lang-pill {
+  border-radius: 999px;
+  border: 1px solid var(--dark-border);
+  background: transparent;
+  color: var(--dark-text-primary);
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+.lang-pill.is-on {
+  background: #dbdee0;
+  color: #1f2424;
+  border-color: #dbdee0;
+}
 .base-notification {
   position: fixed;
   width: 500px;

@@ -735,15 +735,25 @@ class TestSongInfoFileRow:
         assert "disabled" in self.button(html, "delete-open")
         assert line in html
 
-    def test_a_song_waiting_for_a_pick_can_be_deleted_but_not_renamed(self, env, monkeypatch):
+    def test_a_download_waiting_for_a_pick_can_be_deleted_but_not_renamed(self, env):
         song = env.add_song("A---aaaaaaaaaaa.mp4", poor_genius_bundle())
-        monkeypatch.setattr(env.k.library_tools, "is_waiting_for_pick", lambda path: path == song)
+        env.k.library_tools._list_for_pick(song, "no_caption", "download")
 
         html = text(env.page(song))
 
         assert "disabled" in self.button(html, "rename-open")
         assert "disabled" not in self.button(html, "delete-open")
         assert "This song is waiting for a lyrics pick, so it can&#39;t be renamed<" in html
+
+    def test_a_processed_song_listed_for_its_language_can_be_renamed(self, env):
+        """It plays as before, and its listing moves with it on a rename."""
+        song = env.add_song("A---aaaaaaaaaaa.mp4", poor_genius_bundle())
+        env.k.library_tools._list_for_pick(song, "chinese", "library")
+
+        html = text(env.page(song))
+
+        assert "disabled" not in self.button(html, "rename-open")
+        assert "waiting for a lyrics pick" not in html
 
     def test_a_queued_regeneration_refuses_rename_and_delete_on_the_page(self, env):
         """The server refuses them from then on; the page says so without a reload."""

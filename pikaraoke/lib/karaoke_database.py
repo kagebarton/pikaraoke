@@ -81,7 +81,8 @@ class KaraokeDatabase:
             self._conn.execute("PRAGMA user_version = 2")
 
     def _add_missing_columns(self) -> None:
-        """Add the loudnorm_offset_db, pipeline_state, view_count and language columns where missing.
+        """Add the loudnorm_offset_db, pipeline_state, view_count and language columns where
+        missing.
 
         Checked on every start, whatever user_version says: a database an
         earlier backing_loudness build moved to v3 lost loudnorm_offset_db, and

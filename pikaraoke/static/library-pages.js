@@ -25,10 +25,13 @@ window.libraryPages = {
 
   // /lyrics_search's parameters for a Genius box that started on a song's own search
   // (start: {file_title, query}). The box as it started asks the server to read the file
-  // title and run its whole ladder; text the admin edited goes as typed.
+  // title and run its whole ladder; text the admin edited goes as typed, with the file title
+  // beside it so a kana in it still keeps the hits from reading as Chinese.
   geniusParams: function (text, start) {
     var query = $.trim(text);
-    return query === $.trim(start.query) ? { title: start.file_title } : { q: query };
+    return query === $.trim(start.query)
+      ? { title: start.file_title }
+      : { q: query, video_title: start.file_title };
   },
 
   // The hit id to select when /lyrics_search's answer has a preselect: the song's own Genius

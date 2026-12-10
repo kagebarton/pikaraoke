@@ -16,6 +16,7 @@ from pikaraoke.lib.library_regen import (
     RegenError,
     RegenJob,
     SongJob,
+    clear_output_folders,
     custom_sheet_file,
 )
 from pikaraoke.lib.pipeline_tracker import PipelineTracker
@@ -719,6 +720,30 @@ class TestChinesePick:
         put_back.assert_called_once()
         finish.assert_not_called()
         sm.set_pipeline_state.assert_not_called()
+
+    def test_a_reset_regen_stopped_for_a_pick_puts_back_the_karaoke_its_wipe_deleted(
+        self, events, preferences, mock_orchestrator, tmp_path
+    ):
+        """A Repair wipes the song's outputs before the run finds it needs a pick; the song
+        must still play with its old lyrics while it waits."""
+        mock_orchestrator.join.side_effect = ChinesePickNeeded("no language")
+        mgr, _ = self._manager(events, preferences, mock_orchestrator, tmp_path)
+        regen = _regen_job(tmp_path)
+        regen.reset = True
+        song = regen.song.song_path
+        song.touch()
+        karaoke = tmp_path / "karaoke" / f"{song.stem}.ass"
+        karaoke.parent.mkdir()
+        karaoke.write_text("old karaoke", encoding="utf-8")
+
+        def wipe_then_prepare(job, *args):
+            clear_output_folders(job.song.song_path.parent, stems=[job.song.song_path.stem])
+            return None, "lyric-stage"
+
+        with patch.object(pm, "prepare_regen_job", side_effect=wipe_then_prepare):
+            mgr._process_regen(regen, str(song))
+
+        assert karaoke.read_text(encoding="utf-8") == "old karaoke"
 
     def test_the_songs_language_is_passed_to_a_download(
         self, events, preferences, mock_orchestrator, tmp_path

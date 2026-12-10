@@ -57,6 +57,7 @@ import os
 import shutil
 import sys
 import tempfile
+from collections.abc import Callable
 from pathlib import Path
 
 # Allow running as ``python scripts/regen_alignment_bundles.py`` from repo root.
@@ -69,6 +70,7 @@ from pikaraoke.lib.get_platform import (  # noqa: E402
     get_platform,
     get_temp_directory,
 )
+from pikaraoke.lib.karaoke_database import KaraokeDatabase  # noqa: E402
 from pikaraoke.lib.library_regen import (  # noqa: E402
     Plan,
     SongJob,
@@ -297,9 +299,16 @@ def check_lrclib_auto(jobs: list[SongJob], named: bool) -> tuple[list[SongJob], 
 
 
 def run_jobs(
-    jobs: list[SongJob], config: PipelineConfig, genius: GeniusClient
+    jobs: list[SongJob],
+    config: PipelineConfig,
+    genius: GeniusClient,
+    language_of: Callable[[str], str | None],
 ) -> tuple[int, int, int]:
-    """Run each job's pipeline serially. Returns (succeeded, failed, skipped)."""
+    """Run each job's pipeline serially. Returns (succeeded, failed, skipped).
+
+    ``language_of`` gives a song's picked Chinese language by its path, as the app stored it:
+    a Chinese song is timed only with its language.
+    """
     config.cache_dereverb_stem = True
 
     stem_worker = StemWorker(
@@ -337,7 +346,7 @@ def run_jobs(
                     auto_lrc_timing=job.first_download,
                 )
                 orch = PipelineOrchestrator(stages, stem_worker, whisper_worker, config)
-                ctx = orch.run_one(song, lyrics_path)
+                ctx = orch.run_one(song, lyrics_path, language=language_of(str(song)))
                 finish_regen_job(song, ctx.artifacts.get("lyric_method"))
                 print(f"  OK: {song.name}")
                 succeeded += 1
@@ -469,7 +478,7 @@ def resolve_and_run(jobs: list[SongJob]) -> int:
         print("No songs left after prompts.")
         return 0
 
-    succeeded, failed, skipped = run_jobs(jobs, config, genius)
+    succeeded, failed, skipped = run_jobs(jobs, config, genius, KaraokeDatabase().get_language)
     print(f"\nDone. succeeded={succeeded} failed={failed} skipped={skipped}")
     return 0 if failed == 0 else 1
 

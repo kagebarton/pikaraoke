@@ -34,6 +34,7 @@ import os
 import shutil
 import sys
 import tempfile
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -46,6 +47,7 @@ from pikaraoke.lib.get_platform import (  # noqa: E402
     get_platform,
     get_temp_directory,
 )
+from pikaraoke.lib.karaoke_database import KaraokeDatabase  # noqa: E402
 from pikaraoke.lib.library_regen import SeedArtifactsStage  # noqa: E402
 from pikaraoke.lib.preference_manager import PreferenceManager  # noqa: E402
 from pikaraoke.lib.srt_provenance import is_generated  # noqa: E402
@@ -329,8 +331,17 @@ def _make_genius(_config: PipelineConfig) -> GeniusClient:
     return _genius_singleton
 
 
-def run_jobs(jobs: list[SongJob], config: PipelineConfig, genius: GeniusClient) -> tuple[int, int]:
-    """Run each job's pipeline serially.  Returns (succeeded, failed)."""
+def run_jobs(
+    jobs: list[SongJob],
+    config: PipelineConfig,
+    genius: GeniusClient,
+    language_of: Callable[[str], str | None],
+) -> tuple[int, int]:
+    """Run each job's pipeline serially.  Returns (succeeded, failed).
+
+    ``language_of`` gives a song's picked Chinese language by its path, as the app stored it:
+    a Chinese song is timed only with its language.
+    """
     any_stems = any(STEMS in j.missing for j in jobs)
     any_lyric = any(KARAOKE in j.missing or SUBTITLES in j.missing for j in jobs)
 
@@ -372,7 +383,7 @@ def run_jobs(jobs: list[SongJob], config: PipelineConfig, genius: GeniusClient) 
                 stages.insert(0, SeedArtifactsStage(seed))
             orch = PipelineOrchestrator(stages, stem_worker, whisper_worker, config)
             try:
-                orch.run_one(job.song_path, lyrics_path)
+                orch.run_one(job.song_path, lyrics_path, language=language_of(str(job.song_path)))
                 print(f"  OK: {job.song_path.name}")
                 succeeded += 1
             except Exception as e:
@@ -496,7 +507,7 @@ def main() -> int:
         print("No songs left after prompts.")
         return 0
 
-    succeeded, failed = run_jobs(jobs, config, genius)
+    succeeded, failed = run_jobs(jobs, config, genius, KaraokeDatabase().get_language)
     print(f"\nDone. succeeded={succeeded} failed={failed}")
     return 0 if failed == 0 else 1
 

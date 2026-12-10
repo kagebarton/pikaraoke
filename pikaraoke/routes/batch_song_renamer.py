@@ -246,6 +246,7 @@ def _rename(k, old_name: str, new_name: str):
             _error_response(_("Error renaming file: '%s' to '%s', %s") % (old_name, new_name, e))
         )
 
+    k.library_tools.song_renamed(old_name, new_path)
     return _renamed(k, new_path)
 
 

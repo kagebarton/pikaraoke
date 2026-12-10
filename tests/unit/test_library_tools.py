@@ -46,6 +46,7 @@ from pikaraoke.lib.library_regen import (
     RegenJob,
     custom_sheet_file,
     gate_on_disk_caption,
+    watch_url,
 )
 from pikaraoke.lib.library_tools import (
     CUSTOM_SHEET_MAX_CHARS,
@@ -3719,6 +3720,37 @@ class TestIsWaitingForPick:
         assert download.tools.is_waiting_for_pick(download.song) is False
 
 
+class TestPickAndRename:
+    """A download's pick holds its name; a processed song listed for its language is renamed
+    with its listing."""
+
+    def test_a_downloads_pick_blocks_a_rename(self, download):
+        download.tools.on_song_downloaded(download.song)  # no caption: listed
+
+        assert download.tools.pick_blocks_rename(download.song) is True
+
+    def test_a_language_listing_does_not(self, download):
+        download.tools._list_for_pick(download.song, "chinese", "library")
+
+        assert download.tools.pick_blocks_rename(download.song) is False
+        assert download.tools.is_waiting_for_pick(download.song) is True
+
+    def test_an_unlisted_song_is_not_blocked(self, download):
+        assert download.tools.pick_blocks_rename(download.song) is False
+
+    def test_a_rename_moves_the_listing_and_it_survives_a_restart(self, download):
+        download.tools._list_for_pick(download.song, "chinese", "library")
+        renamed = str(download.folder / f"New Name---{VIDEO_ID}.mp4")
+        Path(download.song).rename(renamed)  # what the song manager's rename does first
+
+        download.tools.song_renamed(download.song, renamed)
+
+        assert download.tools.pick_reason(download.song) is None
+        assert download.tools.pick_reason(renamed) == "chinese"
+        restarted, _ = make_tools(download.folder, [renamed])
+        assert restarted.pick_reason(renamed) == "chinese"
+
+
 class TestAfterDownloadCheck:
     @pytest.mark.parametrize("choice", [{"genius_id": 7}, {"mode": "raw"}])
     def test_a_song_the_picker_chose_lyrics_for_is_queued(self, download, choice):
@@ -3940,6 +3972,24 @@ class TestPlaylistLanguage:
         download.tools.on_song_downloaded(arrived)
 
         assert languages == {}
+
+    @pytest.mark.parametrize("event", ["download_error", "download_cancelled"])
+    def test_a_download_that_never_lands_leaves_nothing_for_a_later_one(self, download, event):
+        """A later download of the same video, from search with its caption picked, is its
+        own: not Chinese, not from the playlist."""
+        languages = self.with_languages(download)
+        download.tools.add_playlist(
+            [{"id": "aaaaaaaaaaa", "title": "周杰倫 晴天", "language": "yue"}], []
+        )
+        download.tools._events.emit(event, {"url": watch_url("aaaaaaaaaaa"), "error": "x"})
+        write_choice("aaaaaaaaaaa", {"mode": "srt"})
+        arrived = str(make_video(download.folder, "周杰倫 晴天---aaaaaaaaaaa"))
+
+        download.tools.on_song_downloaded(arrived)
+
+        assert languages == {}
+        [row] = [r for r in listed(download.tools) if r["song_path"] == arrived]
+        assert (row["reason"], row["source"]) == ("no_caption", "download")
 
 
 class TestPickLyrics:
@@ -4921,8 +4971,11 @@ class TestChineseListing:
         [row] = listed(download.tools)
         assert (row["reason"], row["source"]) == ("chinese", "download")
 
-    def test_a_processed_song_a_regen_stopped_comes_from_the_library(self, download):
-        download.tools._song_manager.get_pipeline_state.return_value = "ready"
+    @pytest.mark.parametrize("state", ["ready", "skipped"])
+    def test_a_processed_song_a_regen_stopped_comes_from_the_library(self, download, state):
+        """Processed by its files: a song a scan brought in reads ``skipped`` whatever it has."""
+        download.tools._song_manager.get_pipeline_state.return_value = state
+        genius_bundle(download.folder, STEM)
 
         download.tools._events.emit("chinese_pick_needed", download.song)
 
@@ -5000,9 +5053,11 @@ class TestChinesePick:
     """The pick for a Chinese song: a language and Genius lyrics, then queued by what the song is."""
 
     @staticmethod
-    def listed_chinese(download, state="pending"):
+    def listed_chinese(download, state="pending", processed=False):
         manager = download.tools._song_manager
         manager.get_pipeline_state.return_value = state
+        if processed:
+            genius_bundle(download.folder, STEM)
         languages = {}
         manager.get_language.side_effect = languages.get
         manager.set_language.side_effect = languages.__setitem__
@@ -5020,8 +5075,13 @@ class TestChinesePick:
         assert read_choice(VIDEO_ID)["genius_id"] == 7
         download.processing.enqueue.assert_called_once_with(download.song)
 
-    def test_a_processed_song_is_repaired_with_the_pick_and_leaves_no_choice_file(self, download):
-        languages = self.listed_chinese(download, state="ready")
+    @pytest.mark.parametrize("state", ["ready", "skipped"])
+    def test_a_processed_song_is_repaired_with_the_pick_and_leaves_no_choice_file(
+        self, download, state
+    ):
+        """A song a scan brought in reads ``skipped``: its pick must not go down the download
+        path, where the job would end at once and drop the song from the list."""
+        languages = self.listed_chinese(download, state=state, processed=True)
         download.tools.repair = MagicMock()
 
         download.tools.pick_lyrics(
@@ -5034,7 +5094,7 @@ class TestChinesePick:
         download.processing.enqueue.assert_not_called()
 
     def test_a_pick_that_cannot_be_queued_puts_the_language_back(self, download):
-        languages = self.listed_chinese(download, state="ready")
+        languages = self.listed_chinese(download, state="ready", processed=True)
         languages[download.song] = "zh"
         download.tools.repair = MagicMock(side_effect=RegenError("busy"))
 

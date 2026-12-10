@@ -45,6 +45,18 @@ def _job(folder: Path, stem: str, bundle: dict | None) -> "regen.SongJob":
     return regen.SongJob(song_path=folder / f"{stem}.mp4", bundle=bundle, stale_reason="all")
 
 
+def _no_language(_song: str) -> None:
+    return None
+
+
+@pytest.fixture(autouse=True)
+def app_database(monkeypatch):
+    """The app's database the CLI reads languages from: a fake, never the real one."""
+    database = SimpleNamespace(get_language=_no_language)
+    monkeypatch.setattr(regen, "KaraokeDatabase", lambda: database)
+    return database
+
+
 def _make_srt(folder: Path, stem: str, n_words: int = 1) -> Path:
     subs = folder / "subtitles"
     subs.mkdir(exist_ok=True)
@@ -204,7 +216,9 @@ class TestResolveAndRunSetup:
 
         assert "no genius_token in preferences" in capsys.readouterr().out
 
-    def test_hands_the_run_a_config_and_the_genius_client(self, tmp_path, monkeypatch):
+    def test_hands_the_run_a_config_the_genius_client_and_the_apps_languages(
+        self, tmp_path, monkeypatch, app_database
+    ):
         genius = SimpleNamespace(_token="tok")
         monkeypatch.setattr(regen, "_make_genius", lambda: genius)
         monkeypatch.setattr(regen, "get_temp_directory", lambda: str(tmp_path))
@@ -218,9 +232,10 @@ class TestResolveAndRunSetup:
 
         assert regen.resolve_and_run([job]) == 0
 
-        _, config, passed_genius = mock_run.call_args.args
+        _, config, passed_genius, language_of = mock_run.call_args.args
         assert config.intermediate_dir == str(tmp_path)
         assert passed_genius is genius
+        assert language_of is app_database.get_language
 
 
 # ---------------------------------------------------------------------------
@@ -337,7 +352,7 @@ class TestResetWithNewGeniusPick:
             def __init__(self, *args):
                 pass
 
-            def run_one(self, song, lyrics_path):
+            def run_one(self, song, lyrics_path, language=None):
                 seen["lrc_exists"] = lrc.exists()
                 return SimpleNamespace(artifacts={"lyric_method": "genius+joint"})
 
@@ -379,14 +394,14 @@ class TestRunJobsArmsFirstDownloadsOnly:
             def __init__(self, *args):
                 pass
 
-            def run_one(self, song, lyrics_path):
+            def run_one(self, song, lyrics_path, language=None):
                 return SimpleNamespace(artifacts={"lyric_method": "genius+joint"})
 
         monkeypatch.setattr(regen, "PipelineOrchestrator", FakeOrchestrator)
         config = PipelineConfig()
         config.intermediate_dir = str(tmp_path)
 
-        assert regen.run_jobs([job], config, MagicMock()) == (1, 0, 0)
+        assert regen.run_jobs([job], config, MagicMock(), _no_language) == (1, 0, 0)
 
         return build.call_args.kwargs["auto_lrc_timing"]
 
@@ -395,6 +410,39 @@ class TestRunJobsArmsFirstDownloadsOnly:
 
     def test_a_scanned_job_does_not(self, tmp_path, monkeypatch):
         assert self._armed(tmp_path, monkeypatch, first_download=False) is False
+
+
+class TestRunJobsHandsTheLanguage:
+    """A Chinese song is timed only with its language, so each run gets the one the app
+    stored for that song."""
+
+    def test_each_song_runs_with_its_stored_language(self, tmp_path, monkeypatch):
+        for stem in ("Chinese", "English"):
+            _touch_video(tmp_path, stem)
+        jobs = [_job(tmp_path, stem, None) for stem in ("Chinese", "English")]
+        for job in jobs:
+            job.plan = regen.Plan(kind="transcribe")
+        seen = {}
+
+        class FakeOrchestrator:
+            def __init__(self, *args):
+                pass
+
+            def run_one(self, song, lyrics_path, language=None):
+                seen[song.stem] = language
+                return SimpleNamespace(artifacts={"lyric_method": "genius+joint"})
+
+        monkeypatch.setattr(regen, "PipelineOrchestrator", FakeOrchestrator)
+        monkeypatch.setattr(regen, "StemWorker", MagicMock())
+        monkeypatch.setattr(regen, "WhisperWorker", MagicMock())
+        monkeypatch.setattr(regen, "build_stages", lambda *args, **kwargs: [])
+        monkeypatch.setattr(regen, "prepare_lyrics", lambda *args: (None, None))
+        config = PipelineConfig()
+        config.intermediate_dir = str(tmp_path)
+
+        regen.run_jobs(jobs, config, MagicMock(), {str(jobs[0].song_path): "zh"}.get)
+
+        assert seen == {"Chinese": "zh", "English": None}
 
 
 class TestRunJobsFinishesEachSong:
@@ -416,7 +464,7 @@ class TestRunJobsFinishesEachSong:
             def __init__(self, *args):
                 pass
 
-            def run_one(self, song, lyrics_path):
+            def run_one(self, song, lyrics_path, language=None):
                 if run_error:
                     raise run_error
                 return SimpleNamespace(artifacts={"lyric_method": lyric_method})
@@ -429,7 +477,7 @@ class TestRunJobsFinishesEachSong:
         config = PipelineConfig()
         config.intermediate_dir = str(tmp_path)
 
-        counts = regen.run_jobs([job], config, MagicMock())
+        counts = regen.run_jobs([job], config, MagicMock(), _no_language)
         return counts, bundle
 
     def test_a_successful_transcribe_removes_the_old_bundle(self, tmp_path, monkeypatch):
@@ -915,7 +963,7 @@ class TestLrclibAutoRun:
             def __init__(self, *args):
                 pass
 
-            def run_one(self, song, lyrics_path):
+            def run_one(self, song, lyrics_path, language=None):
                 started_from_the_sheet.append(lyrics_path.is_file())
                 raise RuntimeError("boom")
 
@@ -926,7 +974,7 @@ class TestLrclibAutoRun:
         config = PipelineConfig()
         config.intermediate_dir = str(tmp_path)
 
-        counts = regen.run_jobs([job], config, MagicMock())
+        counts = regen.run_jobs([job], config, MagicMock(), _no_language)
 
         assert counts == (0, 1, 0)
         assert started_from_the_sheet == [True]
