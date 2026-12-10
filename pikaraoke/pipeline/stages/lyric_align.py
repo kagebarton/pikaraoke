@@ -195,7 +195,7 @@ class LyricAlignStage(BaseStage):
                     f"[{self.name}] No Chinese timing model in this run; timing the lyrics "
                     "the normal way"
                 )
-            self._room_for_whisper()
+            self._room_for_whisper(ctx)
             logger.info(f"[{self.name}] Aligning lyrics to vocal stem: {Path(vocal_wav).name}")
 
             gate = self._dereverb_gate(ctx, vocal_wav)
@@ -255,7 +255,7 @@ class LyricAlignStage(BaseStage):
         else:
             # --- Transcription mode ---
             self._check_language(ctx.artifacts.get("language"), None)
-            self._room_for_whisper()
+            self._room_for_whisper(ctx)
             logger.info(f"[{self.name}] Transcribing vocal stem: {Path(vocal_wav).name}")
             line_objects = _model_call(
                 ctx,
@@ -468,9 +468,10 @@ class LyricAlignStage(BaseStage):
                 + (f": {message})" if message else ")")
             )
 
-    def _room_for_whisper(self) -> None:
+    def _room_for_whisper(self, ctx: StageContext) -> None:
         """Put whisper back on the card when a Chinese song's model holds it."""
         if self._gpu_room is not None:
+            _check_cancelled(ctx)
             self._gpu_room.for_whisper()
 
     def _run_chinese(
@@ -489,9 +490,19 @@ class LyricAlignStage(BaseStage):
         """
         language = ctx.artifacts["language"]
         logger.info(f"[{self.name}] Timing Chinese lyrics ({language}): {Path(vocal_wav).name}")
+        # Only the joint matcher reads the YouTube caption; left set, the bundle would say this
+        # route used it.
+        ctx.artifacts.pop("ytasr", None)
         sheet = chinese_timing.parse_lines(lyrics_lines)
         units = sheet.texts()
+        unshown = chinese_timing.unshown_lines(sheet)
+        if unshown:
+            logger.warning(
+                f"[{self.name}] {len(unshown)} lyric line(s) hold no Chinese character or "
+                f"English word to time and are not shown (first: line {unshown[0] + 1})"
+            )
         self._wait_for_model(ctx, language)
+        _check_cancelled(ctx)
         worker = self._gpu_room.for_chinese(language)
         spans = _model_call(
             ctx,
@@ -537,6 +548,7 @@ class LyricAlignStage(BaseStage):
                     "unit_count": len(units),
                     "untimed_count": untimed,
                     "long_sweeps": [sweep._asdict() for sweep in sweeps],
+                    "unshown_lines": unshown,
                     "onset_snap": {
                         k: v for k, v in snap_stats.items() if k in ("n_snapped", "snaps", "bailed")
                     },
@@ -1366,6 +1378,12 @@ class LyricAlignStage(BaseStage):
 # ---------------------------------------------------------------------------
 # Pipeline call wrapper
 # ---------------------------------------------------------------------------
+
+
+def _check_cancelled(ctx) -> None:
+    """Raise PipelineCancelled before work a cancel cannot interrupt (a model swap)."""
+    if ctx.cancel is not None:
+        ctx.cancel.check_cancelled()
 
 
 def _model_call(ctx, phase: Phase, fn):

@@ -62,12 +62,20 @@ def split_units(line: str) -> tuple[tuple[Unit, ...], str]:
 
 def parse_lines(lines: list[str]) -> Sheet:
     """Split lyric display lines into units. Lines stay in step with ``lines``: one with no unit
-    (only punctuation) keeps its place and is never timed."""
+    keeps its place and is never timed (see :func:`unshown_lines`)."""
     stripped = [line.strip() for line in lines]
     split = [split_units(line) for line in stripped]
     return Sheet(
         tuple(stripped), tuple(units for units, _ in split), tuple(tail for _, tail in split)
     )
+
+
+def unshown_lines(sheet: Sheet) -> list[int]:
+    """The 0-based lines with no unit to time, such as a Korean or Japanese kana line.
+
+    The writer draws no line without words, so these never reach the screen.
+    """
+    return [n for n, units in enumerate(sheet.units) if not units]
 
 
 def _place_between(prev: Timing | None, nxt: Timing | None, n: int) -> list[Timing]:

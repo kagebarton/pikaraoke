@@ -51,7 +51,7 @@ class SongStatus:
     lrc_match: dict | None  # the LRC on disk, as lrclib.record_meta; None: missing, skipped or unreadable
     lrclib_auto: dict | None  # pipeline_decisions.lrclib_auto: the download's check; None: it did not run
     ytasr_used: bool  # lyrics.ytasr present
-    method: str | None  # pipeline_decisions.method_used: "joint" | "cue_align"
+    method: str | None  # pipeline_decisions.method_used: "joint" | "cue_align" | "ctc"
     line_count: int | None  # output_summary.line_count
     lines_timed: int | None  # output_summary.lines_with_words
     timed_by: dict | None  # joint only: lines kept from aligner / transcription / captions
@@ -67,6 +67,7 @@ class SongStatus:
     words_missing_lines: int | None = None
     chinese_lyrics: bool = False  # the bundle's lyric lines are Chinese text (lyrics.lines)
     long_sweeps: int = 0  # characters swept for over 5 s inside a line (ctc.long_sweeps)
+    unshown_lines: int = 0  # lyric lines with nothing the CTC model can time (ctc.unshown_lines)
 
     @property
     def guessed(self) -> int | None:
@@ -126,7 +127,9 @@ def song_status(song: Path) -> SongStatus:
     method = decisions.get("method_used")
     origin = lyrics.get("origin")
     fill = joint.get("lrclib_fill") or {}
-    state = _lrclib_state(lrc, origin, lyrics, fill)
+    ctc = bundle.get("ctc") or {}
+    # The Chinese route never consults LRCLIB.
+    state = "n/a" if method == "ctc" else _lrclib_state(lrc, origin, lyrics, fill)
     cue_fields = _cue_fields(bundle) if method == "cue_align" else {}
     return SongStatus(
         path=song,
@@ -152,7 +155,8 @@ def song_status(song: Path) -> SongStatus:
         media_duration_s=bundle.get("media_duration_s"),
         captured_at=bundle.get("captured_at"),
         chinese_lyrics=is_chinese_text("\n".join(lyrics.get("lines") or ())),
-        long_sweeps=len((bundle.get("ctc") or {}).get("long_sweeps") or ()),
+        long_sweeps=len(ctc.get("long_sweeps") or ()),
+        unshown_lines=len(ctc.get("unshown_lines") or ()),
         **cue_fields,
     )
 

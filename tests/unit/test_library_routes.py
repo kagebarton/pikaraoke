@@ -460,6 +460,28 @@ class TestSongInfoPage:
 
         assert "held for over 5 seconds" not in html
 
+    def test_a_chinese_song_flags_lines_it_could_not_show(self, env):
+        bundle = custom_bundle()
+        bundle["pipeline_decisions"] = {"method_used": "ctc"}
+        bundle["output_summary"] = {"line_count": 10, "lines_with_words": 8}
+        bundle["ctc"] = {"long_sweeps": [], "unshown_lines": [3, 7]}
+        html = text(env.page(env.add_song("A---aaaaaaaaaaa.mp4", bundle)))
+
+        assert (
+            "2 lines are not shown: they have no Chinese character or English word to time." in html
+        )
+
+    def test_a_chinese_genius_song_does_not_count_lrclib_against_itself(self, env):
+        bundle = poor_genius_bundle(
+            pipeline_decisions={"method_used": "ctc"},
+            output_summary={"line_count": 10, "lines_with_words": 10},
+        )
+        bundle["lyrics"] = {"origin": "genius", "genius": GENIUS, "lines": ["one"]}
+        html = text(env.page(env.add_song("A---aaaaaaaaaaa.mp4", bundle)))
+
+        assert "No LRCLIB match was found." not in html
+        assert "not used for Chinese songs" in html
+
     def test_a_custom_song_is_named_on_the_tile_the_source_row_and_the_route(self, env):
         html = text(env.page(env.add_song("A---aaaaaaaaaaa.mp4", custom_bundle())))
 

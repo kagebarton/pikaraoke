@@ -246,6 +246,8 @@ def _timed_tile(status: SongStatus) -> Tile:
 
 def _lrclib_tile(status: SongStatus) -> Tile:
     label = "LRCLIB"
+    if status.method == "ctc":  # an LRC sheet's line times are ignored too
+        return Tile(label, "—", _("not used for Chinese songs"))
     if status.origin in LRC_ORIGINS:
         return Tile(label, _("Timing"), _("times this song"))
     if status.lrclib_state == "n/a":
@@ -362,6 +364,16 @@ def _words_note(status: SongStatus) -> tuple[str | None, bool]:
     if status.words_guessed:
         count = _word_count(status.words_guessed, status.words_guessed_lines)
         return _("Guessed timing: %(count)s.") % {"count": count}, False
+    if status.unshown_lines:
+        return (
+            ngettext(
+                "%(num)d line is not shown: it has no Chinese character or English word to time.",
+                "%(num)d lines are not shown: they have no Chinese character or English word "
+                "to time.",
+                status.unshown_lines,
+            ),
+            True,
+        )
     if status.long_sweeps:
         return (
             ngettext(
