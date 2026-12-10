@@ -362,6 +362,17 @@ def _words_note(status: SongStatus) -> tuple[str | None, bool]:
     if status.words_guessed:
         count = _word_count(status.words_guessed, status.words_guessed_lines)
         return _("Guessed timing: %(count)s.") % {"count": count}, False
+    if status.long_sweeps:
+        return (
+            ngettext(
+                "%(num)d character is held for over 5 seconds inside its line. "
+                "Check the lyrics for a missing line.",
+                "%(num)d characters are held for over 5 seconds inside their lines. "
+                "Check the lyrics for a missing line.",
+                status.long_sweeps,
+            ),
+            True,
+        )
     return None, False
 
 
@@ -422,6 +433,8 @@ def _route_text(status: SongStatus) -> str | None:
                 "and YouTube's auto-captions."
             )
         return _("Genius lyrics, timed by combining the lyric aligner and a transcription.")
+    if status.method == "ctc":
+        return _("Lyrics timed character by character against the vocals.")
     return None
 
 

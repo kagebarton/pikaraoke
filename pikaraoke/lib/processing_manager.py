@@ -25,6 +25,7 @@ from pathlib import Path
 
 PIPELINE_THREAD_PREFIX = "pikaraoke-pipeline"
 
+from pikaraoke.lib import chinese_models
 from pikaraoke.lib.events import EventSystem
 from pikaraoke.lib.genius import GeniusClient
 from pikaraoke.lib.get_platform import get_temp_directory, is_windows
@@ -46,6 +47,7 @@ from pikaraoke.pipeline.context import (
     PipelineCancelled,
     StageContext,
 )
+from pikaraoke.pipeline.gpu_room import GpuRoom
 from pikaraoke.pipeline.orchestrator import PipelineOrchestrator
 from pikaraoke.pipeline.stages.base import BaseStage
 from pikaraoke.pipeline.stages.ffmpeg_extract import FFmpegExtractStage
@@ -54,6 +56,7 @@ from pikaraoke.pipeline.stages.loudness_measure import StemLoudnessStage
 from pikaraoke.pipeline.stages.lyric_align import LyricAlignStage
 from pikaraoke.pipeline.stages.lyrics_fetch import LyricsFetchStage
 from pikaraoke.pipeline.stages.stem_separation import StemSeparationStage
+from pikaraoke.pipeline.workers.ctc_align_worker import CtcAlignWorker
 from pikaraoke.pipeline.workers.stem_worker import StemWorker
 from pikaraoke.pipeline.workers.whisper_worker import WhisperWorker
 
@@ -230,6 +233,7 @@ class ProcessingManager:
         self._config: PipelineConfig
         self._stem_worker: StemWorker
         self._whisper_worker: WhisperWorker
+        self._gpu_room: GpuRoom
         self._orchestrator: PipelineOrchestrator
 
         # PTY (owned by this manager for its full lifetime)
@@ -302,6 +306,17 @@ class ProcessingManager:
             pty_slave_path=pty_slave_path,
         )
 
+        def make_ctc_worker(language: str) -> CtcAlignWorker:
+            return CtcAlignWorker(
+                language,
+                chinese_models.model_folder(language),
+                chinese_models.MODELS[language].frame_s,
+                pty_slave_path=pty_slave_path,
+                log_level=self._log_level,
+            )
+
+        self._gpu_room = GpuRoom(self._whisper_worker, make_ctc_worker)
+
         # Build stages: PreparePtyStage first so all subsequent stages see pty_slave_fd
         stages = [
             PreparePtyStage(self._pty_slave_fd),
@@ -316,6 +331,7 @@ class ProcessingManager:
                 self._config,
                 stem_worker=self._stem_worker,
                 auto_lrc_timing=True,
+                gpu_room=self._gpu_room,
             ),
         ]
 
@@ -346,6 +362,7 @@ class ProcessingManager:
         if self._orchestrator_thread is not None and self._orchestrator_thread.is_alive():
             self._orchestrator_thread.join(timeout=10)
 
+        self._gpu_room.stop()  # unloads a Chinese timing model
         self._orchestrator.stop()  # unloads whisper, stops stem worker
 
         if self._pty_log_handler is not None:
@@ -575,6 +592,8 @@ class ProcessingManager:
                 if taken is not None:
                     song_path, regen = taken
                     self._run_job(song_path, lambda: self._process_regen(regen, song_path), regen)
+                else:
+                    self._release_gpu_if_idle()
                 continue
             if song_path is None:
                 return  # shutdown sentinel
@@ -638,11 +657,17 @@ class ProcessingManager:
                     self._stem_worker.start()
                 except Exception as e:
                     logging.error(f"Failed to restart stem worker: {e}")
-            if not self._whisper_worker.is_alive():
-                try:
-                    self._whisper_worker.start()
-                except Exception as e:
-                    logging.error(f"Failed to restart whisper worker: {e}")
+            try:
+                self._gpu_room.recover()
+            except Exception as e:
+                logging.error(f"Failed to restart whisper worker: {e}")
+
+    def _release_gpu_if_idle(self) -> None:
+        """Nothing is queued: whisper gets the card back from a Chinese timing model."""
+        try:
+            self._gpu_room.release_if_idle()
+        except Exception as e:
+            logging.error(f"Failed to restart whisper worker: {e}")
 
     # ------------------------------------------------------------------
     # Single-job processing
@@ -699,7 +724,12 @@ class ProcessingManager:
             stages = [
                 PreparePtyStage(self._pty_slave_fd),
                 *build_stages(
-                    job.song_path, lyric_stage, self._whisper_worker, config, self._stem_worker
+                    job.song_path,
+                    lyric_stage,
+                    self._whisper_worker,
+                    config,
+                    self._stem_worker,
+                    gpu_room=self._gpu_room,
                 ),
             ]
             succeeded = self._launch_and_report(

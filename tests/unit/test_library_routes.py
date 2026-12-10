@@ -440,6 +440,26 @@ class TestSongInfoPage:
         assert "si-tile is-warn" not in html
         assert "Missing from the screen" not in html
 
+    def test_a_chinese_song_names_its_route_and_warns_of_long_sweeps(self, env):
+        bundle = custom_bundle()
+        bundle["pipeline_decisions"] = {"method_used": "ctc"}
+        bundle["output_summary"] = {"line_count": 10, "lines_with_words": 10}
+        bundle["ctc"] = {"long_sweeps": [{"line": 2, "unit": 0, "gap": 7.0}]}
+        html = text(env.page(env.add_song("A---aaaaaaaaaaa.mp4", bundle)))
+
+        assert "Lyrics timed character by character against the vocals." in html
+        assert "1 character is held for over 5 seconds inside its line." in html
+        assert "Check the lyrics for a missing line." in html
+
+    def test_a_chinese_song_with_no_long_sweep_says_nothing_of_them(self, env):
+        bundle = custom_bundle()
+        bundle["pipeline_decisions"] = {"method_used": "ctc"}
+        bundle["output_summary"] = {"line_count": 10, "lines_with_words": 10}
+        bundle["ctc"] = {"long_sweeps": []}
+        html = text(env.page(env.add_song("A---aaaaaaaaaaa.mp4", bundle)))
+
+        assert "held for over 5 seconds" not in html
+
     def test_a_custom_song_is_named_on_the_tile_the_source_row_and_the_route(self, env):
         html = text(env.page(env.add_song("A---aaaaaaaaaaa.mp4", custom_bundle())))
 

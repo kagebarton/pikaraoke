@@ -1,13 +1,14 @@
 """Unit tests for LyricAlignStage — lyrics loading, single-style ASS, joint route."""
 
 import json
+import threading
 from pathlib import Path
 from unittest.mock import MagicMock
 
 import numpy as np
 import pytest
 
-from pikaraoke.lib import lrclib
+from pikaraoke.lib import chinese_models, lrclib
 from pikaraoke.lib.alignment_capture import SCHEMA_VERSION, output_line_timings
 from pikaraoke.lib.cue_align import SOURCE_REALIGN
 from pikaraoke.lib.joint_match import match_words_to_lines_joint_with_stats
@@ -25,8 +26,9 @@ from pikaraoke.lib.srt_provenance import is_generated, mark_generated
 from pikaraoke.lib.srt_slice_fit import FITS, REFUSED, SliceFit
 from pikaraoke.lib.windowed_realign import merge_spans, replay_span
 from pikaraoke.pipeline.config import PipelineConfig
-from pikaraoke.pipeline.context import ChinesePickNeeded
+from pikaraoke.pipeline.context import CancelToken, ChinesePickNeeded, PipelineCancelled
 from pikaraoke.pipeline.stages.lyric_align import LyricAlignStage
+from pikaraoke.pipeline.workers.whisper_worker import AlignmentCancelledError
 
 # ---------------------------------------------------------------------------
 # _check_language: the last guard for a Chinese song
@@ -40,8 +42,8 @@ class TestCheckLanguage:
     def stage(self):
         return LyricAlignStage(whisper_worker=MagicMock(), config=PipelineConfig())
 
-    def test_chinese_lines_and_a_language_go_on(self, stage):
-        stage._check_language("zh", self.CHINESE)
+    def test_chinese_lines_and_a_language_are_timed_as_chinese(self, stage):
+        assert stage._check_language("zh", self.CHINESE) is True
 
     def test_chinese_lines_with_no_language_need_a_pick(self, stage):
         with pytest.raises(ChinesePickNeeded):
@@ -52,16 +54,16 @@ class TestCheckLanguage:
             stage._check_language("yue", None)
 
     def test_no_language_and_no_lyrics_is_a_plain_transcription(self, stage):
-        stage._check_language(None, None)
+        assert stage._check_language(None, None) is False
 
     def test_english_lines_go_on_with_or_without_a_language(self, stage, caplog):
-        stage._check_language(None, ["Hello world"])
+        assert stage._check_language(None, ["Hello world"]) is False
         with caplog.at_level("INFO"):
-            stage._check_language("zh", ["Hello world"])
+            assert stage._check_language("zh", ["Hello world"]) is False
         assert "timing them the normal way" in caplog.text
 
     def test_japanese_lines_under_a_picked_language_take_the_normal_route(self, stage):
-        stage._check_language("zh", ["夢を見ていた", "君の声が聞こえる"])
+        assert stage._check_language("zh", ["夢を見ていた", "君の声が聞こえる"]) is False
 
 
 # ---------------------------------------------------------------------------
@@ -1834,3 +1836,235 @@ class TestDereverbCache:
         assert worker.align_refine.call_args.kwargs["vocal_path"] == (
             ctx.tmp_dir / f"{ctx.song_path.stem}_dereverb.wav"
         )
+
+
+# ---------------------------------------------------------------------------
+# The Chinese route: the CTC model times the lyric lines character by character
+# ---------------------------------------------------------------------------
+
+CHINESE_LINES = ["你好嗎", "我很好,謝謝 you"]  # 6 timed units: 你 好 嗎 我 很 好 謝 謝 you -> 9
+
+
+def _chinese_stage_and_ctx(tmp_path, language="zh", lines=CHINESE_LINES, spans=None):
+    stage, ctx, whisper = _make_stage_and_ctx(tmp_path)
+    ctx.artifacts["language"] = language
+    ctx.artifacts["lyrics_origin"] = "genius"
+    ctx.artifacts["lyrics_path"].write_text("\n".join(lines) + "\n", encoding="utf-8")
+    ctc = MagicMock()
+    n_units = 9
+    ctc.align.return_value = (
+        spans if spans is not None else [(i * 1.0, i * 1.0 + 0.02) for i in range(n_units)]
+    )
+    room = MagicMock()
+    room.for_chinese.return_value = ctc
+    stage._gpu_room = room
+    return stage, ctx, whisper, room, ctc
+
+
+@pytest.fixture
+def pass_through_onset_snap(monkeypatch):
+    snap = MagicMock(side_effect=lambda objs, _path, **kw: (objs, {"n_snapped": 0, "snaps": []}))
+    monkeypatch.setattr("pikaraoke.pipeline.stages.lyric_align.snap_line_onsets", snap)
+    return snap
+
+
+@pytest.fixture(autouse=True)
+def _models_on_disk(monkeypatch):
+    monkeypatch.setattr(chinese_models, "status", lambda language: (chinese_models.READY, None))
+    monkeypatch.setattr(chinese_models, "is_downloading", lambda language: False)
+
+
+class TestChineseRoute:
+    def test_the_ctc_model_times_the_units_and_whisper_is_not_called(
+        self, tmp_path, pass_through_onset_snap
+    ):
+        stage, ctx, whisper, room, ctc = _chinese_stage_and_ctx(tmp_path)
+
+        stage.run(ctx)
+
+        room.for_chinese.assert_called_once_with("zh")
+        room.for_whisper.assert_not_called()
+        [call] = ctc.align.call_args_list
+        assert call.args[0] == ctx.artifacts["vocal_wav"]
+        assert call.args[1] == ["你", "好", "嗎", "我", "很", "好", "謝", "謝", "you"]
+        whisper.align_refine.assert_not_called()
+        whisper.transcribe_words.assert_not_called()
+        assert ctx.artifacts["lyric_method"] == "genius+ctc"
+        ass = (ctx.song_path.parent / "karaoke" / "song.ass").read_text(encoding="utf-8")
+        assert len([x for x in ass.splitlines() if x.startswith("Dialogue:")]) == 2
+        for character in "你好嗎我很謝":
+            assert character in ass
+
+    def test_the_onset_snap_runs_on_the_lines_with_the_stem(
+        self, tmp_path, pass_through_onset_snap
+    ):
+        stage, ctx, *_ = _chinese_stage_and_ctx(tmp_path)
+
+        stage.run(ctx)
+
+        [call] = pass_through_onset_snap.call_args_list
+        assert [o["source"] for o in call.args[0]] == ["ctc", "ctc"]
+        assert call.args[1] == ctx.artifacts["vocal_wav"]
+
+    def test_units_the_model_gave_no_timing_are_placed_between_their_neighbours(
+        self, tmp_path, pass_through_onset_snap
+    ):
+        spans = [(1.0, 1.02), None, None, (4.0, 4.02)] + [(5.0 + i, 5.02 + i) for i in range(5)]
+        stage, ctx, *_ = _chinese_stage_and_ctx(tmp_path, spans=spans)
+
+        stage.run(ctx)
+
+        bundle = _read_bundle(ctx)
+        assert bundle["ctc"]["untimed_count"] == 2
+        assert bundle["ctc"]["units"][1] is None
+        [first, _second] = pass_through_onset_snap.call_args.args[0]
+        starts = [w["start"] for w in first["words"]]
+        assert starts == pytest.approx([1.0, 2.0, 3.0])
+
+    def test_the_bundle_records_the_model_and_the_long_sweeps(
+        self, tmp_path, pass_through_onset_snap
+    ):
+        spans = [(0.0, 0.02), (9.0, 9.02), (9.5, 9.52)] + [(10.0 + i, 10.02 + i) for i in range(6)]
+        stage, ctx, *_ = _chinese_stage_and_ctx(tmp_path, language="yue", spans=spans)
+
+        stage.run(ctx)
+
+        bundle = _read_bundle(ctx)
+        ctc = bundle["ctc"]
+        model = chinese_models.MODELS["yue"]
+        assert (ctc["language"], ctc["repo"], ctc["revision"]) == (
+            "yue",
+            model.repo,
+            model.revision,
+        )
+        assert ctc["unit_count"] == 9
+        assert ctc["long_sweeps"] == [{"line": 0, "unit": 0, "gap": 9.0}]
+        assert bundle["pipeline_decisions"]["method_used"] == "ctc"
+        assert bundle["schema_version"] == SCHEMA_VERSION
+
+    def test_a_long_sweep_is_warned_about(self, tmp_path, pass_through_onset_snap, caplog):
+        spans = [(0.0, 0.02), (9.0, 9.02), (9.5, 9.52)] + [(10.0 + i, 10.02 + i) for i in range(6)]
+        stage, ctx, *_ = _chinese_stage_and_ctx(tmp_path, spans=spans)
+
+        with caplog.at_level("WARNING"):
+            stage.run(ctx)
+
+        assert "held for over 5 s" in caplog.text and "line 1" in caplog.text
+
+    def test_a_cancel_during_the_align_stops_the_job(self, tmp_path, pass_through_onset_snap):
+        stage, ctx, _whisper, _room, ctc = _chinese_stage_and_ctx(tmp_path)
+        ctx.cancel = CancelToken(event=threading.Event())
+        ctc.align.side_effect = AlignmentCancelledError("cancelled")
+
+        with pytest.raises(PipelineCancelled):
+            stage.run(ctx)
+
+        assert not (ctx.song_path.parent / "karaoke").exists()
+
+    def test_the_cancel_event_goes_to_the_worker(self, tmp_path, pass_through_onset_snap):
+        stage, ctx, _whisper, _room, ctc = _chinese_stage_and_ctx(tmp_path)
+        ctx.cancel = CancelToken(event=threading.Event())
+
+        stage.run(ctx)
+
+        assert ctc.align.call_args.args[2] is ctx.cancel.event
+
+    def test_a_srt_sheet_is_timed_from_its_text_and_not_its_cue_times(
+        self, tmp_path, pass_through_onset_snap
+    ):
+        stage, ctx, whisper, room, ctc = _chinese_stage_and_ctx(tmp_path)
+        srt = tmp_path / "song.zh.srt"
+        srt.write_text(
+            "1\n00:00:01,000 --> 00:00:03,000\n你好嗎\n\n2\n00:00:05,000 --> 00:00:07,000\n我很好\n",
+            encoding="utf-8",
+        )
+        ctx.artifacts["lyrics_path"] = srt
+        ctc.align.return_value = [(i * 1.0, i * 1.0 + 0.02) for i in range(6)]
+
+        stage.run(ctx)
+
+        assert ctc.align.call_args.args[1] == ["你", "好", "嗎", "我", "很", "好"]
+        whisper.align_refine.assert_not_called()
+
+
+class TestChineseModelWait:
+    def test_a_running_download_is_waited_for(self, tmp_path, pass_through_onset_snap, monkeypatch):
+        stage, ctx, _whisper, room, _ctc = _chinese_stage_and_ctx(tmp_path)
+        answers = iter([True, True, False])
+        monkeypatch.setattr(chinese_models, "is_downloading", lambda language: next(answers))
+        ctx.cancel = CancelToken(event=threading.Event())
+        waits = []
+        monkeypatch.setattr(ctx.cancel.event, "wait", waits.append)
+
+        stage.run(ctx)
+
+        assert waits == [1.0, 1.0]
+        room.for_chinese.assert_called_once()
+
+    def test_a_cancel_while_waiting_stops_the_job(self, tmp_path, monkeypatch):
+        stage, ctx, _whisper, room, _ctc = _chinese_stage_and_ctx(tmp_path)
+        monkeypatch.setattr(chinese_models, "is_downloading", lambda language: True)
+        ctx.cancel = CancelToken(event=threading.Event())
+        ctx.cancel.cancel()
+
+        with pytest.raises(PipelineCancelled):
+            stage.run(ctx)
+
+        room.for_chinese.assert_not_called()
+
+    @pytest.mark.parametrize("state", ["failed", "missing"])
+    def test_a_model_that_is_not_there_puts_the_song_on_the_pick_list(
+        self, tmp_path, monkeypatch, state
+    ):
+        stage, ctx, _whisper, room, _ctc = _chinese_stage_and_ctx(tmp_path)
+        monkeypatch.setattr(chinese_models, "status", lambda language: (state, "no space left"))
+
+        with pytest.raises(ChinesePickNeeded, match="not downloaded"):
+            stage.run(ctx)
+
+        room.for_chinese.assert_not_called()
+
+
+class TestWhisperRoomCalls:
+    def test_a_song_that_is_not_chinese_asks_for_whisper_before_its_first_call(self, tmp_path):
+        stage, ctx, whisper = _make_stage_and_ctx(tmp_path)
+        order = []
+        stage._gpu_room = MagicMock()
+        stage._gpu_room.for_whisper.side_effect = lambda: order.append("room")
+        whisper.transcribe_words.side_effect = lambda *a, **k: order.append("whisper") or []
+
+        stage.run(ctx)
+
+        assert order[0] == "room"
+        stage._gpu_room.for_chinese.assert_not_called()
+
+    def test_a_language_with_lyrics_that_are_not_chinese_text_takes_the_whisper_route(
+        self, tmp_path
+    ):
+        stage, ctx, whisper = _make_stage_and_ctx(tmp_path)
+        ctx.artifacts["language"] = "zh"  # hello world: an English song with a needless pick
+        stage._gpu_room = MagicMock()
+
+        stage.run(ctx)
+
+        stage._gpu_room.for_whisper.assert_called_once()
+        stage._gpu_room.for_chinese.assert_not_called()
+        whisper.align_refine.assert_called_once()
+
+    def test_transcription_mode_asks_for_whisper_too(self, tmp_path):
+        stage, ctx, whisper = _make_stage_and_ctx(tmp_path)
+        del ctx.artifacts["lyrics_path"]
+        whisper.transcribe_refine.return_value = []
+        stage._gpu_room = MagicMock()
+
+        stage.run(ctx)
+
+        stage._gpu_room.for_whisper.assert_called_once()
+
+    def test_with_no_room_a_chinese_song_takes_the_normal_route(self, tmp_path):
+        stage, ctx, whisper, _room, _ctc = _chinese_stage_and_ctx(tmp_path)
+        stage._gpu_room = None
+
+        stage.run(ctx)
+
+        whisper.align_refine.assert_called_once()

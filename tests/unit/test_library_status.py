@@ -95,6 +95,20 @@ class TestChineseLyrics:
         assert library_status.song_status(make_video(tmp_path)).chinese_lyrics is False
 
 
+class TestLongSweeps:
+    def test_a_ctc_bundle_counts_the_characters_swept_for_over_five_seconds(self, tmp_path):
+        video = make_video(tmp_path)
+        write_bundle(
+            tmp_path, video.stem, ctc={"long_sweeps": [{"line": 3, "unit": 1, "gap": 6.2}]}
+        )
+        assert library_status.song_status(video).long_sweeps == 1
+
+    def test_other_bundles_have_none(self, tmp_path):
+        video = make_video(tmp_path)
+        write_bundle(tmp_path, video.stem)
+        assert library_status.song_status(video).long_sweeps == 0
+
+
 class TestPoor:
     def test_exactly_the_threshold_is_poor(self, tmp_path):
         video = make_video(tmp_path)

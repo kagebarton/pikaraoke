@@ -66,6 +66,7 @@ class SongStatus:
     words_missing: int | None = None
     words_missing_lines: int | None = None
     chinese_lyrics: bool = False  # the bundle's lyric lines are Chinese text (lyrics.lines)
+    long_sweeps: int = 0  # characters swept for over 5 s inside a line (ctc.long_sweeps)
 
     @property
     def guessed(self) -> int | None:
@@ -151,6 +152,7 @@ def song_status(song: Path) -> SongStatus:
         media_duration_s=bundle.get("media_duration_s"),
         captured_at=bundle.get("captured_at"),
         chinese_lyrics=is_chinese_text("\n".join(lyrics.get("lines") or ())),
+        long_sweeps=len((bundle.get("ctc") or {}).get("long_sweeps") or ()),
         **cue_fields,
     )
 

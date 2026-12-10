@@ -38,6 +38,14 @@ logger = logging.getLogger(__name__)
 #     counted in n_snapped or n_fired, so n_fired == n_snapped + n_no_rise +
 #     n_below_min_shift still holds.
 # Additive since v11 (no bump -- additions only):
+#   - ctc: Chinese songs only (pipeline_decisions.method_used == "ctc"; None on
+#     the other routes, absent from earlier bundles). The character-CTC run:
+#     ``language``, ``repo``, ``revision`` of the model, ``unit_count``,
+#     ``untimed_count`` (units the model had no token for), ``long_sweeps``
+#     (``line``, ``unit``, ``gap`` after the onset snap), ``onset_snap``
+#     (``n_snapped``, ``snaps``) and ``units``: each unit's [start, end] as the
+#     model gave it, null where untimed. Bumping the version would mark every
+#     song behind, so this is not a milestone bump.
 #   - cue_inputs: cue-align runs only (None on the other routes, absent from
 #     earlier bundles). What the per-line rescue consumed, so it and the edge
 #     snaps re-run offline without whisper: ``spans``, the [start, end] cue
@@ -222,6 +230,7 @@ def build_bundle(
     joint_stats: dict | None = None,
     cue_inputs: dict | None = None,
     transcribe_words: list[dict] | None = None,
+    ctc: dict | None = None,
     media_duration_s: float | None = None,
 ) -> dict[str, Any]:
     """Assemble the capture dict. Pure — no I/O.
@@ -241,6 +250,7 @@ def build_bundle(
         "joint_stats": joint_stats,
         "cue_inputs": cue_inputs,
         "transcribe_words": transcribe_words,
+        "ctc": ctc,
         "output_summary": output_summary,
         "output_line_timings": output_line_timings,
         "ground_truth_refs": ground_truth_refs,
