@@ -8,8 +8,8 @@ measured it: the Mandarin character-CTC model (H) and the Cantonese one (Hal) at
 on the language the user picks, drawn by the app's own `.ass` writer. Success is Ken's listen on
 the sixteen probe songs as the build times them (ruling 25).
 
-**Status: Phase 1 done, GATE F passed (2026-12-09). Phase 2 built (2026-12-09), `/code-review`
-due.** Phase 3 may run; invariant 6 as written (Results log, "GATE F read").
+**Status: Phase 1 done, GATE F passed (2026-12-09). Phase 2 built and reviewed (2026-12-09),
+review fixes in `1267ba93`.** Phase 3 may run; invariant 6 as written (Results log, "GATE F read").
 
 **Branch** `chinese_build`, off `dev` at `631fb24e`, worktree `.claude/worktrees/chinese_build`.
 **Probe record:** `plans/chinese-character-timing.md` on `chinese_karaoke` at `40abf9f8` (pushed to
@@ -828,3 +828,41 @@ off until a language, posted choice carried `language: zh`; English card unchang
 selected. Playlist (stand-in check): Add off until both ticked Chinese rows had a language, All
 Cantonese set both, an unticked row dropped out of the requirement, the add carried `language`
 for the Chinese row only.
+
+### 2026-12-09 — Phase 2 review and fixes (Opus 5.5)
+
+`/code-review high 50f3fc6b..efd38980`, production profile, the plan's three finder angles.
+10 findings (7 Important, 3 Nit); all survived the profile; all fixed in one commit, `1267ba93`.
+Suite 6009 passed (from 5993); pre-commit clean on the changed files. Each new test for #1, #3 and
+#7 was run once against the code with its fix reverted and failed.
+
+| # | Finding (review's words, short) | Fix |
+|---|---|---|
+| 1 | Repair/reset of a Chinese song wipes outputs, then stops for a pick: no karaoke while it waits | `snapshot_lyric_files(song, reset=True)` also snapshots `reset_files(song)` (what the per-song wipe deletes); `_run_regen` takes it for a reset job, so any unfinished reset regen puts them back |
+| 2 | CLI regen never passes the stored language: every Chinese song fails | `run_one(..., language=)`; `run_jobs(..., language_of)` in `regen_alignment_bundles.py` and `backfill_artifacts.py`, given `KaraokeDatabase().get_language` |
+| 3 | Pick on a processed song with state `skipped` takes the download path and is dropped | `_is_processed`: `file_status(...) != NOT_PROCESSED` (bundle or `.ass` on disk), in `_queue_pick` and `_on_chinese_pick_needed` |
+| 4 | Startup-listed Chinese songs can't be renamed | `pick_blocks_rename` (source not `library`) replaces `is_waiting_for_pick` in `song_change_refusal`; the rename route calls `song_renamed(old, new)`, which moves the entry |
+| 5 | Typed Genius search on the pick page drops the kana veto | `libraryPages.geniusParams` sends `video_title: start.file_title` with `q` (Repair's box too) |
+| 6 | Genius outage sends a fully picked Chinese song back to the pick list | `GeniusUnavailable` with a language raises `RuntimeError` ("Retry when Genius answers"); the choice file stays |
+| 7 | A failed/cancelled playlist download's language attaches to a later download | `download_error` / `download_cancelled` drop the video's `_playlist_ids` and `_playlist_languages` entries |
+| 8 | `set_language` repeats the reuse test | `is_genius_reuse(plan) or is_custom_plan(plan)` |
+| 9 | Third copies: library walk, pill CSS | `_library_songs(in_list)` shared by `songs_in_list` and the start check; `.lang-pill` in `custom.css`, each page keeps its sizing |
+| 10 | Four docstring lines over 100 | Three wrapped; `routes/search.py:268` is 99 characters (the arrow is multi-byte) |
+
+**Where the fixes differ from the review's suggestions:**
+
+- **#1** restores on any unfinished reset regen (error, cancel, pick stop), not only the pick stop,
+  and does not check the language before the wipe: a caption plan's text is only known after the
+  wipe, and a check there would be a third copy of the trigger rule. Files a failed run newly
+  created (not in the snapshot) stay.
+- **#2** also fixes `backfill_artifacts.py`, which had the same `run_one` call.
+- **#4** moves the needs-pick entry only. A regen that stopped for a pick (source `library`) also
+  has a tracker row under the old path, which stays as it is after a rename.
+
+**Supersedes in the Phase 2 entry:** "Listing": a song not listed yet gets source `library` when it
+is processed by its files (`_is_processed`), not when its state is `ready`.
+
+**Still true after the fixes:** the CLI's `--reset` wipes the selected outputs up front, so a
+Chinese song with no language picked fails its run and is left without karaoke (the backup holds
+it), as any failed song there is.
+
