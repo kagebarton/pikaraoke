@@ -188,6 +188,27 @@ From the `library_tools` real-world run, 2026-10-20. Record: `library-tools.md`.
   `archive/refine_ablation` (probe, report script and raw results under
   `scripts/`).
 
+## Chinese timing: review findings (on `chinese_build`)
+
+From the review of `27a30ccd..5ca58bec` (2026-12-09). Record:
+`plans/chinese-timing-build.md` on `chinese_build`.
+
+- **Three copies of the model-worker lifecycle.** `CtcAlignWorker`'s start,
+  stop, kill, job loop and pipe handling repeat `WhisperWorker`'s and
+  `StemWorker`'s almost line for line; only the PTY redirect is shared
+  (`_ipc`). CLAUDE.md asks for one at the third copy; the plan left it. Fix: a
+  base worker handle in `_ipc`, each worker keeping only its job messages.
+  Touches the whisper and stem workers, whose tests have three known failures
+  on the Windows box (Test suite, below); its own commit.
+- **A late cancel can hang the queue (CTC and whisper workers).** After a job
+  the parent (the `finally` of `CtcAlignWorker.align` and
+  `WhisperWorker._run_job`) and the child (its `_serve` loop's `finally`) both
+  drain the same cancel pipe. When both `poll(0)` see the one pending byte, one
+  `recv()` takes it and the other blocks forever, so the job thread never
+  returns. Needs a cancel landing after the child's last window check. Fix:
+  drop the parent's post-job drain (its pre-job drain is safe: the child is
+  idle then). With the lifecycle refactor above, or alone in both workers.
+
 ## Song rename (pre-existing on `dev`)
 
 - **A live song can claim a deleted song's backups.** Who owns a
