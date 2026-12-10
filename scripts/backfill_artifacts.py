@@ -49,6 +49,7 @@ from pikaraoke.lib.get_platform import (  # noqa: E402
 )
 from pikaraoke.lib.karaoke_database import KaraokeDatabase  # noqa: E402
 from pikaraoke.lib.library_regen import SeedArtifactsStage  # noqa: E402
+from pikaraoke.lib.library_status import CHINESE_SKIP, is_chinese_song  # noqa: E402
 from pikaraoke.lib.preference_manager import PreferenceManager  # noqa: E402
 from pikaraoke.lib.srt_provenance import is_generated  # noqa: E402
 from pikaraoke.pipeline.config import PipelineConfig  # noqa: E402
@@ -371,6 +372,9 @@ def run_jobs(
         for i, job in enumerate(jobs, 1):
             print(f"\n[{i}/{len(jobs)}] {job.song_path.name}")
             print(f"  missing: {', '.join(sorted(job.missing))}")
+            if is_chinese_song(job.song_path, language_of(str(job.song_path))):
+                print(f"  SKIPPED: {job.song_path.name}: {CHINESE_SKIP}")
+                continue
             stages = build_stages_for(job.missing, whisper_worker, config, stem_worker)
             if not stages:
                 print("  (nothing to do)")

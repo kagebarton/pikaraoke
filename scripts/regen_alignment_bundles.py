@@ -91,6 +91,7 @@ from pikaraoke.lib.library_regen import (  # noqa: E402
     sheet_plan,
     snapshot_lyric_files,
 )
+from pikaraoke.lib.library_status import CHINESE_SKIP, is_chinese_song  # noqa: E402
 from pikaraoke.lib.preference_manager import PreferenceManager  # noqa: E402
 from pikaraoke.pipeline.config import PipelineConfig  # noqa: E402
 from pikaraoke.pipeline.orchestrator import PipelineOrchestrator  # noqa: E402
@@ -332,6 +333,10 @@ def run_jobs(
         for i, job in enumerate(runnable, 1):
             song = job.song_path
             print(f"\n[{i}/{len(runnable)}] {song.name} — {job.plan.label}")
+            if is_chinese_song(song, language_of(str(song))):
+                print(f"  SKIPPED: {song.name}: {CHINESE_SKIP}")
+                skipped += 1
+                continue
             files_before = None
             try:
                 # Inside the try: one song whose files can't be read fails alone.
