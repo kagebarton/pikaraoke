@@ -21,6 +21,7 @@ import pytest
 import srt
 
 from pikaraoke.lib import (
+    chinese_models,
     library_status,
     lrc_auto_pick,
     lrc_auto_timing,
@@ -3925,6 +3926,21 @@ class TestPlaylistLanguage:
         manager.set_language.side_effect = languages.__setitem__
         return languages
 
+    def test_the_language_starts_its_model_download(self, download, monkeypatch):
+        requested = []
+        monkeypatch.setattr(chinese_models, "request_download", requested.append)
+        self.with_languages(download)
+
+        download.tools.add_playlist(
+            [
+                {"id": "aaaaaaaaaaa", "title": "周杰倫 晴天", "language": "yue"},
+                {"id": "bbbbbbbbbbb", "title": "Song"},
+            ],
+            [],
+        )
+
+        assert requested == ["yue"]
+
     def test_the_language_is_stored_when_the_download_lands_and_the_song_is_listed(self, download):
         languages = self.with_languages(download)
         download.tools.add_playlist(
@@ -5064,6 +5080,17 @@ class TestChinesePick:
         download.tools._events.emit("chinese_pick_needed", download.song)
         return languages
 
+    def test_a_pick_starts_the_languages_model_download(self, download, monkeypatch):
+        requested = []
+        monkeypatch.setattr(chinese_models, "request_download", requested.append)
+        self.listed_chinese(download)
+
+        download.tools.pick_lyrics(
+            download.song, {"kind": "genius", "genius_id": 7, "language": "yue"}
+        )
+
+        assert requested == ["yue"]
+
     def test_a_pick_sets_the_language_writes_the_choice_and_queues_the_download(self, download):
         languages = self.listed_chinese(download)
 
@@ -5187,6 +5214,15 @@ class TestSetLanguage:
         song.tools.set_language(song.path, "zh")
 
         assert song.tools.pick_reason(song.path) is None
+
+    def test_a_change_starts_the_languages_model_download(self, song, monkeypatch):
+        requested = []
+        monkeypatch.setattr(chinese_models, "request_download", requested.append)
+        genius_bundle(song.folder, "Song---aaaaaaaaaaa")
+
+        song.tools.set_language(song.path, "yue")
+
+        assert requested == ["yue"]
 
     def test_a_custom_sheet_song_is_queued_too(self, song):
         write_sheet(song.folder, "Song---aaaaaaaaaaa")

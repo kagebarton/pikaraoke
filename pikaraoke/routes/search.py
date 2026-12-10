@@ -19,6 +19,7 @@ from flask import (
 from flask_smorest import Blueprint
 from marshmallow import Schema, fields
 
+from pikaraoke.lib import chinese_models
 from pikaraoke.lib.chinese_text import LANGUAGES, title_triggers
 from pikaraoke.lib.current_app import get_karaoke_instance, get_site_name
 from pikaraoke.lib.genius import HITS_PER_QUERY, GeniusHit, write_choice
@@ -366,4 +367,6 @@ def lyrics_select():
         return owned
 
     write_choice(yt_id, payload)
+    if language is not None:
+        chinese_models.request_download(language)
     return "", 204

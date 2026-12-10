@@ -21,7 +21,7 @@ from urllib.parse import parse_qs, urlparse
 
 import srt
 
-from pikaraoke.lib import lrc_auto_pick, lrclib
+from pikaraoke.lib import chinese_models, lrc_auto_pick, lrclib
 from pikaraoke.lib.chinese_text import LANGUAGES, title_triggers
 from pikaraoke.lib.download_manager import DownloadManager
 from pikaraoke.lib.events import EventSystem
@@ -610,6 +610,7 @@ class LibraryTools:
             raise RegenError("That is already this song's language.")
         job = self._regen_job(song_path)
         self._song_manager.set_language(song_path, language)
+        chinese_models.request_download(language)
         if job is None or not (is_genius_reuse(job.plan) or is_custom_plan(job.plan)):
             self._list_for_pick(song_path, "chinese", "library")
             return False
@@ -1263,6 +1264,7 @@ class LibraryTools:
         try:
             if language is not None:
                 self._song_manager.set_language(song_path, language)
+                chinese_models.request_download(language)
             self._queue_pick(song_path, choice)
         except (RegenError, OSError) as e:
             if language is not None:
@@ -1486,6 +1488,8 @@ class LibraryTools:
                 self._playlist_ids.add(video_id)
                 if language is not None:
                     self._playlist_languages[video_id] = language
+            if language is not None:
+                chinese_models.request_download(language)
             self._download_manager.queue_download(
                 url, enqueue=False, user=PLAYLIST_USER, title=pick_text(video.get("title")) or None
             )

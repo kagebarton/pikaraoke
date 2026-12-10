@@ -266,6 +266,18 @@ class TestLyricsSelect:
         assert resp.status_code == 204
         assert mock_write.call_args[0][1]["language"] == "yue"
 
+    @patch("pikaraoke.routes.search.write_choice")
+    @patch("pikaraoke.routes.search.get_karaoke_instance")
+    def test_a_language_starts_its_model_download(self, mock_get_k, mock_write, client):
+        mock_get_k.return_value = _get_karaoke(client.application)
+        with patch("pikaraoke.routes.search.chinese_models.request_download") as request:
+            client.post(
+                "/lyrics_select", json={"yt_id": "dQw4w9WgXcQ", "genius_id": 5, "language": "zh"}
+            )
+            client.post("/lyrics_select", json={"yt_id": "dQw4w9WgXcQ", "genius_id": 5})
+
+        request.assert_called_once_with("zh")
+
     @pytest.mark.parametrize(
         "body",
         [
