@@ -2,7 +2,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 _REPO_ROOT = Path(__file__).resolve().parents[2]
-_MODELS_DIR = str(_REPO_ROOT / "models")
+MODELS_DIR = str(_REPO_ROOT / "models")
 _DEFAULT_MODEL = str(_REPO_ROOT / "models" / "large-v3-turbo.pt")
 
 
@@ -175,7 +175,7 @@ class WhisperModelConfig:
 @dataclass
 class PipelineConfig:
     # --- Model paths ---
-    separator_model_dir: str = _MODELS_DIR
+    separator_model_dir: str = MODELS_DIR
     separator_model_name: str = "vocals_mel_band_roformer.ckpt"
 
     # --- Intermediate files directory ---
