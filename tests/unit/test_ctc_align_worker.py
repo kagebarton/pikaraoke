@@ -51,6 +51,22 @@ class TestChunkedEmission:
         # 30 s + 2 s right; 2 + 30 + 2; 2 s left + the 5 s tail
         assert seen == [32.0, 34.0, 7.0]
 
+    def test_a_tail_shorter_than_the_context_joins_the_window_before_it(self):
+        # wav2vec2's frame count: a 400-sample receptive field at a 320-sample stride, so a
+        # window cut short by the song's end by under one frame loses its last frame.
+        seen = []
+
+        def emit(chunk):
+            seen.append(len(chunk))
+            return torch.zeros((len(chunk) - 400) // 320 + 1, 2)
+
+        audio = np.zeros(SAMPLE_RATE * 60 + 40, dtype=np.float32)
+
+        emission = chunked_emission(emit, audio, FRAME_S)
+
+        assert seen == [32 * SAMPLE_RATE, len(audio) - 28 * SAMPLE_RATE]
+        assert emission.shape[0] == 1500 + 1499  # the joined window ends with the song
+
     def test_a_cancel_is_checked_before_each_window(self):
         calls = []
 

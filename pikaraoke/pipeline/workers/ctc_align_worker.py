@@ -21,7 +21,7 @@ from collections.abc import Callable
 from multiprocessing import Pipe
 from multiprocessing.connection import Connection
 from pathlib import Path
-from typing import TYPE_CHECKING, Optional
+from typing import TYPE_CHECKING
 
 from pikaraoke.pipeline.workers._ipc import (
     WORKER_CONTEXT,
@@ -67,20 +67,25 @@ def chunked_emission(
     """Log-probabilities (frames, classes) for a whole song from fixed windows.
 
     Each window of ``WINDOW_S`` is shown ``CONTEXT_S`` of its neighbours, whose frames are
-    dropped, so memory stays flat for a 5-minute song and window edges do not show. ``cancelled``
-    is asked before each window and raises :class:`_Cancelled`.
+    dropped, so memory stays flat for a 5-minute song and window edges do not show. A tail
+    shorter than the context joins the window before it: cut short by the song's end, that
+    window could not give a full window of frames. ``cancelled`` is asked before each window and
+    raises :class:`_Cancelled`.
     """
     import torch
 
     window, context = round(WINDOW_S * SAMPLE_RATE), round(CONTEXT_S * SAMPLE_RATE)
     per_window = round(WINDOW_S / frame_s)
+    starts = range(0, max(len(audio) - context, 0) + 1, window)
     pieces = []
-    for a in range(0, len(audio), window):
+    for a in starts:
         if cancelled():
             raise _Cancelled
-        lo, hi = max(0, a - context), min(len(audio), a + window + context)
+        last = a == starts[-1]
+        lo, hi = max(0, a - context), len(audio) if last else a + window + context
         skip = round((a - lo) / SAMPLE_RATE / frame_s)
-        pieces.append(emit(audio[lo:hi])[skip : skip + per_window])
+        frames = emit(audio[lo:hi])[skip:]
+        pieces.append(frames if last else frames[:per_window])
     if any(len(p) != per_window for p in pieces[:-1]):
         raise ValueError(f"window frame counts differ: {[len(p) for p in pieces]}")
     return torch.cat(pieces)
@@ -176,10 +181,10 @@ class CtcAlignWorker:
         self._pty_slave_path = pty_slave_path
         self._log_level = log_level
         self._process = None
-        self._job_send: Optional[Connection] = None
-        self._result_recv: Optional[Connection] = None
-        self._cancel_send: Optional[Connection] = None
-        self._cancel_recv: Optional[Connection] = None
+        self._job_send: Connection | None = None
+        self._result_recv: Connection | None = None
+        self._cancel_send: Connection | None = None
+        self._cancel_recv: Connection | None = None
         self._ends: list[Connection] = []
 
     # ------------------------------------------------------------------
@@ -274,7 +279,7 @@ class CtcAlignWorker:
         self,
         vocal_path: Path,
         units: list[str],
-        cancel_event: Optional[threading.Event] = None,
+        cancel_event: threading.Event | None = None,
     ) -> list[Span]:
         """Time each unit (a Han character or a Latin word) against the vocal stem.
 
