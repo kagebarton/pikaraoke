@@ -170,13 +170,13 @@ class _RecordingOrchestrator:
     def __init__(self, stages, *args) -> None:
         self.stages = stages
 
-    def run_one(self, song_path, lyrics_path, language=None) -> None:
-        type(self).runs.append((self.stages, lyrics_path, language))
+    def run_one(self, song_path, lyrics_path) -> None:
+        type(self).runs.append((self.stages, lyrics_path))
 
 
 @pytest.fixture
 def pipeline_runs(monkeypatch):
-    """The ``(stages, lyrics_path, language)`` of each run, with the workers and orchestrator
+    """The ``(stages, lyrics_path)`` of each run, with the workers and orchestrator
     faked."""
     _RecordingOrchestrator.runs = []
     monkeypatch.setattr(backfill, "StemWorker", _FakeWorker)
@@ -205,7 +205,7 @@ class TestRunJobsSeedsTheOrigin:
 
         counts = backfill.run_jobs(jobs, config, None, lambda _song: None)
 
-        stages, lyrics_path, _language = pipeline_runs[0]
+        stages, lyrics_path = pipeline_runs[0]
         ctx = SimpleNamespace(artifacts={})
         stages[0].run(ctx)
         assert counts == (1, 0)
@@ -223,21 +223,9 @@ class TestRunJobsSeedsTheOrigin:
 
         backfill.run_jobs(jobs, config, None, lambda _song: None)
 
-        stages, lyrics_path, _language = pipeline_runs[0]
+        stages, lyrics_path = pipeline_runs[0]
         assert lyrics_path is None
         assert not any(isinstance(s, SeedArtifactsStage) for s in stages)
-
-    def test_each_song_runs_with_the_language_the_app_stored(self, tmp_path, pipeline_runs):
-        """A Chinese song is timed only with its language, so a backfill must pass it on."""
-        song = _song_with_stems(tmp_path, "song")
-        jobs = backfill.scan_folder(tmp_path)
-        jobs[0].choice = ("transcribe",)
-        config = PipelineConfig()
-        config.intermediate_dir = str(tmp_path)
-
-        backfill.run_jobs(jobs, config, None, {str(song): "yue"}.get)
-
-        assert [language for _stages, _lyrics, language in pipeline_runs] == ["yue"]
 
 
 class TestRunJobsSkipsChineseSongs:
@@ -247,13 +235,23 @@ class TestRunJobsSkipsChineseSongs:
         jobs[0].choice = ("transcribe",)
         config = PipelineConfig()
         config.intermediate_dir = str(tmp_path)
-        monkeypatch.setattr(backfill, "is_chinese_song", lambda path, language: language == "zh")
 
         counts = backfill.run_jobs(jobs, config, None, {str(song): "zh"}.get)
 
         assert pipeline_runs == []
         assert counts == (0, 0)
         assert "SKIPPED: song" in capsys.readouterr().out
+
+    def test_a_chinese_song_missing_only_its_stems_still_gets_them(self, tmp_path, pipeline_runs):
+        song = _touch_video(tmp_path, "song")
+        jobs = [backfill.SongJob(song_path=song, missing={backfill.STEMS})]
+        config = PipelineConfig()
+        config.intermediate_dir = str(tmp_path)
+
+        counts = backfill.run_jobs(jobs, config, None, {str(song): "zh"}.get)
+
+        assert len(pipeline_runs) == 1
+        assert counts == (1, 0)
 
 
 class TestBuildStagesFor:

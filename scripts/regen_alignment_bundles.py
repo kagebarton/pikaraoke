@@ -91,7 +91,7 @@ from pikaraoke.lib.library_regen import (  # noqa: E402
     sheet_plan,
     snapshot_lyric_files,
 )
-from pikaraoke.lib.library_status import CHINESE_SKIP, is_chinese_song  # noqa: E402
+from pikaraoke.lib.library_status import CHINESE_SKIP  # noqa: E402
 from pikaraoke.lib.preference_manager import PreferenceManager  # noqa: E402
 from pikaraoke.pipeline.config import PipelineConfig  # noqa: E402
 from pikaraoke.pipeline.orchestrator import PipelineOrchestrator  # noqa: E402
@@ -308,7 +308,7 @@ def run_jobs(
     """Run each job's pipeline serially. Returns (succeeded, failed, skipped).
 
     ``language_of`` gives a song's picked Chinese language by its path, as the app stored it:
-    a Chinese song is timed only with its language.
+    a song with one has its lyrics left to the app, which has the Chinese timing models.
     """
     config.cache_dereverb_stem = True
 
@@ -333,7 +333,7 @@ def run_jobs(
         for i, job in enumerate(runnable, 1):
             song = job.song_path
             print(f"\n[{i}/{len(runnable)}] {song.name} — {job.plan.label}")
-            if is_chinese_song(song, language_of(str(song))):
+            if language_of(str(song)):
                 print(f"  SKIPPED: {song.name}: {CHINESE_SKIP}")
                 skipped += 1
                 continue
@@ -351,7 +351,7 @@ def run_jobs(
                     auto_lrc_timing=job.first_download,
                 )
                 orch = PipelineOrchestrator(stages, stem_worker, whisper_worker, config)
-                ctx = orch.run_one(song, lyrics_path, language=language_of(str(song)))
+                ctx = orch.run_one(song, lyrics_path)
                 finish_regen_job(song, ctx.artifacts.get("lyric_method"))
                 print(f"  OK: {song.name}")
                 succeeded += 1
