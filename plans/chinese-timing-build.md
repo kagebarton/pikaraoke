@@ -943,3 +943,37 @@ worker classes.
 **Not run:** the Phase 3 review (due); the VM-only parts of the plan's checks (#12, #13 snap lines);
 the pick-point download calls and the model-ready wait were tested with mocks only, never with a
 real Hub download in the app; no job went through a running `ProcessingManager` (Phase 5 does).
+
+### 2026-12-09 — Phase 3 review and fixes (Opus 5.5)
+
+`/code-review high 5ca58bec^..3d505074` (code range `27a30ccd..3668000b` plus the i18n commit),
+production profile, three finder angles (correctness, simplicity, robustness). 10 findings (4
+Important, 1 pre-existing, 5 Nit); all survived the profile. Ken approved the triage: 8 fixed in
+four commits `a46aa8e3..63e65d68`, 2 logged in `plans/open-issues.md` (`b3b24084`). Suite 6107
+passed (from 6103: 8 tests added, 4 removed with the code they covered); pre-commit clean on the
+changed files. The test for #1 was run once against the code with its fix reverted and failed with
+the review's error (`window frame counts differ: [1500, 1499, 0]`).
+
+| # | Finding (review's words, short) | Triage | Fix |
+|---|---|---|---|
+| 1 | Stem running just past a 30 s mark: second-to-last window one frame short, song fails | Critical | `chunked_emission`: a tail shorter than `CONTEXT_S` joins the window before it (whose input already reached the song's end); `a46aa8e3` |
+| 2 | `is_chinese_song` reads the old bundle: a Chinese song with no bundle, or an old non-Chinese one, is whisper-timed by the CLI | Worthwhile (Ken: language alone) | `is_chinese_song` removed; both tools skip on `language_of(song)`; `d2f5afdf` |
+| 3 | Backfill skips a Chinese song missing only its stems | Easy | skip only when KARAOKE or SUBTITLES is missing; `d2f5afdf` |
+| 4 | A line with no Han character and no ASCII word vanishes from the screen | Worthwhile (Ken: cheap option) | `chinese_timing.unshown_lines`; stage warning, bundle `ctc.unshown_lines`, `SongStatus.unshown_lines`, Song Info flagged note; `dae13ecd` |
+| 5 | Parent and child both drain the cancel pipe after a job: a late cancel can block the parent forever (copied from WhisperWorker) | Worthwhile, pre-existing | logged in open-issues, with #9 |
+| 6 | Song Info warns "No LRCLIB match was found." on every Chinese Genius song | Easy | `lrclib_state` is `n/a` for `method == "ctc"`; LRCLIB tile "not used for Chinese songs"; `dae13ecd` |
+| 7 | Chinese route leaves `ytasr` set: bundle says the caption was used, regen seeds it | Easy | `_run_chinese` pops it; `dae13ecd` |
+| 8 | `Optional[...]` hints in `ctc_align_worker.py` | Easy | `X \| None`; `a46aa8e3` |
+| 9 | Worker lifecycle is a third near-copy | Worthwhile | logged in open-issues: its own commit, touches the whisper and stem workers |
+| 10 | A cancel during the model swap is held until the swap ends | Easy | `_check_cancelled(ctx)` before `for_chinese` and inside `_room_for_whisper`; `dae13ecd` |
+
+**Where the fixes differ from the review's suggestions:**
+
+- **#2** drops `run_one(..., language=)` from both tools (added in Phase 2 fix #2): every lyric
+  run it reached is now skipped first, and a stems-only run has no lyric stage. The two tests of
+  that hand-off went with it. A song with a needless pick (ruling 27: language set, non-Chinese
+  lyrics) is now skipped by the CLI too; the app times it the normal way.
+- **#4** flags only, as Ken chose; no placeholder timing. Song Info shows one note under the bar,
+  so a song with both unshown lines and long sweeps shows the unshown-lines note.
+- **#10** checks only before the swap. After it, `_model_call`'s activity already raises on a
+  cancel that arrived during the swap; the swap itself still cannot be interrupted.
