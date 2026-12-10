@@ -80,7 +80,8 @@ class SearchRow:
 
     @property
     def chinese(self) -> bool:
-        """Whether the card's video is probably a Chinese song (the dialog then asks its language)."""
+        """Whether the card's video is probably a Chinese song: the dialog then asks its
+        language."""
         return title_triggers(self.result.title, self.result.channel)
 
 

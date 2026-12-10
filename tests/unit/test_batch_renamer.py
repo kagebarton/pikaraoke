@@ -106,7 +106,7 @@ def _admin_karaoke():
     k.playback_controller.now_playing_filename = None
     k.song_manager.filename_from_path = SongManager.filename_from_path
     k.library_tools.is_busy.return_value = False
-    k.library_tools.is_waiting_for_pick.return_value = False
+    k.library_tools.pick_blocks_rename.return_value = False
     return k
 
 
@@ -236,6 +236,21 @@ def test_rename_onto_a_taken_name_says_it_exists(mock_get, _admin, client):
 
     assert result["success"] is False
     assert "Filename already exists" in result["message"]
+    k.library_tools.song_renamed.assert_not_called()
+
+
+@patch("pikaraoke.routes.batch_song_renamer.is_admin", return_value=True)
+@patch("pikaraoke.routes.batch_song_renamer.get_karaoke_instance")
+def test_a_rename_moves_the_songs_pick_listing_to_the_new_path(mock_get, _admin, client):
+    """A processed song listed for its language can be renamed; its listing follows it."""
+    mock_get.return_value = k = _admin_karaoke()
+    k.song_manager.rename.return_value = "/songs/Musicals/Better---abc123def45.mp4"
+
+    _rename(client, "Better---abc123def45")
+
+    k.library_tools.song_renamed.assert_called_once_with(
+        SONG, "/songs/Musicals/Better---abc123def45.mp4"
+    )
 
 
 @patch("pikaraoke.routes.batch_song_renamer.is_admin", return_value=True)
@@ -287,7 +302,7 @@ def _refused_hold(_song):
     yield False
 
 
-@pytest.mark.parametrize("reason", ["is_busy", "is_waiting_for_pick", "held"])
+@pytest.mark.parametrize("reason", ["is_busy", "pick_blocks_rename", "held"])
 @patch("pikaraoke.routes.batch_song_renamer.is_admin", return_value=True)
 @patch("pikaraoke.routes.batch_song_renamer.get_karaoke_instance")
 def test_rename_refuses_a_song_still_processing(mock_get, _admin, client, reason):

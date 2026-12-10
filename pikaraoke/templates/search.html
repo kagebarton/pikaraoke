@@ -514,8 +514,7 @@
 /* Why Queue did not go through, under it; it stays until the next tap or the dialog closes. */
 #lyrics-language { margin-top: 8px; }
 #lyrics-language-row { display: flex; gap: 8px; margin-top: 4px; }
-.lyrics-language-btn { flex: 1; height: 44px; border-radius: 999px; border: 1px solid var(--dark-border); background: transparent; color: var(--dark-text-primary); font: inherit; font-weight: 700; cursor: pointer; }
-.lyrics-language-btn.is-on { background: #dbdee0; color: #1f2424; border-color: #dbdee0; }
+.lyrics-language-btn { flex: 1; height: 44px; }
 #lyrics-send-error { margin: -4px 0 0; text-align: center; font-size: 13px; color: var(--dark-danger-text); }
 /* "In library" on a button shows a green folder. */
 #lyrics-queue-btn .icon-folder-open-empty,
@@ -1806,8 +1805,8 @@ $(document).on("click.search", ".search_result_items_select", function () {
 				<div id="lyrics-language" class="is-hidden">
 					<span class="lyrics-hint">{# MSG: Label above the Mandarin and Cantonese buttons in the download dialog, for a Chinese song. #}{% trans %}Language of the song{% endtrans %}</span>
 					<div id="lyrics-language-row" role="group">
-						<button type="button" class="lyrics-language-btn" data-language="zh">{% trans %}Mandarin{% endtrans %}</button>
-						<button type="button" class="lyrics-language-btn" data-language="yue">{% trans %}Cantonese{% endtrans %}</button>
+						<button type="button" class="lang-pill lyrics-language-btn" data-language="zh">{% trans %}Mandarin{% endtrans %}</button>
+						<button type="button" class="lang-pill lyrics-language-btn" data-language="yue">{% trans %}Cantonese{% endtrans %}</button>
 					</div>
 				</div>
 				<button id="lyrics-queue-btn" type="button" class="button is-fullwidth is-hidden"></button>

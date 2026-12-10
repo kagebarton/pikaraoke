@@ -733,13 +733,15 @@ class TestChineseSongs:
             assert read_choice("dQw4w9WgXcQ") is not None
 
     @patch("pikaraoke.lib.genius.get_temp_directory")
-    def test_a_failed_genius_fetch_with_a_language_needs_a_pick_and_keeps_the_choice(
+    def test_a_failed_genius_fetch_with_a_language_fails_to_be_retried_and_keeps_the_choice(
         self, mock_gtd, tmp_path
     ):
+        """Both picks are made, so the song fails with a Retry rather than asking for them."""
         genius = MagicMock(spec=GeniusClient)
         genius.fetch_song.side_effect = GeniusUnavailable("down")
-        with pytest.raises(ChinesePickNeeded):
+        with pytest.raises(RuntimeError, match="Retry when Genius answers") as raised:
             self._run(tmp_path, mock_gtd, choice={"genius_id": 1}, language="zh", genius=genius)
+        assert not isinstance(raised.value, ChinesePickNeeded)
         assert read_choice("dQw4w9WgXcQ") == {"genius_id": 1, "yt_id": "dQw4w9WgXcQ"}
 
     @patch("pikaraoke.lib.genius.get_temp_directory")

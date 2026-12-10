@@ -34,7 +34,8 @@ def song_change_refusal(k, song_path: str, deleting: bool = False) -> str | None
     The song on the TV has left the queue, so playing is checked first. A song being
     processed or queued for processing has files a running job is about to write; the admin
     cancels first. A song waiting for a lyrics pick can be deleted (its pick goes with it,
-    on ``song_deleted``) but not renamed: the pick would stay under the old name.
+    on ``song_deleted``) but not renamed while that pick is a download's: it would stay under
+    the old name. A processed song listed for its language is renamed with its pick.
     """
     if k.playback_controller.now_playing_filename == song_path:
         # MSG: Message shown after trying to rename or delete the song that is playing.
@@ -44,7 +45,7 @@ def song_change_refusal(k, song_path: str, deleting: bool = False) -> str | None
         return _("This song is in the queue, so it can't be renamed or deleted")
     if k.library_tools.is_busy(song_path):
         return busy_text()
-    if not deleting and k.library_tools.is_waiting_for_pick(song_path):
+    if not deleting and k.library_tools.pick_blocks_rename(song_path):
         # MSG: Message shown after trying to rename a song that is waiting for a lyrics pick.
         return _("This song is waiting for a lyrics pick, so it can't be renamed")
     return None

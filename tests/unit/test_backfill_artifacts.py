@@ -170,13 +170,14 @@ class _RecordingOrchestrator:
     def __init__(self, stages, *args) -> None:
         self.stages = stages
 
-    def run_one(self, song_path, lyrics_path) -> None:
-        type(self).runs.append((self.stages, lyrics_path))
+    def run_one(self, song_path, lyrics_path, language=None) -> None:
+        type(self).runs.append((self.stages, lyrics_path, language))
 
 
 @pytest.fixture
 def pipeline_runs(monkeypatch):
-    """The ``(stages, lyrics_path)`` of each run, with the workers and orchestrator faked."""
+    """The ``(stages, lyrics_path, language)`` of each run, with the workers and orchestrator
+    faked."""
     _RecordingOrchestrator.runs = []
     monkeypatch.setattr(backfill, "StemWorker", _FakeWorker)
     monkeypatch.setattr(backfill, "WhisperWorker", _FakeWorker)
@@ -202,9 +203,9 @@ class TestRunJobsSeedsTheOrigin:
         config = PipelineConfig()
         config.intermediate_dir = str(tmp_path)
 
-        counts = backfill.run_jobs(jobs, config, genius=None)
+        counts = backfill.run_jobs(jobs, config, None, lambda _song: None)
 
-        stages, lyrics_path = pipeline_runs[0]
+        stages, lyrics_path, _language = pipeline_runs[0]
         ctx = SimpleNamespace(artifacts={})
         stages[0].run(ctx)
         assert counts == (1, 0)
@@ -220,11 +221,23 @@ class TestRunJobsSeedsTheOrigin:
         config = PipelineConfig()
         config.intermediate_dir = str(tmp_path)
 
-        backfill.run_jobs(jobs, config, genius=None)
+        backfill.run_jobs(jobs, config, None, lambda _song: None)
 
-        stages, lyrics_path = pipeline_runs[0]
+        stages, lyrics_path, _language = pipeline_runs[0]
         assert lyrics_path is None
         assert not any(isinstance(s, SeedArtifactsStage) for s in stages)
+
+    def test_each_song_runs_with_the_language_the_app_stored(self, tmp_path, pipeline_runs):
+        """A Chinese song is timed only with its language, so a backfill must pass it on."""
+        song = _song_with_stems(tmp_path, "song")
+        jobs = backfill.scan_folder(tmp_path)
+        jobs[0].choice = ("transcribe",)
+        config = PipelineConfig()
+        config.intermediate_dir = str(tmp_path)
+
+        backfill.run_jobs(jobs, config, None, {str(song): "yue"}.get)
+
+        assert [language for _stages, _lyrics, language in pipeline_runs] == ["yue"]
 
 
 class TestBuildStagesFor:

@@ -6,9 +6,10 @@ expensive audio extraction.  Sets:
 - ``ctx.artifacts["lyrics_path"]``: ``Path | None``
 - ``ctx.artifacts["lyrics_origin"]``: ``"genius"`` | ``"srt"`` | ``"none"`` | ``"override"``
 
-A song with a language set (a Chinese song) takes only branch a; any other outcome raises
-:class:`ChinesePickNeeded`, as does a Genius text in Chinese when no language is set. Both
-raise before the choice file is deleted, so the pick the admin already made stays.
+A song with a language set (a Chinese song) takes only branch a: with no Genius pick it raises
+:class:`ChinesePickNeeded`, as does a Genius text in Chinese when no language is set, and a
+Genius pick that Genius doesn't return fails the job, to be retried. All three raise before the
+choice file is deleted, so the pick the admin already made stays.
 
 Three branches:
 
@@ -107,8 +108,14 @@ class LyricsFetchStage(BaseStage):
                     self._resolve_lrclib(ctx, song)
                 return
             except GeniusUnavailable as e:
-                logger.warning("Genius fetch failed for %s: %s — falling back", yt_id, e)
                 # Do NOT delete the choice file — re-runs can retry.
+                if language:
+                    # Both picks are made: a Chinese song fails, to be retried, not picked again.
+                    raise RuntimeError(
+                        "Genius didn't return the lyrics picked for this song. "
+                        "Retry when Genius answers."
+                    ) from e
+                logger.warning("Genius fetch failed for %s: %s — falling back", yt_id, e)
                 # Fall through.
 
         if language:

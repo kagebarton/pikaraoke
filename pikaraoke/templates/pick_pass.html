@@ -34,8 +34,7 @@
   .pp-tag { font-size: 11px; font-weight: 700; border: 1px solid var(--dark-border-light); color: var(--dark-text-light); border-radius: 4px; padding: 1px 6px; margin-left: 6px; white-space: nowrap; }
   .pp-warn { color: var(--dark-warning); }
   .pp-lang { display: flex; gap: 8px; }
-  .pp-lang-btn { flex: 1; min-height: 44px; border-radius: 999px; border: 1px solid var(--dark-border); background: transparent; color: var(--dark-text-primary); font: inherit; font-size: 14px; font-weight: 700; cursor: pointer; }
-  .pp-lang-btn.is-on { background: #dbdee0; color: #1f2424; border-color: #dbdee0; }
+  .pp-lang-btn { flex: 1; min-height: 44px; font-size: 14px; }
   .pp-buttons { display: flex; gap: 8px; }
   .pp-buttons .button { flex: 1; min-height: 44px; font-weight: 700; }
   .pp-foot { display: flex; flex-direction: column; gap: 10px; margin-top: 14px; }
@@ -246,7 +245,7 @@
     function languageChoice() {
       var row = el('div', 'pp-lang').attr('role', 'group').attr('aria-label', T.language);
       $.each([['zh', T.mandarin], ['yue', T.cantonese]], function (i, option) {
-        row.append(el('button', 'pp-lang-btn' + (picker.language === option[0] ? ' is-on' : ''), option[1])
+        row.append(el('button', 'lang-pill pp-lang-btn' + (picker.language === option[0] ? ' is-on' : ''), option[1])
           .attr('type', 'button').attr('aria-pressed', picker.language === option[0])
           .on('click', function () { picker.language = option[0]; render(); }));
       });

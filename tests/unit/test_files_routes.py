@@ -86,6 +86,7 @@ def _mock_karaoke(songs):
     k.song_manager.filename_from_path = SongManager.filename_from_path
     k.library_tools.is_busy.return_value = False
     k.library_tools.is_waiting_for_pick.return_value = False
+    k.library_tools.pick_blocks_rename.return_value = False
     return k
 
 
@@ -616,7 +617,7 @@ def test_delete_acts_on_a_song_that_is_not_processing(mock_get, _admin, client):
 def test_delete_acts_on_a_song_waiting_for_a_lyrics_pick(mock_get, _admin, client):
     """Its pick goes with it (``song_deleted``); only a rename leaves the pick behind."""
     mock_get.return_value = k = _admin_karaoke()
-    k.library_tools.is_waiting_for_pick.return_value = True
+    k.library_tools.pick_blocks_rename.return_value = True
 
     client.get("/files/delete", query_string={"song": SONGS[0]})
 

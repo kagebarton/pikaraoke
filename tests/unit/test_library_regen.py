@@ -1209,6 +1209,37 @@ class TestClearOutputFoldersScoped:
         assert not (tmp_path / "lyrics" / "Song.txt").exists()
 
 
+class TestResetFiles:
+    def test_they_are_what_the_songs_reset_deletes(self, tmp_path):
+        _scoped_library(tmp_path)
+        before = {p for p in tmp_path.rglob("*") if p.is_file()}
+
+        listed = set(lr.reset_files(tmp_path / "Song.mp4"))
+        lr.clear_output_folders(tmp_path, stems=["Song"])
+
+        assert listed == before - {p for p in tmp_path.rglob("*") if p.is_file()}
+        assert tmp_path / "karaoke" / "Song.ass" in listed
+
+    def test_a_reset_snapshot_puts_back_what_the_wipe_deleted(self, tmp_path):
+        """A reset regen that doesn't finish leaves the song as it was, karaoke included."""
+        _scoped_library(tmp_path)
+        song = tmp_path / "Song.mp4"
+        before = {p: p.read_bytes() for p in tmp_path.rglob("*") if p.is_file()}
+
+        snapshot = lr.snapshot_lyric_files(song, reset=True)
+        lr.clear_output_folders(tmp_path, stems=["Song"])
+        lr.put_back_lyric_files(snapshot)
+
+        assert {p: p.read_bytes() for p in tmp_path.rglob("*") if p.is_file()} == before
+
+    def test_a_plain_snapshot_leaves_the_outputs_out(self, tmp_path):
+        _scoped_library(tmp_path)
+
+        snapshot = lr.snapshot_lyric_files(tmp_path / "Song.mp4")
+
+        assert tmp_path / "karaoke" / "Song.ass" not in snapshot
+
+
 # ---------------------------------------------------------------------------
 # _owner / _remove — the shared ownership rule and the delete helper
 # ---------------------------------------------------------------------------

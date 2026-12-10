@@ -826,12 +826,14 @@ def apply_custom_choice(job: SongJob) -> None:
             sheet.unlink(missing_ok=True)
 
 
-def snapshot_lyric_files(song: Path) -> dict[Path, bytes | None]:
+def snapshot_lyric_files(song: Path, reset: bool = False) -> dict[Path, bytes | None]:
     """The bytes of the files a regen rewrites or deletes: the ``.lrc`` and every
-    kind of custom sheet (None: no such file). Taken before anything is changed."""
-    return {
-        path: lrclib.snapshot_file(path) for path in (lrclib.lrc_path(song), *_sheet_files(song))
-    }
+    kind of custom sheet (None: no such file), and with ``reset`` every file the reset
+    wipe deletes (:func:`reset_files`). Taken before anything is changed."""
+    paths = [lrclib.lrc_path(song), *_sheet_files(song)]
+    if reset:
+        paths += reset_files(song)
+    return {path: lrclib.snapshot_file(path) for path in paths}
 
 
 def put_back_lyric_files(snapshot: dict[Path, bytes | None]) -> None:
@@ -1125,23 +1127,36 @@ def clear_output_folders(folder: Path, stems: list[str] | None = None) -> None:
         if stems is None and keep_suffix is None:
             _remove(folder / sub)
         else:
-            _clear_dir(folder / sub, keep_suffix, selected)
+            for entry in _cleared(folder / sub, keep_suffix, selected):
+                _remove(entry)
 
 
-def _clear_dir(
+def reset_files(song: Path) -> list[Path]:
+    """The files a reset of ``song`` alone deletes (:func:`clear_output_folders`)."""
+    selected = _owned_in(song.parent, [song.stem])
+    return [
+        entry
+        for sub in OUTPUT_DIRS
+        for entry in _cleared(song.parent / sub, KEEP_ON_RESET.get(sub), selected)
+        if entry.is_file()
+    ]
+
+
+def _cleared(
     dir_path: Path, keep_suffix: str | tuple[str, ...] | None, selected: Callable[[str], bool]
-) -> None:
-    """Remove the ``selected`` entries of ``dir_path`` (never the folder itself).
+) -> list[Path]:
+    """The ``selected`` entries of ``dir_path`` a reset removes (never the folder itself).
 
     Files ending in ``keep_suffix`` (or in any one of a tuple of them) are kept.
     """
     if not dir_path.is_dir():
-        return
-    for entry in list(dir_path.iterdir()):
-        if keep_suffix and entry.is_file() and entry.name.endswith(keep_suffix):
-            continue
-        if selected(entry.name):
-            _remove(entry)
+        return []
+    return [
+        entry
+        for entry in dir_path.iterdir()
+        if not (keep_suffix and entry.is_file() and entry.name.endswith(keep_suffix))
+        and selected(entry.name)
+    ]
 
 
 def _remove(path: Path) -> None:

@@ -44,8 +44,7 @@
   .pl-skip { background: transparent; color: var(--dark-text-light); font-weight: 400; }
   /* A Chinese row's language choice, lined up with the title like the note under a row. */
   .pl-lang { display: flex; align-items: center; gap: 8px; margin: -2px 8px 8px 56px; }
-  .pl-lang-btn { min-height: 40px; padding: 0 14px; border-radius: 999px; border: 1px solid var(--dark-border); background: transparent; color: var(--dark-text-primary); font: inherit; font-size: 14px; font-weight: 700; cursor: pointer; }
-  .pl-lang-btn.is-on { background: #dbdee0; color: #1f2424; border-color: #dbdee0; }
+  .pl-lang-btn { min-height: 40px; padding: 0 14px; font-size: 14px; }
   .pl-all { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin-bottom: 10px; font-size: 13px; color: var(--dark-text-sub); }
   .pl-foot { display: flex; flex-direction: column; gap: 10px; margin-top: 14px; }
   .pl-foot .button, .pl-outline { width: 100%; min-height: 44px; font-weight: 700; }
@@ -177,7 +176,7 @@
     }
 
     function languageButton(video, code, label) {
-      return el('button', 'pl-lang-btn' + (state.language[video.id] === code ? ' is-on' : ''), label)
+      return el('button', 'lang-pill pl-lang-btn' + (state.language[video.id] === code ? ' is-on' : ''), label)
         .attr('type', 'button').attr('aria-pressed', state.language[video.id] === code)
         .on('click', function () { state.language[video.id] = code; render(); });
     }
@@ -194,7 +193,7 @@
       var chinese = $.grep(withStatus('new'), function (video) { return video.chinese; });
       if (!chinese.length) return null;
       function all(code, label) {
-        return el('button', 'pl-lang-btn', label).attr('type', 'button').on('click', function () {
+        return el('button', 'lang-pill pl-lang-btn', label).attr('type', 'button').on('click', function () {
           $.each(chinese, function (i, video) { state.language[video.id] = code; });
           render();
         });
