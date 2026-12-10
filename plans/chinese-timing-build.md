@@ -9,7 +9,7 @@ on the language the user picks, drawn by the app's own `.ass` writer. Success is
 the sixteen probe songs as the build times them (ruling 25).
 
 **Status: Phase 1 done, GATE F passed (2026-12-09). Phase 2 built and reviewed (2026-12-09),
-review fixes in `1267ba93`.** Phase 3 may run; invariant 6 as written (Results log, "GATE F read").
+review fixes in `1267ba93`. Phase 3 built (2026-12-09), checks run, review due.** Phase 4 next.
 
 **Branch** `chinese_build`, off `dev` at `631fb24e`, worktree `.claude/worktrees/chinese_build`.
 **Probe record:** `plans/chinese-character-timing.md` on `chinese_karaoke` at `40abf9f8` (pushed to
@@ -866,3 +866,80 @@ is processed by its files (`_is_processed`), not when its state is `ready`.
 Chinese song with no language picked fails its run and is left without karaoke (the backup holds
 it), as any failed song there is.
 
+### 2026-12-09 — Phase 3 built on the production box (Sonnet 5.5)
+
+Six commits on `chinese_build`, `27a30ccd..5ca58bec`; suite 6103 passed (from 6009 at the start of the phase). Run on the production
+box, not the VM: it has the GPU, `transformers` (Phase 1), the models in `models/zh-align/`, and
+the probe's pilot four under `/home/ken/pikaraoke-songs/zh_probe/` (JSONs and sheets for #1, #2,
+#9, #11 only). OpenCC 0.1.7 installed into `pik` with pip. `uv.lock` is not regenerated: Ken runs
+`uv lock` on Windows (`transformers`, `huggingface_hub`, `opencc-python-reimplemented` added to
+`pyproject.toml` and `requirements.txt`).
+
+| # | Commit | What |
+|---|---|---|
+| 1 | `27a30ccd` | `chinese_models.py` (the table, `is_ready`, `status`, `request_download`), called at `/lyrics_select`, `add_playlist`, `pick_lyrics`, `set_language`; `MODELS_DIR` public in `config.py`; conftest stops tests starting a real download |
+| 2 | `c7aa3431` | `CtcAlignWorker`; `_ipc.redirect_stdio_to_pty` replaces the copy in each of the three workers |
+| 3 | `1888354d` | `chinese_timing.py`: `split_units`, `parse_lines`, `fill_untimed`, `line_objects`, `long_sweeps` |
+| 4 | `3793cb0b` | stage Chinese branch, `GpuRoom`, `ProcessingManager` wiring, bundle `ctc` section, `SongStatus.long_sweeps`, song page route line and warning |
+| 5 | `3668000b` | CLI tools skip Chinese songs (`library_status.is_chinese_song`, `CHINESE_SKIP`) |
+| 6 | `5ca58bec` | i18n catalogs, 2 new msgids |
+
+**Where the build differs from the design text above:**
+
+- **Model-ready wait.** In `LyricAlignStage._wait_for_model`, just before the Chinese branch's
+  `for_chinese`, not a stage ahead of the fetch stage. Why: the stage knows by then that the
+  lyrics are Chinese text, so a Japanese song with a needless pick (ruling 27) never waits for or
+  fails on a model it does not use; and the download overlaps the separation. Cost: a song held for
+  a failed or absent download is listed (`ChinesePickNeeded`) after its separation, and the pick
+  repeats it. The Processing row does not say the job is waiting; the log does.
+- **`GpuRoom`** has `release_if_idle` (the loop's empty pass, only when a CTC model holds the
+  card) beside `for_chinese`, `for_whisper`, `recover`, `stop`. `ProcessingManager.stop` stops the
+  CTC worker before the orchestrator stops whisper.
+- **`SCHEMA_VERSION` stays 12.** A bump marks every song "behind" in `library_status`; `ctc` is
+  documented in `alignment_capture.py` as additive.
+- **Stage without a room** (CLI): a Chinese song with a language takes the normal route with a
+  warning; the CLI tools skip such songs first when their bundle's lyrics are Chinese.
+- **Third copy left alone.** `CtcAlignWorker`'s start/stop/kill/job loop is a third near-copy of
+  the whisper and stem workers' lifecycle; only the PTY redirect was extracted.
+- **Line object `source`** is `ctc`; `snap_line_onsets` is called with no heard words and no
+  doubted sources. Debug `ctc.onset_snap` keeps `n_snapped`, `snaps`, `bailed` only.
+- **Writer unchanged.** The `.ass` still has the writer's spaces between words and 10 cs floor
+  until Phase 4 (visible in the first run's output below).
+
+**Checks** (`/home/ken/pikaraoke-songs/zh_build/phase3/`; script `scripts/zh_build/probe_equal.py`).
+
+Same timing as the probe, worker on CPU fp32 (`CUDA_VISIBLE_DEVICES=` empty), the probe's confirmed
+sheet, each unit's start against the probe's Phase 1 JSON after the same untimed fill; a unit is
+listed when its start differs by more than half a frame:
+
+| song | arm | units | untimed by the model | probe notes | units differing | load s | align s |
+|---|---|---|---|---|---|---|---|
+| #1 `DYptgVvkVLQ` | H | 467 | 4 | 4 | 0 | 3.9 | 66.1 |
+| #9 `8NJVNkzhJM4` | Hal | 290 | 3 | 3 | 0 | 4.4 | 103.0 |
+
+Same snap as Ken heard: probe JSONs built into line objects, `snap_line_onsets` on the library's
+vocal stem (`snap_check.txt`). Only the pilot four are on this box, so the #12 and #13 lines of the
+probe's snap entry are not checked here (VM or Windows library).
+
+| song | arm | lines | lines moved (line, old start s, new start s) | long sweeps after the snap |
+|---|---|---|---|---|
+| #1 | H | 40 | 13: 97.84 to 99.48 | none |
+| #2 | H | 24 | none | none |
+| #9 | Hal | 22 | none | none |
+| #11 | Hal | 35 | none | none |
+
+One song through the stage: #9, language `yue`, its Genius lines from the library bundle, its
+vocal stem decoded to wav, a scratch folder (`stage_cpu/`, `stage_gpu/`), `GpuRoom` with the real
+worker classes.
+- CPU (`CUDA_VISIBLE_DEVICES` empty, whisper never started): `lyric_method` `genius+ctc`; `.ass` and
+  `.srt` written; bundle `method_used` `ctc`, `ctc` section: 290 units, 3 untimed, no long sweeps,
+  `onset_snap.n_snapped` 0; `output_summary` 22 lines, 22 with words, first start 16.56 s, last end
+  181.72 s. First event: `Dialogue: 0,0:00:15.75,0:00:23.11,...{\k80}{\kf24}若 {\kf24}這 ...` (a
+  space after each character: the old writer). Log: `stage_cpu.log`.
+- GPU (fp16, real whisper worker started first; `nvidia-smi` used MB): with whisper 3197; after the
+  Chinese song, whisper not alive, CTC worker alive, 1305; after `for_whisper()`, whisper alive, no
+  CTC worker, 3197. Log: `stage_gpu.log`.
+
+**Not run:** the Phase 3 review (due); the VM-only parts of the plan's checks (#12, #13 snap lines);
+the pick-point download calls and the model-ready wait were tested with mocks only, never with a
+real Hub download in the app; no job went through a running `ProcessingManager` (Phase 5 does).
