@@ -412,39 +412,6 @@ class TestRunJobsArmsFirstDownloadsOnly:
         assert self._armed(tmp_path, monkeypatch, first_download=False) is False
 
 
-class TestRunJobsHandsTheLanguage:
-    """A Chinese song is timed only with its language, so each run gets the one the app
-    stored for that song."""
-
-    def test_each_song_runs_with_its_stored_language(self, tmp_path, monkeypatch):
-        for stem in ("Chinese", "English"):
-            _touch_video(tmp_path, stem)
-        jobs = [_job(tmp_path, stem, None) for stem in ("Chinese", "English")]
-        for job in jobs:
-            job.plan = regen.Plan(kind="transcribe")
-        seen = {}
-
-        class FakeOrchestrator:
-            def __init__(self, *args):
-                pass
-
-            def run_one(self, song, lyrics_path, language=None):
-                seen[song.stem] = language
-                return SimpleNamespace(artifacts={"lyric_method": "genius+joint"})
-
-        monkeypatch.setattr(regen, "PipelineOrchestrator", FakeOrchestrator)
-        monkeypatch.setattr(regen, "StemWorker", MagicMock())
-        monkeypatch.setattr(regen, "WhisperWorker", MagicMock())
-        monkeypatch.setattr(regen, "build_stages", lambda *args, **kwargs: [])
-        monkeypatch.setattr(regen, "prepare_lyrics", lambda *args: (None, None))
-        config = PipelineConfig()
-        config.intermediate_dir = str(tmp_path)
-
-        regen.run_jobs(jobs, config, MagicMock(), {str(jobs[0].song_path): "zh"}.get)
-
-        assert seen == {"Chinese": "zh", "English": None}
-
-
 class TestRunJobsSkipsChineseSongs:
     """The CLI has no Chinese timing model: such a song is left to the app, and the rest run."""
 
@@ -471,7 +438,6 @@ class TestRunJobsSkipsChineseSongs:
         monkeypatch.setattr(regen, "WhisperWorker", MagicMock())
         monkeypatch.setattr(regen, "build_stages", lambda *args, **kwargs: [])
         monkeypatch.setattr(regen, "prepare_lyrics", lambda *args: (None, None))
-        monkeypatch.setattr(regen, "is_chinese_song", lambda song, language: language == "zh")
         config = PipelineConfig()
         config.intermediate_dir = str(tmp_path)
 

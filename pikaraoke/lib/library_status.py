@@ -157,15 +157,9 @@ def song_status(song: Path) -> SongStatus:
     )
 
 
-# Printed by the CLI tools beside each Chinese song they skip.
+# Printed by the CLI tools beside each song with a picked language that they skip: they have
+# no Chinese timing model, and the lyrics a run would time are not known before it.
 CHINESE_SKIP = "a Chinese song is timed in the app (its song page, Language), not here"
-
-
-def is_chinese_song(song: Path, language: str | None) -> bool:
-    """Whether the app times this song with a Chinese character model: a language is picked
-    and the song's recorded lyrics are Chinese text. The CLI tools have no such model and
-    leave these songs to the app."""
-    return bool(language) and song_status(song).chinese_lyrics
 
 
 def _cue_fields(bundle: dict) -> dict:

@@ -49,7 +49,7 @@ from pikaraoke.lib.get_platform import (  # noqa: E402
 )
 from pikaraoke.lib.karaoke_database import KaraokeDatabase  # noqa: E402
 from pikaraoke.lib.library_regen import SeedArtifactsStage  # noqa: E402
-from pikaraoke.lib.library_status import CHINESE_SKIP, is_chinese_song  # noqa: E402
+from pikaraoke.lib.library_status import CHINESE_SKIP  # noqa: E402
 from pikaraoke.lib.preference_manager import PreferenceManager  # noqa: E402
 from pikaraoke.lib.srt_provenance import is_generated  # noqa: E402
 from pikaraoke.pipeline.config import PipelineConfig  # noqa: E402
@@ -341,7 +341,7 @@ def run_jobs(
     """Run each job's pipeline serially.  Returns (succeeded, failed).
 
     ``language_of`` gives a song's picked Chinese language by its path, as the app stored it:
-    a Chinese song is timed only with its language.
+    a song with one has its lyrics left to the app, which has the Chinese timing models.
     """
     any_stems = any(STEMS in j.missing for j in jobs)
     any_lyric = any(KARAOKE in j.missing or SUBTITLES in j.missing for j in jobs)
@@ -372,14 +372,14 @@ def run_jobs(
         for i, job in enumerate(jobs, 1):
             print(f"\n[{i}/{len(jobs)}] {job.song_path.name}")
             print(f"  missing: {', '.join(sorted(job.missing))}")
-            if is_chinese_song(job.song_path, language_of(str(job.song_path))):
+            needs_lyric = KARAOKE in job.missing or SUBTITLES in job.missing
+            if needs_lyric and language_of(str(job.song_path)):
                 print(f"  SKIPPED: {job.song_path.name}: {CHINESE_SKIP}")
                 continue
             stages = build_stages_for(job.missing, whisper_worker, config, stem_worker)
             if not stages:
                 print("  (nothing to do)")
                 continue
-            needs_lyric = KARAOKE in job.missing or SUBTITLES in job.missing
             lyrics_path, seed = (
                 resolve_lyrics(job, genius, lyrics_dir) if needs_lyric else (None, {})
             )
@@ -387,7 +387,7 @@ def run_jobs(
                 stages.insert(0, SeedArtifactsStage(seed))
             orch = PipelineOrchestrator(stages, stem_worker, whisper_worker, config)
             try:
-                orch.run_one(job.song_path, lyrics_path, language=language_of(str(job.song_path)))
+                orch.run_one(job.song_path, lyrics_path)
                 print(f"  OK: {job.song_path.name}")
                 succeeded += 1
             except Exception as e:
