@@ -59,6 +59,7 @@ from pikaraoke.pipeline.workers._ipc import (
     WorkerDiedError,
     drain_pipe,
     forward_cancel,
+    redirect_stdio_to_pty,
 )
 
 logger = logging.getLogger(__name__)
@@ -593,20 +594,7 @@ def _worker_main(
     - ("cancelled",) when cancelled between encoder passes
     - ("error", message) on failure (including OOM)
     """
-    # Route output to secondary terminal if a PTY path was provided.
-    # The worker is spawn'd, so it must open the slave by path rather
-    # than rely on inherited file descriptors. Permanent redirection
-    # for the subprocess lifetime.
-    if pty_slave_path is not None:
-        try:
-            pty_fd = os.open(pty_slave_path, os.O_WRONLY)
-            os.dup2(pty_fd, 1)
-            os.dup2(pty_fd, 2)
-            os.close(pty_fd)
-        except OSError:
-            # Fall back to the parent's stdout/stderr if the PTY can't
-            # be opened (e.g. parent already tore the terminal down).
-            pass
+    redirect_stdio_to_pty(pty_slave_path)
 
     # Belt-and-suspenders: if anything in this function raises, write the
     # traceback to a known log file before the subprocess dies. The PTY

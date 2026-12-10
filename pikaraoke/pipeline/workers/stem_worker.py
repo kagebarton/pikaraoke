@@ -63,6 +63,7 @@ from pikaraoke.pipeline.workers._ipc import (
     WorkerDiedError,
     drain_pipe,
     forward_cancel,
+    redirect_stdio_to_pty,
 )
 
 logger = logging.getLogger(__name__)
@@ -341,17 +342,7 @@ def _worker_main(
     worker is a spawn'd subprocess and cannot inherit fds from the
     parent, so it must open the device by path.
     """
-    # Route output to secondary terminal if a PTY path was provided.
-    if pty_slave_path is not None:
-        try:
-            pty_fd = os.open(pty_slave_path, os.O_WRONLY)
-            os.dup2(pty_fd, 1)
-            os.dup2(pty_fd, 2)
-            os.close(pty_fd)
-        except OSError:
-            # Fall back to the parent's stdout/stderr if the PTY can't be
-            # opened (e.g. parent already tore the terminal down).
-            pass
+    redirect_stdio_to_pty(pty_slave_path)
 
     worker_log = _setup_worker_logger(log_level)
     worker_log.info("Stem worker process started (PID %d)", os.getpid())
