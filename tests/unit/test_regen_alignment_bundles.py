@@ -445,6 +445,43 @@ class TestRunJobsHandsTheLanguage:
         assert seen == {"Chinese": "zh", "English": None}
 
 
+class TestRunJobsSkipsChineseSongs:
+    """The CLI has no Chinese timing model: such a song is left to the app, and the rest run."""
+
+    def test_a_chinese_song_is_skipped_and_counted_and_the_next_song_runs(
+        self, tmp_path, monkeypatch, capsys
+    ):
+        for stem in ("Chinese", "English"):
+            _touch_video(tmp_path, stem)
+        jobs = [_job(tmp_path, stem, None) for stem in ("Chinese", "English")]
+        for job in jobs:
+            job.plan = regen.Plan(kind="transcribe")
+        ran = []
+
+        class FakeOrchestrator:
+            def __init__(self, *args):
+                pass
+
+            def run_one(self, song, lyrics_path, language=None):
+                ran.append(song.stem)
+                return SimpleNamespace(artifacts={"lyric_method": "transcribe"})
+
+        monkeypatch.setattr(regen, "PipelineOrchestrator", FakeOrchestrator)
+        monkeypatch.setattr(regen, "StemWorker", MagicMock())
+        monkeypatch.setattr(regen, "WhisperWorker", MagicMock())
+        monkeypatch.setattr(regen, "build_stages", lambda *args, **kwargs: [])
+        monkeypatch.setattr(regen, "prepare_lyrics", lambda *args: (None, None))
+        monkeypatch.setattr(regen, "is_chinese_song", lambda song, language: language == "zh")
+        config = PipelineConfig()
+        config.intermediate_dir = str(tmp_path)
+
+        counts = regen.run_jobs(jobs, config, MagicMock(), {str(jobs[0].song_path): "zh"}.get)
+
+        assert ran == ["English"]
+        assert counts == (1, 0, 1)
+        assert "SKIPPED: Chinese" in capsys.readouterr().out
+
+
 class TestRunJobsFinishesEachSong:
     """A transcribe run writes no bundle, so the old one must go once the run
     succeeds (``finish_regen_job``, told by the run's ``lyric_method``); a failed

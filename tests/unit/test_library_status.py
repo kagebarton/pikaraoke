@@ -109,6 +109,21 @@ class TestLongSweeps:
         assert library_status.song_status(video).long_sweeps == 0
 
 
+class TestIsChineseSong:
+    def test_it_takes_a_language_and_chinese_lyrics_in_the_bundle(self, tmp_path):
+        video = make_video(tmp_path)
+        write_bundle(tmp_path, video.stem, lyrics={"lines": ["故事的小黃花", "從出生那年就飄著"]})
+
+        assert library_status.is_chinese_song(video, "zh") is True
+        assert library_status.is_chinese_song(video, None) is False
+
+    def test_a_language_picked_for_an_english_song_does_not(self, tmp_path):
+        video = make_video(tmp_path)
+        write_bundle(tmp_path, video.stem, lyrics={"lines": ["Hello world"]})
+
+        assert library_status.is_chinese_song(video, "zh") is False
+
+
 class TestPoor:
     def test_exactly_the_threshold_is_poor(self, tmp_path):
         video = make_video(tmp_path)

@@ -240,6 +240,22 @@ class TestRunJobsSeedsTheOrigin:
         assert [language for _stages, _lyrics, language in pipeline_runs] == ["yue"]
 
 
+class TestRunJobsSkipsChineseSongs:
+    def test_a_chinese_song_is_left_to_the_app(self, tmp_path, pipeline_runs, monkeypatch, capsys):
+        song = _song_with_stems(tmp_path, "song")
+        jobs = backfill.scan_folder(tmp_path)
+        jobs[0].choice = ("transcribe",)
+        config = PipelineConfig()
+        config.intermediate_dir = str(tmp_path)
+        monkeypatch.setattr(backfill, "is_chinese_song", lambda path, language: language == "zh")
+
+        counts = backfill.run_jobs(jobs, config, None, {str(song): "zh"}.get)
+
+        assert pipeline_runs == []
+        assert counts == (0, 0)
+        assert "SKIPPED: song" in capsys.readouterr().out
+
+
 class TestBuildStagesFor:
     """Fresh stems are measured as the pipeline would; reused stems are left to the sweep."""
 
