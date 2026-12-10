@@ -42,7 +42,8 @@ logger = logging.getLogger(__name__)
 #     the other routes, absent from earlier bundles). The character-CTC run:
 #     ``language``, ``repo``, ``revision`` of the model, ``unit_count``,
 #     ``untimed_count`` (units the model had no token for), ``long_sweeps``
-#     (``line``, ``unit``, ``gap`` after the onset snap), ``onset_snap``
+#     (``line``, ``unit``, ``gap`` after the onset snap), ``unshown_lines``
+#     (0-based lines with no unit, so never on screen), ``onset_snap``
 #     (``n_snapped``, ``snaps``) and ``units``: each unit's [start, end] as the
 #     model gave it, null where untimed. Bumping the version would mark every
 #     song behind, so this is not a milestone bump.

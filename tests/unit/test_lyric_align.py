@@ -1951,6 +1951,36 @@ class TestChineseRoute:
 
         assert "held for over 5 s" in caplog.text and "line 1" in caplog.text
 
+    def test_a_line_with_nothing_to_time_is_recorded_and_warned_about(
+        self, tmp_path, pass_through_onset_snap, caplog
+    ):
+        lines = ["你好嗎", "사랑해", "我很好,謝謝 you"]
+        stage, ctx, *_ = _chinese_stage_and_ctx(tmp_path, lines=lines)
+
+        with caplog.at_level("WARNING"):
+            stage.run(ctx)
+
+        assert _read_bundle(ctx)["ctc"]["unshown_lines"] == [1]
+        assert "not shown (first: line 2)" in caplog.text
+
+    def test_the_youtube_caption_is_not_recorded_as_used(self, tmp_path, pass_through_onset_snap):
+        stage, ctx, *_ = _chinese_stage_and_ctx(tmp_path)
+        ctx.artifacts["ytasr"] = {"asr_file": "subtitles/song.en.asr.json3", "n_words": 40}
+
+        stage.run(ctx)
+
+        assert "ytasr" not in _read_bundle(ctx)["lyrics"]
+
+    def test_a_cancel_before_the_model_swap_skips_it(self, tmp_path):
+        stage, ctx, _whisper, room, _ctc = _chinese_stage_and_ctx(tmp_path)
+        ctx.cancel = CancelToken(event=threading.Event())
+        ctx.cancel.cancel()
+
+        with pytest.raises(PipelineCancelled):
+            stage.run(ctx)
+
+        room.for_chinese.assert_not_called()
+
     def test_a_cancel_during_the_align_stops_the_job(self, tmp_path, pass_through_onset_snap):
         stage, ctx, _whisper, _room, ctc = _chinese_stage_and_ctx(tmp_path)
         ctx.cancel = CancelToken(event=threading.Event())
@@ -2050,6 +2080,17 @@ class TestWhisperRoomCalls:
         stage._gpu_room.for_whisper.assert_called_once()
         stage._gpu_room.for_chinese.assert_not_called()
         whisper.align_refine.assert_called_once()
+
+    def test_a_cancel_before_whisper_comes_back_skips_the_swap(self, tmp_path):
+        stage, ctx, _whisper = _make_stage_and_ctx(tmp_path)
+        stage._gpu_room = MagicMock()
+        ctx.cancel = CancelToken(event=threading.Event())
+        ctx.cancel.cancel()
+
+        with pytest.raises(PipelineCancelled):
+            stage.run(ctx)
+
+        stage._gpu_room.for_whisper.assert_not_called()
 
     def test_transcription_mode_asks_for_whisper_too(self, tmp_path):
         stage, ctx, whisper = _make_stage_and_ctx(tmp_path)
