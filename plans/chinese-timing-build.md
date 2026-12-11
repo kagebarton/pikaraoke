@@ -10,7 +10,8 @@ the sixteen probe songs as the build times them (ruling 25).
 
 **Status: Phase 1 done, GATE F passed (2026-12-09). Phases 2 and 3 built and reviewed
 (2026-12-09). Phase 4 built (2026-12-11). Phase 5 run on the Windows GPU (2026-12-11): all sixteen
-timed; Ken's listen in progress (#1-#4 called), GATE K pending.**
+timed, all sixteen called. GATE K read (2026-12-11): Ken's scale labels and his land-or-fix
+ruling pending.**
 
 **Branch** `chinese_build`, off `dev` at `631fb24e`, worktree `.claude/worktrees/chinese_build`.
 **Probe record:** `plans/chinese-character-timing.md` on `chinese_karaoke` at `40abf9f8` (pushed to
@@ -1183,3 +1184,68 @@ Ken listened to #1, #2, #3 and #4 in full before switching to spots.
 Not done yet: the driver-setting line in `env.txt`. Optional, offered to Ken: #2 retimed from the probe's full sheet
 (`zh_probe/sheets/RPWDeLqsN0g.txt`) through Repair lyrics with custom text, recorded apart from
 #2's Genius call.
+
+### 2026-12-11 — GATE K read (Opus 5.5)
+
+Read against GATE K as written (Phase 5): Ken's sixteen calls against the probe's, and for each
+song where his words name a fault the probe's call did not, whether the difference is the lyric
+text or the timing, from the bundles. Inputs, no new runs: the entry above (its per-song table,
+"Build against probe" and "Ken's calls so far"), `<D: library>/zh_build/phase5/probe_diff.txt`,
+and the probe's calls in `plans/chinese-character-timing.md` on `chinese_karaoke` ("Phase 1
+eyeball calls recorded" for #1, #2, #9, #11; "Phase 2 listening calls recorded" for the other
+twelve; "Onset snap listening: Ken's calls").
+
+**No scale labels yet.** The sheet's "Ken's call" column is blank (`listening-sheet.md`, saved
+09:37, before the run). Ken's words are the calls; this read assigns no label and compares by what
+his words name.
+
+| # | probe call (arm), probe note | Ken on the build | against the probe | cause, from the bundles |
+|---|---|---|---|---|
+| #1 | as is (H); "rap comes in slightly late but catches up quickly" | extra line at 3:32 and at 4:08; rap at 4:35 late | extra lines new; late rap in the probe's note too | Extra lines: text. Genius lines 29 and 30 at 3:29.68 and 4:06.86, where the probe's sheet has none (GATE ZS flagged the pair). Late rap: the alignment is the probe's (line 35 at 4:35.78 in both, lines 33-42 within 0.01 s); the line appears 0.7 s later (lead-in 0.8 s, ruling 15, against the probe files' 1.5 s). Ken can't say whether the appearance or the highlight was late |
+| #2 | as is (H) | desyncs after 1:43, resyncs for a few lines at the end | worse | Text. The Genius pick has no second verse, second or third chorus (the sheet's warning: recall 0.53); Genius lines 18-21 are spread over 1:41.38-3:27.86. Lines 1-17 and 22-26 start at the probe's times. The build flagged five long sweeps in those lines (19.00, 8.18, 32.00, 12.18, 9.78 s) |
+| #3 | as is (H); "Short slow crawl at the end of the line at 2:47" | slight slow crawl at 2:45 | same note as the probe | Lines 50-58 start at the probe's times; ends 0.18 s later (writer's last-character 0.2 s) |
+| #4 | as is (H); bad spot 1:43-1:47, "the extra characters are background, goes till 2:03" | perfect; bridge timing correct | better at the bridge | Text. The Genius pick has the bridge lines the probe's sheet lacked; the 12.18 s sweep the sheet expected did not occur |
+| #5 | few bad (H); "missing a line around 0:29, so the next line comes on early and slow crawls" | good between 0:25 and 0:45 | better | Text. The Genius pick has 月亮代表我的心 (30.42-34.40); 你問我 moves 5.74-6.68 s later, to 36.98 |
+| #6 | as is (H) | more or less right, probably a slight rush on one character, not glaring | slight, new | Timing. Same text (237 units in both). In the spot, 窄 (line 23's last character) starts 0.72 s later in the CTC spans themselves (178.12 against 177.40) and is shown for the writer's 0.2 s; 的 (line 24) starts 0.14 s earlier. Ken did not name the character; 窄 is the larger move. The bundle does not say why the span moved (card, fp16 numerics or emission windows) |
+| #7, #8 | as is (H) | as remembered from the probe (skim) | same | No text change; starts within 0.02 s |
+| #9, #10, #11, #14, #16 | as is (Hal) | as remembered from the probe (skim) | same | No text change; starts within 0.04 s, except #11's `Oh` 0.16 s earlier |
+| #12 | as is (Hal); "first word at song start, slow crawl till line starts at 0:32" | onset snap correct at 0:30-0:40, 2:14, 3:00, 3:15, 4:39 | better | Onset snap (the probe's snap listening: "snapped better" on all eight rows). All 424 starts within 0.04 s of the probe's |
+| #13 | as is (Hal); same line-0 note; "lyrics are in simplified ... should be in traditional" | onset snap correct at 0:08-0:15 | better | Onset snap; text: the Genius pick is in Traditional (139 script swaps), as Ken's probe note asked. Timed starts within 0.04 s |
+| #15 | as is (Hal); the shouts use different characters from the video's "woo, ha" and "hey" | dropped at 0:54-0:58 and 1:57-2:01; slow sweep at 1:22-1:28 and 3:18-3:25; late and slow at 2:52-2:56 | worse at four spots; 2:52-2:56 as the probe | Text at four spots. The Genius pick has no shout at 56.24 or at 119.28 and 123.28 (dropped), and writes the others as Latin words (Hoo, ha, hey) where the probe's sheet had one Han character each; the model times a Latin word letter by letter. Line 7's first shout starts 3.96 s before the probe's, line 18's 4.08 s. At 2:52-2:56 the starts are within 0.20 s of the probe's (Hoo 170.40, ha 174.40 in both): the 4 s sweep is in the probe's track too, under the 5 s warning |
+
+**Read.**
+
+- **Worse than the probe:** #2, #15 and #1's two extra lines. Each is the lyric text, the Genius
+  pick against the probe's sheet. Elsewhere in those songs the lines start at the probe's times.
+- **The one timing difference Ken heard:** #6's single character, which he called not glaring.
+- **Same as the probe:** #3's crawl and #1's late rap (Ken noted both in the probe), and the seven
+  skims.
+- **Better than the probe:** #4 and #5 (the Genius text has lines the probe's sheet lacked), #12
+  and #13 (the onset snap).
+- Start moves over 0.1 s that `probe_diff.txt` lists as timing, not text: #1's 沒想到 at 1:21.88
+  (0.16-3.00 s earlier), #3's 想 at 0:47.46 (0.10 s), #4's 離 at 2:53.24 (+0.26 s) and 我 at
+  3:51.12 (+1.06 s), #6's two, #11's `Oh`. Ken listened to #1 and #4 in full, and 1:20-1:30 (#1)
+  and 3:49-3:54 (#4) were spots on his plan; he named none of them. #6's is the only timing move
+  he heard. Nothing he heard points at the build's timing code.
+
+**Not covered by this listen:**
+
+- Ruling 21's consequence: fp16 on the RTX 2060 and the production box's fonts. The run was on
+  the Windows RTX A2000 with Windows fonts. GATE F covered memory on the 2060, not a listen.
+- Invariant 6 and the model-ready wait during a separation: no separation ran (the picks were
+  lyrics repairs on existing stems).
+- GPU memory during the Cantonese jobs: `nvidia-smi.csv` ends at 10:45:44, before them.
+- Still open from the run entry: `shots/`, the driver-setting line in `env.txt`, the optional #2
+  retime from the probe's sheet.
+
+**For Ken:**
+
+1. Scale labels for the sixteen in the sheet (Ken's to give).
+2. Land, or fix first. The faults heard come from the Genius text, the source rulings 16 and 17
+   chose; #2's missing repeats and #15's shouts were listed at GATE ZS. The app already repairs such
+   a song through Repair lyrics with custom text. If the uncovered items above should be checked
+   before landing, that is one Chinese song added through the download dialog on the production
+   box (separation, then CTC align), and a listen there.
+3. A candidate for `plans/open-issues.md` at landing, not decided here: Latin words inside a
+   Chinese line (shouts such as Hoo, ha, hey) are timed letter by letter by the Chinese model, which
+   gives #15 its two 4 s sweeps.
