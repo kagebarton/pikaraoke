@@ -1,4 +1,5 @@
-Model: Claude Sonnet 5.5 (executor, every phase); Claude Opus 5.5 reads GATE F and GATE K. Phase 1 runs
+Model: Claude Sonnet 5.5 (executor, every phase); Claude Opus 5.5 reads GATE F, GATE K, GATE H and
+GATE C. Phase 1 runs
 in Ken's Claude session on the production box. Plan written by Claude Opus 5.5, 2026-12-09.
 
 # Chinese character timing — build (Mandarin + Cantonese)
@@ -11,7 +12,8 @@ the sixteen probe songs as the build times them (ruling 25).
 **Status: Phase 1 done, GATE F passed (2026-12-09). Phases 2 and 3 built and reviewed
 (2026-12-09). Phase 4 built (2026-12-11). Phase 5 run on the Windows GPU (2026-12-11): all sixteen
 timed, all sixteen called. GATE K read (2026-12-11): fifteen singable, #2 only on custom
-lyrics; fix first (rulings 28-29): Phases 6 and 7 to be specified, then built, before landing.**
+lyrics; fix first (rulings 28-29). Phases 6 and 7 specified (2026-12-11, rulings 30-32); next:
+Phase 6.1 and Phase 7.1-7.3, built before landing.**
 
 **Branch** `chinese_build`, off `dev` at `631fb24e`, worktree `.claude/worktrees/chinese_build`.
 **Probe record:** `plans/chinese-character-timing.md` on `chinese_karaoke` at `40abf9f8` (pushed to
@@ -77,6 +79,23 @@ Numbering is the probe plan's. Short form; the probe plan has the full text and 
     per-character confidence that `forced_align` computes (thrown away today) is kept and measured
     on the sixteen before it gets a threshold. The share of song time in long sweeps is not built;
     it is recorded as the option to revisit when more failures appear.
+
+## Ken's rulings (2026-12-11, at the Phase 6-7 spec)
+
+Asked in chat before the spec was written; each is the option recommended.
+
+30. **The end-snap listen: four whole songs plus about twenty spots.** Two Mandarin and two
+    Cantonese songs played through with the snap on, one call each; about twenty short
+    before/after clips of the longest holds and the holds that run to the next line. Why: the snap
+    would move 406 of the 547 line ends on the sixteen (Results log, "Phases 6 and 7 specified"),
+    too many for a per-line listen like the probe's eight onset rows.
+31. **Confidence measured on two texts per song.** The Genius text Ken heard and the probe's
+    checked sheet, in one Windows run (32 alignments). Why: the probe sheets are lyrics known to
+    match (#2's full sheet sang well), so the cutoff has measured lines on both sides.
+32. **Chinese wording for lines counted as not timed.** On the song page, a Chinese song's Timed
+    tile reads "N unsure" and the Alignment tab says those lines may not match the singing, in
+    place of "guessed" and "placed between their neighbours". The poor rule and the lists are
+    unchanged.
 
 ## Ground rules
 
@@ -289,7 +308,8 @@ the display lines (a `.txt`'s `parse_lyric_lines` text; a `.srt`'s cue text, cue
 units; `gpu_room.for_chinese(lang).align(...)` inside `_model_call(ctx, Phase.ALIGN, ...)`;
 `fill_untimed`; `line_objects`; `snap_line_onsets` on the stem's envelope with no heard words and
 no doubted sources (as Ken heard it); then the writer. Not run for these songs: the de-reverb gate,
-LRCLIB auto timing and fill, the YouTube ASR source, the evidence veto, the end snap (ruling 22),
+LRCLIB auto timing and fill, the YouTube ASR source, the evidence veto, the end snap (ruling 22;
+Phase 6.2 turns it on if GATE H passes),
 `show_parens` (the display text already carries the sheet's brackets). The debug bundle is written
 by the same `_write_debug_capture`, `method_used = "ctc"`, plus a `ctc` section: language, repo,
 revision, unit count, untimed count, long sweeps, each unit's start and end. `lyric_method` is
@@ -324,8 +344,8 @@ draws Japanese glyph forms for a few Han characters; Phase 5 notes it if Ken see
 | 3 | model files, CTC worker, Chinese branch, GPU room | VM (CPU checks) | Sonnet | `/code-review` |
 | 4 | the writer | VM | Sonnet | Self-Review |
 | 5 | Ken's listen on the sixteen (GATE K) | production box | Sonnet prepares | Opus tabulates, Ken rules |
-| 6 | held endings | VM, Ken's ear | Sonnet | Ken |
-| 7 | failure flag: held lines, CTC confidence | VM; confidence measured on the Windows GPU | Sonnet | Opus reads the measurement, Ken rules |
+| 6 | held endings (GATE H) | VM; Ken listens on Windows | Sonnet | Ken's calls, Opus reads, Ken rules |
+| 7 | failure flag: long-sweep lines, CTC confidence (GATE C) | VM; confidence measured on the Windows GPU | Sonnet | Opus reads the measurement, Ken rules |
 
 Phase 2 does not depend on GATE F and may run on the VM at the same time as Phase 1 (fetch
 before each commit; Phase 1 touches only `scripts/zh_build/` and the Results log). Phase 3 waits for the GATE F
@@ -559,28 +579,217 @@ probe's (Phase 1 and Phase 2 H/Hal calls) and, for each song called worse, says 
 difference is the lyric text (the Genius pick against the probe's sheet) or the timing, from the
 bundles; Ken rules: land, or fix first.
 
-### Phase 6 — held endings (ruling 22)
+### Phase 6 — held endings (rulings 22, 28, 30; GATE H)
 
-The shipped `snap_line_ends` on the sixteen Phase 5 bundles' `ctc` sections (CPU), listening files
-for the lines it moves (as the probe's snap listening: `original.ass`, `snapped.ass`, one row per
-line), Ken's call per line. If better, one commit turns the end snap on for Chinese lines. Runs
-before landing (ruling 28).
+**Question.** Does the shipped end snap, run after the onset snap on the Chinese line objects,
+make line endings better to Ken's ear?
 
-### Phase 7 — failure flag (ruling 29)
+**What the snap does on this track** (read from `onset_snap.py`; sized in the Results log entry
+"Phases 6 and 7 specified"). A line's characters run edge to edge (each ends where the next
+starts), so `_run_last_indices` finds one voiced run per line and `snap_line_ends` only touches
+the line's last character, whose CTC end is a spike held for `LAST_SWEEP_MIN_S` (0.2 s). Where
+the voice is still near the line's sung level at that end, the end moves forward to the first
+sustained fall, bounded by the next line's first character less 0.1 s (`to_bound` when no fall is
+found first). On the sixteen it moves 406 of 547 line ends, 154 of them to the bound. A character
+before a breath inside a line keeps sweeping to the next phrase as today; trimming those sweeps is
+out of scope (an open-issues entry at landing if Ken hears crawls).
 
-To be specified: held lines counted as not timed; CTC confidence kept and measured on the sixteen
-(#2 on its Genius text is the case to catch, #1's extra lines the case sweeps miss).
+**6.1 — listening files** (VM, CPU, D: library connected). One commit,
+`feat(zh_build): Phase 6 end-snap listening files`: `scripts/zh_build/end_snap_listen.py`, shaped
+like `probe_equal.py` (app code from this checkout, nothing from `scripts/zh_probe/`). Inputs: the
+Phase 5 bundles in `<D: library>/zh_build/phase5/after/alignment_debug/` (the state Ken heard) and
+each song's `vocal/*<id>---vocal.m4a`. #2 is left out: its Genius text is known misplaced, so its
+endings say nothing about the snap.
+
+Per song, rebuild what `_run_chinese` wrote: `parse_lines(bundle lyrics.lines)`, the bundle's
+`ctc.units` through `fill_untimed` and `line_objects`, the envelope decoded once
+(`decode_env_db`), `snap_line_onsets(objs, stem, env)`. Two checks before anything is written:
+
+- **A.** The onset moves equal the bundle's `ctc.onset_snap.snaps`.
+- **B.** `generate_ass(objs, PipelineConfig())` is byte-identical to
+  `phase5/after/karaoke/<stem>.ass` (line endings as saved).
+
+If A or B fails on any song, stop and report it: the rebuild is not the stage's and no listening
+file is valid. Otherwise write `original.ass` (B's output), run `snap_line_ends(objs, stem, env)`,
+write `snapped.ass`, and check **C**: everything outside `[Events]` identical, and the events that
+differ are the extended lines plus any line whose event bounds follow a neighbour's move (listed,
+as the probe's #12 line 32 was).
+
+Saved under `<D: library>/zh_build/phase6/`: `<id>/original.ass`, `<id>/snapped.ass`,
+`<id>/extends.json` (the snap's stats, and per extended line: line id, text, last character, its
+start, old end, new end, `extend_s`, `to_bound`); `summary.txt` (per song: lines, fired, extended,
+to bound, low reference, extension min/median/max, and checks A-C); `LISTEN.txt`:
+
+- **Part A, whole songs.** Per language the two songs with the most extended lines, #4 forced in
+  for Mandarin (its 4.78 s extension is the longest). From the sizing that is #4 and #8
+  (Mandarin), #12 and #13 (Cantonese); the script picks by the rule and prints its counts. Per
+  song: one mpv command playing the video with `snapped.ass`, and an answer line: *better* /
+  *same* / *worse* than Phase 5, with times for anything heard.
+- **Part B, spots.** About twenty rows from the eleven songs not played whole: the 8 largest
+  extensions not to the bound, the 8 largest to the bound, 4 at the median extension; at most 3
+  rows per song (take the next one when a song is full). Per row: song, line id, line text, last
+  character, old end, new end, `to_bound`, two mpv commands (`original.ass`, `snapped.ass`) with
+  `--start` 4 s before the last character's start and `--end` 3 s after the new end, and an
+  answer line: *snapped better* / *original better* / *same* / *both wrong*.
+- Commands use Windows paths (`D:\shared\pikaraoke-songs\...`, `--sub-file=`), as the probe's
+  `LISTEN.txt` did. Its head says plain mpv draws the `.ass` file's own style, not the app's Lato
+  override; the timing is what is judged.
+
+Results log entry: the commit, paths, `summary.txt` raw, checks A-C; no verdicts. Stop for Ken's
+listen. Phase 7's commits do not depend on Phase 6 and may be built while Ken listens.
+
+**GATE H (pre-registered).** The executor records Ken's calls (Part A per song, Part B per row,
+his words) in a Results log entry. Opus reads:
+
+- **H-1, on:** all four songs *better* or *same* and no row *original better* or *both wrong*:
+  6.2 turns the end snap on.
+- **H-2, mixed:** a song *worse* or any row *original better* / *both wrong*: Opus says what
+  those rows share, from `extends.json` (to the bound, extension size, song, language); Ken rules:
+  on, on with a stated restriction (such as no extension to the bound), or off. No detector
+  tuning in this phase.
+- **H-3, off:** no song *better*: the end snap stays off for Chinese lines; an open-issues entry
+  at landing.
+
+**6.2 — turn it on** (after GATE H, unless H-3). One commit, `feat(lyrics): end snap on Chinese
+lines`. In `_run_chinese`: `snap_line_edges(line_objects, vocal_wav)` in place of
+`snap_line_onsets` (onsets then ends on one decode; no heard words, no doubted sources); the
+bundle's `ctc` section keeps `onset_snap` (from the result's `onset` stats) and adds `end_snap`
+(`n_extended`, `extends`); `long_sweeps` still counted after the snaps (they are inside lines,
+which the end snap never touches); the docstring's list of what does not run loses the end snap.
+A restriction ruled under H-2 goes in as a keyword argument of `snap_line_ends`, default off, so
+the English route is unchanged. Tests (`tests/unit/test_lyric_align.py`): the Chinese branch runs
+both snaps on one envelope decode (stubbed envelope), a held last character's `\kf` lengthened in
+the written `.ass`, `ctc.end_snap` in the bundle. Self-Review covers it. Existing Chinese songs get
+the snap on their next retime; no bulk rerun in this phase.
+
+### Phase 7 — failure flag (rulings 29, 31, 32; GATE C)
+
+**Why.** Every Chinese line gets character times (alignment only), so the Timed tile reads 100%
+even when the text does not fit the song (#2 on Genius 425304). Two signals: long sweeps (built,
+counted per character, shown only as a sentence) and the CTC confidence `forced_align` computes
+(thrown away in `unit_spans`). Commits on the VM, in order; the measurement on the Windows GPU.
+
+**7.1 — long-sweep lines count as not timed.** `feat(lyrics): a Chinese line with a long sweep
+counts as unsure`.
+
+- `SongStatus.unsure_lines: int = 0`: the distinct `line` values in the bundle's
+  `ctc.long_sweeps` (two sweeps in one line count once). `guessed` adds it. The Timed tile's
+  percent, `poor`, the poor list, the Processing row's note (`pipeline_tracker._finished_status`)
+  and every list that reads `guessed` follow from that one property; no other reader changes.
+- Song page wording (ruling 32), for `method == "ctc"` only: the Timed tile's sub reads
+  "%(n)d unsure" in place of "%(n)d guessed"; the Alignment tab's segment label "Unsure" in place
+  of "Guessed", and under the count "The other %(guessed)s may not match the singing. Check the
+  lyrics." in place of "placed between their neighbours" (`Alignment` gains a `chinese` flag the
+  template reads, as it reads `cue`). The long-sweep sentence under the bar stays. The lists
+  (poor list, Processing row, library run, pick page) keep "guessed" (ruling 32 covers the song
+  page).
+- On the sixteen as Phase 5 left them, only #2 changes: its five sweeps sit in lines 17, 18, 19
+  and 20 (0-based), 4 of 26 lines (15.4%), over the 15% poor bar by one line. With the probe's
+  sheets, #4, #5 and #15 would have one line each, not poor.
+- Tests: `tests/unit/test_library_status.py` (#2's shape: sweeps in lines 17, 18, 19, 20, 20 of
+  26 give 4 unsure and poor; three lines of 26 not poor; a bundle with no `ctc` section
+  unchanged); `tests/unit/test_library_routes.py` or wherever the song page's tiles are tested
+  (the Chinese wording on a `ctc` song; a joint song's wording unchanged).
+
+**7.2 — keep the confidence.** `feat(ctc): keep each unit's alignment confidence`.
+
+- `unit_spans` already passes per-frame probabilities (`scores[0].exp()`) to `merge_tokens`,
+  whose `TokenSpan.score` is that token's mean probability over its frames. A unit's score is the
+  mean of its tokens' scores (a Latin word averages its letters). Each unit comes back as
+  `(start, end, score)`, None for a unit with no token; the IPC result and
+  `CtcAlignWorker.align` carry it; the stage hands `(start, end)` to `fill_untimed` (unchanged)
+  and keeps the scores for the bundle.
+- Bundle: `ctc.units` entries become `[start, end, score]`, each rounded to 3 places; None stays
+  None. No schema bump: the `ctc` section is new on this branch, and a two-element entry (the
+  Phase 5 bundles) reads as no score.
+- Tests: `tests/unit/test_ctc_align_worker.py` (a hand-built emission where one unit's token is
+  near-certain and another's weak: scores ordered and within 0-1; a two-letter Latin unit gets
+  the mean of its letters; a unit with no token None); `tests/unit/test_lyric_align.py` (bundle
+  entries carry three values).
+
+**7.3 — the measurement (GATE C).** `feat(zh_build): Phase 7 confidence measurement`:
+`scripts/zh_build/confidence.py`, shaped like `probe_equal.py`. Arguments `--library`, `--out`,
+`--song-id` (repeatable, for the smoke run). The sixteen ids, languages and Genius ids as a table
+in the script, from the Phase 5 per-song table.
+
+- Two texts per song (ruling 31): `genius`, the library bundle's `lyrics.lines` (the script
+  checks `lyrics.origin == "genius"` and the Genius id against its table, #2 at 425304, and stops
+  naming the song if either differs); `probe`, `zh_probe/sheets/<id>.txt`, non-empty lines (as
+  `probe_equal.py` reads it). Stem `vocal/*<id>---vocal.m4a`. One `CtcAlignWorker` per language,
+  started once; each song's two texts aligned back to back.
+- Per run, the stage's steps before the writer: `fill_untimed`, `line_objects`,
+  `snap_line_onsets` (envelope decoded once per song), `long_sweeps`. The end snap is left out: it
+  changes neither scores nor sweeps.
+- Saved under `--out`: `<id>/<text>.json` (per unit: line, text, start, end, score, None when
+  untimed; per line: id, text, units, timed units, mean, min and 10th percentile of its timed
+  units' scores, start, end, whether it holds a long sweep); `lines.tsv` (one row per line per
+  run: song #, id, language, text kind, line id, units, timed, mean, min, p10, sweep, start, end,
+  line text); `runs.txt` (one row per run: song #, id, language, text kind, units, untimed, lines,
+  sweep lines, and the song's unit-score mean, median and 10th percentile; then the environment:
+  GPU, torch, transformers, dtype, branch and HEAD).
+- Smoke on the VM CPU (`--song-id 8NJVNkzhJM4`, #9; fp32, not data), commit, then hand Ken the
+  Windows block, app closed:
+
+  ```
+  git fetch vm; git checkout -B chinese_build vm/chinese_build
+  uv run python scripts/zh_build/confidence.py --library D:\shared\pikaraoke-songs --out D:\shared\pikaraoke-songs\zh_build\phase7
+  ```
+
+- Results log entry: commit, paths, `runs.txt` raw; from `lines.tsv` the rows for #2's Genius
+  lines 16-21 and #1's Genius lines 27-30, and each run's five lowest-mean lines; no verdicts.
+  Stop for the read.
+
+**GATE C (pre-registered; Opus reads, Ken rules).** A cutoff is a per-line aggregate (the mean,
+min or 10th percentile of its timed units' scores) and a value; a line under it counts as unsure,
+together with 7.1's sweep lines, each line once. Opus looks for a cutoff that:
+
+- **C-1, catches:** #2 on its Genius text is poor (unsure lines at least 15%), and #1's Genius
+  lines 28 and 29 (還要多久 我才能在你身邊？ and 等到放晴的那天 也許我會比較好一點, the extra
+  lines Ken heard) are under it;
+- **C-2, spares:** no other run is poor: the fifteen Genius texts Ken called singable, and the
+  sixteen probe sheets (the probe's calls: *as is*, #5 *few bad*).
+
+The read gives the margin (the closest line on each side), and how many unsure lines the cutoff
+adds on the fifteen singable Genius texts and on the sixteen probe sheets. If a cutoff passes
+both, Opus proposes it and Ken rules the value. If none does, Opus says where the two sides
+overlap and Ken rules: sweeps alone, or the song-time-in-sweeps option ruling 29 recorded. The
+read notes the scores are fp16 on the Windows RTX A2000, not the production RTX 2060.
+
+**7.4 — the cutoff** (after Ken's ruling). `feat(lyrics): a Chinese line the model is unsure of
+counts as unsure`.
+
+- `chinese_timing`: the ruled aggregate and value as one constant, and a pure
+  `low_confidence_lines(sheet, scores) -> list[int]` (a line with no timed unit is not counted:
+  it is already not timed).
+- `SongStatus` applies it when the status is read, so a later change of the value needs no
+  reprocessing: `parse_lines(lyrics.lines)` groups the bundle's `ctc.units` scores by line;
+  `unsure_lines` becomes the union of sweep lines and low-confidence lines. A bundle with no
+  scores, or whose unit count differs from the sheet's (logged), counts sweep lines only.
+- The stage logs a warning naming the first such line, as it does for sweeps.
+- Tests: the union (a line with both counts once), a bundle with no scores, the value's
+  boundary, #2's shape.
+
+**7.5 — i18n.** Regenerate the catalogs (`pikaraoke/_TRANSLATION.md`), its own commit.
+
+**Review due** after 7.4: `/code-review` over Phase 6's and Phase 7's code commits, the
+production profile, three finder angles: correctness (the unsure count across sweeps and scores,
+old and new bundles, the Chinese wording only on `ctc` songs), simplicity (one property feeds
+every poor reader, the score carried once through the worker, the stage and the bundle),
+robustness (a two-element `ctc.units` entry, a units-to-lines count mismatch, untimed units' None
+scores).
 
 ### Landing
 
-After GATE K (and Phase 6 if Ken wants it in): copy the code commits onto `dev` in order; pip
+After GATE K and Phases 6 and 7 (ruling 28): copy the code commits onto `dev` in order; pip
 install OpenCC into `pik` on the production box (transformers is there from Phase 1; the VM has
 both from Phase 3);
 Ken regenerates `uv.lock` on Windows. `plans/open-issues.md` on `dev`: the "Mandarin on the joint route breaks" bullet points to
 this build; new entries for the English-caption hole (a Chinese song the trigger misses that has a
 manual English caption is timed as English with the translation as lyrics; the probe's GATE ZS
 read), an "Other"/Hokkien choice (ruling 14), lyric-fit routing as the Chinese set grows (ruling
-11). Retire `chinese_karaoke` and later `chinese_build` as archive tags (CLAUDE.md).
+11), the share of song time in long sweeps as the flag to revisit when more failures appear
+(ruling 29), sweeps across a breath inside a Chinese line (Phase 6, if Ken heard them), the end
+snap if GATE H left it off. Retire `chinese_karaoke` and later `chinese_build` as archive tags (CLAUDE.md).
 
 ## Results log
 
@@ -1273,3 +1482,42 @@ singable; #2 not singable on the Genius text, singable after its retime from cus
 optional retime was done). Ken then reverted #2 to the Genius text and reported that the song page
 shows only a slight warning: "is there a way to flag those gross alignment failures? every chinese
 songs has 100% timed lines because it's alignment only". Land-or-fix ruling still open.
+
+### 2026-12-11 — Phases 6 and 7 specified (Opus 5.5)
+
+Written from rulings 28-29, the GATE K read and Ken's labels, `onset_snap.py`
+(`snap_line_ends`, `_run_last_indices`), `lyric_align.py` (`_run_chinese`, `_cjk_karaoke_text`),
+`ctc_align_worker.py` (`unit_spans`), `library_status.py` (`guessed`, `poor`), `song_info.py`
+(`_timed_tile`, `_alignment`, `_words_note`), and the probe's onset-snap listening entries. Ken
+answered three questions in chat first; rulings 30-32 record his answers (each the recommended
+option).
+
+**End-snap sizing** (read-only, VM CPU; scratchpad script, not saved). Per song, the Phase 5
+`after/` bundle rebuilt as `_run_chinese` builds it (`parse_lines`, `ctc.units`, `fill_untimed`,
+`line_objects`, `snap_line_onsets` on the `vocal/` stem's envelope), then `snap_line_ends` on the
+same envelope. Checks A-C of Phase 6.1 were not run here.
+
+| # | id | sung lines | fired | extended | to bound | low ref | extension s min / median / max |
+|---|---|---|---|---|---|---|---|
+| #1 | `DYptgVvkVLQ` | 42 | 26 | 17 | 6 | 0 | 0.16 / 0.91 / 1.90 |
+| #2 | `RPWDeLqsN0g` | 26 | 12 | 10 | 7 | 1 | 0.16 / 0.66 / 1.80 |
+| #3 | `OR-0wptI_u0` | 60 | 26 | 20 | 18 | 0 | 0.16 / 0.20 / 1.08 |
+| #4 | `ocDo3ySyHSI` | 28 | 27 | 25 | 7 | 0 | 0.34 / 1.14 / 4.78 |
+| #5 | `IgvDMB5fR-8` | 26 | 26 | 23 | 0 | 0 | 0.15 / 1.05 / 2.44 |
+| #6 | `m4nu_F_9dWU` | 25 | 24 | 23 | 0 | 0 | 0.17 / 0.48 / 1.28 |
+| #7 | `JM9rx_hN1Ko` | 22 | 22 | 20 | 3 | 0 | 0.17 / 0.40 / 3.15 |
+| #8 | `RIq7Tz9nYD8` | 41 | 38 | 32 | 19 | 0 | 0.17 / 0.44 / 2.36 |
+| #9 | `8NJVNkzhJM4` | 22 | 22 | 22 | 10 | 0 | 0.18 / 0.65 / 2.83 |
+| #10 | `7qeShSmmsNg` | 41 | 37 | 36 | 19 | 0 | 0.15 / 0.37 / 2.36 |
+| #11 | `qu_FSptjRic` | 35 | 31 | 31 | 11 | 0 | 0.30 / 0.94 / 3.44 |
+| #12 | `UmTB6E5mU5w` | 56 | 42 | 42 | 6 | 0 | 0.18 / 0.65 / 3.98 |
+| #13 | `CvKvXNiXQZc` | 41 | 37 | 37 | 13 | 0 | 0.16 / 0.54 / 3.18 |
+| #14 | `tDw_ULjZWA8` | 35 | 29 | 29 | 18 | 0 | 0.22 / 0.78 / 2.90 |
+| #15 | `U_EgeFUTbW4` | 22 | 17 | 17 | 1 | 3 | 0.31 / 0.72 / 1.85 |
+| #16 | `cPKfUWDmNbo` | 25 | 22 | 22 | 3 | 0 | 0.18 / 0.59 / 1.72 |
+| total | | 547 | | 406 | 154 | | |
+
+**Line indices used in the spec** (0-based, from the library bundles, 2026-12-11): #1 (Genius
+6347511) line 28 is 還要多久 我才能在你身邊？, line 29 等到放晴的那天 也許我會比較好一點. #2 (Genius
+425304, the library bundle captured 17:25 UTC, after Ken's revert) long sweeps at lines 17, 18,
+19, 20, 20 of 26 (line 17 後知後覺 又過了一個秋, 19.00 s; line 18 後知後覺 我該好好生活, 8.18 s).
