@@ -10,8 +10,8 @@ the sixteen probe songs as the build times them (ruling 25).
 
 **Status: Phase 1 done, GATE F passed (2026-12-09). Phases 2 and 3 built and reviewed
 (2026-12-09). Phase 4 built (2026-12-11). Phase 5 run on the Windows GPU (2026-12-11): all sixteen
-timed, all sixteen called. GATE K read (2026-12-11): Ken's scale labels and his land-or-fix
-ruling pending.**
+timed, all sixteen called. GATE K read (2026-12-11): fifteen singable, #2 only on custom
+lyrics; fix first (rulings 28-29): Phases 6 and 7 to be specified, then built, before landing.**
 
 **Branch** `chinese_build`, off `dev` at `631fb24e`, worktree `.claude/worktrees/chinese_build`.
 **Probe record:** `plans/chinese-character-timing.md` on `chinese_karaoke` at `40abf9f8` (pushed to
@@ -65,6 +65,18 @@ Numbering is the probe plan's. Short form; the probe plan has the full text and 
     千本桜, 残響散歌) a required Mandarin/Cantonese pick with no way out; this makes a needless pick
     harmless. The same test (below, "Chinese text") also sends mostly-English lyrics the normal way
     under a picked language, which follows from it; flagged for Ken's review.
+
+## Ken's rulings (2026-12-11, after the GATE K read)
+
+28. **Fix first: the end snap and a failure flag land with the build.** Phase 6 (held endings) runs
+    before landing, and a new Phase 7 adds the flag. Why: Ken's listen "we definitely need end
+    snap"; and a Chinese song is always 100% timed (alignment only), so a gross failure such as #2
+    on the Genius text shows only one song-page sentence.
+29. **The flag: held lines plus the confidence score.** A Chinese line with a long sweep counts as
+    not timed, so the existing poor flag (Timed tile, poor list) picks the song up. The CTC
+    per-character confidence that `forced_align` computes (thrown away today) is kept and measured
+    on the sixteen before it gets a threshold. The share of song time in long sweeps is not built;
+    it is recorded as the option to revisit when more failures appear.
 
 ## Ground rules
 
@@ -313,6 +325,7 @@ draws Japanese glyph forms for a few Han characters; Phase 5 notes it if Ken see
 | 4 | the writer | VM | Sonnet | Self-Review |
 | 5 | Ken's listen on the sixteen (GATE K) | production box | Sonnet prepares | Opus tabulates, Ken rules |
 | 6 | held endings | VM, Ken's ear | Sonnet | Ken |
+| 7 | failure flag: held lines, CTC confidence | VM; confidence measured on the Windows GPU | Sonnet | Opus reads the measurement, Ken rules |
 
 Phase 2 does not depend on GATE F and may run on the VM at the same time as Phase 1 (fetch
 before each commit; Phase 1 touches only `scripts/zh_build/` and the Results log). Phase 3 waits for the GATE F
@@ -550,8 +563,13 @@ bundles; Ken rules: land, or fix first.
 
 The shipped `snap_line_ends` on the sixteen Phase 5 bundles' `ctc` sections (CPU), listening files
 for the lines it moves (as the probe's snap listening: `original.ass`, `snapped.ass`, one row per
-line), Ken's call per line. If better, one commit turns the end snap on for Chinese lines. May run
-after landing, on this branch.
+line), Ken's call per line. If better, one commit turns the end snap on for Chinese lines. Runs
+before landing (ruling 28).
+
+### Phase 7 — failure flag (ruling 29)
+
+To be specified: held lines counted as not timed; CTC confidence kept and measured on the sixteen
+(#2 on its Genius text is the case to catch, #1's extra lines the case sweeps miss).
 
 ### Landing
 
@@ -1249,3 +1267,9 @@ his words name.
 3. A candidate for `plans/open-issues.md` at landing, not decided here: Latin words inside a
    Chinese line (shouts such as Hoo, ha, hey) are timed letter by letter by the Chinese model, which
    gives #15 its two 4 s sweeps.
+
+**Ken's labels (2026-12-11, chat):** "all singable except tornado pre custom lyrics". Read as: fifteen
+singable; #2 not singable on the Genius text, singable after its retime from custom lyrics (the
+optional retime was done). Ken then reverted #2 to the Genius text and reported that the song page
+shows only a slight warning: "is there a way to flag those gross alignment failures? every chinese
+songs has 100% timed lines because it's alignment only". Land-or-fix ruling still open.
