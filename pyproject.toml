@@ -5,7 +5,7 @@ description = "Karaoke machine with automatic vocal removal and lyric subtitle g
 authors = [{name = "Vic Wong"}]
 maintainers = [{name = "kagebarton"}]
 readme = "docs/README.md"
-requires-python = ">=3.10"
+requires-python = ">=3.11"
 keywords = ["karaoke", "ktv", "video", "audio", "youtube", "lyrics", "whisper", "stem-separation", "linux"]
 classifiers = [
   "Topic :: Multimedia :: Video",
@@ -100,7 +100,7 @@ stubPath = "src/stubs"
 reportMissingImports = "error"
 reportMissingTypeStubs = false
 
-pythonVersion = "3.10"
+pythonVersion = "3.11"
 pythonPlatform = "Linux"
 
 [tool.coverage.run]
