@@ -977,3 +977,35 @@ the review's error (`window frame counts differ: [1500, 1499, 0]`).
   so a song with both unshown lines and long sweeps shows the unshown-lines note.
 - **#10** checks only before the swap. After it, `_model_call`'s activity already raises on a
   cancel that arrived during the swap; the swap itself still cannot be interrupted.
+
+### 2026-12-11 — Phase 4 built on the VM (Sonnet 5.5)
+
+Code `892c35d0`. `generate_ass` splits into `_spaced_karaoke_text` (English, unchanged) and
+`_cjk_karaoke_text` / `_one_row_scale` for lines marked `cjk`. The playback size (66, bold) now
+lives in `lib/tv/fonts.py` as `KARAOKE_PLAYBACK_PX`; `KARAOKE_STYLE_OVERRIDES` is built from it, so
+the writer reads one constant without importing libmpv. Suite 6112 passed (from 6107: 5 tests
+added); pre-commit clean on the changed files. English output checked byte-identical to the
+pre-change writer on 200 random lines (gaps, overlaps, sub-10 cs words).
+
+**Same-sweeps check** (`zh_build/phase4/sweep.py`): each of the sixteen probe JSONs built with
+`parse_lines` + `line_objects` (the probe's saved sheet and units), written by the build's
+`generate_ass`, every `\kf` compared with the probe's saved `.ass` (H or Hal, whichever the
+probe wrote for that id).
+
+| set | runs | characters | `\kf` mismatches |
+|---|---|---|---|
+| phase1 (pilot four) | 4 | 1595 | 0 |
+| phase2 (twelve) | 12 | 4517 | 0 |
+| total | 16 | 6112 | 0 |
+
+**Render** (libmpv, vo x11, minimized 1920x1080 on `DISPLAY=:10.0`, `KARAOKE_STYLE_OVERRIDES`
+applied, a plain dark background clip; `render.py` beside the shots): the widest line of #1, #3
+and #11, mid-sweep. Glyphs drawn, no added spaces, one row each. No line in the sixteen sheets is
+wider than the 1820 px room (widest 1509 px, #2), so the shrink never fires on real data; a
+synthetic 43-character line (`synthetic_long_line_shrunk.png`) got `\fscx71\fscy71` and drew on
+one row. Caveat: the harness did not set mpv's `sub-fonts-dir`, so the Latin parts (`Baby`, `Oh
+yeah`) fell back to a non-Lato font and the shrunk line's drawn width (about 1400 px) is not a
+verdict on the `text_width` estimate; the real player loads Lato.
+
+Shots: `<D: library>/zh_build/phase4/` (`zh_1_longest.png`, `zh_3_longest.png`,
+`zh_11_longest.png`, `synthetic_long_line_shrunk.png`).
