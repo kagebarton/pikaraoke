@@ -8,8 +8,9 @@ measured it: the Mandarin character-CTC model (H) and the Cantonese one (Hal) at
 on the language the user picks, drawn by the app's own `.ass` writer. Success is Ken's listen on
 the sixteen probe songs as the build times them (ruling 25).
 
-**Status: Phase 1 done, GATE F passed (2026-12-09). Phase 2 built and reviewed (2026-12-09),
-review fixes in `1267ba93`. Phase 3 built (2026-12-09), checks run, review due.** Phase 4 next.
+**Status: Phase 1 done, GATE F passed (2026-12-09). Phases 2 and 3 built and reviewed
+(2026-12-09). Phase 4 built (2026-12-11). Phase 5 run on the Windows GPU (2026-12-11): all sixteen
+timed; Ken's listen in progress (#1-#4 called), GATE K pending.**
 
 **Branch** `chinese_build`, off `dev` at `631fb24e`, worktree `.claude/worktrees/chinese_build`.
 **Probe record:** `plans/chinese-character-timing.md` on `chinese_karaoke` at `40abf9f8` (pushed to
@@ -1023,3 +1024,162 @@ the Genius page to pick (preselect or rank 1, with its Genius id, from the GATE 
 the probe call, the long-sweep warning expected (#4 12.18 s, #5 6.18 s, #15 6.12 s; none elsewhere),
 and where the Genius text differs from the probe's sheet (#1, #2, #4, #5, #13, #15). A blank column
 for Ken's calls. Stopped at GATE K: no verdicts.
+
+### 2026-12-11 — Phase 5 run on the Windows GPU (Opus 5.5 guiding, Ken running)
+
+Ken ran the branch app on the Windows box from the main clone (`C:\temp\Github\pikaraoke`,
+`chinese_build` at `3a25e577`), on a copy of the app's data (`APPDATA=C:\temp\p5\appdata`), library
+`D:\shared\pikaraoke-songs`. Evidence under `<D: library>/zh_build/phase5/`: `env.txt`,
+`nvidia-smi.csv`, `app.log`, `before/` (the sixteen's bundles, `.ass` and `.srt` files as they were
+before this run: 16, 16, 31), `after/` (the same after it: 16, 16, 32, #2 now has a
+`.srt.generated`; bundles and `.ass` byte-identical to the library's at copy time, all sixteen
+bundles with a `ctc` section). Screenshots are three PNGs directly in `zh_build/phase5/` (no `shots/` folder): `sunny day.png` (#1), `nunchucks.png` (#3), `tornado.png` (#2, a paused frame with one line, 沒有妳以後 我靈魂失控 黑雲在降落 我被它拖著走, on one row mid-sweep). Ken's note: he switched the third shot from the planned #11 to Tornado (#2) because the probe lyrics had longer lines. Ken's calls are in the table below.
+
+**Where the run differs from "Phase 5 prepared":**
+
+- **Route.** The sixteen were already processed on Windows (2026-11-19 to 11-26: fourteen from
+  Genius, #2 from its English YouTube caption, #5 from an LRCLIB auto `.srt`), so they went in
+  through the pick page, not the download dialog. A pick on a processed song runs as a lyrics
+  repair on the existing stems: no stem separation ran, so invariant 6 (a CTC model resident
+  through the next separation) and the model-ready wait during a separation were not exercised.
+  The Genius ids recorded in the fifteen old bundles equal the sheet's picks.
+- **#2 (龍捲風)** was not listed at start (English caption lyrics), and its song page shows no
+  language row. Route taken: Repair lyrics with Genius 425304; the job stopped at the lyrics fetch
+  with "Needs a Chinese pick" (10:37:16) and listed the song; the pick page then timed it in
+  Mandarin (10:37:58).
+- **`requires-python`.** `uv lock` failed: transformers 5.27 needs Python 3.11 and the project
+  admitted 3.10. Fixed in `3a25e577` (`requires-python`, pyright, pylint, three workflows to 3.11).
+  `uv.lock` regenerated on Windows, not committed.
+- **Model download.** Fetched before launch (both `ready`). The first command called
+  `chinese_models._download` directly and raised `KeyError: 'zh'` after the Mandarin download
+  finished (no `_pending` entry); rerun through `request_download`. Not an app path.
+- **A-Lin** (`jeRu6h4XbUU`, Phase 1's fit-reading song) was listed by the start-up Chinese check;
+  not picked, files unchanged.
+
+**Environment** (`env.txt`):
+
+| item | Windows run | production box (Phase 1) |
+|---|---|---|
+| GPU | NVIDIA RTX A2000, 6138 MiB, driver 581.80, WDDM | RTX 2060, 6144 MB, driver 580.196.07 |
+| torch / torchaudio | 2.6.0+cu124 / 2.6.0+cu124 (CUDA 12.4, available) | 2.11.0+cu126 |
+| transformers / huggingface_hub | 5.27.0 / 2.7.0 | 5.27.0 / 2.6.0 |
+| `libmpv-2.dll` | 117774336 bytes, 2026-06-24 | libmpv 0.42.0 |
+| idle card before launch | 1239-1247 MiB used | |
+| Sysmem Fallback Policy | set in step 5; not written into `env.txt` | n/a |
+
+Log warnings: `expandable_segments not supported on this platform` at every model load;
+`CUDAExecutionProvider not available in ONNXruntime` (audio-separator; no separation ran).
+
+**Per song** (bundles in `alignment_debug/`, written 2026-12-11 15:39-15:47 UTC). Snapped = onset
+snap, line id and seconds moved; sweeps = `ctc.long_sweeps`, 0-based line and unit (the log's
+warning numbers lines from 1: "first: line 18, 19.0 s"). `unshown_lines` empty on all sixteen.
+Each `.ass` has one `\kf` per unit.
+
+| # | id | lang | Genius | units | untimed | lines | first start s | last end s | snapped | long sweeps |
+|---|---|---|---|---|---|---|---|---|---|---|
+| #1 | `DYptgVvkVLQ` | zh | 6347511 | 495 | 4 | 42 | 44.00 | 301.74 | 13 +1.64 | none |
+| #2 | `RPWDeLqsN0g` | zh | 425304 | 255 | 2 | 26 | 28.06 | 238.36 | 2 +0.75, 7 +1.13 | line 17 unit 8 19.00 s, line 18 unit 4 8.18 s, line 19 unit 3 32.00 s, line 20 unit 0 12.18 s, line 20 unit 2 9.78 s |
+| #3 | `OR-0wptI_u0` | zh | 2445894 | 616 | 3 | 60 | 30.68 | 180.30 | none | none |
+| #4 | `ocDo3ySyHSI` | zh | 101238 | 396 | 5 | 28 | 26.04 | 247.52 | none | none |
+| #5 | `IgvDMB5fR-8` | zh | 684979 | 193 | 0 | 26 | 12.30 | 193.68 | none | none |
+| #6 | `m4nu_F_9dWU` | zh | 12381819 | 237 | 0 | 25 | 25.16 | 192.64 | none | none |
+| #7 | `JM9rx_hN1Ko` | zh | 6923121 | 294 | 3 | 22 | 16.60 | 181.72 | none | none |
+| #8 | `RIq7Tz9nYD8` | zh | 6989722 | 539 | 4 | 41 | 22.88 | 240.00 | none | none |
+| #9 | `8NJVNkzhJM4` | yue | 5401147 | 290 | 3 | 22 | 16.56 | 181.72 | none | none |
+| #10 | `7qeShSmmsNg` | yue | 6990681 | 539 | 10 | 41 | 22.11 | 239.08 | none | none |
+| #11 | `qu_FSptjRic` | yue | 4642002 | 359 | 6 | 35 | 18.96 | 259.84 | none | none |
+| #12 | `UmTB6E5mU5w` | yue | 9542464 | 424 | 26 | 56 | 33.35 | 301.44 | 0 +33.35, 1 +0.60, 22 +0.85, 28 +0.42, 33 +0.42, 49 +0.87 | none |
+| #13 | `CvKvXNiXQZc` | yue | 13611803 | 390 | 9 | 41 | 10.68 | 196.36 | 0 +10.68 | none |
+| #14 | `tDw_ULjZWA8` | yue | 11781900 | 380 | 1 | 35 | 18.84 | 235.76 | none | none |
+| #15 | `U_EgeFUTbW4` | yue | 3267037 | 236 | 2 | 22 | 21.20 | 250.00 | none | none |
+| #16 | `cPKfUWDmNbo` | yue | 13961721 | 335 | 5 | 25 | 22.96 | 200.60 | none | none |
+
+The sheet expected long sweeps on #4 (12.18 s), #5 (6.18 s) and #15 (6.12 s) and none on #2; those
+expectations were computed from the probe's sheet text, not the Genius text. The snapped lines are
+the same line ids as the probe's snap listening entry (#12 lines 0, 1, 22, 28, 33, 49; #13 line 0;
+#1 line 13) plus #2 lines 2 and 7.
+
+**GPU room, from `app.log`** (local time). Ken picked in batches; the loop went idle between them.
+
+| time | event |
+|---|---|
+| 10:30:24-10:30:35 | app start: stem worker, whisper worker, whisper model on cuda |
+| 10:38:02 | #2: whisper stopped for zh; CTC worker started 10:38:03; "loaded in 4.8s (cuda, torch.float16)", ready 10:39:17 |
+| 10:39:21, 10:39:28 | #2, #4 complete |
+| 10:39:29-10:39:41 | idle: CTC unloaded, whisper started again |
+| 10:39:57 | #1: whisper stopped; CTC loaded 3.7 s, ready 10:40:24 |
+| 10:40:28-10:40:46 | #1, #3, #5, #6 complete (one model load for the four) |
+| 10:40:47-10:41:11 | idle: CTC unloaded, whisper loaded in 11.5 s |
+| 10:41:16 | #7: whisper stopped; CTC loaded 3.6 s, ready 10:41:43 |
+| 10:41:46, 10:41:53 | #7, #8 complete |
+| 10:41:53-10:42:22 | idle: CTC unloaded, whisper loaded in 10.2 s |
+| 10:45:10 | #11: whisper stopped for yue; CTC worker "loaded in 7.6s (cuda, torch.float16)", ready 10:46:16 |
+| 10:46:25-10:47:37 | #11, #10, #9, #14, #15, #12, #13, #16 complete (6-11 s each, one model load) |
+| 10:47:38-10:48:01 | idle: CTC unloaded, whisper loaded in 10.5 s |
+
+No error, traceback or out-of-memory line in the log.
+
+**GPU memory** (`nvidia-smi.csv`, every 5 s, highest MiB per minute): 10:28-10:29 1247 (app
+closed); 10:30 5555; 10:31-10:39 5657-5791 (peak 5791 at 10:32:37, before any Chinese job); 10:40
+3757; 10:41-10:45 5725-5761. The file ends mid-line at 10:45:44, so the Cantonese jobs (10:45:10 to
+10:47:37) have no memory rows.
+
+**Build against probe** (`<D: library>/zh_build/phase5/probe_diff.txt`, script `probe_diff.py` beside
+it, run on the VM): each song's `ctc.units` (raw spans, before fill and snap) matched to the probe's
+`H.json`/`Hal.json` units by text (`difflib`; a same-length text swap, such as Traditional for
+Simplified, is compared on timing and counted as a swap). Starts compared where both are timed.
+
+| # | units probe / build | timed in both | start moved > 0.1 s | max move s | same-length swaps |
+|---|---|---|---|---|---|
+| #1 | 467 / 495 | 462 | 8 | 3.00 | 1 |
+| #2 | 479 / 255 | 252 | 157 | 106.74 | 1 |
+| #3 | 616 / 616 | 613 | 1 | 0.10 | 0 |
+| #4 | 339 / 396 | 335 | 3 | 11.86 | 101 |
+| #5 | 186 / 193 | 186 | 3 | 6.68 | 2 |
+| #6 | 237 / 237 | 237 | 2 | 0.72 | 0 |
+| #7 | 294 / 294 | 291 | 0 | 0.00 | 0 |
+| #8 | 539 / 539 | 535 | 0 | 0.02 | 0 |
+| #9 | 290 / 290 | 287 | 0 | 0.04 | 0 |
+| #10 | 539 / 539 | 529 | 0 | 0.00 | 0 |
+| #11 | 359 / 359 | 353 | 1 | 0.16 | 0 |
+| #12 | 424 / 424 | 398 | 0 | 0.04 | 0 |
+| #13 | 389 / 390 | 377 | 0 | 0.04 | 139 |
+| #14 | 380 / 380 | 379 | 0 | 0.04 | 0 |
+| #15 | 239 / 236 | 234 | 6 | 4.08 | 8 |
+| #16 | 335 / 335 | 330 | 0 | 0.04 | 0 |
+
+#2's matched counts are not a timing comparison: the Genius text has no second verse or second and
+third choruses, so `difflib` pairs its lines with later repeats in the probe's sheet. #4 and #13's
+swaps are Traditional (Genius) for Simplified (probe sheet). Onset-snap moves are not in this table
+(the per-song table above has them).
+
+**Listening plan Ken took up.** Whole song: #2. Spots: #1 (1:20-1:30, 1:38-1:42, 3:07-3:12,
+3:28-3:40, 4:06-4:14, 4:40-4:55), #4 (1:44-2:05, 3:49-3:54), #5 (0:25-0:45), #6 (2:56-3:04), #12
+(0:30-0:40, 2:14, 3:00, 3:15, 4:39), #13 (0:08-0:15), #15 (0:54-0:58, 1:22-1:28, 1:57-2:01,
+2:52-2:56, 3:18-3:25). Skim, "as probe" if nothing is heard: #3, #7, #8, #9, #10, #11, #14, #16.
+Ken listened to #1, #2, #3 and #4 in full before switching to spots.
+
+**Ken's calls so far** (his words; scale labels are Ken's to give in the sheet):
+
+| # | Ken | build line times at the spot, against the probe's (from the bundle and the probe JSON) |
+|---|---|---|
+| #2 | "desyncs after 1:43, resyncs only for a few lines at the end" | Lines 1-17 start at the probe's times. Genius lines 18-21 shown 1:41.38-2:03.30, 2:03.66-2:21.20, 2:21.20-2:59.42, 3:00.10-3:27.86; the probe's sheet has verse 2 from 1:48.10, chorus 2 from 2:00.64, chorus 3 from 2:54.72, none of them in the Genius text. From 3:28.10 Genius lines 22-26 start at the probe's times (3:28.10, 3:34.76, 3:48.08, 3:51.46, 3:54.96 against 3:28.10, 3:34.76, 3:48.08, 3:54.96) |
+| #4 | "perfect, I can't speak to the correctness of the actual characters, but the bridge is correct timing wise" | |
+| #1 | "extra line at 3:32 before the instrumental break, extra line at 4:08 after the break, rap line at 4:35 comes in late" | Genius line 29 (還要多久 我才能在你身邊？) at 3:29.68-3:31.06 and line 30 (等到放晴的那天 也許我會比較好一點) at 4:06.86-4:07.86; the probe's sheet has no line in either place (its next line, 從前從前, starts 4:06.86; the build's at 4:07.74). Lines 33-42 (4:20.82 to the end) start at the probe's times to 0.01 s; line 35 (颳風這天) 4:35.78 in both. Lead-in 0.8 s against the probe files' 1.5 s. Asked Ken whether the highlight or the line's appearance was late; his reply: "i can't really speak to #1 since the rap is missing from the burnt in lyrics in the video" (so he cannot say whether the highlight or the appearance was late; the 4:35 call stays as he first gave it) |
+| #3 | "slight slow crawl at 2:45" | Lines 50-58 (2:33.24-2:55.82) start at the probe's times; ends 0.18 s later (writer's last-character 0.2 s against the probe file's end) |
+| #5 | "good between 0:25-0:45" | Line 3 (我的情也真 我的愛也真) 24.22-29.80, as the probe. Genius line 4 (月亮代表我的心) 30.42-34.40, characters 30.42, 30.70, 31.26, 32.32, 32.74, 33.56, 34.20; the probe's sheet has no such line there, and puts the next line's 你問我 at 30.42, 30.70, 32.74. Line 5 (你問我愛你有多深) 36.98-42.12: 你問我 36.98, 37.38, 38.48 (the probe's 6.68 s, 6.56 s, 5.74 s earlier), 愛你有多深 38.92-41.92 as the probe. Line 6 (我愛你有幾分) 43.16-47.12, as the probe from 43.16. No onset snaps in the song |
+| #6 | "遇見 2:56-3:04, more or less right, probably a slight rush on that one character but not glaring" | Line 23 (我看著路 夢的入口有點窄) 174.10-178.32 and line 24 (我遇見你 是最美麗的意外) 179.38-183.98 (2:56-3:04 falls across both). Line 23: 我看著路夢的入口有點 start at the probe's times to 0.02 s (174.10 ... 177.40); last character 窄 at 178.12, the probe's 177.40 (+0.72 s, the song's largest move; writer's last-character 0.2 s as in #3). Line 24: all characters at the probe's times (179.38 ... 183.78) except 的 at 182.42, the probe's 182.56 (-0.14 s). No text inserts or deletes, units 237 in both, no onset snaps in the song |
+| #12 | "風繼續吹 0:30-0:40, edge snap is correct here, 2:14, 3:00, 3:15, 4:39 snaps are correct as well" | All 424 units at the probe's start times (max 0.04 s), no text inserts or deletes. Six onset snaps, one per spot Ken named plus line 1: line 1 (我勸妳早點歸去) start 0.00 -> 33.35 (+33.35; probe's 我 is 0.00, 勸 33.64); line 2 (妳說妳不想歸去, 0:30-0:40 spot) +0.60, shown from 37.00 (probe's untimed 妳 36.38, 說 37.20 in both); line 23 (妳也令我痴痴醉, 2:14) +0.855, shown from 135.67 (probe's 妳 134.82, 也 135.92); line 29 (妳說妳不想歸去, 3:00) +0.425, shown from 180.73 (probe's 妳 180.30, 說 181.12); line 34 (妳叫我怎捨得去, 3:15) +0.418, shown from 195.33 (probe's 妳 194.91, 叫 195.56); line 50 (妳也令我痴痴醉, 4:39) +0.87, shown from 279.55 (probe's 妳 278.66, 也 279.76). In lines 2, 23, 29, 34, 50 the first character 妳 is untimed in the build; the other lines' first units are timed and unsnapped |
+| #13 | "少女的祈禱 0:08-0:15 snap is correct" | One onset snap in the song, line 1 (沿途與他車廂中私奔般戀愛), +10.675 s: start 0.00 -> 10.675, line 1 shown 10.68-14.20. The probe's 沿 is 0.00 (not a real time); 途 10.88 in both, 與 11.16, 他 11.36, 車 11.76, 廂 12.12 in both, 中 12.36 against the probe's 12.32. Line 2 (再擠迫都不放開) 15.12 in both. All 377 timed units at the probe's start times (max 0.04 s). Text: 139 same-length swaps are script only (the build shows Genius's Traditional characters where the probe's sheet has Simplified: 與/与, 車/车); one text replace at 1:55.12 line 22 (probe 开无论 -> build 開無論在), build has one more unit than the probe (390 against 389) |
+| #15 | "男兒當自強 0:54-0:58 dropped, 1:22-1:28 slow sweep to start, syncs at the end, 1:57-2:01 dropped, 2:52-2:56 late, slow sweep, syncs at the end, 3:18-3:25 comes on on time, ha is slow, ends correct" | Units probe 239, build 236 (2 untimed: 天 in line 10, 去 in line 19); no long sweeps flagged, no onset snaps. 0:54-0:58: the probe's sheet has a 哈 at 56.24 (end of its line 5, 誓奮發自強 做好漢 (哈)); text delete in the build, which has no 哈 line. Build line 4 shown 0:49.64-0:54.24, line 5 from 0:57.20 (the probe's 做 57.20 too), nothing shown between. 1:22-1:28: build line 7 (Hoo, ha, hey) shown 1:24.28-1:32.56, the three words at 84.28, 88.24, 92.28; the probe's 哈 啊 嘿 are at 88.24, 88.56, 90.92 (build's first -3.96 s, second -0.32 s, third +1.36 s). Build line 6 ends 1:11.28, line 8 from 1:33.32. 1:57-2:01: the probe's sheet has 哈 at 119.28 and 啊 at 123.28 at the end of its line 12 (既是男兒當自強 (哈 啊)); text delete in the build. Build line 10 (又看碧空廣闊浩氣揚 既是男兒當自強) shown 1:49.28-1:57.44, line 11 from 2:07.44, nothing shown between. 2:52-2:56: build line 14 (Hoo, ha, hey) shown 2:50.40-2:54.92, the words at 170.40, 174.40, 174.72 (probe 170.40, 174.40, 174.92: hey -0.20 s); line 15 from 2:55.44. 3:18-3:25: build line 17 ends 3:19.56; line 18 (Hoo, ha) shown 3:21.40-3:25.52, the words at 201.40 and 201.64; the probe's 啊 哈 are at 205.48 and 205.56 (build -4.08 s and -3.92 s). Line 19 from 3:29.60. Same-length swaps 8 (script/text only) |
+| #7 | "the rest are more or less what I remember from the probe session" (skim) | 294 units in both, 291 timed, no start moved over 0.1 s (max 0.00 s); no text inserts, deletes or swaps; no long sweeps, no onset snaps |
+| #8 | "the rest are more or less what I remember from the probe session" (skim) | 539 units in both, 535 timed, none moved over 0.1 s (max 0.02 s); no text inserts, deletes or swaps; no long sweeps, no onset snaps |
+| #9 | "the rest are more or less what I remember from the probe session" (skim) | 290 units in both, 287 timed, none moved over 0.1 s (max 0.04 s); no text inserts, deletes or swaps; no long sweeps, no onset snaps |
+| #10 | "the rest are more or less what I remember from the probe session" (skim) | 539 units in both, 529 timed, none moved over 0.1 s (max 0.00 s); no text inserts, deletes or swaps; no long sweeps, no onset snaps |
+| #11 | "the rest are more or less what I remember from the probe session" (skim) | 359 units in both, 353 timed, one start moved over 0.1 s: 2:32.40 line 23, Oh, -0.16 s; no text inserts, deletes or swaps; no long sweeps, no onset snaps |
+| #14 | "the rest are more or less what I remember from the probe session" (skim) | 380 units in both, 379 timed, none moved over 0.1 s (max 0.04 s); no text inserts, deletes or swaps; no long sweeps, no onset snaps |
+| #16 | "the rest are more or less what I remember from the probe session" (skim) | 335 units in both, 330 timed, none moved over 0.1 s (max 0.04 s); no text inserts, deletes or swaps; no long sweeps, no onset snaps |
+
+Not done yet: the driver-setting line in `env.txt`. Optional, offered to Ken: #2 retimed from the probe's full sheet
+(`zh_probe/sheets/RPWDeLqsN0g.txt`) through Repair lyrics with custom text, recorded apart from
+#2's Genius call.
