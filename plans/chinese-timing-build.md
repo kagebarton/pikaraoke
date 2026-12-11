@@ -1009,3 +1009,17 @@ verdict on the `text_width` estimate; the real player loads Lato.
 
 Shots: `<D: library>/zh_build/phase4/` (`zh_1_longest.png`, `zh_3_longest.png`,
 `zh_11_longest.png`, `synthetic_long_line_shrunk.png`).
+
+### 2026-12-11 — Phase 5 prepared (Sonnet 5.5)
+
+Ken's pick: the sixteen go in through the branch's download dialog, run on the Windows GPU (not the
+production box). Deviation from the phase text: the listen then covers fp16 on the Windows card and
+Windows fonts, not the 2060 and production fonts (ruling 21's consequence goes unchecked); GATE K
+should say so. `uv.lock` is not regenerated (Ken's job on Windows; `uv run` will relock).
+
+Listening sheet: `<D: library>/zh_build/phase5/listening-sheet.md` (VM:
+`/home/ken/shared-drives/D:/Shared/pikaraoke-songs/zh_build/phase5/`). Per song: video id, language,
+the Genius page to pick (preselect or rank 1, with its Genius id, from the GATE ZS read's table),
+the probe call, the long-sweep warning expected (#4 12.18 s, #5 6.18 s, #15 6.12 s; none elsewhere),
+and where the Genius text differs from the probe's sheet (#1, #2, #4, #5, #13, #15). A blank column
+for Ken's calls. Stopped at GATE K: no verdicts.
