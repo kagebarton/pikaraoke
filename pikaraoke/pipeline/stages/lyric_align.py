@@ -73,6 +73,8 @@ from pikaraoke.lib.lrc_auto_pick import Entry
 from pikaraoke.lib.onset_snap import decode_env_db, snap_line_edges, snap_line_onsets
 from pikaraoke.lib.srt_cues import ParenCue, cue_spans_from_srt, sheet_parens
 from pikaraoke.lib.srt_provenance import is_generated, mark_generated
+from pikaraoke.lib.tv.fonts import KARAOKE_PLAYBACK_PX, W_BOLD
+from pikaraoke.lib.tv.text_fit import text_width
 from pikaraoke.lib.windowed_realign import (
     analyze_pass1,
     build_spans,
@@ -1468,36 +1470,70 @@ def generate_ass(line_objects: list[dict], cfg: PipelineConfig) -> str:
         # Pad the event window around the sung word boundaries
         event_start = max(0.0, words[0]["start"] - cfg.line_lead_in_cs / 100.0)
         event_end = words[-1]["end"] + cfg.line_lead_out_cs / 100.0
-
-        # Karaoke cursor starts at the event start time.
-        prev_end = event_start
-        parts = []
-
-        for i, word_data in enumerate(words):
-            word = word_data["word"]
-            word_start = word_data["start"]
-            word_end = word_data["end"]
-            word_dur_cs = max(10, round((word_end - word_start) * 100))
-
-            # Silent cursor advance through any gap before this word.
-            gap_cs = max(0, round((word_start - prev_end) * 100))
-            if gap_cs > 0:
-                parts.append(f"{{\\k{gap_cs}}}")
-
-            # \kf = left-to-right fill sweep over word_dur_cs centiseconds
-            parts.append(f"{{\\kf{word_dur_cs}}}{word}")
-            prev_end = word_end
-
-            if i < len(words) - 1:
-                parts.append(" ")
-
-        karaoke_text = "".join(parts)
+        if line_obj.get("cjk"):
+            karaoke_text = _cjk_karaoke_text(words, event_start, cfg)
+        else:
+            karaoke_text = _spaced_karaoke_text(words, event_start)
         events.append(
             f"Dialogue: 0,{_seconds_to_ass_time(event_start)},"
             f"{_seconds_to_ass_time(event_end)},Karaoke,,0,0,0,,{karaoke_text}"
         )
 
     return header + "\n".join(events) + "\n"
+
+
+def _spaced_karaoke_text(words: list[dict], event_start: float) -> str:
+    """Words joined by spaces, each swept for at least 10 cs."""
+    # Karaoke cursor starts at the event start time.
+    prev_end = event_start
+    parts = []
+    for i, word_data in enumerate(words):
+        word_dur_cs = max(10, round((word_data["end"] - word_data["start"]) * 100))
+
+        # Silent cursor advance through any gap before this word.
+        gap_cs = max(0, round((word_data["start"] - prev_end) * 100))
+        if gap_cs > 0:
+            parts.append(f"{{\\k{gap_cs}}}")
+
+        # \kf = left-to-right fill sweep over word_dur_cs centiseconds
+        parts.append(f"{{\\kf{word_dur_cs}}}{word_data['word']}")
+        prev_end = word_data["end"]
+
+        if i < len(words) - 1:
+            parts.append(" ")
+    return "".join(parts)
+
+
+def _cjk_karaoke_text(words: list[dict], event_start: float, cfg: PipelineConfig) -> str:
+    """A Chinese line: words as the sheet wrote them (no added spaces), one row, exact sweeps.
+
+    Each sweep is the difference of rounded absolute times, so the line's sum cannot drift, and
+    nothing floors it: a CTC character is often shorter than 10 cs and the floor would push every
+    later character late.
+    """
+    cursor_cs = round(event_start * 100)
+    parts = []
+    for word_data in words:
+        start_cs = round(word_data["start"] * 100)
+        end_cs = round(word_data["end"] * 100)
+        if start_cs > cursor_cs:
+            parts.append(f"{{\\k{start_cs - cursor_cs}}}")
+        parts.append(f"{{\\kf{end_cs - start_cs}}}{word_data['word']}")
+        cursor_cs = end_cs
+    return _one_row_scale(words, cfg) + "".join(parts)
+
+
+def _one_row_scale(words: list[dict], cfg: PipelineConfig) -> str:
+    """A scale tag that shrinks a line wider than the frame at playback size to one row, or "".
+
+    A scale tag, not ``\\fs``, so the shrink stays relative to whatever size playback sets.
+    """
+    room = 1920 - cfg.margin_left - cfg.margin_right
+    width = text_width("".join(w["word"] for w in words), KARAOKE_PLAYBACK_PX, W_BOLD)
+    if width <= room:
+        return ""
+    percent = int(100 * room // width)
+    return f"{{\\fscx{percent}\\fscy{percent}}}"
 
 
 def _seconds_to_ass_time(seconds: float) -> str:

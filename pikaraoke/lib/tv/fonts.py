@@ -21,3 +21,7 @@ FONT_FILES = {
 # its own, so it is picked by name.
 FONT_NAME = "Lato"
 FONT_NAME_BLACK = "Lato Black"
+
+# The .ass karaoke lines' playback size (PlayRes 1920x1080 px, bold): mpv's style overrides apply it
+# and the writer sizes Chinese lines to it.
+KARAOKE_PLAYBACK_PX = 66

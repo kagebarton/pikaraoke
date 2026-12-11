@@ -16,14 +16,16 @@ import qrcode
 from PIL import Image
 
 from pikaraoke.lib.overlay_manager import OverlayManager
-from pikaraoke.lib.tv.fonts import FONT_NAME, FONTS_DIR
+from pikaraoke.lib.tv.fonts import FONT_NAME, FONTS_DIR, KARAOKE_PLAYBACK_PX
 from pikaraoke.lib.tv.state import OverlayState
 
 # ── Lyric style ────────────────────────────────────────────────────────────────
 # Karaoke .ass files keep the style they were generated with (Arial 60). Playback redraws it in
 # Lato Bold 66 (Lato's lowercase runs ~10% shorter per size, so 66 matches Arial 60), so no file
 # needs regenerating.
-KARAOKE_STYLE_OVERRIDES = f"Karaoke.Fontname={FONT_NAME},Karaoke.Fontsize=66,Karaoke.Bold=-1"
+KARAOKE_STYLE_OVERRIDES = (
+    f"Karaoke.Fontname={FONT_NAME},Karaoke.Fontsize={KARAOKE_PLAYBACK_PX},Karaoke.Bold=-1"
+)
 
 # SRT lines get the same look. mpv sizes them in pixels of a 720-line window, so 44 draws like
 # the .ass files' 66 on their 1080 canvas.

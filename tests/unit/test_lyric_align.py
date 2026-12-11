@@ -1,6 +1,7 @@
 """Unit tests for LyricAlignStage — lyrics loading, single-style ASS, joint route."""
 
 import json
+import re
 import threading
 from pathlib import Path
 from unittest.mock import MagicMock
@@ -24,10 +25,12 @@ from pikaraoke.lib.lrc_auto_timing import (
 )
 from pikaraoke.lib.srt_provenance import is_generated, mark_generated
 from pikaraoke.lib.srt_slice_fit import FITS, REFUSED, SliceFit
+from pikaraoke.lib.tv.fonts import KARAOKE_PLAYBACK_PX, W_BOLD
+from pikaraoke.lib.tv.text_fit import text_width
 from pikaraoke.lib.windowed_realign import merge_spans, replay_span
 from pikaraoke.pipeline.config import PipelineConfig
 from pikaraoke.pipeline.context import CancelToken, ChinesePickNeeded, PipelineCancelled
-from pikaraoke.pipeline.stages.lyric_align import LyricAlignStage
+from pikaraoke.pipeline.stages.lyric_align import LyricAlignStage, generate_ass
 from pikaraoke.pipeline.workers.whisper_worker import AlignmentCancelledError
 
 # ---------------------------------------------------------------------------
@@ -220,6 +223,57 @@ class TestGenerateAss:
         ass = stage._generate_ass(line_objects)
         # Only one Dialogue event (the line with words).
         assert ass.count("Dialogue:") == 1
+
+
+class TestGenerateAssChinese:
+    @pytest.fixture
+    def cfg(self):
+        return PipelineConfig()
+
+    @staticmethod
+    def _line(words, cjk=True):
+        return {"text": "", "words": words, "cjk": cjk}
+
+    @staticmethod
+    def _body(ass):
+        return ass.split("Dialogue:")[1].split("Karaoke,,0,0,0,,", 1)[1].rstrip("\n")
+
+    def test_no_added_spaces_and_no_floor(self, cfg):
+        words = [
+            {"word": "\u6211", "start": 10.00, "end": 10.04},
+            {"word": "\u4f60, ", "start": 10.04, "end": 10.50},
+        ]
+        body = self._body(generate_ass([self._line(words)], cfg))
+        assert body == "{\\k80}{\\kf4}\u6211{\\kf46}\u4f60, "
+
+    def test_sweeps_sum_to_rounded_line_span(self, cfg):
+        starts = [0.0, 0.333, 0.667, 1.001, 1.334]
+        words = [
+            {"word": "\u5b57", "start": a, "end": b} for a, b in zip(starts, starts[1:] + [1.6])
+        ]
+        body = self._body(generate_ass([self._line(words)], cfg))
+        sweeps = [int(x) for x in re.findall(r"\\kf(\d+)", body)]
+        assert sum(sweeps) == round(1.6 * 100) - round(0.0 * 100)
+
+    def test_long_line_shrinks_to_one_row(self, cfg):
+        words = [{"word": "\u5b57", "start": i * 0.2, "end": (i + 1) * 0.2} for i in range(40)]
+        body = self._body(generate_ass([self._line(words)], cfg))
+        width = text_width("\u5b57" * 40, KARAOKE_PLAYBACK_PX, W_BOLD)
+        pct = int(100 * (1920 - cfg.margin_left - cfg.margin_right) // width)
+        assert body.startswith(f"{{\\fscx{pct}\\fscy{pct}}}")
+        assert pct < 100
+
+    def test_short_line_not_scaled(self, cfg):
+        words = [{"word": "\u5b57", "start": 1.0, "end": 1.2}]
+        assert "fscx" not in generate_ass([self._line(words)], cfg)
+
+    def test_english_line_keeps_spaces_floor_and_no_scale(self, cfg):
+        words = [
+            {"word": "hi", "start": 1.0, "end": 1.04},
+            {"word": "you", "start": 1.04, "end": 1.5},
+        ]
+        body = self._body(generate_ass([self._line(words, cjk=False)], cfg))
+        assert body == "{\\k80}{\\kf10}hi {\\kf46}you"
 
 
 # ---------------------------------------------------------------------------
