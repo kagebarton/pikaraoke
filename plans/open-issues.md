@@ -160,8 +160,10 @@ From the `library_tools` real-world run, 2026-10-20. Record: `library-tools.md`.
   caption gate: no language check, and no way to send it to Genius instead.
 - Mandarin on the joint route breaks (晴天: 24 of 42 lines absent, transcribe
   adds nothing, the LRCLIB fill finds no mapping). GATE L (`archive/edge_snap_refine`) closed
-  2026-12-09, superseded by `chinese_karaoke`: character CTC times Mandarin and Cantonese
-  (`plans/chinese-character-timing.md`, Phase 3 entry). Whether to plan a build is Ken's call.
+  2026-12-09; fixed by the Chinese character timing build (`archive/chinese_build`,
+  `plans/chinese-timing-build.md`, landed on `dev` 2026-12-12): a song with a picked
+  Chinese language is timed character by character by CTC, not by whisper. See "Chinese
+  timing" below.
 - The default Genius query strips all CJK characters (`EMOJI_PATTERN`'s range
   `U+24C2-U+1F251`).
 - `stable_whisper.align` raises on its own failed-alignment `None`; the stage
@@ -188,10 +190,10 @@ From the `library_tools` real-world run, 2026-10-20. Record: `library-tools.md`.
   `archive/refine_ablation` (probe, report script and raw results under
   `scripts/`).
 
-## Chinese timing: review findings (on `chinese_build`)
+## Chinese timing (on `dev`; plan on `archive/chinese_build`)
 
-From the review of `27a30ccd..5ca58bec` (2026-12-09). Record:
-`plans/chinese-timing-build.md` on `chinese_build`.
+Review findings from `27a30ccd..5ca58bec` (2026-12-09) first, then what the build left
+unbuilt on purpose. Record: `plans/chinese-timing-build.md` on `archive/chinese_build`.
 
 - **Three copies of the model-worker lifecycle.** `CtcAlignWorker`'s start,
   stop, kill, job loop and pipe handling repeat `WhisperWorker`'s and
@@ -208,6 +210,24 @@ From the review of `27a30ccd..5ca58bec` (2026-12-09). Record:
   returns. Needs a cancel landing after the child's last window check. Fix:
   drop the parent's post-job drain (its pre-job drain is safe: the child is
   idle then). With the lifecycle refactor above, or alone in both workers.
+- **The English-caption hole.** A Chinese song the language trigger misses that has a
+  manual English caption is timed as English, with the translation as its lyrics (龍捲風
+  was the case; the probe's GATE ZS read). The caption gate has no language check (the
+  Jay Chou bullet under "Pipeline and Chinese lyrics" is the same hole). Ruling 25.
+- **No "Other" or Hokkien choice.** The language pick is Mandarin or Cantonese, two
+  choices; a song in another Chinese language, Hokkien for one, has no honest answer.
+  Ruling 14.
+- **Lyric-fit routing as the Chinese set grows.** Ken: revisit the miss rate (Chinese
+  songs the trigger misses, which then wait for a pick) once the Chinese library is
+  larger. Nothing built. Ruling 11.
+- **Share of song time in long sweeps, as a failure flag.** The flag today is a held line
+  (a long sweep) plus the CTC confidence score. The share of a song's time spent in long
+  sweeps is not built; revisit it when more failures appear. Ruling 29.
+- **The end snap can run a short shout over a held backing voice on to the next line.**
+  The snap reads the held voice as a held note and extends the end to the next line's
+  bound. 22 of 24 calls were better with it on; the two worse are #3 (Jay Chou) lines
+  53-54. Not a per-character problem (哼 is only the case heard), so no character list.
+  Revisit with more Chinese songs. Ruling 36.
 
 ## Song rename (pre-existing on `dev`)
 
@@ -587,8 +607,6 @@ Record: `plans/queue-hold.md` on tag `archive/queue_hold`, the manual checks row
 ## Open branches (on origin)
 
 - `defer_timing` (`9e7f6da`): plan only, parked behind `lrclib_fit_pick`, which has landed.
-- `chinese_karaoke` (`9900277`): probe scripts under `scripts/zh_probe/` only; research, not a
-  landing candidate.
 - `whisper_input_fresh_vs_regen`: an experiment; its code commits are onset-loud-start's,
   already on `dev`. Nothing to land; retire when done.
 
