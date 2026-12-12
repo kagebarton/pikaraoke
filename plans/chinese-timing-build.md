@@ -132,6 +132,15 @@ Asked in chat before the spec was written; each is the option recommended.
     reads as it did on GATE C's unrounded scores; bundles timed before `dae86ec6` keep 3 places
     until reprocessed. Bundles from before scores were kept count sweep lines only.
 
+## Ken's rulings (2026-12-12, at the GATE H read)
+
+36. **The end snap goes on for every Chinese line, with no restriction (GATE H option 1).** 6.2
+    as specified; no keyword argument on `snap_line_ends`. Why: 22 of 24 calls better; the two
+    worse rows (#3 lines 53, 54) are a short shout ending over a held background voice, which the
+    snap reads as a held note and runs to the next line. Ken: the scenario is general and will
+    hit more than 哼, so it goes in `plans/open-issues.md` at landing, to revisit when the Chinese
+    library is larger; no character list.
+
 ## Ground rules
 
 - **Branch and landing** per CLAUDE.md: commits grouped by feature, tests with their code; land by
@@ -923,7 +932,8 @@ manual English caption is timed as English with the translation as lyrics; the p
 read), an "Other"/Hokkien choice (ruling 14), lyric-fit routing as the Chinese set grows (ruling
 11), the share of song time in long sweeps as the flag to revisit when more failures appear
 (ruling 29), sweeps across a breath inside a Chinese line (Phase 6, if Ken heard them), the end
-snap if GATE H left it off. In the UI reference canvas, the Phase 8 section's note turns from blue
+snap running a short shout over a held backing voice on to the next line's bound (ruling 36: #3
+lines 53-54 the only case heard; revisit with more Chinese songs, not by character). In the UI reference canvas, the Phase 8 section's note turns from blue
 "Proposed, not built" to gray, built (as the canvas's other built sections read). Retire
 `chinese_karaoke` and later `chinese_build` as archive tags (CLAUDE.md).
 
@@ -2157,3 +2167,7 @@ better, none same or both wrong.
 **Opus's proposal: option 1.** 22 of 24 calls better, the two bad rows are one moment repeated in
 one song, and option 2's character list would be fitted to that moment; GATE H allows no detector
 tuning in this phase, and a character list is close to that.
+
+**Ken's ruling (2026-12-12, chat):** option 1, on everywhere; "note the general scenario for
+revisit when there are more chinese songs (it will definitely affect more than just the 哼
+character)": ruling 36, open-issues entry added to Landing.
