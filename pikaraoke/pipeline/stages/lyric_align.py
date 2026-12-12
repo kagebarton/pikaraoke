@@ -70,7 +70,7 @@ from pikaraoke.lib.joint_match import (
     match_words_to_lines_joint_with_stats,
 )
 from pikaraoke.lib.lrc_auto_pick import Entry
-from pikaraoke.lib.onset_snap import decode_env_db, snap_line_edges, snap_line_onsets
+from pikaraoke.lib.onset_snap import decode_env_db, snap_line_edges
 from pikaraoke.lib.srt_cues import ParenCue, cue_spans_from_srt, sheet_parens
 from pikaraoke.lib.srt_provenance import is_generated, mark_generated
 from pikaraoke.lib.tv.fonts import KARAOKE_PLAYBACK_PX, W_BOLD
@@ -487,8 +487,8 @@ class LyricAlignStage(BaseStage):
         """Time a Chinese song character by character with its language's CTC model.
 
         The lyric lines are the sheet (a ``.srt``'s cue times are ignored). The de-reverb gate,
-        LRCLIB timing and fill, the YouTube ASR source, the evidence veto and the end snap do
-        not run: the probe's timing was heard without them.
+        LRCLIB timing and fill, the YouTube ASR source and the evidence veto do not run: the
+        probe's timing was heard without them. The onset and end snaps do, on one envelope decode.
         """
         language = ctx.artifacts["language"]
         logger.info(f"[{self.name}] Timing Chinese lyrics ({language}): {Path(vocal_wav).name}")
@@ -516,7 +516,10 @@ class LyricAlignStage(BaseStage):
             [None if span is None else span[:2] for span in spans]
         )
         line_objects = chinese_timing.line_objects(sheet, timings)
-        line_objects, snap_stats = snap_line_onsets(line_objects, vocal_wav)
+        line_objects, edge_stats = snap_line_edges(line_objects, vocal_wav)
+        # A failed decode returns one flat {"bailed": ...} in place of the two sections.
+        onset_stats = edge_stats.get("onset", edge_stats)
+        end_stats = edge_stats.get("end", {})
         sweeps = chinese_timing.long_sweeps(line_objects)
         if sweeps:
             logger.warning(
@@ -567,7 +570,12 @@ class LyricAlignStage(BaseStage):
                     "long_sweeps": [sweep._asdict() for sweep in sweeps],
                     "unshown_lines": unshown,
                     "onset_snap": {
-                        k: v for k, v in snap_stats.items() if k in ("n_snapped", "snaps", "bailed")
+                        k: v
+                        for k, v in onset_stats.items()
+                        if k in ("n_snapped", "snaps", "bailed")
+                    },
+                    "end_snap": {
+                        k: v for k, v in end_stats.items() if k in ("n_extended", "extends")
                     },
                     "units": ctc_units,
                 },
