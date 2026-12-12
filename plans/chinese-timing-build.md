@@ -2191,3 +2191,14 @@ no restriction, no kwarg on `snap_line_ends`.
 - Existing Chinese songs get the snap on their next retime; no bulk rerun.
 
 Stopped here: 7.5 (catalog regen) next.
+
+### 2026-12-12 — 7.5 i18n catalogs (Sonnet 5.5)
+
+Commit `3d8bae95` `i18n: regenerate translation catalogs for the Chinese failure flag`: the one
+regen for Phases 7 and 8 (Phase 8 added no msgid). Extract, update and compile per
+`_TRANSLATION.md`; pre-commit's whitespace fix ran before the compile.
+
+- 3 msgids new: `%(n)d unsure`, `Unsure`, `The other %(guessed)s may not match the singing. Check the lyrics.` Untranslated in every locale; they read in English. The rest of the diff is line-number churn in the `#:` references.
+- Review finding 4 (Song Info's "N unsure" with no line for score-only unsure lines) stays open: not a catalog matter, Ken's call.
+
+Stopped here: Phase 7 is complete; Landing is next.
