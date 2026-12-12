@@ -5,7 +5,7 @@ Per song, rebuilds what ``LyricAlignStage._run_chinese`` wrote from its alignmen
 ``.ass`` (A: onset moves, B: byte-identical ``.ass``), runs ``snap_line_ends`` on the same
 envelope and writes ``original.ass`` / ``snapped.ass`` with the snap's extensions. Nothing is
 written for any song until every song's A and B pass. Then ``LISTEN.txt``: four whole songs
-(Part A) and about twenty spots (Part B), mpv commands with Windows paths. Raw numbers, no
+(Part A) and about twenty spots (Part B), mpv commands (Windows paths) or VLC commands (this machine). Raw numbers, no
 verdicts.
 
     python scripts/zh_build/end_snap_listen.py --library /home/ken/pikaraoke-songs \\
@@ -16,7 +16,7 @@ import argparse
 import json
 import statistics
 import sys
-from pathlib import Path, PureWindowsPath
+from pathlib import Path, PurePath, PureWindowsPath
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
@@ -230,21 +230,28 @@ def _stamp(seconds: float) -> str:
     return f"{int(seconds // 60)}:{seconds % 60:05.2f} ({seconds:.2f} s)"
 
 
-def _mpv(win_root: PureWindowsPath, library: Path, song: dict, ass: Path, extra: str) -> str:
-    video = win_root / song["video"].name
-    sub = win_root / ass.relative_to(library)
-    return f'mpv "{video}" --sub-file="{sub}" {extra}'.rstrip()
+def _play(
+    root: PurePath, library: Path, song: dict, ass: Path, span: tuple[float, float] | None
+) -> str:
+    """The command that plays the song with ``ass``: mpv for a Windows root, VLC for a Linux one
+    (``span`` is the start and end in seconds)."""
+    video, sub = root / song["video"].name, root / ass.relative_to(library)
+    if isinstance(root, PureWindowsPath):
+        times = f" --start={span[0]:.2f} --end={span[1]:.2f}" if span else ""
+        return f'mpv "{video}" --sub-file="{sub}"{times}'
+    times = f" --start-time={span[0]:.2f} --stop-time={span[1]:.2f}" if span else ""
+    return f'vlc --play-and-exit --sub-file="{sub}"{times} "{video}"'
 
 
-def write_listen(out: Path, library: Path, win_root: PureWindowsPath, songs: list[dict]) -> None:
+def write_listen(out: Path, library: Path, win_root: PurePath, songs: list[dict]) -> None:
     by_no = {s["no"]: s for s in songs}
     whole = pick_whole(songs)
     spots = pick_spots(songs, {s["no"] for s in whole})
     lines = [
         "End snap on Chinese lines: listening procedure (Phase 6, GATE H)",
         "",
-        "Plain mpv draws the .ass file's own style, not the app's Lato override; the timing is",
-        "what is judged. Watch the last character of each line: does the fill end when the",
+        "Plain mpv or VLC draws the .ass file's own style, not the app's Lato override; the",
+        "timing is what is judged. Watch the last character of each line: does the fill end when the",
         "voice lets go? 'original' is the Phase 5 timing you heard; 'snapped' has the end snap.",
         "",
         "Part A. Four whole songs, played with the snap on. Answer each: better / same / worse",
@@ -255,7 +262,7 @@ def write_listen(out: Path, library: Path, win_root: PureWindowsPath, songs: lis
         lines += [
             f"A{n}. #{s['no']} ({s['id']}, {'Mandarin' if s['language'] == 'zh' else 'Cantonese'}"
             f"), {len(s['extends'])} extended line ends",
-            "   snapped: " + _mpv(win_root, library, s, s["dir"] / "snapped.ass", ""),
+            "   snapped: " + _play(win_root, library, s, s["dir"] / "snapped.ass", None),
             "   answer:  better / same / worse",
             "   note:",
             "",
@@ -267,14 +274,14 @@ def write_listen(out: Path, library: Path, win_root: PureWindowsPath, songs: lis
     ]
     for n, row in enumerate(spots, 1):
         s = by_no[row["no"]]
-        span = f"--start={max(row['start'] - BEFORE_S, 0):.2f} --end={row['new_end'] + AFTER_S:.2f}"
+        span = (max(row["start"] - BEFORE_S, 0), row["new_end"] + AFTER_S)
         lines += [
             f"B{n}. #{row['no']} line {row['line_id']}: {row['text']}",
             f"   last character {row['last_char']}, starts {_stamp(row['start'])}, "
             f"old end {_stamp(row['old_end'])}, new end {_stamp(row['new_end'])}, "
             f"extends {row['extend_s']:.2f} s, to the bound: {row['to_bound']} ({row['kind']})",
-            "   original: " + _mpv(win_root, library, s, s["dir"] / "original.ass", span),
-            "   snapped:  " + _mpv(win_root, library, s, s["dir"] / "snapped.ass", span),
+            "   original: " + _play(win_root, library, s, s["dir"] / "original.ass", span),
+            "   snapped:  " + _play(win_root, library, s, s["dir"] / "snapped.ass", span),
             "   answer:   snapped better / original better / same / both wrong",
             "   note:",
             "",
@@ -307,11 +314,15 @@ def main() -> None:
     parser.add_argument("--library", type=Path, required=True)
     parser.add_argument("--phase5", type=Path, required=True, help="the Phase 5 after/ folder")
     parser.add_argument("--out", type=Path, required=True, help="inside the library")
-    parser.add_argument("--windows-root", default=r"D:\shared\pikaraoke-songs")
+    parser.add_argument(
+        "--windows-root",
+        help=r"play with mpv at this Windows path of the library (D:\shared\...); "
+        "omitted, the commands are VLC on this machine's paths",
+    )
     args = parser.parse_args()
     library, out = args.library.resolve(), args.out.resolve()
     phase5 = args.phase5 if args.phase5.is_absolute() else library / args.phase5
-    win_root = PureWindowsPath(args.windows_root)
+    win_root = PureWindowsPath(args.windows_root) if args.windows_root else library
     cfg = PipelineConfig()
 
     songs = []
