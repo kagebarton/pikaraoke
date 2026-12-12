@@ -512,7 +512,10 @@ class LyricAlignStage(BaseStage):
             lambda: worker.align(vocal_wav, units, ctx.cancel.event if ctx.cancel else None),
         )
         untimed = sum(span is None for span in spans)
-        line_objects = chinese_timing.line_objects(sheet, chinese_timing.fill_untimed(spans))
+        timings = chinese_timing.fill_untimed(
+            [None if span is None else span[:2] for span in spans]
+        )
+        line_objects = chinese_timing.line_objects(sheet, timings)
         line_objects, snap_stats = snap_line_onsets(line_objects, vocal_wav)
         sweeps = chinese_timing.long_sweeps(line_objects)
         if sweeps:
@@ -555,7 +558,7 @@ class LyricAlignStage(BaseStage):
                         k: v for k, v in snap_stats.items() if k in ("n_snapped", "snaps", "bailed")
                     },
                     "units": [
-                        None if span is None else [round(span[0], 3), round(span[1], 3)]
+                        None if span is None else [round(value, 3) for value in span]
                         for span in spans
                     ],
                 },

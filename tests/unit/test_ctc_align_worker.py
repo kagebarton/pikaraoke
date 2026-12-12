@@ -118,21 +118,48 @@ class TestSpans:
 
         spans = unit_spans(emission, [[1], [2], [3]], blank=0, frame_s=0.5)
 
-        assert spans == [(0.5, 1.5), (2.0, 2.5), (3.0, 4.0)]
+        assert [s[:2] for s in spans] == [(0.5, 1.5), (2.0, 2.5), (3.0, 4.0)]
 
     def test_a_unit_with_two_tokens_runs_from_the_first_to_the_end_of_the_last(self):
         emission = self.emission([0, 1, 1, 2, 0, 3, 0])
 
         spans = unit_spans(emission, [[1, 2], [3]], blank=0, frame_s=1.0)
 
-        assert spans == [(1.0, 4.0), (5.0, 6.0)]
+        assert [s[:2] for s in spans] == [(1.0, 4.0), (5.0, 6.0)]
 
     def test_a_unit_without_tokens_is_none_and_the_rest_still_align(self):
         emission = self.emission([0, 1, 0, 2, 0])
 
         spans = unit_spans(emission, [[1], [], [2]], blank=0, frame_s=1.0)
 
-        assert spans == [(1.0, 2.0), None, (3.0, 4.0)]
+        assert [s and s[:2] for s in spans] == [(1.0, 2.0), None, (3.0, 4.0)]
+
+    def test_a_unit_scores_the_probability_the_model_gave_its_tokens(self):
+        # Token 1 near certain, token 2 weak (0.1 against a 0.9 blank), token 3 in between
+        emission = torch.full((6, 5), -20.0)
+        for frame, cls, p in [(0, 0, 1.0), (1, 1, 0.99), (2, 0, 1.0), (3, 2, 0.1)] + [
+            (4, 0, 1.0),
+            (5, 3, 0.6),
+        ]:
+            emission[frame, cls] = torch.log(torch.tensor(p))
+        emission[3, 0] = torch.log(torch.tensor(0.9))
+        emission[5, 0] = torch.log(torch.tensor(0.4))
+
+        spans = unit_spans(emission, [[1], [2], [3]], blank=0, frame_s=1.0)
+
+        scores = [s[2] for s in spans]
+        assert scores == pytest.approx([0.99, 0.1, 0.6], abs=0.01)
+        assert scores[0] > scores[2] > scores[1]
+        assert all(0.0 <= score <= 1.0 for score in scores)
+
+    def test_a_two_token_unit_scores_the_mean_of_its_tokens(self):
+        emission = torch.full((5, 5), -20.0)
+        for frame, cls, p in [(0, 0, 1.0), (1, 1, 0.9), (2, 2, 0.5), (3, 0, 1.0), (4, 0, 1.0)]:
+            emission[frame, cls] = torch.log(torch.tensor(p))
+
+        [span] = unit_spans(emission, [[1, 2]], blank=0, frame_s=1.0)
+
+        assert span[2] == pytest.approx(0.7, abs=0.01)
 
     def test_a_sheet_with_no_tokens_at_all_is_all_none(self):
         assert unit_spans(self.emission([0, 0]), [[], []], blank=0, frame_s=1.0) == [None, None]

@@ -45,8 +45,9 @@ SAMPLE_RATE = 16000
 WINDOW_S = 30.0  # audio per model call
 CONTEXT_S = 2.0  # neighbouring audio shown to each call and then dropped
 
-# One unit's frames in seconds, or None when it has no token in the model
-Span = tuple[float, float] | None
+# One unit's (start, end, score): frames in seconds and the mean probability the model gave its
+# tokens, or None when the unit has no token in the model
+Span = tuple[float, float, float] | None
 
 
 class _Cancelled(Exception):
@@ -121,7 +122,11 @@ def unit_tokens(units: list[str], lookup: Callable[[str], int | None]) -> list[l
 def unit_spans(
     emission: "torch.Tensor", tokens: list[list[int]], blank: int, frame_s: float
 ) -> list[Span]:
-    """CTC forced alignment: each unit's (first, end) frame as seconds, None for no tokens."""
+    """CTC forced alignment: each unit's (first frame, end frame, score), None for no tokens.
+
+    The score is the mean of the unit's tokens' mean probability over their frames, so a Latin
+    word averages its letters.
+    """
     import torch
     import torchaudio.functional as taf
 
@@ -138,7 +143,15 @@ def unit_spans(
     for ids in tokens:
         group = token_spans[k : k + len(ids)]
         k += len(ids)
-        out.append((group[0].start * frame_s, group[-1].end * frame_s) if group else None)
+        out.append(
+            (
+                group[0].start * frame_s,
+                group[-1].end * frame_s,
+                sum(t.score for t in group) / len(group),
+            )
+            if group
+            else None
+        )
     return out
 
 
@@ -283,8 +296,8 @@ class CtcAlignWorker:
     ) -> list[Span]:
         """Time each unit (a Han character or a Latin word) against the vocal stem.
 
-        Returns one ``(start_s, end_s)`` per unit, None for a unit with a character the model
-        has no token for.
+        Returns one ``(start_s, end_s, score)`` per unit, None for a unit with a character the
+        model has no token for.
 
         Raises:
             AlignmentCancelledError: If cancelled between windows (model still loaded).

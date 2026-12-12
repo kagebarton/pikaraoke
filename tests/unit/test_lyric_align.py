@@ -1906,9 +1906,9 @@ def _chinese_stage_and_ctx(tmp_path, language="zh", lines=CHINESE_LINES, spans=N
     ctx.artifacts["lyrics_path"].write_text("\n".join(lines) + "\n", encoding="utf-8")
     ctc = MagicMock()
     n_units = 9
-    ctc.align.return_value = (
-        spans if spans is not None else [(i * 1.0, i * 1.0 + 0.02) for i in range(n_units)]
-    )
+    spans = spans if spans is not None else [(i * 1.0, i * 1.0 + 0.02) for i in range(n_units)]
+    # Tests write a span as (start, end); the worker also returns the unit's score.
+    ctc.align.return_value = [None if s is None else (*s, 0.9) for s in spans]
     room = MagicMock()
     room.for_chinese.return_value = ctc
     stage._gpu_room = room
@@ -1971,6 +1971,7 @@ class TestChineseRoute:
         bundle = _read_bundle(ctx)
         assert bundle["ctc"]["untimed_count"] == 2
         assert bundle["ctc"]["units"][1] is None
+        assert bundle["ctc"]["units"][0] == [1.0, 1.02, 0.9]
         [first, _second] = pass_through_onset_snap.call_args.args[0]
         starts = [w["start"] for w in first["words"]]
         assert starts == pytest.approx([1.0, 2.0, 3.0])
@@ -2063,7 +2064,7 @@ class TestChineseRoute:
             encoding="utf-8",
         )
         ctx.artifacts["lyrics_path"] = srt
-        ctc.align.return_value = [(i * 1.0, i * 1.0 + 0.02) for i in range(6)]
+        ctc.align.return_value = [(i * 1.0, i * 1.0 + 0.02, 0.9) for i in range(6)]
 
         stage.run(ctx)
 

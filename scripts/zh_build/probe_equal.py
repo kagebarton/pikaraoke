@@ -55,7 +55,7 @@ def main() -> None:
     finally:
         worker.stop()
 
-    timings = chinese_timing.fill_untimed(spans)
+    timings = chinese_timing.fill_untimed([None if s is None else s[:2] for s in spans])
     rows = []
     for i, (unit, ours, theirs) in enumerate(zip(texts, timings, probe["units"])):
         diff = ours[0] - theirs["start"]
