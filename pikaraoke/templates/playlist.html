@@ -43,8 +43,8 @@
   .pl-use, .pl-skip { flex: none; height: 44px; padding: 0 14px; font-size: 15px; font-weight: 700; }
   .pl-skip { background: transparent; color: var(--dark-text-light); font-weight: 400; }
   /* A Chinese row's language choice, lined up with the title like the note under a row. */
-  .pl-lang { display: flex; align-items: center; gap: 8px; margin: -2px 8px 8px 56px; }
-  .pl-lang-btn { min-height: 40px; padding: 0 14px; font-size: 14px; }
+  .sr-toggle.pl-lang { width: fit-content; margin: -2px 8px 8px 56px; }
+  .sr-toggle.pl-lang > button { flex: none; height: 36px; padding: 0 12px; font-size: 14px; }
   .pl-all { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin-bottom: 10px; font-size: 13px; color: var(--dark-text-sub); }
   .pl-foot { display: flex; flex-direction: column; gap: 10px; margin-top: 14px; }
   .pl-foot .button, .pl-outline { width: 100%; min-height: 44px; font-weight: 700; }
@@ -65,6 +65,7 @@
     };
     var T = {
       reading: {{ _('Reading the playlist…') | tojson }},
+      language: {{ _('Language') | tojson }},
       checkFailed: {{ _('Could not check the playlist.') | tojson }},
       addFailed: {{ _('Could not add the playlist.') | tojson }},
       videoOne: {{ _('%(n)s video', n='{n}') | tojson }},
@@ -176,7 +177,7 @@
     }
 
     function languageButton(video, code, label) {
-      return el('button', 'lang-pill pl-lang-btn' + (state.language[video.id] === code ? ' is-on' : ''), label)
+      return el('button', null, label)
         .attr('type', 'button').attr('aria-pressed', state.language[video.id] === code)
         .on('click', function () { state.language[video.id] = code; render(); });
     }
@@ -184,7 +185,7 @@
     // Under a ticked Chinese row: Mandarin or Cantonese.
     function languageLine(video) {
       if (!video.chinese || state.left[video.id]) return null;
-      return el('div', 'pl-lang').attr('role', 'group').append(
+      return el('div', 'sr-toggle pl-lang').attr('role', 'group').attr('aria-label', T.language).append(
         languageButton(video, 'zh', T.mandarin), languageButton(video, 'yue', T.cantonese));
     }
 
@@ -193,7 +194,7 @@
       var chinese = $.grep(withStatus('new'), function (video) { return video.chinese; });
       if (!chinese.length) return null;
       function all(code, label) {
-        return el('button', 'lang-pill pl-lang-btn', label).attr('type', 'button').on('click', function () {
+        return el('button', 'button pr-btn is-outline', label).attr('type', 'button').on('click', function () {
           $.each(chinese, function (i, video) { state.language[video.id] = code; });
           render();
         });

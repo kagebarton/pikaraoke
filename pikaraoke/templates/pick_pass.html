@@ -1,6 +1,7 @@
 {% extends 'base.html' %}
 
 {% block styles %}
+<link rel="stylesheet" href="{{ url_for('static', filename='phone-rows.css') }}">
 <link rel="stylesheet" href="{{ url_for('static', filename='library-pages.css') }}">
 <style>
   .pp-muted { color: var(--dark-text-muted); font-size: 13px; }
@@ -33,8 +34,7 @@
   .pp-empty { padding: 12px; color: var(--dark-text-muted); font-size: 13px; }
   .pp-tag { font-size: 11px; font-weight: 700; border: 1px solid var(--dark-border-light); color: var(--dark-text-light); border-radius: 4px; padding: 1px 6px; margin-left: 6px; white-space: nowrap; }
   .pp-warn { color: var(--dark-warning); }
-  .pp-lang { display: flex; gap: 8px; }
-  .pp-lang-btn { flex: 1; min-height: 44px; font-size: 14px; }
+  .pp-picker .sr-toggle { margin: 0; background: var(--dark-bg-primary); }
   .pp-buttons { display: flex; gap: 8px; }
   .pp-buttons .button { flex: 1; min-height: 44px; font-weight: 700; }
   .pp-foot { display: flex; flex-direction: column; gap: 10px; margin-top: 14px; }
@@ -243,9 +243,9 @@
     }
 
     function languageChoice() {
-      var row = el('div', 'pp-lang').attr('role', 'group').attr('aria-label', T.language);
+      var row = el('div', 'sr-toggle').attr('role', 'group').attr('aria-label', T.language);
       $.each([['zh', T.mandarin], ['yue', T.cantonese]], function (i, option) {
-        row.append(el('button', 'lang-pill pp-lang-btn' + (picker.language === option[0] ? ' is-on' : ''), option[1])
+        row.append(el('button', null, option[1])
           .attr('type', 'button').attr('aria-pressed', picker.language === option[0])
           .on('click', function () { picker.language = option[0]; render(); }));
       });
