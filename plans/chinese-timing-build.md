@@ -13,7 +13,8 @@ the sixteen probe songs as the build times them (ruling 25).
 (2026-12-09). Phase 4 built (2026-12-11). Phase 5 run on the Windows GPU (2026-12-11): all sixteen
 timed, all sixteen called. GATE K read (2026-12-11): fifteen singable, #2 only on custom
 lyrics; fix first (rulings 28-29). Phases 6 and 7 specified (2026-12-11, rulings 30-32); next:
-Phase 6.1 and Phase 7.1-7.3, built before landing.**
+Phase 6.1 and Phase 7.1-7.3, built before landing. Phase 8 (the language toggle restyle, ruling
+33) specified 2026-12-12; it runs any time before landing, ideally before 7.5.**
 
 **Branch** `chinese_build`, off `dev` at `631fb24e`, worktree `.claude/worktrees/chinese_build`.
 **Probe record:** `plans/chinese-character-timing.md` on `chinese_karaoke` at `40abf9f8` (pushed to
@@ -96,6 +97,19 @@ Asked in chat before the spec was written; each is the option recommended.
     tile reads "N unsure" and the Alignment tab says those lines may not match the singing, in
     place of "guessed" and "placed between their neighbours". The poor rule and the lists are
     unchanged.
+
+## Ken's rulings (2026-12-12, at the download dialog's UI review)
+
+33. **The Mandarin / Cantonese choice takes the UI reference's look, on all three pages.** The
+    two-way segmented toggle (Browse's By artist / By song, `.sr-toggle`) replaces the round
+    `.lang-pill` buttons in the download dialog, the pick page and each playlist row; the picked
+    language is blue `#375a7f` with a white bold label; the dialog's label is a field label like
+    "Lyrics"; a disabled toggle has grey labels and the picked one keeps a faded outline; each
+    group is named for screen readers and each button carries `aria-pressed`; All Mandarin / All
+    Cantonese on the playlist add are grey outline buttons. Why: the review against the reference
+    palette ("Blue: chosen", "Grey outline: an action", "a white label always means it can be
+    tapped") found the pills broke all three rules. Mockup ratified by Ken 2026-12-12: canvas
+    `f426f30c-0cde-4c23-9c33-6d19b9768476`, five boards (Results log, "Phase 8 specified").
 
 ## Ground rules
 
@@ -346,6 +360,7 @@ draws Japanese glyph forms for a few Han characters; Phase 5 notes it if Ken see
 | 5 | Ken's listen on the sixteen (GATE K) | production box | Sonnet prepares | Opus tabulates, Ken rules |
 | 6 | held endings (GATE H) | VM; Ken listens on Windows | Sonnet | Ken's calls, Opus reads, Ken rules |
 | 7 | failure flag: long-sweep lines, CTC confidence (GATE C) | VM; confidence measured on the Windows GPU | Sonnet | Opus reads the measurement, Ken rules |
+| 8 | the language toggle in the reference look (ruling 33) | VM | Sonnet | Self-Review |
 
 Phase 2 does not depend on GATE F and may run on the VM at the same time as Phase 1 (fetch
 before each commit; Phase 1 touches only `scripts/zh_build/` and the Results log). Phase 3 waits for the GATE F
@@ -778,9 +793,107 @@ every poor reader, the score carried once through the worker, the stage and the 
 robustness (a two-element `ctc.units` entry, a units-to-lines count mismatch, untimed units' None
 scores).
 
+### Phase 8 — the language toggle in the reference look (ruling 33)
+
+**Why.** Phase 2 drew the Mandarin / Cantonese choice as round outline pills (`.lang-pill`,
+`custom.css`) with a light-grey picked state, no disabled look and, in the dialog and playlist,
+an unnamed group. The UI reference's palette gives a picked choice blue, an outline to actions,
+and a two-way choice the segmented toggle. Markup and CSS only: no route, no data, no new
+behaviour. Runs on the VM, independent of GATE H and GATE C; best before 7.5 so its catalog
+regen covers this phase too.
+
+**The mockup** (open it before writing code): canvas `f426f30c-0cde-4c23-9c33-6d19b9768476`
+(https://claude.ai/artifact/X9e4X4QYPitrdWwWuMThbK). Boards: `Main.dc.html` (today's pills, for
+comparison), `DialogProposedEmpty` (nothing picked, Queue off), `DialogProposedPicked`
+(interactive), `DialogProposedHeld` (after Queue is tapped), `OtherPagesProposed` (pick page,
+playlist add). The blue note beside them repeats ruling 33.
+
+**8.1 — the boards into the UI reference.** Move the five boards into the Phone UI reference
+canvas (`c524b8e6-c9ec-42ea-bb1d-20a7a3dd6489`) as a section under the Download dialog section
+(its `dialogTitle` sits at y 9520, its boards at y 9820): `copy_file` each board under a
+descriptive name (`DialogZhNow`, `DialogZhEmpty`, `DialogZhPicked`, `DialogZhHeld`,
+`ZhOtherPages`), add a `title1` note and the blue note (fill `blue`, text from the mockup's
+`langNote`) to `project/canvas.json` with `edit_version` and `path`, the usual layout (title
+~300 px above a row of 390 px boards 470 px apart, the 520 px note to the right of the row) in
+free space that covers no other frame or note, then delete the standalone mockup canvas. No
+commit (the canvas is not in the repo).
+
+**8.2 — one code commit.** `style(zh_build): the language choice takes the reference toggle`.
+
+- **Shared toggle, disabled look** (`static/phone-rows.css`, after the pressed rule of
+  `.sr-toggle`): a disabled toggle button gets `color: var(--dark-text-muted)` and
+  `cursor: default`; a disabled pressed one also loses its fill (`background: transparent`) and
+  keeps `box-shadow: inset 0 0 0 1px rgb(94 109 111 / 50%)` and its bold, so which one was
+  picked still shows. Check the specificity beats `.sr-toggle > :is(a, button)[aria-pressed="true"]`
+  (a `button[aria-pressed="true"]:disabled` selector under `.sr-toggle >` does). No other
+  `.sr-toggle` disables today, so Browse, Processing and the renamer do not change.
+- **Download dialog** (`templates/search.html`):
+  - Markup: `#lyrics-language` holds a `<div class="lyrics-label-row">` with
+    `<span id="lyrics-language-label">` "Language of the song" (the string already exists; keep
+    its `MSG` comment), then `<div class="sr-toggle" role="group"
+    aria-labelledby="lyrics-language-label">` with the two buttons: classes
+    `lyrics-language-btn` only, `data-language` as today, `aria-pressed="false"`.
+  - CSS: delete the `#lyrics-language`, `#lyrics-language-row` and `.lyrics-language-btn` rules;
+    add `#lyrics-language .sr-toggle { margin: 0; }`. With no top margin the block sits at the
+    section's 12 px gap; Queue keeps its own 8 px.
+  - JS: `renderLyrics` sets `aria-pressed` (`String(d.language === lang)`) in place of
+    `toggleClass("is-on", …)`, and keeps `.prop("disabled", d.sent)`; `resetDialog` sets
+    `aria-pressed="false"` and enables them, in place of `removeClass("is-on")`.
+- **Pick page** (`templates/pick_pass.html`): link `phone-rows.css` in the head beside
+  `library-pages.css` (its selectors are all class-scoped `.sr-*`/`.pr-*`/`.pin-top`; none is used
+  here). `languageChoice` builds `el('div', 'sr-toggle')` with its `role` and `aria-label` as
+  today; each button is a plain `el('button', null, label)` with its `type`, `aria-pressed` and
+  click as today. CSS: delete `.pp-lang` and `.pp-lang-btn`; add
+  `.pp-picker .sr-toggle { margin: 0; background: var(--dark-bg-primary); }`: the picker panel is
+  already the toggle's `#282f2f`, so the track goes one step darker (mockup board 5). The pick
+  page's own filter chips (`.pp-chip.is-on`, light grey) are older than this branch: leave them.
+- **Playlist add** (`templates/playlist.html`):
+  - `languageLine`: `el('div', 'sr-toggle pl-lang')` with `role="group"` and
+    `aria-label` = a new `T.language: {{ _('Language') | tojson }}` (the msgid exists already,
+    from the pick page). `languageButton`: `el('button', null, label)`, `aria-pressed` and click
+    as today.
+  - CSS: replace `.pl-lang` / `.pl-lang-btn` with
+    `.sr-toggle.pl-lang { width: fit-content; margin: -2px 8px 8px 56px; }` and
+    `.sr-toggle.pl-lang > button { flex: none; height: 36px; padding: 0 12px; font-size: 14px; }`
+    (Now Playing's Karaoke / Off size; it keeps the 56 px line-up with the row's title).
+  - `allLanguages`: All Mandarin / All Cantonese are actions, so
+    `el('button', 'button pr-btn is-outline', label)`; `.pl-all` keeps its row and may wrap.
+- **`static/custom.css`**: delete `.lang-pill` and `.lang-pill.is-on`. After the commit,
+  `grep -rn "lang-pill\|is-on" pikaraoke/templates/search.html pikaraoke/templates/playlist.html`
+  and `grep -rn lang-pill pikaraoke/` find nothing.
+- **Processing's toggle handler** (`templates/processing.html`,
+  `$(document).on('click.processing', '.sr-toggle button', …)`): scope the selector to
+  `'#pr-pin .sr-toggle button'`. Why: the SPA re-runs a page's script on each visit and Processing
+  drops its `.processing` handlers only when it is visited again, so after Processing, a tap on
+  any `.sr-toggle` button elsewhere also runs `showTab(undefined)`, which throws at
+  `hash.split`; in the dialog it is bound before the dialog's own delegated handler, so the throw
+  stops the pick from registering. The new toggles are the first `.sr-toggle` buttons outside
+  Processing that a visit can reach after it.
+
+**Checks.** pytest (the suite has no test on these classes; `test_search_render.py` and the
+playlist and pick tests must still pass); pre-commit on the changed files. A Playwright check, as
+`ui-check` is not on this box: a short harness in `.claude/ui-check/lang_toggle/` built on
+`processing_phone/pr_app.py` (main checkout; it imports `now_playing_remote/np_app.py`), stubbing
+the YouTube search to return one card with `data-chinese` and `/lyrics_search` to return one
+Genius hit. On a 390 px viewport, screenshot and confirm: (1) the dialog with nothing picked
+(Queue disabled), (2) Mandarin tapped (blue, `aria-pressed="true"`, Queue green), (3) after
+Queue (both buttons disabled, grey labels, Mandarin outlined), (4) the same pick working after
+first visiting `/processing` through the SPA (the handler fix), (5) the pick page picker for a
+Chinese song (`SEED=1` sample, one song flagged Chinese), (6) the playlist add with two Chinese
+rows and the All buttons (the harness's `check_playlist` stub). Compare each against the
+mockup's boards; save the screenshots under the harness folder and list their paths in the
+Results log.
+
+**8.3 — i18n.** No new msgid (`Language` exists). If 7.5 has not run, its regen covers this
+phase; if it has, regenerate the catalogs in a commit of their own only if the extract changes
+(the new `playlist.html` reference to `Language` adds a source line to `messages.pot`).
+
+**Self-Review covers it** (styling and markup, one handler selector; no new logic). Relay the
+screenshots' paths to Ken.
+
 ### Landing
 
-After GATE K and Phases 6 and 7 (ruling 28): copy the code commits onto `dev` in order; pip
+After GATE K and Phases 6, 7 and 8 (rulings 28, 33): copy the code commits onto `dev` in order; pip
 install OpenCC into `pik` on the production box (transformers is there from Phase 1; the VM has
 both from Phase 3);
 Ken regenerates `uv.lock` on Windows. `plans/open-issues.md` on `dev`: the "Mandarin on the joint route breaks" bullet points to
@@ -789,7 +902,9 @@ manual English caption is timed as English with the translation as lyrics; the p
 read), an "Other"/Hokkien choice (ruling 14), lyric-fit routing as the Chinese set grows (ruling
 11), the share of song time in long sweeps as the flag to revisit when more failures appear
 (ruling 29), sweeps across a breath inside a Chinese line (Phase 6, if Ken heard them), the end
-snap if GATE H left it off. Retire `chinese_karaoke` and later `chinese_build` as archive tags (CLAUDE.md).
+snap if GATE H left it off. In the UI reference canvas, the Phase 8 section's note turns from blue
+"Proposed, not built" to gray, built (as the canvas's other built sections read). Retire
+`chinese_karaoke` and later `chinese_build` as archive tags (CLAUDE.md).
 
 ## Results log
 
@@ -1521,3 +1636,34 @@ same envelope. Checks A-C of Phase 6.1 were not run here.
 6347511) line 28 is 還要多久 我才能在你身邊？, line 29 等到放晴的那天 也許我會比較好一點. #2 (Genius
 425304, the library bundle captured 17:25 UTC, after Ken's revert) long sweeps at lines 17, 18,
 19, 20, 20 of 26 (line 17 後知後覺 又過了一個秋, 19.00 s; line 18 後知後覺 我該好好生活, 8.18 s).
+
+### 2026-12-12 — UI review of the download dialog, Phase 8 specified (Opus 5.5)
+
+Branch pulled to `8393664c` first. Reviewed Phase 2's dialog change (`94cc453b`, restyled in
+`1267ba93`) against the Phone UI reference canvas (`c524b8e6-c9ec-42ea-bb1d-20a7a3dd6489`):
+boards `DialogP3Caption`, `DialogP3Genius`, `DialogP3Search`, `DialogP3Queue`, the `dialogNote`,
+and the palette board `Main.dc.html`. The reference has no board for the language choice; the
+rest of the dialog is unchanged from the reference. Not rendered; read from source.
+
+| # | Finding | Reference rule | Triage |
+|---|---|---|---|
+| 1 | Picked pill is `#dbdee0` fill, `#1f2424` text (`.lang-pill.is-on`, `custom.css`) | Palette: "Blue #375a7f: chosen ... Picked toggle, letter, chip" | Easy |
+| 2 | Two-way choice drawn as 999 px outline pills | Browse's By artist / By song and the Karaoke / Off switch: segmented toggle on a `#282f2f` track; grey outline = an action; dialog note: every corner 6 px | Easy |
+| 3 | Disabled after Queue but white labels; no `aria-pressed` in the dialog | Palette: disabled = no fill, faded border, grey label; "a white label always means it can be tapped"; reference toggles carry `aria-pressed` | Easy |
+| 4 | `role="group"` with no name (dialog, playlist rows); the label is a loose span | Reference toggles have `aria-label` | Easy |
+| 5 | Label "Language of the song" in the 13 px `#b5bfc0` hint style | Field labels ("Lyrics") 15 px `#dbdee0`; hints for helper text | Worthwhile (look call) |
+| 6 | `#lyrics-language { margin-top: 8px }`: 20 px above and 20 px below it | Only Queue takes the extra 8 px over the section's 12 px gap | Worthwhile (look call) |
+
+Critical: none. From open issues: none in the reviewed files.
+
+The same `.lang-pill` is used by `pick_pass.html` and `playlist.html`. All Mandarin / All
+Cantonese on the playlist add set every row at once: actions, so grey outline per the palette.
+Found while specifying: Processing's `click.processing` handler on `.sr-toggle button` outlives
+an SPA visit and throws on any other page's `.sr-toggle` button (`showTab(undefined)`); fixed in
+8.2 by scoping it.
+
+Mockup: canvas `f426f30c-0cde-4c23-9c33-6d19b9768476`, five boards (today's pills; proposed
+nothing picked; proposed picked, interactive; proposed after Queue; pick page and playlist add).
+Pick-page track one step darker (`#1f2424`) since the picker panel is already `#282f2f`. Ken
+approved the mockup ("looks good") and asked for it to be specified for the Sonnet builder:
+ruling 33, Phase 8. Phase 8 waits on nothing; best before 7.5.
