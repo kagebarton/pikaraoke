@@ -190,11 +190,23 @@ class TestLowConfidenceLines:
         assert self.status(tmp_path, None, sweeps).unsure_lines == 1
 
     def test_a_unit_count_that_differs_is_logged_and_counts_sweeps_only(self, tmp_path, caplog):
+        caplog.set_level("DEBUG", logger="pikaraoke.lib.library_status")
         status = self.status(tmp_path, self.units(0.0, 0.0))
         assert status.unsure_lines == 0
         assert "scores ignored" in caplog.text
 
-    def test_the_two_lowest_lines_of_a_26_line_song_make_it_poor(self, tmp_path):
+    def test_a_bundle_from_before_scores_counts_sweeps_only(self, tmp_path):
+        # Units written as [start, end]: no line reads as untimed or unsure.
+        sweeps = [{"line": 0, "unit": 0, "gap": 6.0}]
+        units = [[0.0, 0.1]] * 9
+        assert self.status(tmp_path, units, sweeps).unsure_lines == 1
+
+    def test_a_line_the_model_timed_none_of_is_unsure(self, tmp_path):
+        # Line 1 (再見): both units untimed, filled in between their neighbours.
+        status = self.status(tmp_path, self.units(0.5, 0.5, 0.5, None, None, 0.4, 0.4, 0.4, 0.4))
+        assert (status.unsure_lines, status.guessed) == (1, 1)
+
+    def test_four_low_lines_of_a_26_line_song_make_it_poor(self, tmp_path):
         # #2's shape on a 4-line sheet is too small; check the share on 26 lines instead.
         lines = [f"字{n}" for n in range(26)]
         video = make_video(tmp_path)

@@ -2020,6 +2020,8 @@ class TestChineseRoute:
             stage.run(ctx)
 
         assert "unsure of" in caplog.text and "first: line 2" in caplog.text
+        # Kept unrounded: 3 places would make it 0.0 or 0.001.
+        assert _read_bundle(ctx)["ctc"]["units"][3][2] == 0.0005
 
     def test_a_line_with_nothing_to_time_is_recorded_and_warned_about(
         self, tmp_path, pass_through_onset_snap, caplog

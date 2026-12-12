@@ -6,6 +6,7 @@ from pikaraoke.lib.chinese_timing import (
     FALLBACK_S,
     LAST_SWEEP_MIN_S,
     LOW_CONFIDENCE_MEAN,
+    bundle_units,
     fill_untimed,
     line_objects,
     long_sweeps,
@@ -179,9 +180,13 @@ class TestLowConfidenceLines:
         assert low_confidence_lines(self.SHEET, scores) == []
 
     def test_only_timed_units_are_averaged(self):
-        # 0.9 and None: mean 0.9. None and None: no timed unit, not counted.
-        scores = [0.9, None, 0.9, None, None]
+        # Line 0: 0.9, None, 0.9 averages 0.9.
+        scores = [0.9, None, 0.9, 0.5, None]
         assert low_confidence_lines(self.SHEET, scores) == []
+
+    def test_a_line_with_no_timed_unit_is_listed(self):
+        scores = [0.9, 0.9, 0.9, None, None]
+        assert low_confidence_lines(self.SHEET, scores) == [1]
 
     def test_a_line_with_no_unit_is_never_listed(self):
         assert 2 not in low_confidence_lines(self.SHEET, [0.0] * 5)
@@ -189,3 +194,10 @@ class TestLowConfidenceLines:
     def test_a_score_count_that_differs_from_the_units_is_refused(self):
         with pytest.raises(ValueError):
             low_confidence_lines(self.SHEET, [0.0])
+
+
+class TestBundleUnits:
+    def test_times_keep_3_places_and_the_score_keeps_enough_for_the_cutoff(self):
+        # 0.00149 at 3 places would read 0.001; kept, it stays distinct from 0.0015.
+        units = bundle_units([(1.23456, 2.34567, 0.00149), None])
+        assert units == [[1.235, 2.346, 0.00149], None]

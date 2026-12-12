@@ -525,8 +525,10 @@ class LyricAlignStage(BaseStage):
                 f"missing line (first: line {sweeps[0].line + 1}, {sweeps[0].gap:.1f} s)"
             )
 
+        # Scored as the bundle records them, so this warning and the library's unsure count agree.
+        ctc_units = chinese_timing.bundle_units(spans)
         low = chinese_timing.low_confidence_lines(
-            sheet, [None if span is None else round(span[2], 3) for span in spans]
+            sheet, [None if unit is None else unit[2] for unit in ctc_units]
         )
         if low:
             logger.warning(
@@ -567,10 +569,7 @@ class LyricAlignStage(BaseStage):
                     "onset_snap": {
                         k: v for k, v in snap_stats.items() if k in ("n_snapped", "snaps", "bailed")
                     },
-                    "units": [
-                        None if span is None else [round(value, 3) for value in span]
-                        for span in spans
-                    ],
+                    "units": ctc_units,
                 },
             )
 

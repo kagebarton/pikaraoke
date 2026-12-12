@@ -71,15 +71,16 @@ class SongStatus:
     chinese_lyrics: bool = False  # the bundle's lyric lines are Chinese text (lyrics.lines)
     long_sweeps: int = 0  # characters swept for over 5 s inside a line (ctc.long_sweeps)
     unshown_lines: int = 0  # lyric lines with nothing the CTC model can time (ctc.unshown_lines)
-    unsure_lines: int = (
-        0  # Chinese lines with a long sweep or a low mean score: timed, but may not match the song
-    )
+    # Chinese lines with a long sweep or that the model is unsure of: shown, but may not match
+    # the song.
+    unsure_lines: int = 0
 
     @property
     def guessed(self) -> int | None:
         """Lines with no measured word timing: placed between their neighbours, or for a
-        cue-align song also spaced evenly across their caption. A Chinese line the model timed
-        but held for a long sweep counts too: the text probably does not fit the singing."""
+        cue-align song also spaced evenly across their caption. A Chinese line counts too when
+        it holds a long sweep, its units' mean score is low, or the model timed none of its
+        units (ruling 34): the text probably does not fit the singing."""
         if self.line_count is None or self.lines_timed is None:
             return None
         paced = self.cue_lines["paced"] if self.cue_lines else 0
@@ -170,22 +171,24 @@ def song_status(song: Path) -> SongStatus:
 
 
 def _unsure_lines(ctc: dict, lyric_lines: list[str] | None) -> set[int]:
-    """The Chinese lines the model timed but probably not where they are sung: those holding a
-    long sweep, and those whose units' mean score is under the cutoff (ruling 34).
+    """The Chinese lines probably not shown where they are sung: those holding a long sweep, and
+    those the model is unsure of (ruling 34).
 
     The cutoff is applied here, from the bundle's scores, so changing it needs no reprocessing.
-    A bundle with no scores, or whose unit count differs from its lyric lines', counts sweeps only.
+    A bundle with no scores (its units written as [start, end], before scores were kept), or whose
+    unit count differs from its lyric lines', counts sweeps only.
     """
     unsure = {sweep["line"] for sweep in ctc.get("long_sweeps") or ()}
     units = ctc.get("units")
-    if not units or not lyric_lines:
+    if not units or not lyric_lines or any(unit and len(unit) < 3 for unit in units):
         return unsure
     sheet = chinese_timing.parse_lines(lyric_lines)
     scores = [None if unit is None else unit[2] for unit in units]
     try:
         return unsure | set(chinese_timing.low_confidence_lines(sheet, scores))
     except ValueError:
-        logger.warning(
+        # Debug: it repeats on every library scan until the song is reprocessed.
+        logger.debug(
             "ctc.units has %d entries but the lyric lines hold %d units; scores ignored",
             len(units),
             len(sheet.texts()),

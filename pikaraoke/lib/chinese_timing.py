@@ -19,9 +19,10 @@ FALLBACK_S = 0.25  # width given to an untimed unit at the edge of a song
 LAST_SWEEP_MIN_S = 0.2  # a CTC model times a character as a spike, too short to see a sweep
 LONG_SWEEP_S = 5.0  # a character swept for longer than this inside a line gets a warning
 # A line whose timed units' mean score is under this counts as unsure (ruling 34): its
-# characters are not sung where the text puts them. One value for Mandarin and Cantonese;
-# the scores are the bundle's 3-place ``ctc.units`` values.
+# characters are not sung where the text puts them. One value for Mandarin and Cantonese,
+# read off unrounded scores, so the bundle keeps them to ``SCORE_PLACES``.
 LOW_CONFIDENCE_MEAN = 0.002
+SCORE_PLACES = 6  # 3 places would move a score by up to a quarter of the cutoff
 
 SOURCE = "ctc"
 
@@ -175,11 +176,25 @@ def long_sweeps(lines: list[dict], threshold_s: float = LONG_SWEEP_S) -> list[Lo
     return found
 
 
+def bundle_units(
+    spans: list[tuple[float, float, float] | None],
+) -> list[list[float] | None]:
+    """The model's (start, end, score) spans as the bundle's ``ctc.units`` keeps them: times to
+    the millisecond, the score to ``SCORE_PLACES``."""
+    return [
+        None
+        if span is None
+        else [round(span[0], 3), round(span[1], 3), round(span[2], SCORE_PLACES)]
+        for span in spans
+    ]
+
+
 def low_confidence_lines(sheet: Sheet, scores: list[float | None]) -> list[int]:
-    """The 0-based lines whose timed units' mean score is under ``LOW_CONFIDENCE_MEAN``.
+    """The 0-based lines the model is unsure of: their timed units' mean score is under
+    ``LOW_CONFIDENCE_MEAN``, or the model timed none of their units.
 
     ``scores`` is one entry per unit in song order, None for a unit the model gave no span. A
-    line with no timed unit is not counted: it is already not timed.
+    line with no unit at all is never listed: it is not shown.
     """
     if len(scores) != sum(len(line) for line in sheet.units):
         raise ValueError("one score per unit")
@@ -187,6 +202,6 @@ def low_confidence_lines(sheet: Sheet, scores: list[float | None]) -> list[int]:
     for n, units in enumerate(sheet.units):
         timed = [score for score in scores[first : first + len(units)] if score is not None]
         first += len(units)
-        if timed and sum(timed) / len(timed) < LOW_CONFIDENCE_MEAN:
+        if units and (not timed or sum(timed) / len(timed) < LOW_CONFIDENCE_MEAN):
             found.append(n)
     return found
