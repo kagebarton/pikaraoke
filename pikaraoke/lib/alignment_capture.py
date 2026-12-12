@@ -44,8 +44,9 @@ logger = logging.getLogger(__name__)
 #     ``untimed_count`` (units the model had no token for), ``long_sweeps``
 #     (``line``, ``unit``, ``gap`` after the onset snap), ``unshown_lines``
 #     (0-based lines with no unit, so never on screen), ``onset_snap``
-#     (``n_snapped``, ``snaps``) and ``units``: each unit's [start, end] as the
-#     model gave it, null where untimed. Bumping the version would mark every
+#     (``n_snapped``, ``snaps``) and ``units``: each unit's [start, end, score] as
+#     the model gave it (score: the mean probability of its tokens, 0-1; bundles
+#     from before the score hold two values), null where untimed. Bumping the version would mark every
 #     song behind, so this is not a milestone bump.
 #   - cue_inputs: cue-align runs only (None on the other routes, absent from
 #     earlier bundles). What the per-line rescue consumed, so it and the edge
