@@ -2202,3 +2202,22 @@ regen for Phases 7 and 8 (Phase 8 added no msgid). Extract, update and compile p
 - Review finding 4 (Song Info's "N unsure" with no line for score-only unsure lines) stays open: not a catalog matter, Ken's call.
 
 Stopped here: Phase 7 is complete; Landing is next.
+
+### 2026-12-12 — GPU room check on the production box (Ken running, Opus 5.5)
+
+Phase 5 checked the model swaps on the Windows card only. Ken ran the swap procedure on the RTX
+2060 with five songs not already in the library: 周杰倫 稻香, 周杰倫 七里香 (zh), Beyond
+光輝歲月, 陳奕迅 浮誇 (yue), Journey Don't Stop Believin'. Steps: idle baseline; one zh; zh back
+to back; yue pair; English; idle; a mixed English/zh/English queue. Ken: steps 1-7 all as
+expected (swaps in order, whisper and CTC never loaded together, every song finished). Step 8
+(kill the CTC subprocess mid-align) not run.
+
+`nvidia-smi` memory every 2 s, 568 rows, no timestamps (`memory.used` only): lowest 1043 MiB
+(before the app started), highest 5387 MiB of 6144. Values seen most often: 4289 (117 rows),
+4673 (82), 2975 (67), 3535 (59), 4671 (58), 5387 (23). No OOM.
+
+Ken noticed the processing terminal goes quiet at cue-align (English) and CTC align (Chinese),
+then prints a burst of lines. Read of the code: the relay is immediate (`process_terminal.py`
+polls the PTY every 0.1 s; `_PtyHandler` writes straight through), and neither the CTC worker
+nor the whisper call logs while it runs, so the stage's after-align lines (fill, snap, writer,
+bundle) all land together once the call returns. Not checked against the line timestamps.
