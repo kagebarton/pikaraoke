@@ -17,6 +17,8 @@ from functools import cache
 
 from pikaraoke.lib.genius_query import CJK, CJK_RUN, Parsed, parse
 
+HANGUL = re.compile(r"[가-힯]")
+
 # 'Frozen (2013) - Let It Go': a film-first name. Only these name a film's year; a '(Film, Year)'
 # suffix names the remake of a pop single ('Reflection (Mulan, 2020)' beside 'Mulan (1998)').
 FILM_FIRST = re.compile(r"^(?P<film>.+?) \((?P<year>(?:19|20)\d\d)\) - ")
@@ -99,13 +101,20 @@ def _several_artists(artist: str) -> str:
     return f"{', '.join(names[:-1])} & {names[-1]}" if len(names) > 1 else artist
 
 
-def _latin_then_native(artist: str) -> str:
-    """'周杰倫 Jay Chou' and '정국 (Jung Kook)' both read 'Jay Chou 周杰倫', 'Jung Kook 정국'."""
+def _native_then_latin(artist: str) -> str:
+    """'Jay Chou 周杰倫' and '周杰倫 (Jay Chou)' both read '周杰倫 Jay Chou'.
+
+    Native first so every such song files under '#' in the A-Z bar, not scattered by the Latin name.
+    Hangul is dropped when a Latin name is there: '정국 (Jung Kook)' reads 'Jung Kook', since the
+    singers are not known by their Korean names.
+    """
     if not CJK.search(artist):
         return _several_artists(artist)
-    native = " ".join(run.strip() for run in CJK_RUN.findall(artist))
     latin = re.sub(r"\s+", " ", re.sub(r"[()\[\]]", " ", CJK_RUN.sub(" ", artist))).strip()
-    return f"{latin} {native}".strip()
+    runs = [run.strip() for run in CJK_RUN.findall(artist)]
+    if latin:
+        runs = [run for run in runs if not HANGUL.search(run)]
+    return f"{' '.join(runs)} {latin}".strip()
 
 
 def _usable_pick(genius: Callable[[], GeniusPick | None]) -> GeniusPick | None:
@@ -160,12 +169,12 @@ def _read_sides(parsed: Parsed, hints: LibraryHints) -> tuple[str, str]:
 def _compose(artist: str, song: str, film: str, year: int | None, singer_first: bool) -> str:
     """``Artist - Song (Film, Year)``, ``Film (Year) - Song`` or just ``Song``."""
     if film and singer_first:
-        return f"{_latin_then_native(artist)} - {song} ({film}, {year})"
+        return f"{_native_then_latin(artist)} - {song} ({film}, {year})"
     if film:
         # 'Camp Rock 2 - The Final Jam - Song' would read back as artist 'Camp Rock 2'
         film = film.replace(" - ", " ")
         return f"{film} ({year}) - {song}" if year else f"{film} - {song}"
-    return f"{_latin_then_native(artist)} - {song}" if artist else song
+    return f"{_native_then_latin(artist)} - {song}" if artist else song
 
 
 def suggest_name(

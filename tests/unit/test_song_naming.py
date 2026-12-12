@@ -147,7 +147,7 @@ class TestSuggestName:
         pick = GeniusPick(artist="陳奕迅 (Eason Chan)", title="明年今日 (Next Year Today)")
         assert (
             suggest_name("陳奕迅 Eason Chan《明年今日》[Official MV]", self.hints, lambda: pick)
-            == "Eason Chan 陳奕迅 - 明年今日 (Next Year Today)"
+            == "陳奕迅 Eason Chan - 明年今日 (Next Year Today)"
         )
 
     @pytest.mark.parametrize(
