@@ -270,6 +270,17 @@
 	font-weight: 700;
 }
 
+/* Disabled: no tap. The picked one loses its fill but keeps an outline, so the choice still shows. */
+.sr-toggle > button:disabled {
+	color: var(--dark-text-muted);
+	cursor: default;
+}
+
+.sr-toggle > button[aria-pressed="true"]:disabled {
+	background: transparent;
+	box-shadow: inset 0 0 0 1px rgb(94 109 111 / 50%);
+}
+
 /* The block a page pins to the top while its list scrolls under it: Browse's toggle and letter
    strip, Search's search row. It bleeds to the card's edges and is the card's colour, so rows pass
    behind it; its 12px top padding is the gap above the content, and the matching negative margin

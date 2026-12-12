@@ -512,9 +512,7 @@
 #lyrics-custom-row { display: flex; gap: 8px; }
 #lyrics-queue-btn { height: 48px; margin-top: 8px; border-radius: 6px; font-size: var(--lyrics-dropdown-font-size); font-weight: 700; }
 /* Why Queue did not go through, under it; it stays until the next tap or the dialog closes. */
-#lyrics-language { margin-top: 8px; }
-#lyrics-language-row { display: flex; gap: 8px; margin-top: 4px; }
-.lyrics-language-btn { flex: 1; height: 44px; }
+#lyrics-language .sr-toggle { margin: 0; }
 #lyrics-send-error { margin: -4px 0 0; text-align: center; font-size: 13px; color: var(--dark-danger-text); }
 /* "In library" on a button shows a green folder. */
 #lyrics-queue-btn .icon-folder-open-empty,
@@ -986,7 +984,7 @@ function resetDialog() {
   $("#lyrics-dropdown").empty().prop("disabled", false);
   $("#lyrics-custom-input").val("");
   $("#lyrics-language").addClass("is-hidden");
-  $(".lyrics-language-btn").removeClass("is-on").prop("disabled", false);
+  $(".lyrics-language-btn").attr("aria-pressed", "false").prop("disabled", false);
   $("#modal-js-example .info-tip").removeClass("is-open is-pinned")
     .find(".info-tip-btn").attr("aria-expanded", "false");
   $("#lyrics-queue-btn")
@@ -1109,7 +1107,7 @@ function renderLyrics() {
   $("#lyrics-wait").toggleClass("is-hidden", !waiting);
   $("#lyrics-language").toggleClass("is-hidden", !(listReady && isChinese(d)));
   $(".lyrics-language-btn").each(function () {
-    $(this).toggleClass("is-on", d.language === $(this).attr("data-language"))
+    $(this).attr("aria-pressed", String(d.language === $(this).attr("data-language")))
       .prop("disabled", d.sent);
   });
   $("#lyrics-queue-btn").toggleClass("is-hidden", !!waiting || !(captions || listReady));
@@ -1296,7 +1294,7 @@ $(document).on("click.search", "#lyrics-queue-btn", function () {
   if (picked !== "__srt__" && isChinese(d)) choice.language = d.language;
   d.sent = true;
   $("#lyrics-send-error").addClass("is-hidden").text("");
-  $("#lyrics-dropdown").prop("disabled", true);
+  $("#lyrics-dropdown, .lyrics-language-btn").prop("disabled", true);
   $btn.prop("disabled", true).addClass("is-loading");
   postLyricChoice($.extend({ yt_id: d.id, yt_title: d.title }, choice))
     .then(function (libraryFile) {
@@ -1803,10 +1801,10 @@ $(document).on("click.search", ".search_result_items_select", function () {
 				</div>
 				<p id="lyrics-wait" class="is-hidden"></p>
 				<div id="lyrics-language" class="is-hidden">
-					<span class="lyrics-hint">{# MSG: Label above the Mandarin and Cantonese buttons in the download dialog, for a Chinese song. #}{% trans %}Language of the song{% endtrans %}</span>
-					<div id="lyrics-language-row" role="group">
-						<button type="button" class="lang-pill lyrics-language-btn" data-language="zh">{% trans %}Mandarin{% endtrans %}</button>
-						<button type="button" class="lang-pill lyrics-language-btn" data-language="yue">{% trans %}Cantonese{% endtrans %}</button>
+					<div class="lyrics-label-row"><span id="lyrics-language-label">{# MSG: Label above the Mandarin and Cantonese buttons in the download dialog, for a Chinese song. #}{% trans %}Language of the song{% endtrans %}</span></div>
+					<div class="sr-toggle" role="group" aria-labelledby="lyrics-language-label">
+						<button type="button" class="lyrics-language-btn" data-language="zh" aria-pressed="false">{% trans %}Mandarin{% endtrans %}</button>
+						<button type="button" class="lyrics-language-btn" data-language="yue" aria-pressed="false">{% trans %}Cantonese{% endtrans %}</button>
 					</div>
 				</div>
 				<button id="lyrics-queue-btn" type="button" class="button is-fullwidth is-hidden"></button>
