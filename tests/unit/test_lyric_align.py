@@ -2006,6 +2006,21 @@ class TestChineseRoute:
 
         assert "held for over 5 s" in caplog.text and "line 1" in caplog.text
 
+    def test_a_line_the_model_is_unsure_of_is_warned_about(
+        self, tmp_path, pass_through_onset_snap, caplog
+    ):
+        stage, ctx, _whisper, _room, ctc = _chinese_stage_and_ctx(tmp_path)
+        spans = ctc.align.return_value
+        # Line 2 holds units 3-8; they score 0.0005, line 1 stays at 0.9.
+        ctc.align.return_value = [
+            (*span[:2], 0.0005) if i >= 3 else span for i, span in enumerate(spans)
+        ]
+
+        with caplog.at_level("WARNING"):
+            stage.run(ctx)
+
+        assert "unsure of" in caplog.text and "first: line 2" in caplog.text
+
     def test_a_line_with_nothing_to_time_is_recorded_and_warned_about(
         self, tmp_path, pass_through_onset_snap, caplog
     ):

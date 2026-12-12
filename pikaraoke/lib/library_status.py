@@ -6,11 +6,12 @@ writes, so it is safe to call on a library the app is playing from.
 
 from __future__ import annotations
 
+import logging
 from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 
-from pikaraoke.lib import lrclib
+from pikaraoke.lib import chinese_timing, lrclib
 from pikaraoke.lib.alignment_capture import SCHEMA_VERSION
 from pikaraoke.lib.chinese_text import is_chinese_text
 from pikaraoke.lib.joint_match import _tokenise_lines
@@ -28,6 +29,8 @@ from pikaraoke.lib.library_regen import (
     sheet_kind,
 )
 from pikaraoke.lib.metadata_parser import extract_youtube_id
+
+logger = logging.getLogger(__name__)
 
 # Ken, 2026-10-20: a song with 15% or more of its lines guessed "looks poor".
 POOR_GUESSED_SHARE = 0.15
@@ -68,7 +71,9 @@ class SongStatus:
     chinese_lyrics: bool = False  # the bundle's lyric lines are Chinese text (lyrics.lines)
     long_sweeps: int = 0  # characters swept for over 5 s inside a line (ctc.long_sweeps)
     unshown_lines: int = 0  # lyric lines with nothing the CTC model can time (ctc.unshown_lines)
-    unsure_lines: int = 0  # Chinese lines holding a long sweep: timed, but may not match the song
+    unsure_lines: int = (
+        0  # Chinese lines with a long sweep or a low mean score: timed, but may not match the song
+    )
 
     @property
     def guessed(self) -> int | None:
@@ -159,9 +164,33 @@ def song_status(song: Path) -> SongStatus:
         chinese_lyrics=is_chinese_text("\n".join(lyrics.get("lines") or ())),
         long_sweeps=len(ctc.get("long_sweeps") or ()),
         unshown_lines=len(ctc.get("unshown_lines") or ()),
-        unsure_lines=len({sweep["line"] for sweep in ctc.get("long_sweeps") or ()}),
+        unsure_lines=len(_unsure_lines(ctc, lyrics.get("lines"))),
         **cue_fields,
     )
+
+
+def _unsure_lines(ctc: dict, lyric_lines: list[str] | None) -> set[int]:
+    """The Chinese lines the model timed but probably not where they are sung: those holding a
+    long sweep, and those whose units' mean score is under the cutoff (ruling 34).
+
+    The cutoff is applied here, from the bundle's scores, so changing it needs no reprocessing.
+    A bundle with no scores, or whose unit count differs from its lyric lines', counts sweeps only.
+    """
+    unsure = {sweep["line"] for sweep in ctc.get("long_sweeps") or ()}
+    units = ctc.get("units")
+    if not units or not lyric_lines:
+        return unsure
+    sheet = chinese_timing.parse_lines(lyric_lines)
+    scores = [None if unit is None else unit[2] for unit in units]
+    try:
+        return unsure | set(chinese_timing.low_confidence_lines(sheet, scores))
+    except ValueError:
+        logger.warning(
+            "ctc.units has %d entries but the lyric lines hold %d units; scores ignored",
+            len(units),
+            len(sheet.texts()),
+        )
+        return unsure
 
 
 # Printed by the CLI tools beside each song with a picked language that they skip: they have

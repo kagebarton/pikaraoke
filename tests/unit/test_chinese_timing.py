@@ -5,9 +5,11 @@ import pytest
 from pikaraoke.lib.chinese_timing import (
     FALLBACK_S,
     LAST_SWEEP_MIN_S,
+    LOW_CONFIDENCE_MEAN,
     fill_untimed,
     line_objects,
     long_sweeps,
+    low_confidence_lines,
     parse_lines,
     split_units,
 )
@@ -163,3 +165,27 @@ class TestLongSweeps:
 
     def test_a_line_with_no_words_is_skipped(self):
         assert long_sweeps([{"words": []}]) == []
+
+
+class TestLowConfidenceLines:
+    SHEET = parse_lines(["你好嗎", "再見", "..."])
+
+    def test_a_line_whose_mean_is_under_the_cutoff_is_listed(self):
+        scores = [0.0, 0.003, 0.0, 0.5, 0.5]
+        assert low_confidence_lines(self.SHEET, scores) == [0]
+
+    def test_the_cutoff_itself_is_not_low(self):
+        scores = [LOW_CONFIDENCE_MEAN] * 3 + [0.5, 0.5]
+        assert low_confidence_lines(self.SHEET, scores) == []
+
+    def test_only_timed_units_are_averaged(self):
+        # 0.9 and None: mean 0.9. None and None: no timed unit, not counted.
+        scores = [0.9, None, 0.9, None, None]
+        assert low_confidence_lines(self.SHEET, scores) == []
+
+    def test_a_line_with_no_unit_is_never_listed(self):
+        assert 2 not in low_confidence_lines(self.SHEET, [0.0] * 5)
+
+    def test_a_score_count_that_differs_from_the_units_is_refused(self):
+        with pytest.raises(ValueError):
+            low_confidence_lines(self.SHEET, [0.0])

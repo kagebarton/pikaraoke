@@ -525,6 +525,16 @@ class LyricAlignStage(BaseStage):
                 f"missing line (first: line {sweeps[0].line + 1}, {sweeps[0].gap:.1f} s)"
             )
 
+        low = chinese_timing.low_confidence_lines(
+            sheet, [None if span is None else round(span[2], 3) for span in spans]
+        )
+        if low:
+            logger.warning(
+                f"[{self.name}] {len(low)} line(s) the model is unsure of (mean unit score "
+                f"under {chinese_timing.LOW_CONFIDENCE_MEAN}); check the lyrics against the "
+                f"song (first: line {low[0] + 1})"
+            )
+
         ctx.artifacts["lyric_method"] = f"{ctx.artifacts.get('lyrics_origin', 'none')}+ctc"
         write_srt = self._should_write_srt(ctx.song_path)
         self._write_outputs(ctx, line_objects, write_srt)
