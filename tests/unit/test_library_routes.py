@@ -460,6 +460,26 @@ class TestSongInfoPage:
 
         assert "held for over 5 seconds" not in html
 
+    def test_a_chinese_song_calls_its_swept_lines_unsure(self, env):
+        bundle = custom_bundle()
+        bundle["pipeline_decisions"] = {"method_used": "ctc"}
+        bundle["output_summary"] = {"line_count": 26, "lines_with_words": 26}
+        bundle["ctc"] = {"long_sweeps": [{"line": n, "unit": 0, "gap": 7.0} for n in (17, 18, 19)]}
+        html = text(env.page(env.add_song("A---aaaaaaaaaaa.mp4", bundle)))
+
+        assert "88%" in html
+        assert "3 unsure" in html
+        assert "The other 3 may not match the singing. Check the lyrics." in html
+        assert "guessed" not in html
+        assert "placed between their neighbours" not in html
+
+    def test_a_joint_song_keeps_the_word_guessed(self, env):
+        bundle = poor_genius_bundle()
+        html = text(env.page(env.add_song("A---aaaaaaaaaaa.mp4", bundle)))
+
+        assert "guessed" in html
+        assert "unsure" not in html
+
     def test_a_chinese_song_flags_lines_it_could_not_show(self, env):
         bundle = custom_bundle()
         bundle["pipeline_decisions"] = {"method_used": "ctc"}

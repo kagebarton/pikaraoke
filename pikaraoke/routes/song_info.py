@@ -106,6 +106,7 @@ class Alignment:
     fit_warn: bool
     route: str | None
     cue: bool  # a cue-align song: its guessed lines are spaced from their captions
+    chinese: bool  # a Chinese-timed song: its guessed lines are ones the model was unsure of
     words_note: str | None  # words shown without measured timing, or missing from the screen
     words_warn: bool
 
@@ -237,7 +238,9 @@ def _timed_tile(status: SongStatus) -> Tile:
     if not status.line_count or status.lines_timed is None:
         return Tile(_("Timed"), "—", "")
     percent = round(100 * (status.line_count - status.guessed) / status.line_count)
-    sub = _("%(n)d guessed") % {"n": status.guessed}
+    sub = (_("%(n)d unsure") if status.method == "ctc" else _("%(n)d guessed")) % {
+        "n": status.guessed
+    }
     words = (status.words_missing or 0) + (status.words_guessed or 0)
     if words:
         sub += " · " + ngettext("%(num)d word", "%(num)d words", words)
@@ -327,8 +330,11 @@ def _alignment(status: SongStatus) -> Alignment | None:
             (_("Re-aligned"), cue["realigned"], _TRANSCRIPTION_COLOR),
         ]
     else:
-        counted = [(_("Timed"), status.lines_timed, _ALIGNER_COLOR)]
-    guessed_label = _("Spaced from caption") if status.cue_lines else _("Guessed")
+        counted = [(_("Timed"), total - status.guessed, _ALIGNER_COLOR)]
+    if status.cue_lines:
+        guessed_label = _("Spaced from caption")
+    else:
+        guessed_label = _("Unsure") if status.method == "ctc" else _("Guessed")
     counted.append((guessed_label, status.guessed, _GUESSED_COLOR))
     segments = [segment(*row) for row in counted if row[1] > 0]
 
@@ -348,6 +354,7 @@ def _alignment(status: SongStatus) -> Alignment | None:
         fit_warn=fit_warn,
         route=_route_text(status),
         cue=status.cue_lines is not None,
+        chinese=status.method == "ctc",
         words_note=words_note,
         words_warn=words_warn,
     )
