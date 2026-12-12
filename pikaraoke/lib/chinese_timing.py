@@ -18,6 +18,10 @@ _UNIT_RE = re.compile(f"[{HAN_CHARS}]|[A-Za-z]+(?:'[A-Za-z]+)*")
 FALLBACK_S = 0.25  # width given to an untimed unit at the edge of a song
 LAST_SWEEP_MIN_S = 0.2  # a CTC model times a character as a spike, too short to see a sweep
 LONG_SWEEP_S = 5.0  # a character swept for longer than this inside a line gets a warning
+# A line whose timed units' mean score is under this counts as unsure (ruling 34): its
+# characters are not sung where the text puts them. One value for Mandarin and Cantonese;
+# the scores are the bundle's 3-place ``ctc.units`` values.
+LOW_CONFIDENCE_MEAN = 0.002
 
 SOURCE = "ctc"
 
@@ -168,4 +172,21 @@ def long_sweeps(lines: list[dict], threshold_s: float = LONG_SWEEP_S) -> list[Lo
         for i, word in enumerate(words[:-1]):
             if (gap := word["end"] - word["start"]) > threshold_s:
                 found.append(LongSweep(n, i, gap))
+    return found
+
+
+def low_confidence_lines(sheet: Sheet, scores: list[float | None]) -> list[int]:
+    """The 0-based lines whose timed units' mean score is under ``LOW_CONFIDENCE_MEAN``.
+
+    ``scores`` is one entry per unit in song order, None for a unit the model gave no span. A
+    line with no timed unit is not counted: it is already not timed.
+    """
+    if len(scores) != sum(len(line) for line in sheet.units):
+        raise ValueError("one score per unit")
+    found, first = [], 0
+    for n, units in enumerate(sheet.units):
+        timed = [score for score in scores[first : first + len(units)] if score is not None]
+        first += len(units)
+        if timed and sum(timed) / len(timed) < LOW_CONFIDENCE_MEAN:
+            found.append(n)
     return found

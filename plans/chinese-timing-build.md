@@ -1989,3 +1989,17 @@ window: 0.001 (6 Genius lines added, drops #1's late rap and #15's second shout)
 
 **Ken's ruling (2026-12-12, chat):** "yes" to the mean under 0.002 for both languages: ruling 34.
 
+
+### 2026-12-12 — Phase 7.4 built (Sonnet 5.5)
+
+Commit: `feat(lyrics): a Chinese line the model is unsure of counts as unsure` (hash in git log).
+Files: `chinese_timing.py` (`LOW_CONFIDENCE_MEAN = 0.002`, `low_confidence_lines`),
+`library_status.py` (`_unsure_lines`: sweep lines union low-mean lines, scores read from the
+bundle's `ctc.units` third value; a bundle with no scores, or a unit-count mismatch (logged),
+counts sweeps only), `lyric_align.py` (warning naming the first such line, scores rounded to 3
+places as the bundle stores them). Tests: `test_chinese_timing.py` (`TestLowConfidenceLines`),
+`test_library_status.py` (`TestLowConfidenceLines`: union counted once, no scores, boundary,
+mismatch, a 26-line song with 4 low lines is poor), `test_lyric_align.py` (the warning).
+Suite 6131 passed. Song Info's wording (`routes/song_info.py`) still names sweeps only, so a song
+unsure by score alone shows no explanation line; left for Phase 7.5 / Ken's call.
+Stopped here: 7.5 waits for Phase 8, 6.2 for GATE H; review due per the plan.

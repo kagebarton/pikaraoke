@@ -142,6 +142,74 @@ class TestUnsureLines:
         assert (status.unsure_lines, status.guessed, status.poor) == (0, 0, False)
 
 
+class TestLowConfidenceLines:
+    """A Chinese line whose mean unit score is under 0.002 counts as unsure (ruling 34)."""
+
+    LINES = ["你好嗎", "再見", "天涯", "之外"]
+
+    def status(self, tmp_path, units, sweeps=()):
+        video = make_video(tmp_path)
+        ctc = {"long_sweeps": list(sweeps)}
+        if units is not None:
+            ctc["units"] = units
+        write_bundle(
+            tmp_path,
+            video.stem,
+            lyrics={"origin": "genius", "lines": self.LINES},
+            ctc=ctc,
+            **summary(line_count=4, lines_timed=4),
+        )
+        return library_status.song_status(video)
+
+    @staticmethod
+    def units(*scores):
+        return [None if s is None else [0.0, 0.1, s] for s in scores]
+
+    def test_a_low_mean_line_is_unsure(self, tmp_path):
+        # Line 1 (再見) averages 0.001; the others are well above.
+        status = self.status(tmp_path, self.units(0.5, 0.5, 0.5, 0.0, 0.002, 0.4, 0.4, 0.4, 0.4))
+        assert (status.unsure_lines, status.guessed) == (1, 1)
+
+    def test_a_line_with_a_sweep_and_a_low_mean_counts_once(self, tmp_path):
+        sweeps = [{"line": 1, "unit": 0, "gap": 6.0}, {"line": 2, "unit": 0, "gap": 6.0}]
+        status = self.status(
+            tmp_path, self.units(0.5, 0.5, 0.5, 0.0, 0.0, 0.4, 0.4, 0.4, 0.4), sweeps
+        )
+        assert status.unsure_lines == 2
+
+    def test_the_cutoff_boundary(self, tmp_path):
+        rest = [0.5, 0.5, 0.5, 0.4, 0.4, 0.4, 0.4]
+        under = self.status(tmp_path, self.units(*rest[:3], 0.001, 0.002, *rest[3:]))
+        assert under.unsure_lines == 1
+        (tmp_path / "b").mkdir()
+        on = self.status(tmp_path / "b", self.units(*rest[:3], 0.002, 0.002, *rest[3:]))
+        assert on.unsure_lines == 0
+
+    def test_a_bundle_with_no_scores_counts_sweeps_only(self, tmp_path):
+        sweeps = [{"line": 0, "unit": 0, "gap": 6.0}]
+        assert self.status(tmp_path, None, sweeps).unsure_lines == 1
+
+    def test_a_unit_count_that_differs_is_logged_and_counts_sweeps_only(self, tmp_path, caplog):
+        status = self.status(tmp_path, self.units(0.0, 0.0))
+        assert status.unsure_lines == 0
+        assert "scores ignored" in caplog.text
+
+    def test_the_two_lowest_lines_of_a_26_line_song_make_it_poor(self, tmp_path):
+        # #2's shape on a 4-line sheet is too small; check the share on 26 lines instead.
+        lines = [f"字{n}" for n in range(26)]
+        video = make_video(tmp_path)
+        units = [[0.0, 0.1, 0.0 if n < 4 else 0.5] for n in range(26)]
+        write_bundle(
+            tmp_path,
+            video.stem,
+            lyrics={"origin": "genius", "lines": lines},
+            ctc={"units": units},
+            **summary(line_count=26, lines_timed=26),
+        )
+        status = library_status.song_status(video)
+        assert (status.unsure_lines, status.poor) == (4, True)
+
+
 class TestPoor:
     def test_exactly_the_threshold_is_poor(self, tmp_path):
         video = make_video(tmp_path)
