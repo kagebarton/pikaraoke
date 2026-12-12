@@ -1667,3 +1667,73 @@ nothing picked; proposed picked, interactive; proposed after Queue; pick page an
 Pick-page track one step darker (`#1f2424`) since the picker panel is already `#282f2f`. Ken
 approved the mockup ("looks good") and asked for it to be specified for the Sonnet builder:
 ruling 33, Phase 8. Phase 8 waits on nothing; best before 7.5.
+
+### 2026-12-12 — Phase 6.1 listening files, Phase 7.1-7.3 built (Sonnet 5.5)
+
+Branch `chinese_build`, not pushed. Commits: `df9701c5` (6.1), `d4da86ad` (7.1), `52c8d930` (7.2),
+`77468337` (7.3). Full suite 6119 passed after 7.2.
+
+**Where it ran.** The D: library was not mounted (no RDP, no `/home/ken/shared-drives`). The
+Phase 5 `after/` folder, `vocal/` stems, `zh_probe/sheets` and the models are all in this box's
+library, `/home/ken/pikaraoke-songs`, so 6.1 ran there. The files are under
+`/home/ken/pikaraoke-songs/zh_build/phase6/`; `LISTEN.txt` uses `D:\shared\pikaraoke-songs\...`
+paths (`--windows-root`), so they work once the folder is copied to D:. Not copied.
+
+**Deviation on check B (Ken's call).** Byte-identical `.ass` fails on all fifteen songs: the
+bundle rounds unit times to 3 places and the writer truncates the event window to centiseconds,
+so a window start or end differs by 0.01 s on 1-10 events per song (table below); every `\k`/`\kf` tag is identical. The script's B passes on exact equality or when only
+those window timestamps differ, by at most 1 cs, and prints both. `original.ass` is the rebuild
+(saved line endings, CRLF), so it can differ from what Ken heard by that 0.01 s window edge.
+Checks A and C pass on all fifteen. #2 is left out as specified.
+
+`summary.txt` (rows trimmed to the columns that matter; the file has the checks per song):
+
+| # | lines | fired | extended | to bound | low ref | ext s min / median / max | B windows ±1 cs |
+|---|---|---|---|---|---|---|---|
+| 1 | 42 | 26 | 17 | 6 | 0 | 0.16 / 0.91 / 1.90 | 4 |
+| 3 | 60 | 26 | 20 | 18 | 0 | 0.16 / 0.20 / 1.08 | 4 |
+| 4 | 28 | 27 | 25 | 7 | 0 | 0.34 / 1.14 / 4.78 | 3 |
+| 5 | 26 | 26 | 23 | 0 | 0 | 0.15 / 1.05 / 2.44 | 7 |
+| 6 | 25 | 24 | 23 | 0 | 0 | 0.17 / 0.48 / 1.28 | 1 |
+| 7 | 22 | 22 | 20 | 3 | 0 | 0.17 / 0.32 / 3.15 | 4 |
+| 8 | 41 | 38 | 32 | 19 | 0 | 0.17 / 0.43 / 2.36 | 6 |
+| 9 | 22 | 22 | 22 | 10 | 0 | 0.18 / 0.64 / 2.83 | 3 |
+| 10 | 41 | 37 | 36 | 19 | 0 | 0.15 / 0.37 / 2.36 | 8 |
+| 11 | 35 | 31 | 31 | 11 | 0 | 0.30 / 0.94 / 3.44 | 8 |
+| 12 | 56 | 42 | 42 | 6 | 0 | 0.18 / 0.63 / 3.98 | 9 |
+| 13 | 41 | 37 | 37 | 13 | 0 | 0.16 / 0.54 / 3.18 | 10 |
+| 14 | 35 | 29 | 29 | 18 | 0 | 0.22 / 0.78 / 2.90 | 7 |
+| 15 | 22 | 17 | 17 | 1 | 3 | 0.31 / 0.72 / 1.85 | 3 |
+| 16 | 25 | 22 | 22 | 3 | 0 | 0.18 / 0.58 / 1.72 | 4 |
+
+Fired, extended and to-bound match the sizing entry for every song; the medians differ from
+the sizing by up to 0.08 s (#7: 0.32 here, 0.40 there), the rest by 0.01 s or less.
+Onset moves (check A): #1 1, #12 6, #13 1, the rest 0, each equal to the bundle's.
+
+**Part A** (script's rule): #4 and #8 (Mandarin), #12 and #13 (Cantonese). **Part B**: 20 rows
+from the eleven others (8 largest not to the bound, 8 largest to the bound, 4 at the median; at
+most 3 per song): #1 3, #3 2, #5 1, #7 2, #9 3, #10 1, #11 3, #14 3, #15 1, #16 1, #6 0.
+Waiting for Ken's listen (GATE H).
+
+**Phase 7.1-7.3.** 7.1: a Chinese line with a long sweep counts in `SongStatus.guessed`
+(`unsure_lines`, distinct lines in `ctc.long_sweeps`); #2's shape (sweeps in lines 17-20 of 26)
+tests as 4 unsure and poor, three lines not poor, no `ctc` section unchanged. The Alignment tab's
+"Timed" segment is now `line_count - guessed` so the bar still sums to the line count. 7.2:
+`unit_spans` returns `(start, end, score)`; `ctc.units` entries hold three values (an old
+two-value entry reads as no score); `probe_equal.py` slices to two values. 7.3 smoke on this
+box's CPU (fp32, not data), `--song-id 8NJVNkzhJM4` (#9), `runs.txt`:
+
+```
+#9  8NJVNkzhJM4  yue genius units  290  untimed   3  lines  22  sweep lines  0  unit score mean 0.7223  median 0.8885  p10 0.0803
+#9  8NJVNkzhJM4  yue probe  units  290  untimed   3  lines  22  sweep lines  0  unit score mean 0.7223  median 0.8885  p10 0.0803
+GPU: none (CPU)  torch 2.11.0+cu126  transformers 5.27.0  dtype float32  branch chinese_build
+```
+
+(The two texts are the same for #9, so the rows match.) Windows block for Ken, app closed:
+
+```
+git fetch vm; git checkout -B chinese_build vm/chinese_build
+uv run python scripts/zh_build/confidence.py --library D:\shared\pikaraoke-songs --out D:\shared\pikaraoke-songs\zh_build\phase7
+```
+
+Next: Ken's GATE H calls (Phase 6.2 follows) and the Windows confidence run (then GATE C, 7.4).
