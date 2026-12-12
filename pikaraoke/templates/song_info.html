@@ -245,6 +245,8 @@
       {% if alignment.guessed %}
       {% if alignment.cue %}
       <span class="si-muted">{% trans guessed=alignment.guessed %}The other {{ guessed }} are spaced evenly across their captions.{% endtrans %}</span>
+      {% elif alignment.chinese %}
+      <span class="si-muted">{% trans guessed=alignment.guessed %}The other {{ guessed }} may not match the singing. Check the lyrics.{% endtrans %}</span>
       {% else %}
       <span class="si-muted">{% trans guessed=alignment.guessed %}The other {{ guessed }} are placed between their neighbours.{% endtrans %}</span>
       {% endif %}

@@ -68,15 +68,17 @@ class SongStatus:
     chinese_lyrics: bool = False  # the bundle's lyric lines are Chinese text (lyrics.lines)
     long_sweeps: int = 0  # characters swept for over 5 s inside a line (ctc.long_sweeps)
     unshown_lines: int = 0  # lyric lines with nothing the CTC model can time (ctc.unshown_lines)
+    unsure_lines: int = 0  # Chinese lines holding a long sweep: timed, but may not match the song
 
     @property
     def guessed(self) -> int | None:
         """Lines with no measured word timing: placed between their neighbours, or for a
-        cue-align song also spaced evenly across their caption."""
+        cue-align song also spaced evenly across their caption. A Chinese line the model timed
+        but held for a long sweep counts too: the text probably does not fit the singing."""
         if self.line_count is None or self.lines_timed is None:
             return None
         paced = self.cue_lines["paced"] if self.cue_lines else 0
-        return self.line_count - self.lines_timed + paced
+        return self.line_count - self.lines_timed + paced + self.unsure_lines
 
     @property
     def poor(self) -> bool:
@@ -157,6 +159,7 @@ def song_status(song: Path) -> SongStatus:
         chinese_lyrics=is_chinese_text("\n".join(lyrics.get("lines") or ())),
         long_sweeps=len(ctc.get("long_sweeps") or ()),
         unshown_lines=len(ctc.get("unshown_lines") or ()),
+        unsure_lines=len({sweep["line"] for sweep in ctc.get("long_sweeps") or ()}),
         **cue_fields,
     )
 

@@ -109,6 +109,39 @@ class TestLongSweeps:
         assert library_status.song_status(video).long_sweeps == 0
 
 
+class TestUnsureLines:
+    """A Chinese line with a long sweep is timed, but counts as not timed (ruling 29)."""
+
+    def status(self, tmp_path, sweeps, line_count=26):
+        video = make_video(tmp_path)
+        ctc = None if sweeps is None else {"long_sweeps": sweeps}
+        write_bundle(
+            tmp_path,
+            video.stem,
+            ctc=ctc,
+            **summary(line_count=line_count, lines_timed=line_count),
+        )
+        return library_status.song_status(video)
+
+    @staticmethod
+    def sweeps(*lines):
+        return [{"line": line, "unit": 0, "gap": 6.0} for line in lines]
+
+    def test_a_song_with_sweeps_in_four_of_its_lines_is_poor(self, tmp_path):
+        # Two sweeps in line 20 count it once: #2 on its Genius text.
+        status = self.status(tmp_path, self.sweeps(17, 18, 19, 20, 20))
+        assert (status.long_sweeps, status.unsure_lines, status.guessed) == (5, 4, 4)
+        assert status.poor
+
+    def test_three_lines_of_twenty_six_are_not_poor(self, tmp_path):
+        status = self.status(tmp_path, self.sweeps(3, 9, 12))
+        assert (status.guessed, status.poor) == (3, False)
+
+    def test_a_bundle_with_no_ctc_section_is_unchanged(self, tmp_path):
+        status = self.status(tmp_path, None)
+        assert (status.unsure_lines, status.guessed, status.poor) == (0, 0, False)
+
+
 class TestPoor:
     def test_exactly_the_threshold_is_poor(self, tmp_path):
         video = make_video(tmp_path)
