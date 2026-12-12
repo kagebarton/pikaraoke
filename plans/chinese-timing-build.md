@@ -2083,3 +2083,77 @@ standalone mockup canvas `f426f30c-0cde-4c23-9c33-6d19b9768476` stays for now (d
 declined). The note stays blue until landing.
 
 Stopped here: 7.5 next; 6.2 waits for GATE H.
+
+### 2026-12-12 — GATE H calls and read (Opus 5.5)
+
+Ken's calls are the `note:` lines in `/home/ken/pikaraoke-songs/zh_build/phase6/LISTEN.txt`,
+listened on the Linux box with `zh_build/play_stacked.py` (original and snapped stacked in one
+file), not on Windows mpv as 6.1 specified. Read against GATE H from that file and the per-song
+`extends.json`; no new runs.
+
+**Part A** (snap on, against Phase 5):
+
+| row | song | lang | extended | Ken |
+|---|---|---|---|---|
+| A1 | #4 ocDo3ySyHSI | Mandarin | 25 | better |
+| A2 | #8 RIq7Tz9nYD8 | Mandarin | 32 | better |
+| A3 | #12 UmTB6E5mU5w | Cantonese | 42 | better |
+| A4 | #13 CvKvXNiXQZc | Cantonese | 37 | better |
+
+**Part B** (snapped against original):
+
+| row | song | line | last char | old end s | new end s | extend s | to bound | Ken |
+|---|---|---|---|---|---|---|---|---|
+| B1 | #11 | 34 | 我) | 259.84 | 263.27 | 3.44 | False | better |
+| B2 | #7 | 21 | 流 | 181.72 | 184.88 | 3.15 | False | better |
+| B3 | #7 | 11 | 友 | 94.58 | 97.62 | 3.04 | False | better |
+| B4 | #11 | 13 | 我 | 91.40 | 94.35 | 2.95 | False | better |
+| B5 | #9 | 19 | 見 | 164.20 | 167.03 | 2.83 | False | better |
+| B6 | #14 | 32 | 吻 | 219.44 | 222.07 | 2.63 | False | better |
+| B7 | #5 | 25 | 心 | 193.68 | 196.12 | 2.44 | False | better |
+| B8 | #14 | 34 | 人 | 235.76 | 238.12 | 2.37 | False | better |
+| B9 | #14 | 23 | 吻 | 176.04 | 178.94 | 2.90 | True | better |
+| B10 | #1 | 25 | 開？ | 193.88 | 195.78 | 1.90 | True | better |
+| B11 | #1 | 32 | 天 | 265.90 | 267.32 | 1.42 | True | better |
+| B12 | #3 | 54 | 哼 | 166.30 | 167.38 | 1.08 | True | "same as b13" |
+| B13 | #3 | 53 | 哼 | 163.94 | 165.00 | 1.06 | True | "worse, there's a constant long shout in the background, while these short shouts are on top of it" |
+| B14 | #11 | 0 | 過 | 24.48 | 25.50 | 1.02 | True | better |
+| B15 | #9 | 12 | 願 | 123.64 | 124.62 | 0.98 | True | better |
+| B16 | #16 | 16 | 好 | 133.52 | 134.50 | 0.98 | True | better |
+| B17 | #9 | 15 | 面 | 139.48 | 140.10 | 0.62 | True | better |
+| B18 | #10 | 7 | 價 | 57.96 | 58.58 | 0.62 | True | better |
+| B19 | #15 | 9 | 強 | 117.44 | 118.08 | 0.64 | False | better |
+| B20 | #1 | 33 | 拜 | 275.08 | 275.68 | 0.60 | True | better |
+
+"better" in Part B is Ken's word for *snapped better*; B12 and B13 read as *original better*.
+
+**Outcome: H-2 (mixed).** Part A 4 of 4 better; Part B 18 of 20 snapped better, 2 original
+better, none same or both wrong.
+
+**What the two rows share** (the fields GATE H names):
+
+- *To the bound:* both are, but so are 9 of the 18 better rows (B9-B11, B14-B18, B20), extending
+  0.60-2.90 s. Not a separator.
+- *Extension size:* 1.06 and 1.08 s sit inside the better rows' range on both sides of the bound
+  (0.60-3.44 s). Not a separator.
+- *Song and language:* both #3, Mandarin. Mandarin rows from #1, #5 and #7 and Part A's #4 and #8
+  were better.
+- *Beyond those fields:* both lines end in the interjection 哼, a short shout over a held
+  background voice (Ken's note). The voice stays near the line's sung level after the shout, so the
+  snap finds no fall and runs to the bound. Across every extended line in the fifteen
+  `extends.json` files, three end in 哼 (#3 lines 53, 54, 56; line 56 extends 0.24 s, not to the
+  bound, not in Part B) and none ends in another interjection (哈 嘿 喝 呵 啊 呀 哦 喔 嗚 吼 嘛 啦 耶
+  噢 唉 searched). #3's other 17 extensions are 0.16-0.55 s, none heard.
+
+**Options for Ken:**
+
+1. **On everywhere**, as 6.2 specifies; an open-issues entry at landing for a short shout over a
+   held backing voice running to the next line.
+2. **On, skipping the end extension when a line's last character is 哼** (a keyword argument of
+   `snap_line_ends`, default off, set on the Chinese route). It rests on one song and one
+   character; widening the list beyond 哼 has no listening behind it.
+3. **Off.** Nothing heard supports it.
+
+**Opus's proposal: option 1.** 22 of 24 calls better, the two bad rows are one moment repeated in
+one song, and option 2's character list would be fitted to that moment; GATE H allows no detector
+tuning in this phase, and a character list is close to that.
