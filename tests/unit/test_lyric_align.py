@@ -23,6 +23,7 @@ from pikaraoke.lib.lrc_auto_timing import (
     SEARCH_FAILED,
     AutoCheck,
 )
+from pikaraoke.lib.onset_snap import HOP_S
 from pikaraoke.lib.srt_provenance import is_generated, mark_generated
 from pikaraoke.lib.srt_slice_fit import FITS, REFUSED, SliceFit
 from pikaraoke.lib.tv.fonts import KARAOKE_PLAYBACK_PX, W_BOLD
@@ -1917,8 +1918,9 @@ def _chinese_stage_and_ctx(tmp_path, language="zh", lines=CHINESE_LINES, spans=N
 
 @pytest.fixture
 def pass_through_onset_snap(monkeypatch):
-    snap = MagicMock(side_effect=lambda objs, _path, **kw: (objs, {"n_snapped": 0, "snaps": []}))
-    monkeypatch.setattr("pikaraoke.pipeline.stages.lyric_align.snap_line_onsets", snap)
+    stats = {"onset": {"n_snapped": 0, "snaps": []}, "end": {"n_extended": 0, "extends": []}}
+    snap = MagicMock(side_effect=lambda objs, _path, **kw: (objs, stats))
+    monkeypatch.setattr("pikaraoke.pipeline.stages.lyric_align.snap_line_edges", snap)
     return snap
 
 
@@ -1949,9 +1951,7 @@ class TestChineseRoute:
         for character in "你好嗎我很謝":
             assert character in ass
 
-    def test_the_onset_snap_runs_on_the_lines_with_the_stem(
-        self, tmp_path, pass_through_onset_snap
-    ):
+    def test_the_edge_snap_runs_on_the_lines_with_the_stem(self, tmp_path, pass_through_onset_snap):
         stage, ctx, *_ = _chinese_stage_and_ctx(tmp_path)
 
         stage.run(ctx)
@@ -1959,6 +1959,38 @@ class TestChineseRoute:
         [call] = pass_through_onset_snap.call_args_list
         assert [o["source"] for o in call.args[0]] == ["ctc", "ctc"]
         assert call.args[1] == ctx.artifacts["vocal_wav"]
+
+    def test_the_bundle_records_both_snaps(self, tmp_path, pass_through_onset_snap):
+        stage, ctx, *_ = _chinese_stage_and_ctx(tmp_path)
+
+        stage.run(ctx)
+
+        ctc = _read_bundle(ctx)["ctc"]
+        assert ctc["onset_snap"] == {"n_snapped": 0, "snaps": []}
+        assert ctc["end_snap"] == {"n_extended": 0, "extends": []}
+
+    def test_a_held_last_character_is_lengthened_on_one_envelope_decode(
+        self, tmp_path, monkeypatch
+    ):
+        # The voice sings 1.0-4.0 s; the model clipped the last character of line 1 to 0.02 s.
+        spans = [(1.0, 1.3), (1.5, 1.8), (2.0, 2.02)] + [(6.0 + i, 6.3 + i) for i in range(6)]
+        stage, ctx, *_ = _chinese_stage_and_ctx(tmp_path, spans=spans)
+        env = np.full(int(10.0 / HOP_S), -60.0)
+        env[int(1.0 / HOP_S) : int(4.0 / HOP_S)] = -28.0
+        decode = MagicMock(return_value=env)
+        monkeypatch.setattr("pikaraoke.lib.onset_snap.rms_envelope_db", decode)
+
+        stage.run(ctx)
+
+        decode.assert_called_once()
+        ctc = _read_bundle(ctx)["ctc"]
+        assert ctc["end_snap"]["n_extended"] == 1
+        [extend] = ctc["end_snap"]["extends"]
+        assert extend["extend_s"] > 1.5
+        ass = (ctx.song_path.parent / "karaoke" / "song.ass").read_text(encoding="utf-8")
+        first = next(x for x in ass.splitlines() if x.startswith("Dialogue:"))
+        durations = [int(m) for m in re.findall(r"\\kf?(\d+)", first)]
+        assert durations[-1] > 150  # centiseconds: the held character now sweeps its full note
 
     def test_units_the_model_gave_no_timing_are_placed_between_their_neighbours(
         self, tmp_path, pass_through_onset_snap
