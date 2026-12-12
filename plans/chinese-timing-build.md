@@ -14,7 +14,8 @@ the sixteen probe songs as the build times them (ruling 25).
 timed, all sixteen called. GATE K read (2026-12-11): fifteen singable, #2 only on custom
 lyrics; fix first (rulings 28-29). Phases 6 and 7 specified (2026-12-11, rulings 30-32); next:
 Phase 6.1 and Phase 7.1-7.3, built before landing. Phase 8 (the language toggle restyle, ruling
-33) specified 2026-12-12; it runs any time before landing, ideally before 7.5.**
+33) specified 2026-12-12; it runs any time before landing, ideally before 7.5. GATE C read
+2026-12-12: Ken ruled a line mean under 0.002 (ruling 34); next: 7.4.**
 
 **Branch** `chinese_build`, off `dev` at `631fb24e`, worktree `.claude/worktrees/chinese_build`.
 **Probe record:** `plans/chinese-character-timing.md` on `chinese_karaoke` at `40abf9f8` (pushed to
@@ -110,6 +111,15 @@ Asked in chat before the spec was written; each is the option recommended.
     palette ("Blue: chosen", "Grey outline: an action", "a white label always means it can be
     tapped") found the pills broke all three rules. Mockup ratified by Ken 2026-12-12: canvas
     `f426f30c-0cde-4c23-9c33-6d19b9768476`, five boards (Results log, "Phase 8 specified").
+
+## Ken's rulings (2026-12-12, at the GATE C read)
+
+34. **The cutoff: a line's mean unit score under 0.002, one value for Mandarin and Cantonese.**
+    Read from the bundle's 3-place unit scores; a line whose mean is under 0.002 counts as unsure,
+    together with the sweep lines, each line once (7.4). Why: of the three aggregates only the
+    mean passes C-1 and C-2 (window 0.00025 < cutoff <= 0.011, pooled and Mandarin alone); 0.002
+    sits near the window's log-scale middle and adds 8 lines on the fifteen singable Genius texts,
+    most of them spots Ken heard (Results log, "GATE C read").
 
 ## Ground rules
 
@@ -1840,3 +1850,142 @@ unit-score medians are 0.004-0.17 (p10 0.0000-0.0005), the Cantonese runs' 0.15-
 Also this session: `end_snap_listen.py` without `--windows-root` now writes VLC commands on this
 box's paths (`4b32a618`); `LISTEN.txt` in `zh_build/phase6/` was regenerated that way.
 Stop for GATE C's read (Opus) and Ken's GATE H listen.
+
+### 2026-12-12 — GATE C read (Opus 5.5)
+
+Read against GATE C as written (Phase 7), from the entry above and
+`/home/ken/pikaraoke-songs/zh_build/phase7/` (`lines.tsv`, `<id>/genius.json`, `<id>/probe.json`);
+no new runs. Scratchpad scripts, not saved. Rule as applied: a line is unsure if it has no timed
+unit, holds a long sweep, or its aggregate is under the cutoff, each line once; a run is poor at
+unsure / lines >= 0.15 (`POOR_GUESSED_SHARE`, `>=`). No line in the 32 runs has zero timed units,
+so only sweep lines count before the cutoff.
+
+**Scores at the bundle's precision.** The bundle stores each unit's score to 3 places
+(`alignment_capture.py`, `ctc.units`), and 7.4 reads the status from the bundle. `lines.tsv` holds
+line stats from 4-place unit scores. Every line aggregate below is recomputed from the per-run
+JSON's unit scores rounded to 3 places; the differences are in the 4th place (#1 Genius line 29:
+0.0002 in `lines.tsv`, 0.00025 here). p10 is `np.percentile(scores, 10)`, as the script computes it.
+
+**The scores were measured on the production card.** The RTX 2060 at fp16, which is what ruling 21
+cares about, not the Windows RTX A2000 the gate names. Chinese songs processed on the Windows box
+are not measured.
+
+**C-1, first half, holds before any cutoff.** #2 on Genius 425304 has 4 sweep lines of 26 (15.4%),
+poor from 7.1 alone. Its lines 16-21 have means of 0.07-0.39, higher than most lines on the
+singable Mandarin songs, so no cutoff that passes C-2 adds a line to #2. The cutoff's whole job
+under C-1 is #1's Genius lines 28 and 29.
+
+**Each aggregate's window** (C-1 floor: the cutoff must be above both #1 lines; C-2 ceiling: the
+highest cutoff at which no run other than #2 Genius is poor, the run that sets it, its line count
+and the unsure count that makes it poor):
+
+| aggregate | #1 G L28 | #1 G L29 | C-2 ceiling, pooled | set by | ceiling, Mandarin | ceiling, Cantonese |
+|---|---|---|---|---|---|---|
+| mean | 0.00000 | 0.00025 | 0.01100 | #3 Genius and probe (60 lines, poor at 9) | 0.01100 (same runs) | 0.12243 (#15 probe, 27 lines, poor at 5, 1 sweep) |
+| min | 0.00000 | 0.00000 | 0.00000 | #1 Genius (42 lines, poor at 7) | 0.00000 | 0.00000 (#11 Genius) |
+| p10 | 0.00000 | 0.00000 | 0.00000 | #1 Genius | 0.00000 | 0.00000 |
+
+Min and p10 cannot pass: #1's two lines sit at 0, and so does most of every singable Mandarin
+song (min 0 on 480 of the 575 Mandarin line-runs, p10 0 on 409 under nearest rank). Mean passes
+anywhere in 0.00025 < cutoff <= 0.011, pooled and on Mandarin alone (every line that binds is
+Mandarin). Cantonese alone has no case to catch: none of the eight Cantonese songs failed on
+either text, so C-1 gives no floor there, and C-2 allows up to 0.122.
+
+**Every line that isn't a sweep line with mean under 0.02**, excluding #2 Genius (3-place means;
+start-end s):
+
+```
+0.00000 #1 genius L4  57.94-62.36  Re-sol-sol-si-do-si-la
+0.00000 #1 genius L5  62.80-64.56  Sol-la-si-si-si-si, la-si-la-sol
+0.00000 #1 genius L28 209.68-211.06 還要多久 我才能在你身邊？
+0.00000 #1 probe  L4  57.94-62.36  Re-sol-sol-si-do-si-la
+0.00000 #1 probe  L5  62.80-64.56  Sol-la-si-si-si-si, la-si-la-sol
+0.00025 #1 genius L29 246.86-247.86 等到放晴的那天 也許我會比較好一點
+0.00025 #4 probe  L51 190.76-192.24 天涯之外
+0.00067 #15 genius L6 84.28-92.56  Hoo, ha, hey
+0.00075 #4 probe  L63 233.30-234.78 天涯之外
+0.00087 #4 genius L10 107.86-111.14 聞淚聲入林 尋梨花白 只得一行青苔
+0.00110 #1 genius L34 275.78-277.50 颳風這天 我試過握著你手
+0.00110 #1 probe  L32 275.78-277.50 颳風這天 我試過握著你手
+0.00120 #4 probe  L39 152.14-154.38 过去成空白
+0.00150 #4 probe  L54 198.90-200.36 生死难猜
+0.00150 #15 genius L17 201.40-205.52 Hoo, ha
+0.00233 #3 both   L21 70.76-71.98  幹什麼 幹什麼
+0.00375 #11 both  L9  67.00-68.20  (誰明白我)
+0.00386 #3 both   L47 139.68-141.96 什麼兵器最喜歡 雙截棍柔中帶剛
+0.00387 #1 both   L6  64.56-67.84  吹著前奏 望著天空
+0.00414 #3 both   L55 167.48-170.06 如果我有輕功 哼
+0.00455 #3 both   L56 170.02-173.24 為人耿直不屈 一身正氣 哼
+0.00500 #4 probe  L50 188.48-190.20 我送你离开
+0.00515 #3 both   L48 142.04-144.34 想要去河南嵩山 學少林跟武當
+0.00560 #4 probe  L35 141.94-143.40 船行影犹在
+0.00650 #4 probe  L53 196.88-198.32 琴声何来
+0.00714 #5 genius L25 / probe L24 189.70-193.68 月亮代表我的心
+0.00880 #4 probe  L33 135.86-138.08 我淋湿现在
+0.00957 #3 both   L58 176.98-178.20 我用手刀防禦 哼
+0.01083 #3 both   L23 73.74-74.94  幹什麼 幹什麼
+0.01100 #3 both   L38 117.56-119.70 快使用雙截棍 哼哼哈兮
+0.01100 #3 both   L19 68.68-69.62  幹什麼 幹什麼
+0.01157 #6 both   L14 127.48-131.00 向左 向右 向前看
+0.01180 #4 probe  L13 62.64-64.60  把结局打开
+0.01183 #5 genius L8 / probe L7 61.12-65.20 輕輕的一個吻
+0.01200 #4 probe  L1  28.06-29.46  风铃如沧海
+0.01217 #5 genius L16 / probe L15 134.80-138.80 輕輕的一個吻
+0.01253 #4 genius L12 115.80-119.28 聞淚聲入林 尋梨花白 只得一行青苔
+0.01280 #4 probe  L44 172.16-173.88 我送你离开
+0.01343 #5 genius L11 / probe L10 79.58-83.60 叫我思念到如今 / 教我思念到如今
+0.01388 #2 probe  L23 234.96-238.36 後知後覺 後知後覺
+0.01400 #3 both   L7  47.56-49.58  想要去河南嵩山 學少林跟武當
+0.01464 #4 genius L22 188.48-194.80 我送你離開 天涯之外 你是否還在
+0.01920 #4 probe  L32 133.78-135.28 诗化了悲哀
+```
+
+**Candidate mean cutoffs** (lines added by the cutoff; the run nearest poor, unsure / lines):
+
+| mean under | added, 15 singable Genius | added, 16 probe sheets | nearest poor (Genius) | nearest poor (probe) |
+|---|---|---|---|---|
+| 0.0005 | 4 (#1 L4 L5 L28 L29) | 3 | #1 4/42 | #1 2/40, #5 1/25 |
+| 0.001 | 6 (+#4 L10, #15 L6) | 4 | #1 4/42 | #4 3/68 |
+| 0.002 | 8 (+#1 L34, #15 L17) | 7 | #1 5/42 (poor at 7); #15 2/22 (poor at 4) | #1 3/40 (poor at 6); #4 5/68 (poor at 11) |
+| 0.005 | 14 (+#1 L6, #3 x4, #11 L9) | 13 | #1 6/42 | #4 5/68, #1 4/40 |
+| 0.011 | 18 | 21 | #1 6/42 | #4 9/68 (poor at 11), #3 7/60 (poor at 9) |
+
+At 0.002 the added lines are, on the Genius texts: #1 L4 L5 (solfège sung in Latin syllables,
+which the Mandarin model times letter by letter), L28 L29 (the extra lines Ken heard at 3:29 and
+4:06), L34 at 4:35.78 (where Ken heard the rap come in late, on the build and in the probe), #4 L10
+at 1:47.86 (beside the probe's bad spot at 1:43-1:47; Ken called #4 on Genius perfect), #15 L6 at
+1:24 and L17 at 3:21 (the two slow sweeps Ken heard at 1:22-1:28 and 3:18-3:25). On the probe
+sheets: #1 L4 L5 L32 (the same three spots), #4 L39 L51 L54 L63 (lines of the probe's 68-line
+sheet; the probe heard #4's bad spot at 1:43-2:03, and these lie at 2:32-3:55). Spots Ken named
+that 0.002 does not catch: #15 L13 at 2:50 (mean 0.0265, the late, slow shout the probe also had),
+#3's crawl at 2:45 (L54 0.0288, L55 0.0041), #6's one character, #15's dropped shouts (no line to
+flag), #2 (sweeps).
+
+**Margin at 0.002.** Catch side: the highest line that must be caught is #1 Genius L29 at 0.00025,
+a factor of 8 under. Spare side: the ceiling is 0.011, a factor of 5.5 over; the closest lines
+above 0.002 are #3 L21 at 0.00233 and #11 L9 at 0.00375, and no singable run is within two lines of
+poor (#1 Genius 5/42 needs 7; #15 Genius 2/22 needs 4). On a log scale 0.002 sits near the middle
+of the window (the geometric mean of its ends is 0.0017), which suits scores that spread over four
+orders of magnitude.
+
+**Read.**
+
+- Only the mean can pass. A mean under any value in 0.00025 < cutoff <= 0.011 passes C-1 and C-2,
+  pooled and on Mandarin alone.
+- The score does not catch the gross failure. #2 is poor from its sweep lines alone; its
+  misplaced lines score higher than the singable Mandarin songs. What the score catches is lines
+  whose characters are not sung where the text puts them: extra lines, Latin syllables and shouts,
+  one late entry.
+- Cantonese has nothing to calibrate a value of its own against: no Cantonese run failed. The
+  pooled value adds two Cantonese lines, #15's two shout lines that Ken heard sweep.
+- The floor rests on one song's two lines. The Mandarin model's scores run low on singable songs
+  (#3's median 0.0042), so a Mandarin song with more shouted or Latin lines than #1 could be
+  marked poor at any value in the window.
+
+**Proposal for Ken:** one value for both languages, mean under 0.002. Alternatives inside the
+window: 0.001 (6 Genius lines added, drops #1's late rap and #15's second shout), up to 0.011
+(18 Genius lines added; #3 and #4's probe sheet come within two lines of poor). Without a cutoff
+(sweeps alone), #1's extra lines go unflagged, which fails C-1's second half.
+
+**Ken's ruling (2026-12-12, chat):** "yes" to the mean under 0.002 for both languages: ruling 34.
+
