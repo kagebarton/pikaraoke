@@ -2171,3 +2171,23 @@ tuning in this phase, and a character list is close to that.
 **Ken's ruling (2026-12-12, chat):** option 1, on everywhere; "note the general scenario for
 revisit when there are more chinese songs (it will definitely affect more than just the 哼
 character)": ruling 36, open-issues entry added to Landing.
+
+### 2026-12-12 — 6.2 end snap on for Chinese lines (Sonnet 5.5)
+
+Commit `f80b11f3` `feat(lyrics): end snap on Chinese lines`, per ruling 36: on for every Chinese line,
+no restriction, no kwarg on `snap_line_ends`.
+
+- `_run_chinese` calls `snap_line_edges(line_objects, vocal_wav)` in place of `snap_line_onsets`:
+  one envelope decode, onsets then ends; no heard words, no doubted sources. The docstring's list of
+  what does not run loses the end snap.
+- Bundle `ctc`: `onset_snap` now reads the result's `onset` stats (`n_snapped`, `snaps`, `bailed`);
+  new `end_snap` holds `n_extended` and `extends`. A failed decode returns one flat
+  `{"bailed": ...}`: it lands in `onset_snap`, and `end_snap` is `{}`. `long_sweeps` is still counted
+  after the snaps.
+- Tests (`tests/unit/test_lyric_align.py`): the Chinese fixture now stubs `snap_line_edges`; the
+  bundle records both snaps; a held last character with a stubbed envelope (decoded once) is
+  extended, `ctc.end_snap` reports it, and its `\kf` in the written `.ass` is over 1.5 s.
+- Suite 6137 passed; pre-commit clean on the two files. Self-Review only.
+- Existing Chinese songs get the snap on their next retime; no bulk rerun.
+
+Stopped here: 7.5 (catalog regen) next.
