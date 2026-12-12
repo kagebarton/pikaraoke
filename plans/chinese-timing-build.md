@@ -15,7 +15,8 @@ timed, all sixteen called. GATE K read (2026-12-11): fifteen singable, #2 only o
 lyrics; fix first (rulings 28-29). Phases 6 and 7 specified (2026-12-11, rulings 30-32); next:
 Phase 6.1 and Phase 7.1-7.3, built before landing. Phase 8 (the language toggle restyle, ruling
 33) specified 2026-12-12; it runs any time before landing, ideally before 7.5. GATE C read
-2026-12-12: Ken ruled a line mean under 0.002 (ruling 34); next: 7.4.**
+2026-12-12: Ken ruled a line mean under 0.002 (ruling 34). 7.4 built and reviewed (2026-12-12,
+fixes `dae86ec6`, ruling 35); next: 7.5 after Phase 8, 6.2 after GATE H.**
 
 **Branch** `chinese_build`, off `dev` at `631fb24e`, worktree `.claude/worktrees/chinese_build`.
 **Probe record:** `plans/chinese-character-timing.md` on `chinese_karaoke` at `40abf9f8` (pushed to
@@ -120,6 +121,15 @@ Asked in chat before the spec was written; each is the option recommended.
     mean passes C-1 and C-2 (window 0.00025 < cutoff <= 0.011, pooled and Mandarin alone); 0.002
     sits near the window's log-scale middle and adds 8 lines on the fifteen singable Genius texts,
     most of them spots Ken heard (Results log, "GATE C read").
+
+## Ken's rulings (2026-12-12, at the 7.4 review)
+
+35. **A line the model timed none of the units of counts as unsure.** `fill_untimed` places
+    its units between their neighbours, so it counted as timed and, with no score, was never
+    flagged. A line with no unit at all is still not counted (it is not shown). Ruling 34's
+    "3-place unit scores" no longer holds: the bundle keeps the score to 6 places so the cutoff
+    reads as it did on GATE C's unrounded scores; bundles timed before `dae86ec6` keep 3 places
+    until reprocessed. Bundles from before scores were kept count sweep lines only.
 
 ## Ground rules
 
@@ -2003,3 +2013,27 @@ mismatch, a 26-line song with 4 low lines is poor), `test_lyric_align.py` (the w
 Suite 6131 passed. Song Info's wording (`routes/song_info.py`) still names sweeps only, so a song
 unsure by score alone shows no explanation line; left for Phase 7.5 / Ken's call.
 Stopped here: 7.5 waits for Phase 8, 6.2 for GATE H; review due per the plan.
+
+### 2026-12-12 — 7.4 review and fixes (Opus 5.5)
+
+`/code-review high 1c22c25c..9d17381e` (one commit, `9d17381e`; `scripts/zh_build/*` not in
+the range, `confidence.py` read for comparison). Production profile as written in CLAUDE.md.
+Findings, as reported (finder severity), and what happened:
+
+| # | Finding | Severity | Outcome |
+|---|---------|----------|---------|
+| 1 | `_unsure_lines` reads `unit[2]` unchecked; a two-value `ctc.units` entry (bundles before `52c8d930`) raises IndexError, taking down `library_status(folder)`, Song Info and batch planning. Reproduced: `_unsure_lines({'units': [[0.0, 0.1], [0.1, 0.2]]}, ['你好'])` | important | fixed: a bundle with any two-value entry counts sweeps only |
+| 2 | Cutoff calibrated on unrounded scores (`confidence.py:99` averages raw `span[2]`), applied to 3-place scores (`lyric_align.py` 529, 571); rounding moves a score up to 0.0005, a quarter of 0.002 | important | fixed: `SCORE_PLACES = 6`, `bundle_units` |
+| 3 | A line with units but no timed unit is never unsure; `line_objects` gives it words, so it counts in `lines_with_words` and is skipped by `low_confidence_lines`; docstring wrong | important | fixed per Ken (ruling 35) |
+| 4 | Song Info shows "N unsure" with no line for score-only unsure lines | nit | left for 7.5, as logged at 7.4 |
+| 5 | Unit-count mismatch warning repeats on every library scan | nit | fixed: debug level |
+| 6 | Fallback guard checks total unit count, not per-line counts | nit | dropped: needs a future parser change |
+| 7 | `guessed` docstring names sweeps only; Black's wrap of the `unsure_lines` field | nit | fixed |
+| 8 | Score rounded in two separate expressions (warning, bundle) | nit | fixed: `bundle_units` built once |
+| 9 | Float mean of 3-place scores can land under 0.002 at an exact tie (`[0.0, 0.001, 0.009, 0.0, 0.0]`) | nit | not fixed separately: with 6-place scores an exact tie needs contrived values |
+| 10 | Test named "two lowest lines" makes 4 low | nit | fixed: renamed |
+
+From open issues: none in the reviewed files. Verified myself before triage: #2 (GATE C used
+raw scores) and #3 (`line_objects` gives every line words). Commit `dae86ec6`; tests added: a
+line with no timed unit (`test_chinese_timing.py`, `test_library_status.py`), a pre-score
+bundle, `TestBundleUnits`, the stage bundle keeps 0.0005. Suite 6135 passed.
