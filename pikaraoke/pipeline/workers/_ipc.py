@@ -14,6 +14,7 @@ duplicated, broken CUDA context).
 """
 
 import multiprocessing as mp
+import os
 import threading
 from multiprocessing.connection import Connection
 
@@ -55,3 +56,22 @@ def drain_pipe(conn: Connection) -> None:
             conn.recv()
         except (EOFError, OSError):
             break
+
+
+def redirect_stdio_to_pty(pty_slave_path: str | None) -> None:
+    """Point this subprocess's stdout and stderr at the processing terminal's PTY.
+
+    The worker is spawned, so it cannot inherit the parent's fd and opens the device by path.
+    The dup2 is at fd level so C-level writes (CTranslate2, CUDA) are caught too. Permanent for
+    the subprocess lifetime; falls back to the parent's stdout/stderr when the PTY cannot be
+    opened (the parent already tore the terminal down).
+    """
+    if pty_slave_path is None:
+        return
+    try:
+        pty_fd = os.open(pty_slave_path, os.O_WRONLY)
+        os.dup2(pty_fd, 1)
+        os.dup2(pty_fd, 2)
+        os.close(pty_fd)
+    except OSError:
+        pass

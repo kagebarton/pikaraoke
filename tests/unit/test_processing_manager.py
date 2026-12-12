@@ -16,6 +16,7 @@ from pikaraoke.lib.library_regen import (
     RegenError,
     RegenJob,
     SongJob,
+    clear_output_folders,
     custom_sheet_file,
 )
 from pikaraoke.lib.pipeline_tracker import PipelineTracker
@@ -27,7 +28,12 @@ from pikaraoke.lib.processing_manager import (
 )
 from pikaraoke.lib.song_list import SongList
 from pikaraoke.pipeline.config import PipelineConfig
-from pikaraoke.pipeline.context import CancelToken, PipelineCancelled, StageContext
+from pikaraoke.pipeline.context import (
+    CancelToken,
+    ChinesePickNeeded,
+    PipelineCancelled,
+    StageContext,
+)
 from pikaraoke.pipeline.stages.lyric_align import LyricAlignStage
 
 # ---------------------------------------------------------------------------
@@ -497,7 +503,7 @@ class TestProcessSongSuccess:
         mgr._orchestrator = mock_orchestrator
         locked_during = []
 
-        def fake_run(_path):
+        def fake_run(_path, **_kwargs):
             locked_during.append(mgr._state_lock.locked())
             return CancelToken(event=threading.Event())
 
@@ -665,6 +671,97 @@ class TestProcessSongError:
         _run_download(mgr, "/songs/Song---abc123.mp4")
 
 
+class TestChinesePick:
+    """A Chinese song stopped for a pick is listed, not failed; its language rides the run."""
+
+    SONG = "/songs/Song---abc123.mp4"
+
+    def _manager(self, events, preferences, orchestrator, tmp_path, language=None):
+        sm = MagicMock()
+        sm.get_pipeline_state.return_value = "pending"
+        sm.get_language.return_value = language
+        return _runnable_manager(events, preferences, orchestrator, tmp_path, sm), sm
+
+    def test_a_download_stopped_for_a_pick_emits_the_event_and_not_an_error(
+        self, events, preferences, mock_orchestrator, tmp_path
+    ):
+        mock_orchestrator.join.side_effect = ChinesePickNeeded("no language")
+        mgr, sm = self._manager(events, preferences, mock_orchestrator, tmp_path)
+        picks, errors, completes = [], [], []
+        events.on("chinese_pick_needed", picks.append)
+        events.on("processing_error", errors.append)
+        events.on("processing_complete", completes.append)
+
+        _run_download(mgr, self.SONG)
+
+        assert picks == [self.SONG]
+        assert errors == [] and completes == []
+        sm.set_pipeline_state.assert_not_called()
+
+    def test_a_regen_stopped_for_a_pick_puts_its_files_back_and_leaves_the_state(
+        self, events, preferences, mock_orchestrator, tmp_path
+    ):
+        mock_orchestrator.join.side_effect = ChinesePickNeeded("no language")
+        mgr, sm = self._manager(events, preferences, mock_orchestrator, tmp_path)
+        picks, errors = [], []
+        events.on("chinese_pick_needed", picks.append)
+        events.on("processing_error", errors.append)
+        regen = _regen_job(tmp_path)
+
+        with patch.object(
+            pm, "prepare_regen_job", return_value=(None, "lyric-stage")
+        ), patch.object(pm, "put_back_lyric_files") as put_back, patch.object(
+            pm, "finish_regen_job"
+        ) as finish:
+            mgr._process_regen(regen, str(regen.song.song_path))
+
+        assert picks == [str(regen.song.song_path)]
+        assert errors == []
+        put_back.assert_called_once()
+        finish.assert_not_called()
+        sm.set_pipeline_state.assert_not_called()
+
+    def test_a_reset_regen_stopped_for_a_pick_puts_back_the_karaoke_its_wipe_deleted(
+        self, events, preferences, mock_orchestrator, tmp_path
+    ):
+        """A Repair wipes the song's outputs before the run finds it needs a pick; the song
+        must still play with its old lyrics while it waits."""
+        mock_orchestrator.join.side_effect = ChinesePickNeeded("no language")
+        mgr, _ = self._manager(events, preferences, mock_orchestrator, tmp_path)
+        regen = _regen_job(tmp_path)
+        regen.reset = True
+        song = regen.song.song_path
+        song.touch()
+        karaoke = tmp_path / "karaoke" / f"{song.stem}.ass"
+        karaoke.parent.mkdir()
+        karaoke.write_text("old karaoke", encoding="utf-8")
+
+        def wipe_then_prepare(job, *args):
+            clear_output_folders(job.song.song_path.parent, stems=[job.song.song_path.stem])
+            return None, "lyric-stage"
+
+        with patch.object(pm, "prepare_regen_job", side_effect=wipe_then_prepare):
+            mgr._process_regen(regen, str(song))
+
+        assert karaoke.read_text(encoding="utf-8") == "old karaoke"
+
+    def test_the_songs_language_is_passed_to_a_download(
+        self, events, preferences, mock_orchestrator, tmp_path
+    ):
+        mgr, _ = self._manager(events, preferences, mock_orchestrator, tmp_path, language="yue")
+        mock_orchestrator.join.return_value = MagicMock(artifacts={})
+        _run_download(mgr, self.SONG)
+        assert mock_orchestrator.run_one_async.call_args.kwargs["language"] == "yue"
+
+    def test_no_song_manager_means_no_language(
+        self, events, preferences, mock_orchestrator, tmp_path
+    ):
+        mgr = _runnable_manager(events, preferences, mock_orchestrator, tmp_path)
+        mock_orchestrator.join.return_value = MagicMock(artifacts={})
+        _run_download(mgr, self.SONG)
+        assert mock_orchestrator.run_one_async.call_args.kwargs["language"] is None
+
+
 # ---------------------------------------------------------------------------
 # Regen lane
 # ---------------------------------------------------------------------------
@@ -694,6 +791,7 @@ def _runnable_manager(
     mgr._config = PipelineConfig(intermediate_dir=str(tmp_path))
     mgr._stem_worker = MagicMock()
     mgr._whisper_worker = MagicMock()
+    mgr._gpu_room = MagicMock()
     mgr._pty_slave_fd = None
     mgr._genius = MagicMock()
     return mgr
@@ -732,6 +830,42 @@ def _drive_loop(mgr, finished: threading.Event, during=None):
         mgr._stop_event.set()
         mgr._pending_queue.put(None)
         thread.join(timeout=5)
+
+
+class TestGpuRoomWiring:
+    def test_the_card_is_recovered_after_every_job_even_a_failed_one(
+        self, events, preferences, mock_orchestrator, tmp_path
+    ):
+        mock_orchestrator.join.side_effect = RuntimeError("boom")
+        song = tmp_path / "Song---abc123def45.mp4"
+        song.write_bytes(b"")
+        mgr = _runnable_manager(events, preferences, mock_orchestrator, tmp_path)
+
+        _run_download(mgr, str(song))
+
+        mgr._gpu_room.recover.assert_called_once_with()
+
+    def test_a_room_that_cannot_restart_whisper_does_not_end_the_loop(
+        self, events, preferences, mock_orchestrator, tmp_path, caplog
+    ):
+        mock_orchestrator.join.return_value = MagicMock(artifacts={})
+        song = tmp_path / "Song---abc123def45.mp4"
+        song.write_bytes(b"")
+        mgr = _runnable_manager(events, preferences, mock_orchestrator, tmp_path)
+        mgr._gpu_room.recover.side_effect = RuntimeError("no memory")
+
+        _run_download(mgr, str(song))
+
+        assert "Failed to restart whisper worker: no memory" in caplog.text
+
+    def test_the_idle_loop_gives_the_card_back_to_whisper(
+        self, events, preferences, mock_orchestrator, tmp_path
+    ):
+        mgr = _runnable_manager(events, preferences, mock_orchestrator, tmp_path)
+        released = threading.Event()
+        mgr._gpu_room.release_if_idle.side_effect = released.set
+
+        _drive_loop(mgr, released)
 
 
 class TestIsBlocked:

@@ -14,13 +14,15 @@ import os
 import subprocess
 import threading
 import time
+from collections.abc import Callable
 from dataclasses import asdict, dataclass, field, replace
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
 import srt
 
-from pikaraoke.lib import lrc_auto_pick, lrclib
+from pikaraoke.lib import chinese_models, lrc_auto_pick, lrclib
+from pikaraoke.lib.chinese_text import LANGUAGES, title_triggers
 from pikaraoke.lib.download_manager import DownloadManager
 from pikaraoke.lib.events import EventSystem
 from pikaraoke.lib.genius import (
@@ -58,8 +60,10 @@ from pikaraoke.lib.library_regen import (
     find_local_srt,
     gate_on_disk_caption,
     genius_start,
+    is_custom_plan,
     is_edited,
     is_edited_kind,
+    is_genius_reuse,
     media_duration,
     read_bundle,
     repair_source,
@@ -158,8 +162,10 @@ MOVIE_SUBTITLES_MAX_CHARS = 300_000
 CAPTION_RETRY_PAUSE_S = 30
 
 # Why a downloaded song waits for the admin to pick its lyrics, and where it came from (D6).
-NEEDS_PICK_REASONS = ("no_caption", "sparse_caption")
-NEEDS_PICK_SOURCES = ("playlist", "download")
+# ``chinese``: a Chinese song with no language or no Genius lyrics picked; ``library``: a song
+# processed before the language pick existed.
+NEEDS_PICK_REASONS = ("no_caption", "sparse_caption", "chinese")
+NEEDS_PICK_SOURCES = ("playlist", "download", "library")
 
 # What the playlist box says of a link it can't use (D13).
 PLAYLIST_NOT_A_LINK = "Paste a YouTube playlist link."
@@ -429,16 +435,22 @@ class LibraryTools:
         self._state_path = state_path
         self._state_lock = threading.Lock()
         self._checker: threading.Thread | None = None
-        # Video ids queued from a playlist, until their download lands.
+        # Video ids queued from a playlist, until their download lands, and the language the
+        # admin picked for each Chinese one.
         self._playlist_ids: set[str] = set()
+        self._playlist_languages: dict[str, str] = {}
+        self._chinese_checked = threading.Event()
         self._loudness_sweep = LoudnessSweep(lambda: song_manager.songs, processing_manager.hold)
         state = self._read_state()
         self._run = self._load_run(state)
         self._needs_pick = self._load_needs_pick(state)
         self._start_checks()  # a run left mid-check picks up where it stopped
         events.on("processing_complete", self._on_processing_complete)
+        events.on("chinese_pick_needed", self._on_chinese_pick_needed)
         events.on("song_deleted", self._forget_needs_pick)
         events.on("processing_skipped", self._forget_needs_pick)
+        events.on("download_error", self._on_download_failed)
+        events.on("download_cancelled", self._on_download_failed)
 
     @staticmethod
     def is_video(song_path: str) -> bool:
@@ -461,14 +473,18 @@ class LibraryTools:
         from it passes the routes' library check. A video on disk the library
         has not picked up yet is left out.
         """
-        in_list = SONG_LISTS[name]
+        rows = self._library_songs(SONG_LISTS[name])
+        return sorted(rows, key=lambda row: self._song_manager.filename_from_path(row[0]).lower())
+
+    def _library_songs(self, in_list: Callable[[SongStatus], bool]) -> list[tuple[str, SongStatus]]:
+        """The library's songs whose status ``in_list`` accepts, each with its path as the
+        library spells it; a video on disk the library has not picked up yet is left out."""
         spelling = {Path(path): path for path in self._song_manager.songs}
-        rows = [
+        return [
             (spelling[status.path], status)
             for status in library_statuses(self._folder)
             if in_list(status) and status.path in spelling
         ]
-        return sorted(rows, key=lambda row: self._song_manager.filename_from_path(row[0]).lower())
 
     def is_busy(self, song_path: str) -> bool:
         """Whether a download or a regen of this song is running or waiting."""
@@ -490,6 +506,25 @@ class LibraryTools:
         with self._state_lock:
             entry = self._needs_pick.get(song_path)
             return entry is not None and not self._is_picked(entry)
+
+    def pick_blocks_rename(self, song_path: str) -> bool:
+        """Whether a song waits for a pick that a rename would strand: a download's.
+
+        A processed song listed for its language (source ``library``) plays as before, so it
+        can be renamed, and its entry moves with it (:meth:`song_renamed`).
+        """
+        with self._state_lock:
+            entry = self._needs_pick.get(song_path)
+            return entry is not None and entry.source != "library" and not self._is_picked(entry)
+
+    def song_renamed(self, old_path: str, new_path: str) -> None:
+        """Move a renamed song's needs-a-pick entry to its new path."""
+        with self._state_lock:
+            entry = self._needs_pick.pop(old_path, None)
+            if entry is None:
+                return
+            self._needs_pick[new_path] = replace(entry, song=new_path)
+            self._save()
 
     def attention_rows(self, tracked: set[str]) -> list[dict]:
         """Songs that need the admin and have no job row, for the Attention list.
@@ -557,6 +592,38 @@ class LibraryTools:
         if job is None:
             raise RegenError("Pick lyrics with Repair lyrics first.")
         self._queue(job, reset=False, label="Regenerate")
+
+    def set_language(self, song_path: str, language: object) -> bool:
+        """Set a song's Chinese language and retime it; True when a regen was queued.
+
+        The regen replays the song's recorded Genius pick or custom text sheet. A song with
+        neither (a caption, LRCLIB or movie-subtitle song, or an unprocessed one) can't be
+        retimed from what it has: it is listed with reason ``chinese`` for the pick page
+        instead, and False comes back. Raises :class:`RegenError`, with a message for the
+        admin, when the language is not one, or the song is busy or already has it.
+        """
+        if language not in LANGUAGES:
+            raise RegenError("Pick Mandarin or Cantonese.")
+        if not self.is_video(song_path):
+            raise RegenError("Lyrics tools work on video songs only.")
+        if self.is_busy(song_path):
+            raise RegenError(BUSY_MESSAGE)
+        previous = self._song_manager.get_language(song_path)
+        if previous == language:
+            raise RegenError("That is already this song's language.")
+        job = self._regen_job(song_path)
+        self._song_manager.set_language(song_path, language)
+        chinese_models.request_download(language)
+        if job is None or not (is_genius_reuse(job.plan) or is_custom_plan(job.plan)):
+            self._list_for_pick(song_path, "chinese", "library")
+            return False
+        try:
+            self._queue(job, reset=False, label="Regenerate")
+        except RegenError:
+            self._song_manager.set_language(song_path, previous)
+            raise
+        self._forget_needs_pick(song_path)  # the regen is its pick
+        return True
 
     def genius_song(self, genius_id: int) -> GeniusSong:
         """A Genius song's lyrics and canonical title and artist, from the last few fetched.
@@ -1086,13 +1153,28 @@ class LibraryTools:
 
         Wired after the pipeline tracker, which hears the same event first and
         gives its row the song path. A video queued from a playlist is listed
-        with that source.
+        with that source. A language the download dialog picked is stored on the
+        song's row before anything else is decided.
         """
         video_id = extract_youtube_id(song_path)
         with self._state_lock:
             source = "playlist" if video_id in self._playlist_ids else "download"
             self._playlist_ids.discard(video_id)
+            playlist_language = self._playlist_languages.pop(video_id, None)
+        self._store_picked_language(song_path, video_id, playlist_language)
         self._check_download(song_path, source)
+
+    def _store_picked_language(
+        self, song_path: str, video_id: str | None, playlist_language: str | None
+    ) -> None:
+        """Copy the language picked before the download to the song's row.
+
+        The download dialog carries it in the choice file; a playlist add holds it in memory.
+        """
+        choice = read_choice(video_id) if video_id else None
+        language = (choice.get("language") if choice else None) or playlist_language
+        if language in LANGUAGES:
+            self._song_manager.set_language(song_path, language)
 
     def _check_download(self, song_path: str, source: str) -> bool:
         """Queue a song for processing, or list it as needing a lyrics pick; True when queued.
@@ -1112,12 +1194,55 @@ class LibraryTools:
         if reason is None:
             self._processing.enqueue(song_path)
             return True
+        self._list_for_pick(song_path, reason, source)
+        self._events.emit("needs_pick", song_path)
+        return False
+
+    def _list_for_pick(self, song_path: str, reason: str, source: str) -> None:
+        """Add a song to the needs-a-pick list (a song already listed is replaced)."""
         with self._state_lock:
             self._needs_pick[song_path] = _NeedsPick(song_path, reason, source, time.time())
             self._save()
         logger.info("%s needs a lyrics pick (%s)", Path(song_path).name, reason)
+
+    def _on_chinese_pick_needed(self, song_path: str) -> None:
+        """A job stopped for a Chinese pick: list its song, keeping the source it was listed from.
+
+        A song not listed yet came from a download, or from a regen when it is already processed.
+        """
+        with self._state_lock:
+            listed = self._needs_pick.get(song_path)
+        if listed is not None:
+            source = listed.source
+        elif self._is_processed(song_path):
+            source = "library"
+        else:
+            source = "download"
+        self._list_for_pick(song_path, "chinese", source)
         self._events.emit("needs_pick", song_path)
-        return False
+
+    def start_chinese_check(self) -> None:
+        """List processed songs with Chinese lyrics and no language, once per app start.
+
+        Each is listed with reason ``chinese`` and source ``library``; nothing is queued,
+        and no ``needs_pick`` event goes out (the song plays as before until it is picked).
+        """
+        if self._chinese_checked.is_set():
+            return
+        self._chinese_checked.set()
+        threading.Thread(target=self._list_chinese_songs, name="chinese-check", daemon=True).start()
+
+    def _list_chinese_songs(self) -> None:
+        listed = 0
+        for song, _status in self._library_songs(lambda status: status.chinese_lyrics):
+            if self._song_manager.get_language(song) is not None:
+                continue
+            with self._state_lock:
+                if song in self._needs_pick:
+                    continue
+            self._list_for_pick(song, "chinese", "library")
+            listed += 1
+        logger.info("Chinese check: %d processed song(s) listed for a language pick", listed)
 
     def pick_lyrics(self, song_path: str, pick: object) -> None:
         """Record the admin's lyrics pick for a listed song and queue it.
@@ -1127,27 +1252,76 @@ class LibraryTools:
         picker writes, so the pipeline's lyrics stage does the rest (LRCLIB
         included). The song stays listed, as picked, while it waits or runs, and
         is dropped when it finishes; if its job ends some other way it can be
-        picked again. Raises :class:`RegenError`, with a message for the admin,
-        when nothing was queued.
+        picked again.
+
+        A Chinese song (see :meth:`_is_chinese_entry`) takes a Genius pick and a
+        ``"language"`` (``zh`` or ``yue``) and nothing else. The language is
+        stored on the song; a song already processed is repaired with the Genius
+        pick instead of queued as a download. Raises :class:`RegenError`, with a
+        message for the admin, when nothing was queued.
         """
         choice = self._choice_for(pick)
+        language = pick.get("language")
+        if language is not None and language not in LANGUAGES:
+            raise RegenError("Pick Mandarin or Cantonese.")
         with self._state_lock:
             entry = self._needs_pick.get(song_path)
             if entry is None:
                 raise RegenError("That song isn't waiting for a pick.")
             if self._is_picked(entry):
                 raise RegenError("That song is already waiting or processing.")
+            if self._is_chinese_entry(entry):
+                if language is None:
+                    raise RegenError("Pick Mandarin or Cantonese.")
+                if "genius_id" not in choice:
+                    raise RegenError("A Chinese song takes Genius lyrics.")
             entry.picking = True
+        previous = self._song_manager.get_language(song_path)
         try:
-            write_choice(extract_youtube_id(song_path), choice)
-        except OSError as e:
+            if language is not None:
+                self._song_manager.set_language(song_path, language)
+                chinese_models.request_download(language)
+            self._queue_pick(song_path, choice)
+        except (RegenError, OSError) as e:
+            if language is not None:
+                self._song_manager.set_language(song_path, previous)
+            if isinstance(e, RegenError):
+                raise
             logger.error("Could not save the lyrics pick for %s: %s", Path(song_path).name, e)
             raise RegenError("Could not save that pick.") from e
-        else:
-            self._processing.enqueue(song_path)
         finally:
             with self._state_lock:
                 entry.picking = False
+
+    def _queue_pick(self, song_path: str, choice: dict) -> None:
+        """Queue a picked song: a processed one as a repair, a fresh download by its choice file."""
+        if self._is_processed(song_path):
+            self.repair(song_path, "genius", genius_id=choice["genius_id"])
+        else:
+            write_choice(extract_youtube_id(song_path), choice)
+            self._processing.enqueue(song_path)
+
+    @staticmethod
+    def _is_processed(song_path: str) -> bool:
+        """Whether a song has karaoke made: by its files, since a scanned-in song's state
+        reads ``skipped`` whatever it has."""
+        return file_status(Path(song_path)) != NOT_PROCESSED
+
+    def _is_chinese_entry(self, entry: _NeedsPick) -> bool:
+        """Whether a listed song's pick is a Chinese one: it waits for a language, or its name
+        says so.
+
+        The name is the library's file name, which the YouTube title became.
+        """
+        return entry.reason == "chinese" or title_triggers(
+            self._song_manager.filename_from_path(entry.song), None
+        )
+
+    def pick_reason(self, song_path: str) -> str | None:
+        """Why a song waits for a lyrics pick, or None when it is not listed."""
+        with self._state_lock:
+            entry = self._needs_pick.get(song_path)
+            return entry.reason if entry is not None else None
 
     def needs_pick_view(self) -> dict:
         """The needs-a-pick list for its page, shaped like :meth:`run_view` for the pick pass.
@@ -1164,6 +1338,8 @@ class LibraryTools:
                     "title": self._song_manager.filename_from_path(entry.song),
                     "needs_pick": True,
                     "now": {"source": entry.source, "reason": entry.reason},
+                    "chinese": self._is_chinese_entry(entry),
+                    "language": self._song_manager.get_language(entry.song),
                     **genius_start(Path(entry.song)),
                     "poor": False,
                     "genius_id": None,  # no current pick to keep
@@ -1179,7 +1355,8 @@ class LibraryTools:
         """Read a YouTube playlist and compare it with the library (D13).
 
         Returns ``{"title", "videos", "groups"}``; each video has its ``id``,
-        ``title``, ``channel`` and ``duration`` (seconds; either may be missing)
+        ``title``, ``channel`` and ``duration`` (seconds; either may be missing),
+        ``chinese`` (it looks like a Chinese song, so adding it asks its language)
         and ``status``: ``new``, ``not_processed`` (downloaded earlier and never
         processed; it carries its ``song`` path as the library spells it),
         ``waiting`` (still downloading, or unprocessed but already queued for
@@ -1227,6 +1404,7 @@ class LibraryTools:
                     "duration": video.duration,
                     "status": status,
                     "song": song if status == "not_processed" else None,
+                    "chinese": title_triggers(video.title, video.channel),
                 }
             )
         return {
@@ -1295,16 +1473,23 @@ class LibraryTools:
     def add_playlist(self, videos: object, unprocessed: object) -> dict:
         """Download the chosen playlist videos and process the chosen unprocessed songs (D13).
 
-        ``videos`` is a list of ``{"id", "title"}``; ``unprocessed`` is a list of
+        ``videos`` is a list of ``{"id", "title", "language"?}`` (``language``, ``zh`` or
+        ``yue``, for a Chinese song: kept until its download lands); ``unprocessed`` is a list of
         library song paths. A video already in the library or already waiting
         to download is left out, and so is a song that is busy, listed for a
         pick, or no longer unprocessed. Returns ``{"downloads", "processing",
         "listed"}``: the videos queued to download, the songs queued for
         processing, and the songs the caption check listed for a lyrics pick.
-        Raises :class:`RegenError` for a request that isn't lists.
+        Raises :class:`RegenError` for a request that isn't lists or names a language that
+        isn't one.
         """
         if not isinstance(videos, list) or not isinstance(unprocessed, list):
             raise RegenError("Not a playlist selection.")
+        if any(
+            isinstance(video, dict) and video.get("language") not in (None, *LANGUAGES)
+            for video in videos
+        ):
+            raise RegenError("Pick Mandarin or Cantonese.")  # before anything is queued
         in_library = library_files(self._folder)
         waiting = self._downloading_urls()
         downloads = 0
@@ -1313,9 +1498,14 @@ class LibraryTools:
             url = watch_url(video_id)
             if not is_video_id(video_id) or video_id in in_library or url in waiting:
                 continue
+            language = video.get("language")
             waiting.add(url)
             with self._state_lock:
                 self._playlist_ids.add(video_id)
+                if language is not None:
+                    self._playlist_languages[video_id] = language
+            if language is not None:
+                chinese_models.request_download(language)
             self._download_manager.queue_download(
                 url, enqueue=False, user=PLAYLIST_USER, title=pick_text(video.get("title")) or None
             )
@@ -1371,6 +1561,7 @@ class LibraryTools:
     def _pick_reason(self, song_path: str, video_id: str | None) -> str | None:
         """Why this download needs a lyrics pick before processing, or None when it doesn't.
 
+        A song with a language set needs a Genius pick, even when its caption passes the gate.
         The gate deletes a caption too sparse to be lyrics. A check that fails
         raises; :meth:`_check_download` is where that is caught.
         """
@@ -1381,6 +1572,9 @@ class LibraryTools:
         ):
             return None
         choice = read_choice(video_id)
+        if self._song_manager.get_language(song_path):
+            # A Chinese song is timed from Genius lyrics only, whatever its caption says.
+            return None if choice and "genius_id" in choice else "chinese"
         if choice is not None and choice.get("mode") != "srt":
             return None
         job = SongJob(Path(song_path), bundle=None, stale_reason="downloaded")
@@ -1405,6 +1599,18 @@ class LibraryTools:
 
     def _on_processing_complete(self, data: dict) -> None:
         self._forget_needs_pick(data["song_path"])
+
+    def _on_download_failed(self, data: dict) -> None:
+        """A download failed or was cancelled: forget it came from a playlist, and its language.
+
+        Left behind, both would attach to a later download of the same video.
+        """
+        link = classify_url(data["url"])
+        if link is None or link[0] != "video":
+            return
+        with self._state_lock:
+            self._playlist_ids.discard(link[1])
+            self._playlist_languages.pop(link[1], None)
 
     @staticmethod
     def _caption_plan(job: SongJob) -> Plan:

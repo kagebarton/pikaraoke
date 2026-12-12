@@ -6,6 +6,11 @@ expensive audio extraction.  Sets:
 - ``ctx.artifacts["lyrics_path"]``: ``Path | None``
 - ``ctx.artifacts["lyrics_origin"]``: ``"genius"`` | ``"srt"`` | ``"none"`` | ``"override"``
 
+A song with a language set (a Chinese song) takes only branch a: with no Genius pick it raises
+:class:`ChinesePickNeeded`, as does a Genius text in Chinese when no language is set, and a
+Genius pick that Genius doesn't return fails the job, to be retried. All three raise before the
+choice file is deleted, so the pick the admin already made stays.
+
 Three branches:
 
 a) Explicit Genius selection → fetch from Genius → write ``lyrics.txt``
@@ -21,6 +26,7 @@ import logging
 from pathlib import Path
 
 from pikaraoke.lib import lrclib, ytasr
+from pikaraoke.lib.chinese_text import is_chinese_text
 from pikaraoke.lib.ffmpeg import probe_duration
 from pikaraoke.lib.genius import (
     GeniusClient,
@@ -33,7 +39,7 @@ from pikaraoke.lib.genius_lyrics import parse_lyric_lines
 from pikaraoke.lib.metadata_parser import extract_youtube_id
 from pikaraoke.lib.srt_provenance import is_generated
 from pikaraoke.pipeline.config import PipelineConfig
-from pikaraoke.pipeline.context import StageContext
+from pikaraoke.pipeline.context import ChinesePickNeeded, StageContext
 from pikaraoke.pipeline.stages.base import BaseStage
 
 logger = logging.getLogger(__name__)
@@ -68,11 +74,16 @@ class LyricsFetchStage(BaseStage):
 
         yt_id = self._extract_yt_id(ctx.song_path)
         choice = read_choice(yt_id) if yt_id else None
+        language = ctx.artifacts.get("language")
 
         # Branch a: explicit Genius selection
         if choice and "genius_id" in choice:
             try:
                 song = self._genius.fetch_song(int(choice["genius_id"]))
+                if not language and is_chinese_text(
+                    "\n".join(item["text"] for item in parse_lyric_lines(song.text))
+                ):
+                    raise ChinesePickNeeded("Chinese lyrics and no language picked")
                 lyrics_path = ctx.tmp_dir / "lyrics.txt"
                 lyrics_path.write_text(song.text, encoding="utf-8")
                 ctx.artifacts["lyrics_path"] = lyrics_path
@@ -97,9 +108,18 @@ class LyricsFetchStage(BaseStage):
                     self._resolve_lrclib(ctx, song)
                 return
             except GeniusUnavailable as e:
-                logger.warning("Genius fetch failed for %s: %s — falling back", yt_id, e)
                 # Do NOT delete the choice file — re-runs can retry.
+                if language:
+                    # Both picks are made: a Chinese song fails, to be retried, not picked again.
+                    raise RuntimeError(
+                        "Genius didn't return the lyrics picked for this song. "
+                        "Retry when Genius answers."
+                    ) from e
+                logger.warning("Genius fetch failed for %s: %s — falling back", yt_id, e)
                 # Fall through.
+
+        if language:
+            raise ChinesePickNeeded(f"Language {language} picked but no Genius lyrics to time")
 
         # Branch b: explicit raw selection
         if choice and choice.get("mode") == "raw":

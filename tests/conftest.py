@@ -236,3 +236,15 @@ def mock_karaoke_with_songs(tmp_path):
         zip(songs, [1_500_000_000, 1_000_000_000, 400_000_000, 150_000_000, 100_000_000])
     )
     return k
+
+
+@pytest.fixture(autouse=True)
+def _no_model_downloads(monkeypatch):
+    """A test that picks a Chinese language must not start a real download of the model.
+
+    ``test_chinese_models`` imports the real ``request_download`` at module scope, before this
+    patch applies, and tests that.
+    """
+    from pikaraoke.lib import chinese_models
+
+    monkeypatch.setattr(chinese_models, "request_download", lambda language: False)

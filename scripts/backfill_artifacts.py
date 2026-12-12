@@ -34,6 +34,7 @@ import os
 import shutil
 import sys
 import tempfile
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -46,7 +47,9 @@ from pikaraoke.lib.get_platform import (  # noqa: E402
     get_platform,
     get_temp_directory,
 )
+from pikaraoke.lib.karaoke_database import KaraokeDatabase  # noqa: E402
 from pikaraoke.lib.library_regen import SeedArtifactsStage  # noqa: E402
+from pikaraoke.lib.library_status import CHINESE_SKIP  # noqa: E402
 from pikaraoke.lib.preference_manager import PreferenceManager  # noqa: E402
 from pikaraoke.lib.srt_provenance import is_generated  # noqa: E402
 from pikaraoke.pipeline.config import PipelineConfig  # noqa: E402
@@ -329,8 +332,17 @@ def _make_genius(_config: PipelineConfig) -> GeniusClient:
     return _genius_singleton
 
 
-def run_jobs(jobs: list[SongJob], config: PipelineConfig, genius: GeniusClient) -> tuple[int, int]:
-    """Run each job's pipeline serially.  Returns (succeeded, failed)."""
+def run_jobs(
+    jobs: list[SongJob],
+    config: PipelineConfig,
+    genius: GeniusClient,
+    language_of: Callable[[str], str | None],
+) -> tuple[int, int]:
+    """Run each job's pipeline serially.  Returns (succeeded, failed).
+
+    ``language_of`` gives a song's picked Chinese language by its path, as the app stored it:
+    a song with one has its lyrics left to the app, which has the Chinese timing models.
+    """
     any_stems = any(STEMS in j.missing for j in jobs)
     any_lyric = any(KARAOKE in j.missing or SUBTITLES in j.missing for j in jobs)
 
@@ -360,11 +372,14 @@ def run_jobs(jobs: list[SongJob], config: PipelineConfig, genius: GeniusClient) 
         for i, job in enumerate(jobs, 1):
             print(f"\n[{i}/{len(jobs)}] {job.song_path.name}")
             print(f"  missing: {', '.join(sorted(job.missing))}")
+            needs_lyric = KARAOKE in job.missing or SUBTITLES in job.missing
+            if needs_lyric and language_of(str(job.song_path)):
+                print(f"  SKIPPED: {job.song_path.name}: {CHINESE_SKIP}")
+                continue
             stages = build_stages_for(job.missing, whisper_worker, config, stem_worker)
             if not stages:
                 print("  (nothing to do)")
                 continue
-            needs_lyric = KARAOKE in job.missing or SUBTITLES in job.missing
             lyrics_path, seed = (
                 resolve_lyrics(job, genius, lyrics_dir) if needs_lyric else (None, {})
             )
@@ -496,7 +511,7 @@ def main() -> int:
         print("No songs left after prompts.")
         return 0
 
-    succeeded, failed = run_jobs(jobs, config, genius)
+    succeeded, failed = run_jobs(jobs, config, genius, KaraokeDatabase().get_language)
     print(f"\nDone. succeeded={succeeded} failed={failed}")
     return 0 if failed == 0 else 1
 

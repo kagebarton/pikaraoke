@@ -74,6 +74,154 @@ class TestCategory:
         assert library_status.song_status(video).category == "not_processed"
 
 
+class TestChineseLyrics:
+    @pytest.mark.parametrize(
+        "lines, expected",
+        [
+            (["故事的小黃花", "從出生那年就飄著"], True),
+            (["夢を見ていた", "君の声が聞こえる"], False),
+            (["Hello", "world", "again", "晴天"], False),
+            ([], False),
+        ],
+    )
+    def test_the_bundles_lyric_lines_say_whether_the_song_is_chinese(
+        self, tmp_path, lines, expected
+    ):
+        video = make_video(tmp_path)
+        write_bundle(tmp_path, video.stem, lyrics={"origin": "genius", "lines": lines})
+        assert library_status.song_status(video).chinese_lyrics is expected
+
+    def test_a_song_with_no_bundle_is_not(self, tmp_path):
+        assert library_status.song_status(make_video(tmp_path)).chinese_lyrics is False
+
+
+class TestLongSweeps:
+    def test_a_ctc_bundle_counts_the_characters_swept_for_over_five_seconds(self, tmp_path):
+        video = make_video(tmp_path)
+        write_bundle(
+            tmp_path, video.stem, ctc={"long_sweeps": [{"line": 3, "unit": 1, "gap": 6.2}]}
+        )
+        assert library_status.song_status(video).long_sweeps == 1
+
+    def test_other_bundles_have_none(self, tmp_path):
+        video = make_video(tmp_path)
+        write_bundle(tmp_path, video.stem)
+        assert library_status.song_status(video).long_sweeps == 0
+
+
+class TestUnsureLines:
+    """A Chinese line with a long sweep is timed, but counts as not timed (ruling 29)."""
+
+    def status(self, tmp_path, sweeps, line_count=26):
+        video = make_video(tmp_path)
+        ctc = None if sweeps is None else {"long_sweeps": sweeps}
+        write_bundle(
+            tmp_path,
+            video.stem,
+            ctc=ctc,
+            **summary(line_count=line_count, lines_timed=line_count),
+        )
+        return library_status.song_status(video)
+
+    @staticmethod
+    def sweeps(*lines):
+        return [{"line": line, "unit": 0, "gap": 6.0} for line in lines]
+
+    def test_a_song_with_sweeps_in_four_of_its_lines_is_poor(self, tmp_path):
+        # Two sweeps in line 20 count it once: #2 on its Genius text.
+        status = self.status(tmp_path, self.sweeps(17, 18, 19, 20, 20))
+        assert (status.long_sweeps, status.unsure_lines, status.guessed) == (5, 4, 4)
+        assert status.poor
+
+    def test_three_lines_of_twenty_six_are_not_poor(self, tmp_path):
+        status = self.status(tmp_path, self.sweeps(3, 9, 12))
+        assert (status.guessed, status.poor) == (3, False)
+
+    def test_a_bundle_with_no_ctc_section_is_unchanged(self, tmp_path):
+        status = self.status(tmp_path, None)
+        assert (status.unsure_lines, status.guessed, status.poor) == (0, 0, False)
+
+
+class TestLowConfidenceLines:
+    """A Chinese line whose mean unit score is under 0.002 counts as unsure (ruling 34)."""
+
+    LINES = ["你好嗎", "再見", "天涯", "之外"]
+
+    def status(self, tmp_path, units, sweeps=()):
+        video = make_video(tmp_path)
+        ctc = {"long_sweeps": list(sweeps)}
+        if units is not None:
+            ctc["units"] = units
+        write_bundle(
+            tmp_path,
+            video.stem,
+            lyrics={"origin": "genius", "lines": self.LINES},
+            ctc=ctc,
+            **summary(line_count=4, lines_timed=4),
+        )
+        return library_status.song_status(video)
+
+    @staticmethod
+    def units(*scores):
+        return [None if s is None else [0.0, 0.1, s] for s in scores]
+
+    def test_a_low_mean_line_is_unsure(self, tmp_path):
+        # Line 1 (再見) averages 0.001; the others are well above.
+        status = self.status(tmp_path, self.units(0.5, 0.5, 0.5, 0.0, 0.002, 0.4, 0.4, 0.4, 0.4))
+        assert (status.unsure_lines, status.guessed) == (1, 1)
+
+    def test_a_line_with_a_sweep_and_a_low_mean_counts_once(self, tmp_path):
+        sweeps = [{"line": 1, "unit": 0, "gap": 6.0}, {"line": 2, "unit": 0, "gap": 6.0}]
+        status = self.status(
+            tmp_path, self.units(0.5, 0.5, 0.5, 0.0, 0.0, 0.4, 0.4, 0.4, 0.4), sweeps
+        )
+        assert status.unsure_lines == 2
+
+    def test_the_cutoff_boundary(self, tmp_path):
+        rest = [0.5, 0.5, 0.5, 0.4, 0.4, 0.4, 0.4]
+        under = self.status(tmp_path, self.units(*rest[:3], 0.001, 0.002, *rest[3:]))
+        assert under.unsure_lines == 1
+        (tmp_path / "b").mkdir()
+        on = self.status(tmp_path / "b", self.units(*rest[:3], 0.002, 0.002, *rest[3:]))
+        assert on.unsure_lines == 0
+
+    def test_a_bundle_with_no_scores_counts_sweeps_only(self, tmp_path):
+        sweeps = [{"line": 0, "unit": 0, "gap": 6.0}]
+        assert self.status(tmp_path, None, sweeps).unsure_lines == 1
+
+    def test_a_unit_count_that_differs_is_logged_and_counts_sweeps_only(self, tmp_path, caplog):
+        caplog.set_level("DEBUG", logger="pikaraoke.lib.library_status")
+        status = self.status(tmp_path, self.units(0.0, 0.0))
+        assert status.unsure_lines == 0
+        assert "scores ignored" in caplog.text
+
+    def test_a_bundle_from_before_scores_counts_sweeps_only(self, tmp_path):
+        # Units written as [start, end]: no line reads as untimed or unsure.
+        sweeps = [{"line": 0, "unit": 0, "gap": 6.0}]
+        units = [[0.0, 0.1]] * 9
+        assert self.status(tmp_path, units, sweeps).unsure_lines == 1
+
+    def test_a_line_the_model_timed_none_of_is_unsure(self, tmp_path):
+        # Line 1 (再見): both units untimed, filled in between their neighbours.
+        status = self.status(tmp_path, self.units(0.5, 0.5, 0.5, None, None, 0.4, 0.4, 0.4, 0.4))
+        assert (status.unsure_lines, status.guessed) == (1, 1)
+
+    def test_four_low_lines_of_a_26_line_song_make_it_poor(self, tmp_path):
+        # #2's shape on a 4-line sheet is too small; check the share on 26 lines instead.
+        lines = [f"字{n}" for n in range(26)]
+        video = make_video(tmp_path)
+        units = [[0.0, 0.1, 0.0 if n < 4 else 0.5] for n in range(26)]
+        write_bundle(
+            tmp_path,
+            video.stem,
+            lyrics={"origin": "genius", "lines": lines},
+            ctc={"units": units},
+            **summary(line_count=26, lines_timed=26),
+        )
+        status = library_status.song_status(video)
+        assert (status.unsure_lines, status.poor) == (4, True)
+
+
 class TestPoor:
     def test_exactly_the_threshold_is_poor(self, tmp_path):
         video = make_video(tmp_path)

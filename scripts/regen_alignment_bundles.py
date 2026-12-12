@@ -57,6 +57,7 @@ import os
 import shutil
 import sys
 import tempfile
+from collections.abc import Callable
 from pathlib import Path
 
 # Allow running as ``python scripts/regen_alignment_bundles.py`` from repo root.
@@ -69,6 +70,7 @@ from pikaraoke.lib.get_platform import (  # noqa: E402
     get_platform,
     get_temp_directory,
 )
+from pikaraoke.lib.karaoke_database import KaraokeDatabase  # noqa: E402
 from pikaraoke.lib.library_regen import (  # noqa: E402
     Plan,
     SongJob,
@@ -89,6 +91,7 @@ from pikaraoke.lib.library_regen import (  # noqa: E402
     sheet_plan,
     snapshot_lyric_files,
 )
+from pikaraoke.lib.library_status import CHINESE_SKIP  # noqa: E402
 from pikaraoke.lib.preference_manager import PreferenceManager  # noqa: E402
 from pikaraoke.pipeline.config import PipelineConfig  # noqa: E402
 from pikaraoke.pipeline.orchestrator import PipelineOrchestrator  # noqa: E402
@@ -297,9 +300,16 @@ def check_lrclib_auto(jobs: list[SongJob], named: bool) -> tuple[list[SongJob], 
 
 
 def run_jobs(
-    jobs: list[SongJob], config: PipelineConfig, genius: GeniusClient
+    jobs: list[SongJob],
+    config: PipelineConfig,
+    genius: GeniusClient,
+    language_of: Callable[[str], str | None],
 ) -> tuple[int, int, int]:
-    """Run each job's pipeline serially. Returns (succeeded, failed, skipped)."""
+    """Run each job's pipeline serially. Returns (succeeded, failed, skipped).
+
+    ``language_of`` gives a song's picked Chinese language by its path, as the app stored it:
+    a song with one has its lyrics left to the app, which has the Chinese timing models.
+    """
     config.cache_dereverb_stem = True
 
     stem_worker = StemWorker(
@@ -323,6 +333,10 @@ def run_jobs(
         for i, job in enumerate(runnable, 1):
             song = job.song_path
             print(f"\n[{i}/{len(runnable)}] {song.name} — {job.plan.label}")
+            if language_of(str(song)):
+                print(f"  SKIPPED: {song.name}: {CHINESE_SKIP}")
+                skipped += 1
+                continue
             files_before = None
             try:
                 # Inside the try: one song whose files can't be read fails alone.
@@ -469,7 +483,7 @@ def resolve_and_run(jobs: list[SongJob]) -> int:
         print("No songs left after prompts.")
         return 0
 
-    succeeded, failed, skipped = run_jobs(jobs, config, genius)
+    succeeded, failed, skipped = run_jobs(jobs, config, genius, KaraokeDatabase().get_language)
     print(f"\nDone. succeeded={succeeded} failed={failed} skipped={skipped}")
     return 0 if failed == 0 else 1
 

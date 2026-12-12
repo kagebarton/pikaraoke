@@ -716,6 +716,39 @@ def test_a_card_carries_its_channel_for_the_lyrics_search(mock_get, client):
 
 
 @patch("pikaraoke.routes.search.get_karaoke_instance")
+def test_a_chinese_video_card_says_so_for_the_dialog(mock_get, client):
+    """The dialog must know before Genius answers, or Queue could take the caption shortcut."""
+    results = [
+        _result("周杰倫 晴天", "aaaaaaaaaaa", channel="周杰倫 Jay Chou"),
+        _result("Never Gonna Give You Up", "bbbbbbbbbbb"),
+        _result("月亮代表我的心", "ccccccccccc", channel="鄧麗君 Teresa Teng テレサ・テン"),
+        _result("米津玄師 - Lemon レモン", "ddddddddddd", channel="米津玄師"),
+    ]
+
+    body = _search_body(client, mock_get, results, _karaoke_with_library([]))
+
+    flags = [" data-chinese=" in tag for tag in re.findall(r"<li data-ytID=[^>]*>", body)]
+    assert sorted(flags) == [False, False, True, True]
+    assert 'data-ytID="bbbbbbbbbbb"' in body
+    assert (
+        ' data-chinese="1"' not in re.search(r"<li data-ytID=\"bbbbbbbbbbb\"[^>]*>", body).group()
+    )
+
+
+def test_the_dialog_script_never_offers_captions_for_a_chinese_song():
+    """The dialog's rules, as the script states them (a Chinese song takes Genius lyrics only)."""
+    template = os.path.join(os.path.dirname(pikaraoke.__file__), "templates", "search.html")
+    with open(template, encoding="utf-8") as f:
+        code = f.read()
+
+    assert 'chinese: $li.attr("data-chinese") === "1"' in code
+    assert 'return d.caption === "passed" && !d.chinese;' in code
+    assert "choice.language = d.language" in code
+    assert "(isChinese(d) && d.language === null)" in code
+    assert "video_title: d.title" in code
+
+
+@patch("pikaraoke.routes.search.get_karaoke_instance")
 def test_a_show_more_card_carries_its_channel_too(mock_get, client):
     results = _filler(30) + [_result("Late Song", "lateaaaaaaa", channel="Late Channel")]
     resp, _ = _more_body(client, mock_get, results)
@@ -956,6 +989,7 @@ def test_the_dialog_has_its_info_notes_and_the_library_pages_script(mock_get, _s
         "title-hits",
         "title-none",
         "typed-hits",
+        "chinese",
         "empty",
     }
     # The captions view's note and the list view's both give "passed"; the join form's (i)s,

@@ -5,7 +5,7 @@ description = "Karaoke machine with automatic vocal removal and lyric subtitle g
 authors = [{name = "Vic Wong"}]
 maintainers = [{name = "kagebarton"}]
 readme = "docs/README.md"
-requires-python = ">=3.10"
+requires-python = ">=3.11"
 keywords = ["karaoke", "ktv", "video", "audio", "youtube", "lyrics", "whisper", "stem-separation", "linux"]
 classifiers = [
   "Topic :: Multimedia :: Video",
@@ -38,6 +38,9 @@ dependencies = [
     # and the ABI stays consistent with torch.
     "torchaudio>=2.2",
     "lyricsgenius>=3.0",
+    "huggingface_hub>=1.0", # fetches the Chinese timing models (chinese_models; also a transformers dep)
+    "transformers>=5.27,<6", # the Chinese character-CTC models (ctc_align_worker, chinese_models)
+    "opencc-python-reimplemented>=0.1.7", # Traditional/Simplified token lookup for those models
 ]
 
 [project.optional-dependencies]
@@ -97,7 +100,7 @@ stubPath = "src/stubs"
 reportMissingImports = "error"
 reportMissingTypeStubs = false
 
-pythonVersion = "3.10"
+pythonVersion = "3.11"
 pythonPlatform = "Linux"
 
 [tool.coverage.run]

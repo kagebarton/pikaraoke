@@ -106,6 +106,7 @@ class Alignment:
     fit_warn: bool
     route: str | None
     cue: bool  # a cue-align song: its guessed lines are spaced from their captions
+    chinese: bool  # a Chinese-timed song: its guessed lines are ones the model was unsure of
     words_note: str | None  # words shown without measured timing, or missing from the screen
     words_warn: bool
 
@@ -241,7 +242,9 @@ def _timed_tile(status: SongStatus) -> Tile:
     if not status.line_count or status.lines_timed is None:
         return Tile(_("Timed"), "—", "")
     percent = round(100 * (status.line_count - status.guessed) / status.line_count)
-    sub = _("%(n)d guessed") % {"n": status.guessed}
+    sub = (_("%(n)d unsure") if status.method == "ctc" else _("%(n)d guessed")) % {
+        "n": status.guessed
+    }
     words = (status.words_missing or 0) + (status.words_guessed or 0)
     if words:
         sub += " · " + ngettext("%(num)d word", "%(num)d words", words)
@@ -250,6 +253,8 @@ def _timed_tile(status: SongStatus) -> Tile:
 
 def _lrclib_tile(status: SongStatus) -> Tile:
     label = "LRCLIB"
+    if status.method == "ctc":  # an LRC sheet's line times are ignored too
+        return Tile(label, "—", _("not used for Chinese songs"))
     if status.origin in LRC_ORIGINS:
         return Tile(label, _("Timing"), _("times this song"))
     if status.lrclib_state == "n/a":
@@ -335,8 +340,11 @@ def _alignment(status: SongStatus) -> Alignment | None:
             (_("Added lines"), cue["added"], _CAPTIONS_COLOR),
         ]
     else:
-        counted = [(_("Timed"), status.lines_timed, _ALIGNER_COLOR)]
-    guessed_label = _("Spaced from caption") if status.cue_lines else _("Guessed")
+        counted = [(_("Timed"), total - status.guessed, _ALIGNER_COLOR)]
+    if status.cue_lines:
+        guessed_label = _("Spaced from caption")
+    else:
+        guessed_label = _("Unsure") if status.method == "ctc" else _("Guessed")
     counted.append((guessed_label, status.guessed, _GUESSED_COLOR))
     segments = [segment(*row) for row in counted if row[1] > 0]
 
@@ -356,6 +364,7 @@ def _alignment(status: SongStatus) -> Alignment | None:
         fit_warn=fit_warn,
         route=_route_text(status),
         cue=status.cue_lines is not None,
+        chinese=status.method == "ctc",
         words_note=words_note,
         words_warn=words_warn,
     )
@@ -372,6 +381,27 @@ def _words_note(status: SongStatus) -> tuple[str | None, bool]:
     if status.words_guessed:
         count = _word_count(status.words_guessed, status.words_guessed_lines)
         return _("Guessed timing: %(count)s.") % {"count": count}, False
+    if status.unshown_lines:
+        return (
+            ngettext(
+                "%(num)d line is not shown: it has no Chinese character or English word to time.",
+                "%(num)d lines are not shown: they have no Chinese character or English word "
+                "to time.",
+                status.unshown_lines,
+            ),
+            True,
+        )
+    if status.long_sweeps:
+        return (
+            ngettext(
+                "%(num)d character is held for over 5 seconds inside its line. "
+                "Check the lyrics for a missing line.",
+                "%(num)d characters are held for over 5 seconds inside their lines. "
+                "Check the lyrics for a missing line.",
+                status.long_sweeps,
+            ),
+            True,
+        )
     return None, False
 
 
@@ -432,6 +462,8 @@ def _route_text(status: SongStatus) -> str | None:
                 "and YouTube's auto-captions."
             )
         return _("Genius lyrics, timed by combining the lyric aligner and a transcription.")
+    if status.method == "ctc":
+        return _("Lyrics timed character by character against the vocals.")
     return None
 
 
@@ -545,6 +577,7 @@ def song_info():
         can_regenerate=video and tools.can_regenerate(song),
         can_edit_words=video and tools.can_edit_words(song),
         busy=video and tools.is_busy(song),
+        language=k.song_manager.get_language(song),
         rename_refusal=song_change_refusal(k, song),
         delete_refusal=song_change_refusal(k, song, deleting=True),
         busy_refusal=busy_text(),
@@ -568,6 +601,23 @@ def regenerate():
     except RegenError as e:
         return _error(str(e), 400)
     return jsonify({"success": True})
+
+
+@song_info_bp.route("/song_info/language", methods=["POST"])
+def language():
+    """Set a Chinese song's language and retime it, or list it for a lyrics pick."""
+    if not is_admin():
+        return _error(_("Admin only"), 403)
+    k = get_karaoke_instance()
+    song = posted_song(k)
+    if song is None:
+        return _error(_("Not a song in the library"), 400)
+    body = request.get_json(silent=True)
+    try:
+        queued = k.library_tools.set_language(song, body.get("language"))
+    except RegenError as e:
+        return _error(str(e), 400)
+    return jsonify({"success": True, "queued": queued})
 
 
 def _current_source(status: SongStatus) -> str | None:

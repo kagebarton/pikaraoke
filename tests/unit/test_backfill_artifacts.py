@@ -176,7 +176,8 @@ class _RecordingOrchestrator:
 
 @pytest.fixture
 def pipeline_runs(monkeypatch):
-    """The ``(stages, lyrics_path)`` of each run, with the workers and orchestrator faked."""
+    """The ``(stages, lyrics_path)`` of each run, with the workers and orchestrator
+    faked."""
     _RecordingOrchestrator.runs = []
     monkeypatch.setattr(backfill, "StemWorker", _FakeWorker)
     monkeypatch.setattr(backfill, "WhisperWorker", _FakeWorker)
@@ -202,7 +203,7 @@ class TestRunJobsSeedsTheOrigin:
         config = PipelineConfig()
         config.intermediate_dir = str(tmp_path)
 
-        counts = backfill.run_jobs(jobs, config, genius=None)
+        counts = backfill.run_jobs(jobs, config, None, lambda _song: None)
 
         stages, lyrics_path = pipeline_runs[0]
         ctx = SimpleNamespace(artifacts={})
@@ -220,11 +221,37 @@ class TestRunJobsSeedsTheOrigin:
         config = PipelineConfig()
         config.intermediate_dir = str(tmp_path)
 
-        backfill.run_jobs(jobs, config, genius=None)
+        backfill.run_jobs(jobs, config, None, lambda _song: None)
 
         stages, lyrics_path = pipeline_runs[0]
         assert lyrics_path is None
         assert not any(isinstance(s, SeedArtifactsStage) for s in stages)
+
+
+class TestRunJobsSkipsChineseSongs:
+    def test_a_chinese_song_is_left_to_the_app(self, tmp_path, pipeline_runs, monkeypatch, capsys):
+        song = _song_with_stems(tmp_path, "song")
+        jobs = backfill.scan_folder(tmp_path)
+        jobs[0].choice = ("transcribe",)
+        config = PipelineConfig()
+        config.intermediate_dir = str(tmp_path)
+
+        counts = backfill.run_jobs(jobs, config, None, {str(song): "zh"}.get)
+
+        assert pipeline_runs == []
+        assert counts == (0, 0)
+        assert "SKIPPED: song" in capsys.readouterr().out
+
+    def test_a_chinese_song_missing_only_its_stems_still_gets_them(self, tmp_path, pipeline_runs):
+        song = _touch_video(tmp_path, "song")
+        jobs = [backfill.SongJob(song_path=song, missing={backfill.STEMS})]
+        config = PipelineConfig()
+        config.intermediate_dir = str(tmp_path)
+
+        counts = backfill.run_jobs(jobs, config, None, {str(song): "zh"}.get)
+
+        assert len(pipeline_runs) == 1
+        assert counts == (1, 0)
 
 
 class TestBuildStagesFor:

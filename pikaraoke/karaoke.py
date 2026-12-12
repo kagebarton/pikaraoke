@@ -389,6 +389,7 @@ class Karaoke:
 
         logging.info(f"Scan complete: {result}")
         self.library_tools.start_loudness_sweep()
+        self.library_tools.start_chinese_check()
 
     @property
     def is_syncing(self) -> bool:

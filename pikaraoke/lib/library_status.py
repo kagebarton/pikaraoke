@@ -6,12 +6,14 @@ writes, so it is safe to call on a library the app is playing from.
 
 from __future__ import annotations
 
+import logging
 from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 
-from pikaraoke.lib import lrclib
+from pikaraoke.lib import chinese_timing, lrclib
 from pikaraoke.lib.alignment_capture import SCHEMA_VERSION
+from pikaraoke.lib.chinese_text import is_chinese_text
 from pikaraoke.lib.joint_match import _tokenise_lines
 from pikaraoke.lib.library_regen import (
     BACKUP_ROOT,
@@ -27,6 +29,8 @@ from pikaraoke.lib.library_regen import (
     sheet_kind,
 )
 from pikaraoke.lib.metadata_parser import extract_youtube_id
+
+logger = logging.getLogger(__name__)
 
 # Ken, 2026-10-20: a song with 15% or more of its lines guessed "looks poor".
 POOR_GUESSED_SHARE = 0.15
@@ -50,7 +54,7 @@ class SongStatus:
     lrc_match: dict | None  # the LRC on disk, as lrclib.record_meta; None: missing, skipped or unreadable
     lrclib_auto: dict | None  # pipeline_decisions.lrclib_auto: the download's check; None: it did not run
     ytasr_used: bool  # lyrics.ytasr present
-    method: str | None  # pipeline_decisions.method_used: "joint" | "cue_align"
+    method: str | None  # pipeline_decisions.method_used: "joint" | "cue_align" | "ctc"
     line_count: int | None  # output_summary.line_count
     lines_timed: int | None  # output_summary.lines_with_words
     timed_by: dict | None  # joint only: lines kept from aligner / transcription / captions
@@ -64,15 +68,23 @@ class SongStatus:
     words_guessed_lines: int | None = None
     words_missing: int | None = None
     words_missing_lines: int | None = None
+    chinese_lyrics: bool = False  # the bundle's lyric lines are Chinese text (lyrics.lines)
+    long_sweeps: int = 0  # characters swept for over 5 s inside a line (ctc.long_sweeps)
+    unshown_lines: int = 0  # lyric lines with nothing the CTC model can time (ctc.unshown_lines)
+    # Chinese lines with a long sweep or that the model is unsure of: shown, but may not match
+    # the song.
+    unsure_lines: int = 0
 
     @property
     def guessed(self) -> int | None:
         """Lines with no measured word timing: placed between their neighbours, or for a
-        cue-align song also spaced evenly across their caption."""
+        cue-align song also spaced evenly across their caption. A Chinese line counts too when
+        it holds a long sweep, its units' mean score is low, or the model timed none of its
+        units (ruling 34): the text probably does not fit the singing."""
         if self.line_count is None or self.lines_timed is None:
             return None
         paced = self.cue_lines["paced"] if self.cue_lines else 0
-        return self.line_count - self.lines_timed + paced
+        return self.line_count - self.lines_timed + paced + self.unsure_lines
 
     @property
     def poor(self) -> bool:
@@ -123,7 +135,9 @@ def song_status(song: Path) -> SongStatus:
     method = decisions.get("method_used")
     origin = lyrics.get("origin")
     fill = joint.get("lrclib_fill") or {}
-    state = _lrclib_state(lrc, origin, lyrics, fill)
+    ctc = bundle.get("ctc") or {}
+    # The Chinese route never consults LRCLIB.
+    state = "n/a" if method == "ctc" else _lrclib_state(lrc, origin, lyrics, fill)
     cue_fields = _cue_fields(bundle) if method == "cue_align" else {}
     return SongStatus(
         path=song,
@@ -148,8 +162,43 @@ def song_status(song: Path) -> SongStatus:
         timed_by=_timed_by(joint) if method == "joint" else None,
         media_duration_s=bundle.get("media_duration_s"),
         captured_at=bundle.get("captured_at"),
+        chinese_lyrics=is_chinese_text("\n".join(lyrics.get("lines") or ())),
+        long_sweeps=len(ctc.get("long_sweeps") or ()),
+        unshown_lines=len(ctc.get("unshown_lines") or ()),
+        unsure_lines=len(_unsure_lines(ctc, lyrics.get("lines"))),
         **cue_fields,
     )
+
+
+def _unsure_lines(ctc: dict, lyric_lines: list[str] | None) -> set[int]:
+    """The Chinese lines probably not shown where they are sung: those holding a long sweep, and
+    those the model is unsure of (ruling 34).
+
+    The cutoff is applied here, from the bundle's scores, so changing it needs no reprocessing.
+    A bundle with no scores (its units written as [start, end], before scores were kept), or whose
+    unit count differs from its lyric lines', counts sweeps only.
+    """
+    unsure = {sweep["line"] for sweep in ctc.get("long_sweeps") or ()}
+    units = ctc.get("units")
+    if not units or not lyric_lines or any(unit and len(unit) < 3 for unit in units):
+        return unsure
+    sheet = chinese_timing.parse_lines(lyric_lines)
+    scores = [None if unit is None else unit[2] for unit in units]
+    try:
+        return unsure | set(chinese_timing.low_confidence_lines(sheet, scores))
+    except ValueError:
+        # Debug: it repeats on every library scan until the song is reprocessed.
+        logger.debug(
+            "ctc.units has %d entries but the lyric lines hold %d units; scores ignored",
+            len(units),
+            len(sheet.texts()),
+        )
+        return unsure
+
+
+# Printed by the CLI tools beside each song with a picked language that they skip: they have
+# no Chinese timing model, and the lyrics a run would time are not known before it.
+CHINESE_SKIP = "a Chinese song is timed in the app (its song page, Language), not here"
 
 
 def _cue_fields(bundle: dict) -> dict:

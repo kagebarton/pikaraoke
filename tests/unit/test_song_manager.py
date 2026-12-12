@@ -226,6 +226,22 @@ def _add_sidecar(folder: Path, stem: str, sub: str, tail: str) -> Path:
     return path
 
 
+class TestLanguage:
+    def test_set_and_read_back(self, library, sm):
+        song = _add_song(sm, library, "Test---abc")
+        assert sm.get_language(_native(song)) is None
+        sm.set_language(_native(song), "zh")
+        assert sm.get_language(_native(song)) == "zh"
+        sm.set_language(_native(song), None)
+        assert sm.get_language(_native(song)) is None
+
+    def test_rejects_an_unknown_language(self, library, sm):
+        song = _add_song(sm, library, "Test---abc")
+        with pytest.raises(ValueError):
+            sm.set_language(_native(song), "ja")
+        assert sm.get_language(_native(song)) is None
+
+
 class TestDelete:
     def test_removes_file_and_updates_songs(self, library, sm, db):
         song = _add_song(sm, library, "Test---abc")

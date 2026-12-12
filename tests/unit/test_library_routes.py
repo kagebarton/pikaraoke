@@ -184,6 +184,7 @@ class Env:
 
         song_manager = MagicMock()
         song_manager.songs = self.songs
+        song_manager.get_language.return_value = None
         song_manager.filename_from_path = SongManager.filename_from_path
         self.k = MagicMock()
         self.k.song_manager = song_manager
@@ -450,6 +451,68 @@ class TestSongInfoPage:
         assert "0 guessed · 1 word" in html
         assert "si-tile is-warn" not in html
         assert "Missing from the screen" not in html
+
+    def test_a_chinese_song_names_its_route_and_warns_of_long_sweeps(self, env):
+        bundle = custom_bundle()
+        bundle["pipeline_decisions"] = {"method_used": "ctc"}
+        bundle["output_summary"] = {"line_count": 10, "lines_with_words": 10}
+        bundle["ctc"] = {"long_sweeps": [{"line": 2, "unit": 0, "gap": 7.0}]}
+        html = text(env.page(env.add_song("A---aaaaaaaaaaa.mp4", bundle)))
+
+        assert "Lyrics timed character by character against the vocals." in html
+        assert "1 character is held for over 5 seconds inside its line." in html
+        assert "Check the lyrics for a missing line." in html
+
+    def test_a_chinese_song_with_no_long_sweep_says_nothing_of_them(self, env):
+        bundle = custom_bundle()
+        bundle["pipeline_decisions"] = {"method_used": "ctc"}
+        bundle["output_summary"] = {"line_count": 10, "lines_with_words": 10}
+        bundle["ctc"] = {"long_sweeps": []}
+        html = text(env.page(env.add_song("A---aaaaaaaaaaa.mp4", bundle)))
+
+        assert "held for over 5 seconds" not in html
+
+    def test_a_chinese_song_calls_its_swept_lines_unsure(self, env):
+        bundle = custom_bundle()
+        bundle["pipeline_decisions"] = {"method_used": "ctc"}
+        bundle["output_summary"] = {"line_count": 26, "lines_with_words": 26}
+        bundle["ctc"] = {"long_sweeps": [{"line": n, "unit": 0, "gap": 7.0} for n in (17, 18, 19)]}
+        html = text(env.page(env.add_song("A---aaaaaaaaaaa.mp4", bundle)))
+
+        assert "88%" in html
+        assert "3 unsure" in html
+        assert "The other 3 may not match the singing. Check the lyrics." in html
+        assert "guessed" not in html
+        assert "placed between their neighbours" not in html
+
+    def test_a_joint_song_keeps_the_word_guessed(self, env):
+        bundle = poor_genius_bundle()
+        html = text(env.page(env.add_song("A---aaaaaaaaaaa.mp4", bundle)))
+
+        assert "guessed" in html
+        assert "unsure" not in html
+
+    def test_a_chinese_song_flags_lines_it_could_not_show(self, env):
+        bundle = custom_bundle()
+        bundle["pipeline_decisions"] = {"method_used": "ctc"}
+        bundle["output_summary"] = {"line_count": 10, "lines_with_words": 8}
+        bundle["ctc"] = {"long_sweeps": [], "unshown_lines": [3, 7]}
+        html = text(env.page(env.add_song("A---aaaaaaaaaaa.mp4", bundle)))
+
+        assert (
+            "2 lines are not shown: they have no Chinese character or English word to time." in html
+        )
+
+    def test_a_chinese_genius_song_does_not_count_lrclib_against_itself(self, env):
+        bundle = poor_genius_bundle(
+            pipeline_decisions={"method_used": "ctc"},
+            output_summary={"line_count": 10, "lines_with_words": 10},
+        )
+        bundle["lyrics"] = {"origin": "genius", "genius": GENIUS, "lines": ["one"]}
+        html = text(env.page(env.add_song("A---aaaaaaaaaaa.mp4", bundle)))
+
+        assert "No LRCLIB match was found." not in html
+        assert "not used for Chinese songs" in html
 
     def test_a_custom_song_is_named_on_the_tile_the_source_row_and_the_route(self, env):
         html = text(env.page(env.add_song("A---aaaaaaaaaaa.mp4", custom_bundle())))
@@ -780,15 +843,25 @@ class TestSongInfoFileRow:
         assert "disabled" in self.button(html, "delete-open")
         assert line in html
 
-    def test_a_song_waiting_for_a_pick_can_be_deleted_but_not_renamed(self, env, monkeypatch):
+    def test_a_download_waiting_for_a_pick_can_be_deleted_but_not_renamed(self, env):
         song = env.add_song("A---aaaaaaaaaaa.mp4", poor_genius_bundle())
-        monkeypatch.setattr(env.k.library_tools, "is_waiting_for_pick", lambda path: path == song)
+        env.k.library_tools._list_for_pick(song, "no_caption", "download")
 
         html = text(env.page(song))
 
         assert "disabled" in self.button(html, "rename-open")
         assert "disabled" not in self.button(html, "delete-open")
         assert "This song is waiting for a lyrics pick, so it can&#39;t be renamed<" in html
+
+    def test_a_processed_song_listed_for_its_language_can_be_renamed(self, env):
+        """It plays as before, and its listing moves with it on a rename."""
+        song = env.add_song("A---aaaaaaaaaaa.mp4", poor_genius_bundle())
+        env.k.library_tools._list_for_pick(song, "chinese", "library")
+
+        html = text(env.page(song))
+
+        assert "disabled" not in self.button(html, "rename-open")
+        assert "waiting for a lyrics pick" not in html
 
     def test_a_queued_regeneration_refuses_rename_and_delete_on_the_page(self, env):
         """The server refuses them from then on; the page says so without a reload."""
@@ -1028,6 +1101,86 @@ class TestSongInfoHistory:
 
         assert "19 Oct 2026" in history
         assert "No earlier versions yet." in history
+
+
+CHINESE_LINES = ["故事的小黃花", "從出生那年就飄著", "童年的盪鞦韆"]
+
+
+def chinese_genius_bundle() -> dict:
+    bundle = poor_genius_bundle()
+    bundle["lyrics"] = {**bundle["lyrics"], "lines": CHINESE_LINES}
+    return bundle
+
+
+class TestLanguageSetting:
+    def test_the_page_offers_the_setting_for_a_song_with_chinese_lyrics(self, env):
+        html = text(env.page(env.add_song("A---aaaaaaaaaaa.mp4", chinese_genius_bundle())))
+
+        assert 'data-language="zh"' in html and 'data-language="yue"' in html
+        assert 'is-primary" data-language' not in html  # nothing chosen yet
+
+    def test_the_current_language_is_marked(self, env):
+        song = env.add_song("A---aaaaaaaaaaa.mp4", chinese_genius_bundle())
+        env.k.song_manager.get_language.return_value = "yue"
+
+        html = text(env.page(song))
+
+        assert 'is-primary" data-language="yue"' in html
+        assert 'is-primary" data-language="zh"' not in html
+
+    def test_a_song_with_english_lyrics_and_no_language_has_no_setting(self, env):
+        html = text(env.page(env.add_song("A---aaaaaaaaaaa.mp4", poor_genius_bundle())))
+
+        assert 'data-language="' not in html
+
+    def test_a_language_with_english_lyrics_still_shows_it(self, env):
+        song = env.add_song("A---aaaaaaaaaaa.mp4", poor_genius_bundle())
+        env.k.song_manager.get_language.return_value = "zh"
+
+        assert 'is-primary" data-language="zh"' in text(env.page(song))
+
+    def post(self, env, song, language):
+        return env.client.post("/song_info/language", json={"song": song, "language": language})
+
+    def test_a_guest_cannot(self, env):
+        song = env.add_song("A---aaaaaaaaaaa.mp4", chinese_genius_bundle())
+        env.admin = False
+
+        assert self.post(env, song, "zh").status_code == 403
+        env.k.song_manager.set_language.assert_not_called()
+
+    def test_a_genius_song_is_retimed_with_the_new_language(self, env):
+        song = env.add_song("A---aaaaaaaaaaa.mp4", chinese_genius_bundle())
+
+        response = self.post(env, song, "yue")
+
+        assert response.get_json() == {"success": True, "queued": True}
+        env.k.song_manager.set_language.assert_called_once_with(song, "yue")
+        [job] = [c.args[0] for c in env.processing.enqueue_regen.call_args_list]
+        assert (job.label, job.reset) == ("Regenerate", False)
+
+    def test_a_song_with_no_pick_to_retime_from_is_listed_instead(self, env):
+        song = env.add_song("A---aaaaaaaaaaa.mp4")
+
+        response = self.post(env, song, "zh")
+
+        assert response.get_json() == {"success": True, "queued": False}
+        env.processing.enqueue_regen.assert_not_called()
+        assert env.k.library_tools.pick_reason(song) == "chinese"
+
+    @pytest.mark.parametrize("language", [None, "ja", 5, ["zh"]])
+    def test_an_unknown_language_is_refused(self, env, language):
+        song = env.add_song("A---aaaaaaaaaaa.mp4", chinese_genius_bundle())
+
+        response = self.post(env, song, language)
+
+        assert response.status_code == 400
+        env.k.song_manager.set_language.assert_not_called()
+
+    def test_a_path_outside_the_library_is_refused(self, env):
+        env.add_song("A---aaaaaaaaaaa.mp4", chinese_genius_bundle())
+
+        assert self.post(env, str(env.folder / "elsewhere.mp4"), "zh").status_code == 400
 
 
 class TestRegenerateRoute:
@@ -4458,9 +4611,10 @@ class TestRunPages:
     def test_the_pick_page_takes_no_other_pick_while_one_saves(self, env, run):
         code = page_script(text(env.client.get("/library/run/picks")))
 
-        # Keep, Transcribe and Skip song; Use pick also waits for a selected hit.
+        # Keep, Transcribe and Skip song; Use pick also waits for a selected hit (and a
+        # Chinese song's language).
         assert code.count(".prop('disabled', state.sending)") == 3
-        assert ".prop('disabled', picker.selected === null || state.sending)" in code
+        assert "picker.selected === null || state.sending ||" in code
         # A save's answer closes only the picker it was made in.
         assert "if (state.open === song.song) state.open = null;" in code
 
@@ -4732,6 +4886,26 @@ class TestNeedsPickRoute:
         env.processing.enqueue.assert_called_once_with(listed_song)
         assert read_choice("aaaaaaaaaaa") == {"genius_id": 42, "yt_id": "aaaaaaaaaaa"}
 
+    def test_a_chinese_song_is_picked_with_its_language(self, env, tmp_path, monkeypatch):
+        monkeypatch.setattr(
+            "pikaraoke.lib.genius.get_temp_directory", lambda *a: str(tmp_path / "tmp")
+        )
+        env.processing.enqueue.side_effect = lambda path: env.processing.pending_jobs.append(path)
+        song = env.add_song("周杰倫 - 晴天---aaaaaaaaaaa.mp4")
+        env.k.library_tools.on_song_downloaded(song)
+        env.k.library_tools._list_for_pick(song, "no_caption", "download")
+
+        refused = post_pick(env, song=song, pick={"kind": "genius", "genius_id": 42})
+        accepted = post_pick(
+            env, song=song, pick={"kind": "genius", "genius_id": 42, "language": "yue"}
+        )
+
+        assert refused.status_code == 400
+        assert "Mandarin or Cantonese" in refused.get_json()["error"]
+        assert accepted.status_code == 200
+        env.k.song_manager.set_language.assert_called_once_with(song, "yue")
+        env.processing.enqueue.assert_called_once_with(song)
+
     def test_transcribe_is_a_pick_too(self, env, listed_song):
         response = post_pick(env, song=listed_song, pick={"kind": "transcribe"})
 
@@ -4918,7 +5092,7 @@ class TestPlaylistPage:
         # Download sends the swapped upload's id and title, the video's own otherwise.
         assert "return state.swap[video.id] || video;" in html
         assert "var chosen = chosenOf(video);" in html
-        assert "return { id: chosen.id, title: chosen.title };" in html
+        assert "var sent = { id: chosen.id, title: chosen.title };" in html
 
     def test_an_upload_is_marked_this_video_then_in_library_then_in_this_playlist(self, env):
         html = text(env.client.get("/library/playlist"))
@@ -4966,7 +5140,12 @@ class TestPlaylistPage:
         html = text(env.client.get("/library/playlist"))
 
         assert "var k = takenNew().length;" in html
-        assert "prop('disabled', (k + m) === 0 || state.sending)" in html
+        # Add also waits for the language of every ticked Chinese row.
+        assert "prop('disabled', (k + m) === 0 || state.sending || missing > 0)" in html
+        assert (
+            "return $.grep(takenNew(), function (video) { return video.chinese && !state.language[video.id]; });"
+            in html
+        )
         assert "Download %(k)s and process %(m)s" not in html  # the slots reach the page as {k}
         assert "Download {k} and process {m}" in html
 

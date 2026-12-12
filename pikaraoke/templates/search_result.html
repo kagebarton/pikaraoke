@@ -4,7 +4,7 @@
    the library already has, then an official one. #}
 {% macro result_card(row) -%}
 {% set result = row.result -%}
-<li data-ytID="{{result.id}}" data-ytTitle="{{result.title}}" data-ytChannel="{{result.channel}}" data-ytDuration="{{result.duration}}" value="{{result.url}}"{% if row.existing_path %} data-file-path="{{row.existing_path}}"{% endif %} class="sr-row">
+<li data-ytID="{{result.id}}" data-ytTitle="{{result.title}}" data-ytChannel="{{result.channel}}" data-ytDuration="{{result.duration}}"{% if row.chinese %} data-chinese="1"{% endif %} value="{{result.url}}"{% if row.existing_path %} data-file-path="{{row.existing_path}}"{% endif %} class="sr-row">
 	<div class="img-wrapper">
 		<div class="img-frame">
 			<img loading="lazy" src="https://img.youtube.com/vi/{{result.id}}/mqdefault.jpg" />

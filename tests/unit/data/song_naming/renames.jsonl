@@ -3,7 +3,7 @@
 {"id": "eitDnP0_83k", "input": "Mena Massoud, Naomi Scott - A Whole New World (from Aladdin) (Official Video)", "expected": "Aladdin (2019) - A Whole New World", "source": "ken", "expect": "exact", "why": "", "genius": null}
 {"id": "mw5VIEIvuMI", "input": "Naomi Scott - Speechless (from Aladdin) (Official Video)", "expected": "Aladdin (2019) - Speechless", "source": "ken", "expect": "exact", "why": "", "genius": null}
 {"id": "axySrE0Kg6k", "input": "Ariana Grande, John Legend - Beauty and the Beast (From Beauty and the Beast - Official Video)", "expected": "Ariana Grande & John Legend - Beauty and the Beast (Beauty and the Beast, 2017)", "source": "ken", "expect": "manual", "why": "pop single kept singer-first (rule 1)", "genius": null}
-{"id": "WMweEpGlu_U", "input": "BTS (방탄소년단) 'Butter' Official MV", "expected": "BTS 방탄소년단 - Butter", "source": "ken", "expect": "exact", "why": "", "genius": null}
+{"id": "WMweEpGlu_U", "input": "BTS (방탄소년단) 'Butter' Official MV", "expected": "BTS - Butter", "source": "ken", "expect": "exact", "why": "", "genius": null}
 {"id": "pj6FCKm8dhM", "input": "Backstreet Boys - All I Have To Give (Official HD Video)", "expected": "Backstreet Boys - All I Have To Give", "source": "ken", "expect": "exact", "why": "", "genius": null}
 {"id": "0Gl2QnHNpkA", "input": "Backstreet Boys - As Long As You Love Me (Official HD Video)", "expected": "Backstreet Boys - As Long As You Love Me", "source": "ken", "expect": "exact", "why": "", "genius": null}
 {"id": "GZXHBgjQjNM", "input": "Backstreet Boys - Drowning (Official HD Video)", "expected": "Backstreet Boys - Drowning", "source": "ken", "expect": "exact", "why": "", "genius": null}
@@ -31,7 +31,7 @@
 {"id": "CX11yw6YL1w", "input": "Céline Dion - Ashes (from \"Deadpool 2\" Motion Picture Soundtrack)", "expected": "Céline Dion - Ashes (Deadpool 2, 2018)", "source": "ken", "expect": "manual", "why": "pop single kept singer-first (rule 1)", "genius": null}
 {"id": "NJsa6-y4sDs", "input": "Céline Dion - I'm Alive (Official HD Video)", "expected": "Céline Dion - I'm Alive (Stuart Little 2, 2002)", "source": "ken", "expect": "manual", "why": "film not in the title", "genius": null}
 {"id": "9bFHsd3o1w0", "input": "Céline Dion - My Heart Will Go On (Official 25th Anniversary Alternate Music Video)", "expected": "Céline Dion - My Heart Will Go On (Titanic, 1997)", "source": "ken", "expect": "manual", "why": "film not in the title", "genius": null}
-{"id": "8NJVNkzhJM4", "input": "陳奕迅 Eason Chan《明年今日》[Official MV]", "expected": "Eason Chan 陳奕迅 - 明年今日 (This Day Next Year)", "source": "ken", "expect": "manual", "why": "Genius translation differs from Ken's", "genius": {"artist": "陳奕迅 (Eason Chan)", "title": "明年今日 (Next Year Today)"}}
+{"id": "8NJVNkzhJM4", "input": "陳奕迅 Eason Chan《明年今日》[Official MV]", "expected": "陳奕迅 Eason Chan - 明年今日 (This Day Next Year)", "source": "ken", "expect": "manual", "why": "Genius translation differs from Ken's", "genius": {"artist": "陳奕迅 (Eason Chan)", "title": "明年今日 (Next Year Today)"}}
 {"id": "Orq_75kFi8I", "input": "Ed Sheeran & Rudimental­ - Bloodstream [Official Music Video­ YTMAs]", "expected": "Ed Sheeran & Rudimental - Bloodstream", "source": "ken", "expect": "exact", "why": "", "genius": null}
 {"id": "K0ibBPhiaG0", "input": "Ed Sheeran - Castle On The Hill [Official Music Video]", "expected": "Ed Sheeran - Castle On The Hill", "source": "ken", "expect": "exact", "why": "", "genius": null}
 {"id": "iWZmdoY1aTE", "input": "Ed Sheeran - Happier (Official Music Video)", "expected": "Ed Sheeran - Happier", "source": "ken", "expect": "exact", "why": "", "genius": null}
@@ -45,13 +45,13 @@
 {"id": "YVVTZgwYwVo", "input": "Idina Menzel - Let It Go (from Frozen) (Official Video)", "expected": "Frozen (2013) - Let It Go", "source": "ken", "expect": "exact", "why": "", "genius": null}
 {"id": "kQDw88hEr2c", "input": "Kristen Bell, Santino Fontana - Love Is an Open Door (From \"Frozen\"/Sing-Along)", "expected": "Frozen (2013) - Love Is an Open Door (Sing-Along)", "source": "ken", "expect": "exact", "why": "", "genius": null}
 {"id": "XdEN1b-dwlw", "input": "You and I - Ingrid Michaelson", "expected": "Ingrid Michaelson - You and I", "source": "ken", "expect": "exact", "why": "", "genius": null}
-{"id": "DYptgVvkVLQ", "input": "周杰倫 Jay Chou【晴天 Sunny Day】-Official Music Video", "expected": "Jay Chou 周杰倫 - 晴天 (Sunny Day)", "source": "ken", "expect": "exact", "why": "", "genius": {"artist": "周杰倫 (Jay Chou)", "title": "晴天 (Sunny Day)"}}
-{"id": "RPWDeLqsN0g", "input": "周杰倫 Jay Chou【龍捲風 Tornado】-Official Music Video", "expected": "Jay Chou 周杰倫 - 龍捲風 (Tornado)", "source": "ken", "expect": "exact", "why": "", "genius": null}
+{"id": "DYptgVvkVLQ", "input": "周杰倫 Jay Chou【晴天 Sunny Day】-Official Music Video", "expected": "周杰倫 Jay Chou - 晴天 (Sunny Day)", "source": "ken", "expect": "exact", "why": "", "genius": {"artist": "周杰倫 (Jay Chou)", "title": "晴天 (Sunny Day)"}}
+{"id": "RPWDeLqsN0g", "input": "周杰倫 Jay Chou【龍捲風 Tornado】-Official Music Video", "expected": "周杰倫 Jay Chou - 龍捲風 (Tornado)", "source": "ken", "expect": "exact", "why": "", "genius": null}
 {"id": "UJtB55MaoD0", "input": "Jessie J - Domino (Official Video)", "expected": "Jessie J - Domino", "source": "ken", "expect": "exact", "why": "", "genius": null}
 {"id": "450p7goxZqg", "input": "John Legend - All of Me (Official Video)", "expected": "John Legend - All of Me", "source": "ken", "expect": "exact", "why": "", "genius": null}
-{"id": "Z3x9i7njCCo", "input": "정국 (Jung Kook) '3D (feat. Jack Harlow)' Official Live Performance Video", "expected": "Jung Kook 정국 - 3D (feat. Jack Harlow) (Live)", "source": "ken", "expect": "exact", "why": "", "genius": null}
-{"id": "1QYBiNRu1ok", "input": "정국 (Jung Kook) 'Seven (feat. Latto)' Official Performance Video", "expected": "Jung Kook 정국 - Seven (feat. Latto)", "source": "ken", "expect": "exact", "why": "", "genius": null}
-{"id": "6q0JnftlH-I", "input": "정국 (Jung Kook) 'Standing Next to You' Official MV (Choreography ver.)", "expected": "Jung Kook 정국 - Standing Next to You", "source": "ken", "expect": "exact", "why": "", "genius": null}
+{"id": "Z3x9i7njCCo", "input": "정국 (Jung Kook) '3D (feat. Jack Harlow)' Official Live Performance Video", "expected": "Jung Kook - 3D (feat. Jack Harlow) (Live)", "source": "ken", "expect": "exact", "why": "", "genius": null}
+{"id": "1QYBiNRu1ok", "input": "정국 (Jung Kook) 'Seven (feat. Latto)' Official Performance Video", "expected": "Jung Kook - Seven (feat. Latto)", "source": "ken", "expect": "exact", "why": "", "genius": null}
+{"id": "6q0JnftlH-I", "input": "정국 (Jung Kook) 'Standing Next to You' Official MV (Choreography ver.)", "expected": "Jung Kook - Standing Next to You", "source": "ken", "expect": "exact", "why": "", "genius": null}
 {"id": "FQ3slUz7Jo8", "input": "Justin Timberlake - Like I Love You (Official Video)", "expected": "Justin Timberlake - Like I Love You", "source": "ken", "expect": "exact", "why": "", "genius": null}
 {"id": "uuZE_IRwLNI", "input": "Justin Timberlake - Mirrors (Official Video)", "expected": "Justin Timberlake - Mirrors", "source": "ken", "expect": "exact", "why": "", "genius": null}
 {"id": "TSVHoHyErBQ", "input": "Justin Timberlake - Rock Your Body (Official Video)", "expected": "Justin Timberlake - Rock Your Body", "source": "ken", "expect": "exact", "why": "", "genius": null}
@@ -84,7 +84,7 @@
 {"id": "53GIADHxVzM", "input": "Sara Bareilles - She Used To Be Mine (Official Video)", "expected": "Sara Bareilles - She Used To Be Mine", "source": "ken", "expect": "exact", "why": "", "genius": null}
 {"id": "wIyNAsmGrl0", "input": "Leave the door open", "expected": "Silk Sonic (Bruno Mars & Anderson .Paak) - Leave the Door Open", "source": "ken", "expect": "manual", "why": "act name from knowledge", "genius": null}
 {"id": "CEw-7cMnBDY", "input": "Bruno Mars, Anderson .Paak, Silk Sonic - Skate [Official Music Video]", "expected": "Silk Sonic (Bruno Mars & Anderson .Paak) - Skate", "source": "ken", "expect": "manual", "why": "act name from knowledge", "genius": null}
-{"id": "m4nu_F_9dWU", "input": "孫燕姿 Sun Yan-Zi - 遇見 Encounter (official 官方完整版MV)", "expected": "Sun Yan-Zi 孫燕姿 - 遇見 (Encounter)", "source": "ken", "expect": "exact", "why": "", "genius": {"artist": "孫燕姿 (Yanzi Sun)", "title": "遇見 (Encounter)"}}
+{"id": "m4nu_F_9dWU", "input": "孫燕姿 Sun Yan-Zi - 遇見 Encounter (official 官方完整版MV)", "expected": "孫燕姿 Sun Yan-Zi - 遇見 (Encounter)", "source": "ken", "expect": "exact", "why": "", "genius": {"artist": "孫燕姿 (Yanzi Sun)", "title": "遇見 (Encounter)"}}
 {"id": "kRXmAIHYQR4", "input": "Mandy Moore - When Will My Life Begin? (From \"Tangled\"/Sing-Along)", "expected": "Tangled (2010) - When Will My Life Begin (Sing-Along)", "source": "ken", "expect": "manual", "why": "film year (2010) appears in no other film-first library name", "genius": null}
 {"id": "_lK4cX5xGiQ", "input": "Tenacious D - Tribute (Official Video)", "expected": "Tenacious D - Tribute", "source": "ken", "expect": "exact", "why": "", "genius": null}
 {"id": "25QyCxVkXwQ", "input": "The Lion King - Can You Feel The Love Tonight", "expected": "The Lion King (1994) - Can You Feel The Love Tonight", "source": "ken", "expect": "exact", "why": "", "genius": null}
@@ -112,5 +112,5 @@
 {"id": "tt2k8PGm-TI", "input": "ZAYN - Dusk Till Dawn (Official Video) ft. Sia", "expected": "ZAYN - Dusk Till Dawn (feat. Sia)", "source": "rule", "expect": "exact", "why": "", "genius": null}
 {"id": "tDw_ULjZWA8", "input": "王菲 - 容易受傷的女人 (粵語版) (Official Music Video)", "expected": "王菲 - 容易受傷的女人 (粵語版)", "source": "rule", "expect": "exact", "why": "", "genius": null}
 {"id": "-cy_tDQPXHk", "input": "Bruno Mars, Anderson .Paak, Silk Sonic - After Last Night w_ Thundercat & Bootsy [Official Audio]", "expected": "Bruno Mars, Anderson .Paak & Silk Sonic - After Last Night (feat. Thundercat & Bootsy)", "source": "rule", "expect": "exact", "why": "", "genius": null}
-{"id": "OR-0wptI_u0", "input": "周杰倫 Jay Chou【雙截棍 Nunchucks】Official MV", "expected": "Jay Chou 周杰倫 - 雙截棍 (Nunchucks)", "source": "rule", "expect": "exact", "why": "", "genius": null}
+{"id": "OR-0wptI_u0", "input": "周杰倫 Jay Chou【雙截棍 Nunchucks】Official MV", "expected": "周杰倫 Jay Chou - 雙截棍 (Nunchucks)", "source": "rule", "expect": "exact", "why": "", "genius": null}
 {"id": "wGyh_53ecgg", "input": "Ed Sheeran - Best Part Of Me (feat. YEBBA) (Live At Abbey Road)", "expected": "Ed Sheeran - Best Part Of Me (feat. YEBBA) (Live)", "source": "rule", "expect": "exact", "why": "", "genius": null}
