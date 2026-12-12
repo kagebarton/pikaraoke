@@ -2220,4 +2220,23 @@ Ken noticed the processing terminal goes quiet at cue-align (English) and CTC al
 then prints a burst of lines. Read of the code: the relay is immediate (`process_terminal.py`
 polls the PTY every 0.1 s; `_PtyHandler` writes straight through), and neither the CTC worker
 nor the whisper call logs while it runs, so the stage's after-align lines (fill, snap, writer,
-bundle) all land together once the call returns. Not checked against the line timestamps.
+bundle) all land together once the call returns.
+
+Ken's terminal log (`~/Downloads/log.txt`, 14:16:44-14:36:27) confirms both points.
+
+- Swaps, in order: whisper stopped for zh 14:19:39 (CTC loaded 3.5 s); 七里香 at 14:21:16
+  with no reload; zh stopped, yue loaded 14:22:46-14:23:00 (9.3 s), whisper not started between;
+  浮誇 with no reload; yue stopped, whisper started 14:25:42-14:25:57 (11.5 s). Mixed queue
+  (Regenerate): Journey on whisper; 光輝歲月 stopped whisper, yue loaded 1.6 s; Jason Mraz
+  "Lucky" stopped yue, whisper loaded 9.0 s. No error or traceback.
+- The quiet stretches, and what fills them. Every line in a burst carries the same second.
+  - CTC align: 3 s, 3 s, 8 s and 6 s from the model ready (or the stage start) to the burst.
+  - Cue-align: the `Cue-align sections` bar ends, then about 60 s with no line (Journey: bar
+    done about 14:27:31, burst 14:28:32; on Regenerate 14:33:17 to 14:34:20) and about 30 s for
+    "Lucky" (14:35:57 to 14:36:27). That stretch is the cue rescue, which logs only its one
+    summary line at the end.
+- Two of the five picks were live recordings, not the studio track: 浮誇 is a 2025 Macau concert
+  encore (`KgQx3Ob8l8A`), Journey the 1981 Houston show (`VcjzHMhBtf0`). That doesn't matter for
+  the swap check.
+- 光輝歲月: 9 of 45 lines unsure, one 5.2 s held character (line 41), the same on Regenerate.
+  浮誇: 1 unsure line.
