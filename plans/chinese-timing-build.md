@@ -16,7 +16,8 @@ lyrics; fix first (rulings 28-29). Phases 6 and 7 specified (2026-12-11, rulings
 Phase 6.1 and Phase 7.1-7.3, built before landing. Phase 8 (the language toggle restyle, ruling
 33) specified 2026-12-12; it runs any time before landing, ideally before 7.5. GATE C read
 2026-12-12: Ken ruled a line mean under 0.002 (ruling 34). 7.4 built and reviewed (2026-12-12,
-fixes `dae86ec6`, ruling 35); next: 7.5 after Phase 8, 6.2 after GATE H.**
+fixes `dae86ec6`, ruling 35). Phase 8 built (2026-12-12, `43b47422`); next: 7.5, 6.2
+after GATE H.**
 
 **Branch** `chinese_build`, off `dev` at `631fb24e`, worktree `.claude/worktrees/chinese_build`.
 **Probe record:** `plans/chinese-character-timing.md` on `chinese_karaoke` at `40abf9f8` (pushed to
@@ -2037,3 +2038,48 @@ From open issues: none in the reviewed files. Verified myself before triage: #2 
 raw scores) and #3 (`line_objects` gives every line words). Commit `dae86ec6`; tests added: a
 line with no timed unit (`test_chinese_timing.py`, `test_library_status.py`), a pre-score
 bundle, `TestBundleUnits`, the stage bundle keeps 0.0005. Suite 6135 passed.
+
+### 2026-12-12 — Phase 8 built (Sonnet 5.5)
+
+Branch `chinese_build` from `9323caf3`; built straight on it (no side worktree), so there was
+nothing to copy over. One code commit, `43b47422` (`style(zh_build): the language choice takes the
+reference toggle`), six files: `phone-rows.css` (disabled look after the pressed rule),
+`custom.css` (`.lang-pill` gone), `search.html`, `pick_pass.html`, `playlist.html`,
+`processing.html` (handler scoped to `#pr-pin .sr-toggle button`). Specificity: the disabled
+pressed rule is (0,3,1) against the pressed rule's (0,2,1). `grep lang-pill pikaraoke/` and
+`grep "lang-pill\|is-on"` on `search.html` / `playlist.html` find nothing. Suite 6135 passed;
+pre-commit clean (no Python in the commit). No catalog regen (7.5 runs once, after this); the
+new `playlist.html` reference to `Language` adds a source line, so the regen covers it.
+
+**One change beyond the spec.** The spec kept `.prop("disabled", d.sent)` in `renderLyrics` and
+expected the toggle disabled after Queue. `renderLyrics` returns at its first line when
+`d.sent`, so that prop could never be true and the buttons stayed enabled after Queue (a tap was
+ignored by the click handler, but the look said tappable). The Queue handler now disables
+`.lyrics-language-btn` with the dropdown (`#lyrics-dropdown, .lyrics-language-btn`); the failure
+path's `renderLyrics` re-enables them as before. The `d.sent` prop in `renderLyrics` is still
+there and still dead; left as the spec had it.
+
+**Harness** `.claude/ui-check/lang_toggle/` (`lang_app.py`, `lang_check.py`; not in the repo),
+on `processing_phone/pr_app.py`. `now_playing_remote/np_app.py` had gone stale against
+`QueueManager` (the `get_available_songs` argument is gone); that line removed so all the
+harnesses start again. The search card, `/caption_check`, `/lyrics_search` and the Queue answer
+are stubbed; the playlist and pick fixtures carry a Chinese flag. 390 px (Pixel 7) Chromium,
+13 checks PASS, no page errors: (1) empty dialog, Queue disabled, both `aria-pressed="false"`,
+group named by `#lyrics-language-label`; (2) Mandarin `rgb(55, 90, 127)`, white 700 label,
+Queue enabled; (3) held: both disabled, Mandarin no fill with `rgba(94, 109, 111, 0.5)` inset 1px
+outline; (4) a link click through the SPA from `/processing`, then the dialog pick registers (not
+re-run without the handler fix to see it fail); (5) pick page toggle, Cantonese pressed; (6)
+playlist: two row toggles, both All buttons `button pr-btn is-outline`, All Cantonese presses
+both rows. Screenshots, all under `.claude/ui-check/lang_toggle/out/`: `1_dialog_empty.png`,
+`2_dialog_mandarin.png`, `3_dialog_held.png`, `4_dialog_after_processing.png`,
+`5_pick_empty.png`, `5_pick_cantonese.png`, `6_playlist.png`, `6_playlist_picked.png`,
+`6_playlist_all_cantonese.png`. Not compared pixel by pixel with the mockup boards.
+
+**Canvas (8.1).** Four boards (empty, picked, held, other pages) copied into the Phone UI
+reference as `DialogZhEmpty`, `DialogZhPicked`, `DialogZhHeld`, `ZhOtherPages`, with a `zhTitle`
+and the blue `zhNote`, at x 2600-4400, y 9820, to the right of the Download dialog section (the
+space under it is taken by Song Info). Ken's call: the "now" board is not carried over, and the
+standalone mockup canvas `f426f30c-0cde-4c23-9c33-6d19b9768476` stays for now (deleting it was
+declined). The note stays blue until landing.
+
+Stopped here: 7.5 next; 6.2 waits for GATE H.
