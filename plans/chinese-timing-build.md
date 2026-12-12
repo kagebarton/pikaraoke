@@ -1737,3 +1737,106 @@ uv run python scripts/zh_build/confidence.py --library D:\shared\pikaraoke-songs
 ```
 
 Next: Ken's GATE H calls (Phase 6.2 follows) and the Windows confidence run (then GATE C, 7.4).
+
+### 2026-12-12 — Phase 7.3 confidence measurement run on the production box (Sonnet 5.5)
+
+Run on this box's RTX 2060 (fp16), not the Windows RTX A2000 the spec named; Ken ran it here with
+the library at `/home/ken/pikaraoke-songs`. Branch `chinese_build` at `4b32a618` (7.3's code is
+`77468337`). 32 runs, all of the sixteen on both texts (the Genius id and origin checks passed for
+all). Saved under `/home/ken/pikaraoke-songs/zh_build/phase7/`: `<id>/genius.json`,
+`<id>/probe.json`, `lines.tsv` (1134 rows), `runs.txt`, `run.log`. No verdicts.
+
+`runs.txt` raw (unit score = the CTC mean token probability per unit):
+
+```
+#1  DYptgVvkVLQ  zh  genius units  495  untimed   4  lines  42  sweep lines  0  unit score mean 0.2032  median 0.0048  p10 0.0000
+#1  DYptgVvkVLQ  zh  probe  units  467  untimed   4  lines  40  sweep lines  0  unit score mean 0.2217  median 0.0085  p10 0.0000
+#2  RPWDeLqsN0g  zh  genius units  255  untimed   2  lines  26  sweep lines  4  unit score mean 0.2552  median 0.0256  p10 0.0000
+#2  RPWDeLqsN0g  zh  probe  units  479  untimed   4  lines  24  sweep lines  0  unit score mean 0.2398  median 0.0282  p10 0.0000
+#3  OR-0wptI_u0  zh  genius units  616  untimed   3  lines  60  sweep lines  0  unit score mean 0.1216  median 0.0042  p10 0.0000
+#3  OR-0wptI_u0  zh  probe  units  616  untimed   3  lines  60  sweep lines  0  unit score mean 0.1216  median 0.0042  p10 0.0000
+#4  ocDo3ySyHSI  zh  genius units  396  untimed   5  lines  28  sweep lines  0  unit score mean 0.1668  median 0.0062  p10 0.0000
+#4  ocDo3ySyHSI  zh  probe  units  339  untimed   4  lines  68  sweep lines  1  unit score mean 0.1902  median 0.0157  p10 0.0000
+#5  IgvDMB5fR-8  zh  genius units  193  untimed   0  lines  26  sweep lines  0  unit score mean 0.1129  median 0.0065  p10 0.0002
+#5  IgvDMB5fR-8  zh  probe  units  186  untimed   0  lines  25  sweep lines  1  unit score mean 0.1162  median 0.0061  p10 0.0001
+#6  m4nu_F_9dWU  zh  genius units  237  untimed   0  lines  25  sweep lines  0  unit score mean 0.2446  median 0.0439  p10 0.0001
+#6  m4nu_F_9dWU  zh  probe  units  237  untimed   0  lines  25  sweep lines  0  unit score mean 0.2446  median 0.0439  p10 0.0001
+#7  JM9rx_hN1Ko  zh  genius units  294  untimed   3  lines  22  sweep lines  0  unit score mean 0.3804  median 0.1651  p10 0.0005
+#7  JM9rx_hN1Ko  zh  probe  units  294  untimed   3  lines  22  sweep lines  0  unit score mean 0.3804  median 0.1651  p10 0.0005
+#8  RIq7Tz9nYD8  zh  genius units  539  untimed   4  lines  41  sweep lines  0  unit score mean 0.3272  median 0.0850  p10 0.0005
+#8  RIq7Tz9nYD8  zh  probe  units  539  untimed   4  lines  41  sweep lines  0  unit score mean 0.3272  median 0.0850  p10 0.0005
+#9  8NJVNkzhJM4  yue genius units  290  untimed   3  lines  22  sweep lines  0  unit score mean 0.7222  median 0.8880  p10 0.0803
+#9  8NJVNkzhJM4  yue probe  units  290  untimed   3  lines  22  sweep lines  0  unit score mean 0.7222  median 0.8880  p10 0.0803
+#10 7qeShSmmsNg  yue genius units  539  untimed  10  lines  41  sweep lines  0  unit score mean 0.5571  median 0.6428  p10 0.0297
+#10 7qeShSmmsNg  yue probe  units  539  untimed  10  lines  41  sweep lines  0  unit score mean 0.5571  median 0.6428  p10 0.0297
+#11 qu_FSptjRic  yue genius units  359  untimed   6  lines  35  sweep lines  0  unit score mean 0.4354  median 0.3916  p10 0.0025
+#11 qu_FSptjRic  yue probe  units  359  untimed   6  lines  35  sweep lines  0  unit score mean 0.4354  median 0.3916  p10 0.0025
+#12 UmTB6E5mU5w  yue genius units  424  untimed  26  lines  56  sweep lines  0  unit score mean 0.4618  median 0.3644  p10 0.0075
+#12 UmTB6E5mU5w  yue probe  units  424  untimed  26  lines  56  sweep lines  0  unit score mean 0.4618  median 0.3644  p10 0.0075
+#13 CvKvXNiXQZc  yue genius units  390  untimed   9  lines  41  sweep lines  0  unit score mean 0.4482  median 0.4630  p10 0.0054
+#13 CvKvXNiXQZc  yue probe  units  389  untimed   7  lines  41  sweep lines  0  unit score mean 0.4389  median 0.4542  p10 0.0039
+#14 tDw_ULjZWA8  yue genius units  380  untimed   1  lines  35  sweep lines  0  unit score mean 0.5729  median 0.6816  p10 0.0272
+#14 tDw_ULjZWA8  yue probe  units  380  untimed   1  lines  35  sweep lines  0  unit score mean 0.5729  median 0.6816  p10 0.0272
+#15 U_EgeFUTbW4  yue genius units  236  untimed   2  lines  22  sweep lines  0  unit score mean 0.3291  median 0.1472  p10 0.0030
+#15 U_EgeFUTbW4  yue probe  units  239  untimed   4  lines  27  sweep lines  1  unit score mean 0.3285  median 0.1470  p10 0.0033
+#16 cPKfUWDmNbo  yue genius units  335  untimed   5  lines  25  sweep lines  0  unit score mean 0.5460  median 0.6129  p10 0.0189
+#16 cPKfUWDmNbo  yue probe  units  335  untimed   5  lines  25  sweep lines  0  unit score mean 0.5460  median 0.6129  p10 0.0189
+
+GPU: NVIDIA GeForce RTX 2060  torch 2.11.0+cu126  transformers 5.27.0  dtype float16
+```
+
+Where the texts differ the runs differ: #1 (467 vs 495 units), #2 (255 vs 479), #4 (339 vs 396),
+#5, #13, #15; every other song's two runs are identical. Fact for the read: the Mandarin runs'
+unit-score medians are 0.004-0.17 (p10 0.0000-0.0005), the Cantonese runs' 0.15-0.89 (p10
+0.003-0.08); a Mandarin song Ken called singable such as #3 has median 0.0042.
+
+**#2 Genius lines 16-21** (mean / min / p10, sweep, start-end s):
+
+| line | mean | min | p10 | sweep | start-end | text |
+|---|---|---|---|---|---|---|
+| 16 | 0.1904 | 0.0000 | 0.0000 | no | 98.08-101.18 | 不知不覺 我跟了這節奏 |
+| 17 | 0.3866 | 0.0000 | 0.0000 | yes | 101.38-123.30 | 後知後覺 又過了一個秋 |
+| 18 | 0.0911 | 0.0000 | 0.0000 | yes | 123.66-141.20 | 後知後覺 我該好好生活 |
+| 19 | 0.2977 | 0.0000 | 0.0000 | yes | 141.20-179.42 | 不知不覺，你已經離開我 |
+| 20 | 0.0717 | 0.0000 | 0.0001 | yes | 180.10-207.86 | 不知不覺，我跟了這節奏 |
+| 21 | 0.3082 | 0.0000 | 0.0000 | no | 208.10-212.86 | 後知後覺，又過了一個秋 |
+
+**#1 Genius lines 27-30:**
+
+| line | mean | min | p10 | sweep | start-end | text |
+|---|---|---|---|---|---|---|
+| 27 | 0.1174 | 0.0000 | 0.0000 | no | 203.34-209.66 | 但偏偏 雨漸漸 大到我看你不見 |
+| 28 | 0.0000 | 0.0000 | 0.0000 | no | 209.68-211.06 | 還要多久 我才能在你身邊？ |
+| 29 | 0.0002 | 0.0000 | 0.0000 | no | 246.86-247.86 | 等到放晴的那天 也許我會比較好一點 |
+| 30 | 0.2575 | 0.0000 | 0.0000 | no | 247.74-251.40 | 從前從前 有個人愛你很久 |
+
+**Five lowest-mean lines per run** (line: mean; `S` = holds a long sweep):
+
+```
+#1  genius: L4 0.0000; L5 0.0000; L28 0.0000; L29 0.0002; L34 0.0011
+#1  probe:  L4 0.0000; L5 0.0000; L32 0.0011; L6 0.0037; L7 0.0241
+#2  genius: L25 0.0138; L5 0.0193; L22 0.0308; L20 0.0717 S; L12 0.0757
+#2  probe:  L23 0.0138; L18 0.0219; L17 0.0444; L20 0.0709; L21 0.0869
+#3  both:   L21 0.0024; L47 0.0039; L55 0.0042; L56 0.0047; L48 0.0053
+#4  genius: L10 0.0009; L12 0.0125; L22 0.0146; L11 0.0232; L26 0.0799
+#4  probe:  L51 0.0002; L63 0.0007; L39 0.0009; L54 0.0015; L50 0.0050
+#5  genius: L25 0.0072; L8 0.0120; L16 0.0121; L11 0.0135; L19 0.0254
+#5  probe:  L24 0.0072; L7 0.0120; L15 0.0121; L10 0.0135; L18 0.0254
+#6  both:   L14 0.0116; L1 0.0367; L6 0.0448; L3 0.0900; L4 0.1087
+#7  both:   L5 0.1375; L13 0.1434; L17 0.2212; L19 0.2582; L18 0.2628
+#8  both:   L7 0.1622; L29 0.1780; L11 0.1881; L21 0.1899; L27 0.1911
+#9  both:   L16 0.4830; L8 0.4879; L2 0.6230; L12 0.6256; L3 0.6489
+#10 both:   L21 0.3694; L37 0.3696; L5 0.3826; L29 0.3944; L2 0.3958
+#11 both:   L9 0.0039; L18 0.0298; L4 0.0448; L31 0.0904; L2 0.2761
+#12 both:   L46 0.1564; L34 0.1943; L19 0.2091; L30 0.2209; L7 0.2220
+#13 genius: L33 0.1051; L5 0.2011; L16 0.2188; L34 0.2207; L32 0.2373
+#13 probe:  L33 0.1051; L32 0.1945; L16 0.1955; L5 0.2011; L34 0.2207
+#14 both:   L32 0.2720; L23 0.2935; L17 0.3735; L1 0.3882; L20 0.4145
+#15 genius: L6 0.0008; L17 0.0014; L13 0.0265; L9 0.1729; L21 0.1842
+#15 probe:  L16 0.0329; L7 0.0414; L26 0.0725; L10 0.1225; L20 0.1374 S
+#16 both:   L9 0.3254; L10 0.3306; L22 0.3433; L23 0.3471; L20 0.3867
+```
+
+Also this session: `end_snap_listen.py` without `--windows-root` now writes VLC commands on this
+box's paths (`4b32a618`); `LISTEN.txt` in `zh_build/phase6/` was regenerated that way.
+Stop for GATE C's read (Opus) and Ken's GATE H listen.
