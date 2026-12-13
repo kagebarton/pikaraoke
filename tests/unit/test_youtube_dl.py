@@ -151,6 +151,41 @@ class TestVideoIdFromUrl:
 class TestBuildYtdlDownloadCommand:
     """Tests for the build_ytdl_download_command function."""
 
+    @pytest.mark.parametrize(
+        "url, file_id, canonical",
+        [
+            (
+                "https://www.bilibili.com/video/BV1Jj411c7zG",
+                "BV1Jj411c7zG",
+                "https://www.bilibili.com/video/BV1Jj411c7zG?p=1",
+            ),
+            (
+                "https://www.bilibili.com/en/video/BV1Jj411c7zG?spm_id_from=333.788&p=2",
+                "BV1Jj411c7zG_p2",
+                "https://www.bilibili.com/video/BV1Jj411c7zG?p=2",
+            ),
+        ],
+    )
+    def test_bilibili_link(self, url, file_id, canonical):
+        """One part, the canonical link, the BV ID in the file name, no YouTube caption args."""
+        patches = _default_patches()
+        with patches[0], patches[1]:
+            cmd = build_ytdl_download_command(url, "/songs")
+
+        assert cmd[cmd.index("-o") + 1] == f"%(title)s---{file_id}.%(ext)s"
+        assert "--no-playlist" in cmd
+        assert "--write-subs" not in cmd
+        assert cmd[-1] == canonical
+        assert cmd.count(canonical) == 1
+
+    def test_a_youtube_command_has_no_playlist_flag_and_asks_for_subs(self):
+        patches = _default_patches()
+        with patches[0], patches[1]:
+            cmd = build_ytdl_download_command("https://www.youtube.com/watch?v=dQw4w9WgXcQ", "/s")
+
+        assert "--no-playlist" not in cmd
+        assert "--write-subs" in cmd
+
     @patch("pikaraoke.lib.youtube_dl._impersonate_args", return_value=["--impersonate", "chrome"])
     @patch("pikaraoke.lib.youtube_dl.get_installed_js_runtime", return_value=None)
     def test_basic_command(self, mock_js, mock_impersonate):

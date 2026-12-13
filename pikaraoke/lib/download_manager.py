@@ -6,11 +6,13 @@ import contextlib
 import glob
 import logging
 import os
+import re
 import subprocess
 from pathlib import Path
 from queue import Queue
 from threading import Thread
 
+from pikaraoke.lib import bilibili
 from pikaraoke.lib.events import EventSystem
 from pikaraoke.lib.preference_manager import PreferenceManager
 from pikaraoke.lib.song_manager import SongManager
@@ -252,7 +254,8 @@ class DownloadManager:
                 # Move subtitle into subtitles/ BEFORE emitting song_downloaded,
                 # so the processing pipeline can find it for alignment.
                 self._move_downloaded_subtitle(song_path)
-                self._fetch_asr_caption(video_url, song_path)
+                if bilibili.parse_link(video_url) is None:  # the ASR caption is YouTube's
+                    self._fetch_asr_caption(video_url, song_path)
                 self._events.emit("song_downloaded", song_path)
             else:
                 logging.warning(
@@ -359,16 +362,18 @@ class DownloadManager:
         ``--paths temp:`` there, so a cancelled download would orphan them
         unless both locations are cleaned.
         """
-        # Match the bare 11-char ID, which covers both filename conventions
-        # (Title---VIDEOID.* and Title [VIDEOID].*). Globbing the literal ID rather than
-        # a [VIDEOID] bracket pattern avoids the character-class misread that would match
-        # every file in the directory.
+        # Match the bare ID, which covers both filename conventions (Title---VIDEOID.* and
+        # Title [VIDEOID].*). Globbing the literal ID rather than a [VIDEOID] bracket pattern
+        # avoids the character-class misread that would match every file in the directory.
+        # The ID must end where the name's ID ends: part 1's ID is also the start of
+        # part 2's (BV..._p2) and part 2's of part 20's, and those are other songs.
+        id_end = re.compile(re.escape(video_id) + r"(?=[.\]]|$)")
         search_dirs = [Path(self._download_path)]
         if self._temp_dir and Path(self._temp_dir) != Path(self._download_path):
             search_dirs.append(Path(self._temp_dir))
         for search_dir in search_dirs:
             for f in search_dir.glob(f"*{video_id}*"):
-                if f.is_file():
+                if f.is_file() and id_end.search(f.name):
                     try:
                         f.unlink()
                         logging.debug(f"Cleaned up partial download: {f}")

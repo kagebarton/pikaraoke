@@ -12,6 +12,7 @@ from flask import Flask
 if not hasattr(werkzeug, "__version__"):
     werkzeug.__version__ = "3.0.0"
 
+from pikaraoke.lib.bilibili import BilibiliLinkError
 from pikaraoke.lib.genius import GeniusClient, GeniusHit
 from pikaraoke.lib.genius_query import ladder, parse
 from pikaraoke.lib.library_regen import CaptionCheck
@@ -600,6 +601,61 @@ class TestDownload:
         k.download_manager.queue_download.assert_called_once_with(
             OWNED_URL, queue, "Ken", "A Title"
         )
+
+    def test_a_pasted_bilibili_link_reaches_the_queue_as_the_canonical_link(self, client):
+        k = _get_karaoke(client.application)
+        pasted = (
+            "https://www.youtube.com/watch?v="
+            "https://www.bilibili.com/en/video/BV1Jj411c7zG?p=2&spm_id_from=333.788"
+        )
+
+        resp = _post_download(client, url=pasted, queue=True)
+
+        assert resp.get_json() == {"status": "ok"}
+        k.download_manager.queue_download.assert_called_once_with(
+            "https://www.bilibili.com/video/BV1Jj411c7zG?p=2", True, "Ken", "A Title"
+        )
+
+    def test_a_b23_share_is_resolved_before_the_library_check(self, client):
+        k = _get_karaoke(client.application)
+        owned = "/fake/path/Title---BV1Jj411c7zG.mp4"
+        k.song_manager.songs = [owned]
+        target = "https://www.bilibili.com/video/BV1Jj411c7zG"
+
+        with patch("pikaraoke.lib.bilibili.resolve_short", return_value=target) as resolve:
+            resp = _post_download(client, url="【title】 https://b23.tv/AbCdEf")
+
+        resolve.assert_called_once_with("https://b23.tv/AbCdEf")
+        assert resp.get_json() == {"status": "in_library", "song_path": owned}
+        k.download_manager.queue_download.assert_not_called()
+
+    @pytest.mark.parametrize(
+        "reason, message",
+        [
+            ("not_video", "That Bilibili link isn't a video. Copy the link that has BV in it."),
+            ("short_link", "Couldn't open that b23.tv link. Try the full Bilibili link."),
+        ],
+    )
+    def test_a_refused_bilibili_link_is_answered_400_with_its_message(
+        self, client, reason, message
+    ):
+        k = _get_karaoke(client.application)
+
+        with patch(
+            "pikaraoke.routes.search.link_from_text", side_effect=BilibiliLinkError(reason, "x")
+        ), patch("pikaraoke.routes.search._", side_effect=lambda text: text):
+            resp = _post_download(client, url="https://www.bilibili.com/video/av218419933")
+
+        assert resp.status_code == 400
+        assert resp.get_json() == {"error": message}
+        k.download_manager.queue_download.assert_not_called()
+
+    def test_an_av_link_is_refused_as_not_a_video(self, client):
+        with patch("pikaraoke.routes.search._", side_effect=lambda text: text):
+            resp = _post_download(client, url="https://www.bilibili.com/video/av218419933")
+
+        assert resp.status_code == 400
+        assert "isn't a video" in resp.get_json()["error"]
 
     def test_a_link_that_is_not_a_video_still_reaches_the_download_queue(self, client):
         """No ID to look up, so the guard has nothing to say; the download manager decides."""
