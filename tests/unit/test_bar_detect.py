@@ -170,13 +170,14 @@ class TestDetect:
         with pytest.raises(BarDetectError):
             bar_detect.detect(Path("song.mp4"))
 
-    def test_no_video_stream_raises(self, monkeypatch):
+    def test_no_video_stream_is_undecided_not_unreadable(self, monkeypatch):
+        # Stored as '' so an audio-only .webm is not re-probed at every sync.
         payload = {"streams": [], "format": {"duration": "10.0"}}
-        self._patch(
+        run = self._patch(
             monkeypatch, [subprocess.CompletedProcess([], 0, stdout=json.dumps(payload), stderr="")]
         )
-        with pytest.raises(BarDetectError):
-            bar_detect.detect(Path("song.mp4"))
+        assert bar_detect.detect(Path("song.mp4")) is None
+        assert len(run.calls) == 1
 
     def test_one_window_failing_fails_the_song(self, monkeypatch):
         windows = [_window(line) for line in _fixture_windows("letterbox")]

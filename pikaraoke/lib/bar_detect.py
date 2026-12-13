@@ -73,8 +73,8 @@ class BarDetectError(Exception):
     """ffprobe or ffmpeg could not read the video."""
 
 
-def probe_video(path: Path) -> tuple[int, int, float]:
-    """Width, height and duration of the first video stream."""
+def probe_video(path: Path) -> tuple[int, int, float] | None:
+    """Width, height and duration of the first video stream; None when it has no video stream."""
     cmd = [
         "ffprobe",
         "-v",
@@ -95,10 +95,12 @@ def probe_video(path: Path) -> tuple[int, int, float]:
         raise BarDetectError(f"ffprobe exited {result.returncode} on {path.name}")
     try:
         info = json.loads(result.stdout)
+        if not info["streams"]:
+            return None
         stream = info["streams"][0]
         width, height = int(stream["width"]), int(stream["height"])
         duration = float(info["format"]["duration"])
-    except (ValueError, KeyError, IndexError, TypeError) as exc:
+    except (ValueError, KeyError, TypeError) as exc:
         raise BarDetectError(f"ffprobe gave no usable size or duration for {path.name}") from exc
     if width <= 0 or height <= 0 or duration <= 0:
         raise BarDetectError(f"ffprobe gave no usable size or duration for {path.name}")
@@ -176,12 +178,15 @@ def even_inside(box: Box) -> Box:
 
 
 def detect(path: Path) -> Detection | None:
-    """The picture's box inside the frame; None when the song cannot be decided.
+    """The picture's box inside the frame; None when the song cannot be decided or has no picture.
 
     Raises:
         BarDetectError: the video could not be read at all (retry later, unlike None).
     """
-    frame_w, frame_h, duration = probe_video(path)
+    probe = probe_video(path)
+    if probe is None:
+        return None
+    frame_w, frame_h, duration = probe
     output = "\n".join(cropdetect_output(path, start) for start in window_starts(duration))
     box = parse_cropdetect(output)
     if box is None or box.w < MIN_BOX * frame_w or box.h < MIN_BOX * frame_h:

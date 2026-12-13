@@ -45,7 +45,10 @@ def events():
 
 
 class FakeDetect:
-    """A detector answering by path: records each call, can raise, can hold a scan open."""
+    """A detector answering by path: records each call, can raise, can hold a scan open.
+
+    A list answer is given one item per call, for a file that changes between scans.
+    """
 
     def __init__(self, answers):
         self.answers = answers
@@ -59,6 +62,8 @@ class FakeDetect:
         if self.gate is not None:
             assert self.gate.wait(5.0)
         answer = self.answers.get(str(path))
+        if isinstance(answer, list):
+            answer = answer.pop(0)
         if isinstance(answer, Exception):
             raise answer
         return answer
@@ -127,6 +132,21 @@ def test_a_download_over_a_scanned_file_clears_and_rescans_it(db, events):
     events.emit("song_downloaded", SONG_A)
     _wait_for(lambda: db.get_video_crop(SONG_A) == PILLARBOX.to_db())
     assert detect.calls == [SONG_A]
+
+
+def test_a_download_during_its_scan_scans_it_again(db, events):
+    # The scan in flight may have read the old file: its result must not stand.
+    db.insert_songs([_song(SONG_A)])
+    detect = FakeDetect({SONG_A: [LETTERBOX, PILLARBOX]})
+    detect.gate = threading.Event()
+    sweep = BarSweep(db, events, detect)
+    sweep.start()
+    assert detect.started.wait(5.0)
+    events.emit("song_downloaded", SONG_A)
+    detect.gate.set()
+    _wait_for(lambda: _idle(sweep) and len(detect.calls) == 2)
+    assert detect.calls == [SONG_A, SONG_A]
+    assert db.get_video_crop(SONG_A) == PILLARBOX.to_db()
 
 
 def test_a_second_enqueue_during_a_scan_does_not_scan_it_twice(db, events):
