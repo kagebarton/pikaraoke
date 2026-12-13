@@ -344,6 +344,9 @@ Ken's answers go into a "GATE B0 ruling" entry here (Ken's words, then the effec
 - Question 2: not answered; `MIN_GAIN` stays 0.10.
 - Question 3: on the `CvKvXNiXQZc` stripes, "leave outliers for now" -- no detector change.
   Ken confirmed the bottom of that crop, cut right to the burned-in lyrics, is correct.
+- Question 3 re-checked 2026-12-13 after Ken's monitor check (stripes on top, sides and bottom
+  fine): ruled (c) leave as is. No detector change, no `DETECTOR_VERSION` bump. See the Results
+  log entry "Question 3 re-check".
 
 Effect on Phase 1: delete `symmetric_bars`, its tests, and the B columns and lists in the probe;
 no change to `MIN_GAIN` or the detection.
@@ -707,3 +710,21 @@ F6 (PopularityFiller duplication; second copy, CLAUDE.md refactors at the third)
 
 Commits 1-7 on the branch: `effa24e7`, `77993640`, `46c04d5e`, `9a3e18bb`, `8e412a19`, `34b04c79`,
 `4c1b94ec`.
+
+### 2026-12-13: Question 3 re-check (Claude Opus 5.5)
+
+Ruled (c): leave as is. Ken checked `CvKvXNiXQZc`, `ocDo3ySyHSI` and `yipoOY56MbM` on an external
+monitor at the TV's resolution and saw stripes at the top only.
+
+- `ocDo3ySyHSI` (top 106 in all 15 windows) and `yipoOY56MbM` (66 in all 15): the bars are pure
+  black and the detected edges are exact. A live libmpv run at 1280x720 showed even letterbox
+  margins from aspect ratio (48/49 px and 12/12 px), not a detection error.
+- `CvKvXNiXQZc`: the 88 top edge is a burned-in "PROMOTIONAL COPY / V-MIX KARAOKE BOX" logo that
+  reaches up into the top bar in windows 1, 6 and 15 (bright rows 88-101). The 11/12 px side margins
+  come from the box's aspect ratio (1.746:1 in a 16:9 window), not a second detection error.
+- Whole library, 260 songs, alternatives tried: top-edge median: `JM9rx_hN1Ko` loses 24 px of picture
+  (94 to 118) and `8NJVNkzhJM4` can no longer be decided. All-edge median: `JM9rx_hN1Ko` right
+  bar 22 to 156, and `TZ0pXUb5jVU` starts cropping 126 px of picture. Dropping the 3 outlier
+  windows: `8NJVNkzhJM4` top 102 to 159.
+- Data: `/tmp/claude-1000/s/002470350545/scratchpad/wins.json` (per-window boxes) and `an.txt`
+  (comparison). Shots and scripts from this session: `~/probes/auto_crop_bars/mpv2/`.
