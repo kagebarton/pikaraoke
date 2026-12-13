@@ -25,7 +25,7 @@ from pikaraoke.lib.current_app import get_karaoke_instance, get_site_name
 from pikaraoke.lib.genius import HITS_PER_QUERY, GeniusHit, write_choice
 from pikaraoke.lib.genius_query import LIBRARY_CALLS, SEARCH_PAGE_CALLS, find_song
 from pikaraoke.lib.library_regen import check_video_caption
-from pikaraoke.lib.metadata_parser import extract_youtube_id
+from pikaraoke.lib.metadata_parser import extract_video_id, extract_youtube_id
 from pikaraoke.lib.official_rank import (
     FIRST_PAGE,
     Acts,
@@ -39,7 +39,7 @@ from pikaraoke.lib.youtube_dl import (
     VIDEO_ID_RE,
     SearchResult,
     get_search_results,
-    get_youtube_id_from_url,
+    video_id_from_url,
 )
 
 _ = flask_babel.gettext
@@ -112,9 +112,9 @@ def _note_library_copies(songs: Iterable[str], rows: list[SearchRow]) -> list[Se
 
 
 def _library_ids(songs: Iterable[str]) -> dict[str, str]:
-    """``{video_id: path}`` for the library files that carry a YouTube ID."""
+    """``{video_id: path}`` for the library files that carry a video ID (YouTube or Bilibili)."""
     # Read from the song list, not find_by_id, which misses "Title [ID].mp4" and subfolders.
-    return {video_id: path for path in songs if (video_id := extract_youtube_id(path))}
+    return {video_id: path for path in songs if (video_id := extract_video_id(path))}
 
 
 def _in_library_reply(video_id: str | None) -> Response | None:
@@ -241,7 +241,7 @@ def download(form):
     title = form["song_title"]
     queue = form.get("queue", False)
 
-    if (owned := _in_library_reply(get_youtube_id_from_url(song))) is not None:
+    if (owned := _in_library_reply(video_id_from_url(song))) is not None:
         return owned
 
     # Queue the download (processed serially by the download worker)

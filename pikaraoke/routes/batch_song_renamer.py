@@ -13,7 +13,7 @@ from marshmallow import Schema, fields
 
 from pikaraoke.lib.current_app import get_karaoke_instance, get_site_name, is_admin
 from pikaraoke.lib.library_regen import read_bundle
-from pikaraoke.lib.metadata_parser import youtube_id_suffix
+from pikaraoke.lib.metadata_parser import video_id_suffix
 from pikaraoke.lib.song_list import SongList
 from pikaraoke.lib.song_manager import sanitize_filename
 from pikaraoke.lib.song_naming import GeniusPick, LibraryHints, suggest_name
@@ -203,10 +203,10 @@ def rename_song(form):
 def _rename(k, old_name: str, new_name: str):
     """Rename one song, both steps for a change of case only; the JSON reply.
 
-    The song's YouTube ID stays on the name: the page suggests names without it. A blank
+    The song's video ID stays on the name: the page suggests names without it. A blank
     name gets no ID, so the manager refuses it rather than naming the file after its ID.
     """
-    suffix = youtube_id_suffix(old_name)
+    suffix = video_id_suffix(old_name)
     if suffix and new_name and not new_name.endswith(suffix):
         new_name += suffix
     file_extension = os.path.splitext(old_name)[1]

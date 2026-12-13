@@ -26,6 +26,10 @@ class TestFilenameFromPath:
         result = SongManager.filename_from_path("/songs/Artist - Song Title---dQw4w9WgXcQ.mp4")
         assert result == "Artist - Song Title"
 
+    @pytest.mark.parametrize("stem", ["Song---BV1Jj411c7zG", "Song---BV1Jj411c7zG_p2"])
+    def test_with_bilibili_id(self, stem):
+        assert SongManager.filename_from_path(f"/songs/{stem}.mp4") == "Song"
+
     def test_keep_youtube_id(self):
         result = SongManager.filename_from_path(
             "/songs/Artist - Song---dQw4w9WgXcQ.mp4", remove_youtube_id=False

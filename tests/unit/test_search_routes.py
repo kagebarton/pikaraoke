@@ -541,6 +541,25 @@ class TestDownload:
         assert resp.get_json() == {"status": "in_library", "song_path": owned}
         k.download_manager.queue_download.assert_not_called()
 
+    @pytest.mark.parametrize(
+        "part, owned_name",
+        [(1, "Title---BV1Jj411c7zG.mp4"), (2, "Title---BV1Jj411c7zG_p2.mp4")],
+    )
+    def test_an_owned_bilibili_part_is_caught_and_another_part_is_not(
+        self, client, part, owned_name
+    ):
+        k = _get_karaoke(client.application)
+        owned = f"/fake/path/{owned_name}"
+        k.song_manager.songs = [owned]
+        link = "https://www.bilibili.com/video/BV1Jj411c7zG?p="
+
+        resp = _post_download(client, url=f"{link}{part}")
+        assert resp.get_json() == {"status": "in_library", "song_path": owned}
+
+        other = 3 - part
+        _post_download(client, url=f"{link}{other}")
+        k.download_manager.queue_download.assert_called_once()
+
     @pytest.mark.parametrize("suffix", ["&list=PLabc123", "&t=30", "&list=PLabc123&index=2"])
     def test_link_with_extra_parameters_to_an_owned_video_is_caught(self, client, suffix):
         k = _get_karaoke(client.application)

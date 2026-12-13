@@ -16,7 +16,9 @@ Refactor only code you're touching, when it's hard to follow, does too much (a c
 
 ## Filenames
 
-YouTube videos: exactly 11-char IDs only: `Title---dQw4w9WgXcQ.mp4` or `Title [dQw4w9WgXcQ].mp4`
+Video IDs: YouTube's, exactly 11 chars (`Title---dQw4w9WgXcQ.mp4` or `Title [dQw4w9WgXcQ].mp4`),
+or Bilibili's, `BV` + 10 chars with `_pN` for part N > 1 (`Title---BV1Jj411c7zG.mp4`,
+`Title---BV1Jj411c7zG_p2.mp4`).
 
 ## Testing
 

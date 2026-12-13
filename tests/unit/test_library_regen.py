@@ -127,6 +127,14 @@ YT_STEM = "Song---dQw4w9WgXcQ"
 # ---------------------------------------------------------------------------
 
 
+class TestFetchOrPromptPlan:
+    def test_a_youtube_song_gets_the_caption_fetch(self):
+        assert lr.fetch_or_prompt_plan(Path(f"/songs/{YT_STEM}.mp4")).kind == "fetch"
+
+    def test_a_bilibili_song_gets_the_genius_prompt_not_a_caption_fetch(self):
+        assert lr.fetch_or_prompt_plan(Path("/songs/Song---BV1Jj411c7zG.mp4")).kind == "prompt"
+
+
 class TestGeniusStart:
     """What a song's Genius search box starts with, from a fresh download's name or a renamed one."""
 
@@ -139,6 +147,12 @@ class TestGeniusStart:
         assert start == {
             "file_title": "Justin Timberlake - Mirrors (Official Video)",
             "query": "Justin Timberlake Mirrors",
+        }
+
+    def test_a_bilibili_id_is_dropped_with_its_part(self):
+        assert self.start("Some Song---BV1Jj411c7zG_p2.mp4") == {
+            "file_title": "Some Song",
+            "query": "Some Song",
         }
 
     def test_an_id_in_brackets_is_dropped_too(self):
@@ -2098,6 +2112,24 @@ class TestPrepareRegenJob:
 
         genius.fetch_song.assert_called_once_with(1)
         write_choice.assert_called_once_with("dQw4w9WgXcQ", {"genius_id": 1})
+        assert lyrics_path is None
+        assert isinstance(stage, lr.LyricsFetchStage)
+
+    def test_a_bilibili_songs_genius_pick_writes_its_choice_file(self, tmp_path, monkeypatch):
+        bili_stem = "Song---BV1Jj411c7zG_p2"
+        _touch_video(tmp_path, bili_stem)
+        regen = lr.RegenJob(
+            song=_job(tmp_path, bili_stem, None),
+            reset=True,
+            label="Repair",
+        )
+        regen.song.plan = lr.Plan(kind="sidecar", genius_id=1)
+        write_choice = MagicMock()
+        monkeypatch.setattr(lr, "write_choice", write_choice)
+
+        lyrics_path, stage = self._prepare(regen, tmp_path, MagicMock())
+
+        write_choice.assert_called_once_with("BV1Jj411c7zG_p2", {"genius_id": 1})
         assert lyrics_path is None
         assert isinstance(stage, lr.LyricsFetchStage)
 

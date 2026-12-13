@@ -21,10 +21,10 @@ from pikaraoke.lib.youtube_dl import (
     download_manual_en_subs,
     fetch_popularity,
     get_search_results,
-    get_youtube_id_from_url,
     get_youtubedl_version,
     lookup_video,
     upgrade_youtubedl,
+    video_id_from_url,
 )
 
 # A real-ASR track: per-word segs carry tOffsetMs (word-seg fraction 2/3).
@@ -63,40 +63,40 @@ def _default_patches():
     )
 
 
-class TestGetYoutubeIdFromUrl:
-    """Tests for the get_youtube_id_from_url function."""
+class TestVideoIdFromUrl:
+    """Tests for the video_id_from_url function."""
 
     def test_standard_watch_url(self):
         """Test parsing standard youtube.com/watch URL."""
         url = "https://www.youtube.com/watch?v=dQw4w9WgXcQ"
-        assert get_youtube_id_from_url(url) == "dQw4w9WgXcQ"
+        assert video_id_from_url(url) == "dQw4w9WgXcQ"
 
     def test_mobile_watch_url(self):
         """Test parsing m.youtube.com URL."""
         url = "https://m.youtube.com/watch?v=dQw4w9WgXcQ"
-        assert get_youtube_id_from_url(url) == "dQw4w9WgXcQ"
+        assert video_id_from_url(url) == "dQw4w9WgXcQ"
 
     def test_short_url(self):
         """Test parsing youtu.be short URL."""
         url = "https://youtu.be/dQw4w9WgXcQ"
-        assert get_youtube_id_from_url(url) == "dQw4w9WgXcQ"
+        assert video_id_from_url(url) == "dQw4w9WgXcQ"
 
     def test_url_with_extra_params(self):
         """Test parsing URL with additional parameters after ?."""
         # Note: current implementation only strips params after second ?
         url = "https://www.youtube.com/watch?v=dQw4w9WgXcQ?extra=param"
-        assert get_youtube_id_from_url(url) == "dQw4w9WgXcQ"
+        assert video_id_from_url(url) == "dQw4w9WgXcQ"
 
     @pytest.mark.parametrize("suffix", ["&list=PLabc123", "&t=30", "&list=PLabc123&index=2"])
     def test_watch_url_with_ampersand_params(self, suffix):
         """A playlist or time parameter after the ID is not part of the ID."""
         url = f"https://www.youtube.com/watch?v=dQw4w9WgXcQ{suffix}"
-        assert get_youtube_id_from_url(url) == "dQw4w9WgXcQ"
+        assert video_id_from_url(url) == "dQw4w9WgXcQ"
 
     def test_short_url_with_params(self):
         """Test parsing short URL with parameters."""
         url = "https://youtu.be/dQw4w9WgXcQ?t=30"
-        assert get_youtube_id_from_url(url) == "dQw4w9WgXcQ"
+        assert video_id_from_url(url) == "dQw4w9WgXcQ"
 
     @pytest.mark.parametrize(
         "url",
@@ -109,7 +109,7 @@ class TestGetYoutubeIdFromUrl:
     )
     def test_other_forms_the_page_accepts(self, url):
         """Each form isYoutubeURL lets through gives the bare ID, so the library check sees it."""
-        assert get_youtube_id_from_url(url) == "dQw4w9WgXcQ"
+        assert video_id_from_url(url) == "dQw4w9WgXcQ"
 
     @pytest.mark.parametrize(
         "url",
@@ -119,17 +119,33 @@ class TestGetYoutubeIdFromUrl:
         ],
     )
     def test_an_id_not_exactly_eleven_characters_is_none(self, url):
-        assert get_youtube_id_from_url(url) is None
+        assert video_id_from_url(url) is None
+
+    @pytest.mark.parametrize(
+        "url, expected",
+        [
+            ("https://www.bilibili.com/video/BV1Jj411c7zG", "BV1Jj411c7zG"),
+            ("https://www.bilibili.com/video/BV1Jj411c7zG?p=1", "BV1Jj411c7zG"),
+            ("https://www.bilibili.com/video/BV1Jj411c7zG?p=2", "BV1Jj411c7zG_p2"),
+            ("https://www.bilibili.com/en/video/BV1Jj411c7zG?spm_id_from=1&p=3", "BV1Jj411c7zG_p3"),
+        ],
+    )
+    def test_bilibili_link_gives_its_file_id(self, url, expected):
+        assert video_id_from_url(url) == expected
+
+    def test_short_link_and_av_link_give_none(self):
+        assert video_id_from_url("https://b23.tv/x") is None
+        assert video_id_from_url("https://www.bilibili.com/video/av218419933") is None
 
     def test_invalid_url_returns_none(self):
         """Test that invalid URL returns None."""
         url = "https://example.com/video"
-        assert get_youtube_id_from_url(url) is None
+        assert video_id_from_url(url) is None
 
     def test_empty_url_returns_none(self):
         """Test that empty URL returns None."""
         url = ""
-        assert get_youtube_id_from_url(url) is None
+        assert video_id_from_url(url) is None
 
 
 class TestBuildYtdlDownloadCommand:

@@ -18,7 +18,7 @@ from pikaraoke.lib.srt_provenance import clear_generated_marker
 from pikaraoke.lib.youtube_dl import (
     build_ytdl_download_command,
     download_auto_en_subs,
-    get_youtube_id_from_url,
+    video_id_from_url,
 )
 
 
@@ -221,7 +221,7 @@ class DownloadManager:
             text=True,
         )
         self._active_process = process
-        video_id = get_youtube_id_from_url(video_url)
+        video_id = video_id_from_url(video_url)
 
         output, _stderr = process.communicate()
         rc = process.returncode
@@ -308,7 +308,7 @@ class DownloadManager:
             self._active_process = None
 
         if active_url:
-            video_id = get_youtube_id_from_url(active_url)
+            video_id = video_id_from_url(active_url)
             if video_id:
                 self._cleanup_partial_downloads(video_id)
 

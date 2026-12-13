@@ -20,7 +20,7 @@ from pikaraoke.lib.library_regen import (
     song_stems,
 )
 from pikaraoke.lib.library_scanner import build_song_record
-from pikaraoke.lib.metadata_parser import regex_tidy, youtube_id_suffix
+from pikaraoke.lib.metadata_parser import regex_tidy, video_id_suffix
 from pikaraoke.lib.song_list import SongList
 
 # Characters illegal in Windows filenames
@@ -94,14 +94,14 @@ class SongManager:
 
         Args:
             file_path: Full path to the file.
-            remove_youtube_id: Strip YouTube ID suffix if present.
+            remove_youtube_id: Strip the video ID (YouTube or Bilibili) suffix if present.
             tidy: Apply regex_tidy() to strip noise words and normalize.
 
         Returns:
             Filename without extension, optionally cleaned.
         """
         name = os.path.splitext(os.path.basename(file_path))[0]
-        suffix = youtube_id_suffix(file_path)
+        suffix = video_id_suffix(file_path)
         if remove_youtube_id and suffix:
             name = name[: -len(suffix)]
         if tidy and suffix and remove_youtube_id:
