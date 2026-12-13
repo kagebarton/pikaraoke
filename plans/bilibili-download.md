@@ -1,0 +1,461 @@
+# Bilibili links in the Advanced download box
+
+Model: Claude Sonnet 5.5 executes every phase. (Explored and specified 2026-12-13 by Opus 5.5,
+with Ken's rulings from the same conversation.)
+
+**Status: specified, not started. Next: Phase 1.**
+
+Branch `bilibili_download` (off local `dev` `91be5747`, which is one docs-only commit ahead of
+`origin/dev`), worktree `.claude/worktrees/bilibili_download`.
+
+## Goal
+
+Paste a Bilibili link into the search page's Advanced box and get the video downloaded like a
+YouTube direct download. The song then waits on the Processing page as "needs a pick" (no
+caption), and its lyrics are picked there through the existing needs-a-pick page. Picking it in
+a download dialog is out. Nothing new is built on the pick side: the work is teaching the app
+that a song's ID can be Bilibili's.
+
+## Rulings (Ken, 2026-12-13)
+
+1. **Lyrics are picked from the Processing page** (the existing needs-a-pick flow), never in a
+   download popup.
+2. **Full mix only.** Many entries hold two parts, 原唱 (full mix) and 伴奏 (instrumental). The
+   app downloads one part and separates it as usual; the instrumental part is not used.
+3. **The linked part, else p1.** A link with `?p=3` downloads part 3; a bare link downloads p1.
+   Compilations exist (77 and 99 parts seen), so the part matters.
+4. **Filename ID:** `Title---BV1Jj411c7zG.mp4` for p1, `Title---BV1Jj411c7zG_p3.mp4` for part
+   N > 1. The `---` separator, like YouTube downloads; the parser reads the `[ID]` form too.
+5. **Always overlay lyrics**, even on uploads with lyrics burned into the picture.
+6. **Link forms: BV links and b23.tv share links.** `av` links are refused with a message.
+7. **Logged-out downloads; cookies decided later.**
+
+## Spec decisions (Opus 5.5, while specifying)
+
+Each fills in the rulings; Ken can overrule any of them.
+
+- **S1. Two ID functions, split by what the caller does with the ID.** `extract_video_id`
+  returns a YouTube or a Bilibili ID; it serves every caller that uses the ID as the song's
+  identity (finding a download's file, matching its Processing row and queue hold, the
+  in-library check, lyric-choice files, the needs-a-pick check, stripping the ID off a name).
+  `extract_youtube_id` keeps returning YouTube IDs only; it serves every caller that builds a
+  YouTube link or calls YouTube (caption check and fetch, thumbnails, popularity, the
+  `youtube_id` database column, playlist comparison). The callers are listed one by one in
+  Phase 1.
+- **S2. The filename ID comes from the link, not from yt-dlp.** yt-dlp names a single-part video
+  `BV1fP4y1V77G` but any part of a multi-part entry `BV…_pN`, p1 included, so `%(id)s` cannot
+  give ruling 4. The app writes the ID into the output template itself.
+- **S3. Always `--no-playlist`.** Without it a bare multi-part link downloads every part
+  (checked: the example gave `_p1` and `_p2`).
+- **S4. One canonical link, `https://www.bilibili.com/video/<BV>?p=<N>`.** yt-dlp's Bilibili
+  extractor reads only `www.bilibili.com/video/` (and the bare host). A `/en/video/` link fell
+  through to the generic extractor and "downloaded" the HTML page in a dry run; `m.` links do
+  not match either.
+- **S5. No caption arguments and no ASR caption fetch for Bilibili.** Both are YouTube's. A
+  Bilibili download therefore always reaches the needs-a-pick check with no caption, which lists
+  it, as ruling 1 wants.
+- **S6. The server finds the link inside whatever was pasted.** The Bilibili app's Share button
+  copies text like `【「官方港版KARAOKE」陈小春 - 献世-哔哩哔哩】 https://b23.tv/AbCdEf`, and a
+  phone paste into the Advanced box lands after its prefilled `https://www.youtube.com/watch?v=`.
+  Both still work.
+- **S7. b23.tv is resolved in the `/download` route**, before the in-library check, by following
+  its redirect: at most 3 hops, each to `b23.tv` or a `bilibili.com` host, so the route never
+  fetches anywhere else. Checked: `https://b23.tv/BV1Jj411c7zG` answers 302 to
+  `https://www.bilibili.com/video/BV1Jj411c7zG`.
+- **S8. Partial-file cleanup matches the ID only at its end.** Today it globs `*<id>*`, so
+  cancelling the p1 download of an entry would delete the finished p2 song
+  (`…---BV1Jj411c7zG_p2.mp4` contains `BV1Jj411c7zG`), and cancelling p2 would delete p20.
+- **S9. Song Info's rename note says "video ID".** It now reads "The YouTube ID and the file type
+  stay on the end" only for YouTube songs, and "The file type stays on the end" otherwise, which
+  would be wrong for a Bilibili song: the rename keeps its ID too.
+- **S10. `youtube_id_suffix` is renamed `video_id_suffix`**, because what it returns changes. The
+  keyword `remove_youtube_id` of `SongManager.filename_from_path` keeps its name: it is threaded
+  through `PlaybackController`'s `filename_fn` and about 15 test lambdas, and only its docstring
+  changes.
+- **S11. Known gaps, logged at landing, not fixed.** The library scanner pairs a renamed file
+  with its row by YouTube ID only, so a Bilibili song renamed outside the app (not through the
+  app's rename) loses its row and its language. Bilibili songs get no YouTube thumbnail and no
+  view count, so random "well-known" picks never choose them. Song Repair and the needs-a-pick
+  page say "no YouTube ID" for them, which is true and is why only Genius or transcription is
+  offered.
+- **S12. Quality varies per upload, logged out.** The example served at most 432p video and
+  132 kbps audio; a 1080P MV upload (`BV1fP4y1V77G`) served 1080p and 192 kbps to the same
+  logged-out yt-dlp. The app's existing 720p/1080p cap applies as for YouTube.
+
+## Evidence (2026-12-13, yt-dlp 2026.12.12 in `pik`)
+
+| Link | yt-dlp says |
+| --- | --- |
+| `bilibili.com/video/BV1Jj411c7zG` (`-J`) | playlist of 2: `BV1Jj411c7zG_p1` "… p01 原唱" 350.591 s, `BV1Jj411c7zG_p2` "… p02 伴奏" 350.591 s; no subtitles |
+| same, `--no-playlist` | `BV1Jj411c7zG_p1` only |
+| same `?p=2`, `--no-playlist` | `BV1Jj411c7zG_p2` |
+| same, no flag | both parts |
+| `bilibili.com/en/video/BV1Jj411c7zG?spm_id_from=333.788&p=1` | `[generic]` fallback, an `.html` "video" |
+| `bilibili.com/video/av218419933` | `BV1u84114794_p1`, a 99-part KTV compilation |
+| `bilibili.com/video/BV1fP4y1V77G` | `BV1fP4y1V77G` (single part, no `_p`) |
+| app's `-f`/`-S`/`--impersonate chrome` on the example, `--no-playlist` | `30032+30232`, mp4, 432p; filename `「官方港版KARAOKE」陈小春 - 献世 p01 原唱---BV1Jj411c7zG.mp4` with `-o "%(title)s---BV1Jj411c7zG.%(ext)s"` |
+| same flags (1080 cap) on `BV1fP4y1V77G` | `30080+30280` |
+| `curl -I https://b23.tv/BV1Jj411c7zG` | `302`, `location: https://www.bilibili.com/video/BV1Jj411c7zG` |
+
+`requests` 2.32.5 is a pinned dependency. Example titles keep the part label (`p01 原唱`); Ken
+renames songs to his naming convention with the existing rename tools.
+
+## Ground rules
+
+- **Where:** this Linux box, in the worktree. Never stop, restart or write to Ken's running app,
+  `~/.pikaraoke/` or the library (`~/pikaraoke-songs`). Live downloads go to the session
+  scratchpad; the end-to-end check runs under the ui-check skill's fake `HOME`.
+- **Tests:** `/home/ken/miniconda3/envs/pik/bin/python -m pytest` from the worktree root (the
+  whole suite before each commit). Pre-commit on the files changed: `pre-commit run --config
+  code_quality/.pre-commit-config.yaml --files <files>` (never `--all-files`).
+- **Commits:** one per step as listed, tests with their code, Self-Review (CLAUDE.md) before each.
+  Message endings as the session's attribution reminder gives them. Push the branch after each
+  commit.
+- **At each phase boundary:** a Results log row (date, model, commit, what ran, raw numbers, no
+  verdicts), committed with the plan as `plan(bilibili_download): ...`, then a cold-resume prompt
+  for Ken (CLAUDE.md Checkpoints). Carry on to the next phase; nothing here stops for Ken before
+  landing.
+- **Production profile** (write it into any `/code-review` prompt): one admin (Ken); songs on a
+  local disk on the Linux box, in one library folder that is not a drive root.
+
+## Phases
+
+| # | What | Executor | Read by |
+| --- | --- | --- | --- |
+| 1 | `bilibili.py` link parsing; both ID functions; every caller moved to the right one | Sonnet | Self-Review |
+| 2 | Download path: b23.tv, `/download` route, yt-dlp command, cleanup; live downloads | Sonnet | Self-Review |
+| 3 | Search page box, Song Info note, catalogs; ui-check end to end | Sonnet | `/code-review` line offered |
+
+### Phase 1: song IDs know Bilibili
+
+#### 1.1 `pikaraoke/lib/bilibili.py` (new): link parsing, no network yet
+
+Module docstring: Bilibili links as the Advanced box takes them; turns any accepted form into
+the one link yt-dlp reads and the ID the song's filename carries (see S2, S4).
+
+```python
+BV_RE = re.compile(r"[bB][vV]([0-9A-Za-z]{10})")  # BV prefix is case-insensitive, the rest is not
+FILE_ID_PATTERN = r"BV[0-9A-Za-z]{10}(?:_p[1-9][0-9]*)?"  # metadata_parser builds on this
+
+@dataclass(frozen=True)
+class BiliLink:
+    """One part of a Bilibili video."""
+    bvid: str  # "BV" + 10 characters, prefix normalised to "BV"
+    part: int = 1
+
+    @property
+    def file_id(self) -> str: ...  # bvid for part 1, f"{bvid}_p{part}" otherwise (ruling 4)
+
+    @property
+    def url(self) -> str: ...  # f"https://www.bilibili.com/video/{bvid}?p={part}" (S4)
+
+def parse_link(url: str) -> BiliLink | None: ...
+```
+
+`parse_link`: `urlparse` (a scheme-less link gets `https://` first, as `library_links.classify_url`
+does); host, lowercased, is `bilibili.com`, `www.bilibili.com` or `m.bilibili.com`; the path is
+`/video/<BV>` with an optional two-letter language segment before it (`/en/video/…`) and an
+optional trailing slash, the `<BV>` matched with `BV_RE.fullmatch`. `part` is the `p` query value
+when it is all digits and at least 1, else 1. Anything else, `av` links, `space.bilibili.com`,
+`bilibili.tv` and YouTube included, is None. Pure.
+
+#### 1.2 `pikaraoke/lib/metadata_parser.py`
+
+- `youtube_id_suffix` becomes `video_id_suffix` (S10). Same contract, both shapes: `---<id>` or
+  ` [<id>]` at the end of the stem, `<id>` a YouTube ID (`[A-Za-z0-9_-]{11}`) or a Bilibili file
+  ID (`bilibili.FILE_ID_PATTERN`). The two never overlap: a YouTube ID is 11 characters and a
+  Bilibili one is 12 or more, and the `---` or `[` must sit right before the ID.
+- `extract_video_id(file_path) -> str | None`: the current `extract_youtube_id` body, renamed,
+  docstring saying it returns either source's ID.
+- `extract_youtube_id(file_path) -> str | None`: `extract_video_id`'s answer when it has the
+  YouTube shape (`youtube_dl.VIDEO_ID_RE`, or the same pattern if importing `youtube_dl` there
+  makes a cycle), else None. Docstring: for callers that build a YouTube link or call YouTube.
+
+#### 1.3 `pikaraoke/lib/youtube_dl.py`
+
+- `video_id_from_url(url) -> str | None` replaces `get_youtube_id_from_url`: the YouTube ID as
+  today (`_URL_VIDEO_ID_RE`), else `bilibili.parse_link(url).file_id`, else None. A b23.tv link
+  gives None: the route resolves it before anything asks (S7). Delete `get_youtube_id_from_url`;
+  move its tests to the new name.
+
+#### 1.4 Callers
+
+Move to `extract_video_id`, `video_id_suffix` or `video_id_from_url` (identity, S1):
+
+| File | Where | Change |
+| --- | --- | --- |
+| `lib/song_manager.py` | `filename_from_path` | `video_id_suffix`; docstring of `remove_youtube_id`: strips the video ID (YouTube or Bilibili) |
+| `lib/library_regen.py` | `file_title` | `video_id_suffix`; docstring "video ID" |
+| `lib/library_regen.py` | the `plan.kind == "sidecar"` branch (`yt_id = extract_youtube_id(...)`) | `extract_video_id`, so a Bilibili song's Genius pick goes through `LyricsFetchStage` like a YouTube song's, Chinese check included |
+| `routes/batch_song_renamer.py` | `_rename` | `video_id_suffix` |
+| `lib/pipeline_tracker.py` | `_on_song_downloaded` | delete `_video_id_from_path` (a copy of `extract_youtube_id`); `extract_video_id(song_path)` and `video_id_from_url(item.url)` |
+| `lib/queue_hold.py` | `_held_download` | `extract_video_id`, `video_id_from_url` |
+| `lib/download_manager.py` | `_execute_download`, `cancel_active_download` | `video_id_from_url` |
+| `routes/search.py` | `_library_ids`, `download` | `extract_video_id`; `video_id_from_url` |
+| `lib/library_tools.py` | `on_song_downloaded`, `_check_download`, `_queue_pick`, `_load_needs_pick` | `extract_video_id` (all four of the module's uses) |
+| `pipeline/stages/lyrics_fetch.py` | `_extract_yt_id` | rename `_video_id`, body `extract_video_id`; its three tests follow |
+
+Stay on `extract_youtube_id` / YouTube-only, unchanged (each builds a YouTube link or calls
+YouTube): `library_regen.fetch_or_prompt_plan`, `check_caption` and the caption `fetch` (a
+Bilibili song gets the Genius prompt, as a song with no ID does today); `library_scanner`
+(the `youtube_id` column feeds `popularity`; see S11); `library_links.library_files` (YouTube
+playlist comparison); `library_status` (`youtube_id` drives the thumbnail and Song Repair's
+caption source); `search._note_library_copies` (compares with YouTube results);
+`library_tools.classify_url` uses. `search.py`'s `VIDEO_ID_RE` checks on `/caption_check` and
+`/lyrics_select` stay: those serve the YouTube result dialog.
+
+Update the docstrings that say "YouTube ID" where the caller now takes either (for example
+`library_tools._pick_reason`'s `video_id`). Rename nothing else.
+
+#### 1.5 `CLAUDE.md`, Filenames
+
+```
+Video IDs: YouTube's, exactly 11 chars (`Title---dQw4w9WgXcQ.mp4` or `Title [dQw4w9WgXcQ].mp4`),
+or Bilibili's, `BV` + 10 chars with `_pN` for part N > 1 (`Title---BV1Jj411c7zG.mp4`,
+`Title---BV1Jj411c7zG_p2.mp4`).
+```
+
+#### 1.6 Tests
+
+- `tests/unit/test_bilibili.py` (new): `parse_link` on `www.`, bare and `m.` hosts, `/en/video/`,
+  no scheme, trailing slash, `?p=2`, `?p=1`, `?p=0` and `?p=x` (part 1), tracking parameters
+  (`spm_id_from`, `vd_source`) dropped, `#fragment`, a lowercase `bv` prefix normalised; None for
+  `av218419933`, `space.bilibili.com/123`, `www.bilibili.tv/en/video/123`, a YouTube link, a
+  12-character BV, a 9-character BV. `file_id` and `url` for parts 1 and 3.
+- `test_metadata_parser.py`: `video_id_suffix` and `extract_video_id` on `---BV1Jj411c7zG`,
+  `---BV1Jj411c7zG_p2`, ` [BV1Jj411c7zG]`, the YouTube forms (unchanged), `---BV1Jj411c7z`
+  (11 characters: a YouTube ID), `---BV1Jj411c7zG_p0` (none); `extract_youtube_id` is None for
+  the Bilibili names.
+- `test_youtube_dl.py`: the moved `video_id_from_url` YouTube cases; the canonical Bilibili link
+  for parts 1 and 2; `https://b23.tv/x` gives None.
+- Callers, one test each where a module's tests already exist: `pipeline_tracker` matches a
+  `?p=2` download row to `…---BV1Jj411c7zG_p2.mp4` and not to the p1 file; `queue_hold` hands a
+  hold on a Bilibili link to its file; `library_tools`: a downloaded `---BV….mp4` with no caption
+  is listed `no_caption` (today a file without a YouTube ID is queued straight away), its pick
+  writes `BV1Jj411c7zG.json` (real `write_choice` into a patched `choices_dir`), and a saved
+  needs-a-pick entry for it survives `_load_needs_pick`; `lyrics_fetch` reads a Bilibili song's
+  Genius choice; `search._in_library_reply` answers for a Bilibili ID; `batch_song_renamer`
+  keeps `---BV1Jj411c7zG_p2` on a rename; `filename_from_path` and `file_title` strip it;
+  `library_regen`'s sidecar plan writes a Bilibili choice file; `fetch_or_prompt_plan` gives a
+  Bilibili song the Genius prompt, not a caption fetch.
+
+**Commit 1:** `feat(ids): a song's ID can be Bilibili's BV form`.
+
+### Phase 2: the download path
+
+#### 2.1 `bilibili.py`: finding and resolving a pasted link
+
+```python
+class BilibiliLinkError(Exception):
+    """A pasted Bilibili link the app can't download; ``reason`` is "not_video" or "short_link"."""
+    def __init__(self, reason: str, detail: str = "") -> None: ...
+
+def find_link(text: str) -> str | None: ...
+def resolve_short(url: str) -> str: ...
+def link_from_text(text: str) -> BiliLink | None: ...
+```
+
+- `find_link`: the first URL in `text` on a `bilibili.com` host (any subdomain) or `b23.tv`, with
+  or without a scheme, matched over URL characters only
+  (`[A-Za-z0-9._~:/?#\[\]@!$&'()*+,;=%-]`), so it stops at `】` and other CJK punctuation. None
+  when there is none. Pure.
+- `resolve_short`: follow the redirect by hand, at most 3 hops:
+  `requests.get(url, allow_redirects=False, timeout=10, stream=True)` inside a `with`, a generic
+  browser `User-Agent`; a 3xx `Location` (joined against the current URL) must be on `b23.tv` or
+  a `bilibili.com` host (S7); return the first `bilibili.com` URL. Raises
+  `BilibiliLinkError("short_link", ...)` on `requests.RequestException`, a non-redirect status,
+  a foreign host, or a fourth hop.
+- `link_from_text`: `find_link`; None when there is no Bilibili link (the caller treats the text
+  as before). A `b23.tv` link goes through `resolve_short`. Then `parse_link`; None there raises
+  `BilibiliLinkError("not_video")` (an `av` link, a space page, a festival page).
+
+#### 2.2 `youtube_dl.build_ytdl_download_command`
+
+When `bilibili.parse_link(video_url)` gives a link: the URL passed to yt-dlp is `link.url`, the
+output template is `f"%(title)s---{link.file_id}.%(ext)s"` (the ID is letters, digits and `_p`,
+nothing yt-dlp's template would expand), `--no-playlist` is added, and `_MANUAL_EN_SUB_ARGS` is
+left out (S2, S3, S5). Everything else (format, `-S`, `--paths`, impersonation, proxy, extra
+args) as for YouTube. A YouTube link's command is exactly as before. Docstring: one line on the
+Bilibili branch.
+
+#### 2.3 `lib/download_manager.py`
+
+- `_execute_download`: `_fetch_asr_caption` only when `bilibili.parse_link(video_url)` is None
+  (S5). `find_by_id` needs no change: it looks for `---<id>.`, which `---BV1Jj411c7zG.` matches
+  and `---BV1Jj411c7zG_p2.` does not.
+- `_cleanup_partial_downloads` (S8): keep a globbed file only when the ID in its name is followed
+  by `.`, `]` or the end of the name (`re.search(re.escape(video_id) + r"(?=[.\]]|$)", f.name)`).
+  The comment says why.
+
+#### 2.4 `routes/search.py`, `download`
+
+```python
+text = form["song_url"]
+try:
+    link = link_from_text(text)
+except BilibiliLinkError as e:
+    logging.info("Refused Bilibili link %r: %s", text, e)
+    return jsonify({"error": _BILIBILI_REFUSALS[e.reason]()}), 400
+song = link.url if link else text
+if (owned := _in_library_reply(video_id_from_url(song))) is not None:
+    return owned
+k.download_manager.queue_download(song, queue, user, title)
+```
+
+`_BILIBILI_REFUSALS` maps each reason to a translated message (lambdas or a function, since
+`_()` needs a request context), each with a `# MSG:` comment:
+
+- `not_video`: "That Bilibili link isn't a video. Copy the link that has BV in it."
+- `short_link`: "Couldn't open that b23.tv link. Try the full Bilibili link."
+
+`DownloadBody.song_url`'s description: "YouTube or Bilibili link to download". The docstring
+says the Bilibili link is made canonical first, so the in-library check, the Processing row and
+the queue hold all see one form.
+
+#### 2.5 Tests
+
+- `test_bilibili.py`: `find_link` in the share text above, after the YouTube prefix
+  (`https://www.youtube.com/watch?v=https://www.bilibili.com/video/BV1Jj411c7zG?p=2`), scheme-less,
+  none in a YouTube link; `resolve_short` with `requests.get` patched: one hop, two hops, a
+  foreign host, four hops, a 200, a `ConnectionError`; `link_from_text`: None for YouTube text, a
+  b23.tv share resolved to part 2, an `av` link raising `not_video`.
+- `test_youtube_dl.py`: the Bilibili command for parts 1 and 2 (canonical URL last,
+  `--no-playlist`, the `-o` value, no `--write-subs`), a `/en/video/` link giving the canonical
+  URL, the YouTube command unchanged.
+- `test_download_manager.py`: a Bilibili download (subprocess mocked, a `---BV1Jj411c7zG.mp4`
+  in `tmp_path`) emits `song_downloaded` and never calls `download_auto_en_subs`; cleanup for
+  `BV1Jj411c7zG` removes `T---BV1Jj411c7zG.f30032.mp4.part` and keeps `T---BV1Jj411c7zG_p2.mp4`;
+  cleanup for `BV1Jj411c7zG_p2` keeps `T---BV1Jj411c7zG_p20.mp4`; the YouTube cleanup cases
+  still pass.
+- `test_search_routes.py`: a `/en/video/…?p=2&spm_id_from=…` link reaches `queue_download` as
+  `https://www.bilibili.com/video/BV1Jj411c7zG?p=2`; a Bilibili video the library has is answered
+  `in_library`; an `av` link and a failing b23.tv (`link_from_text` patched to raise) answer 400
+  with the message; the existing "not a video still reaches the queue" test still passes.
+
+**Commit 2:** `feat(download): download Bilibili links, one part, under the BV ID`.
+
+#### 2.6 Live checks (scratchpad script, not committed)
+
+From the worktree with the `pik` python, everything under the scratchpad:
+
+1. `link_from_text("https://b23.tv/BV1Jj411c7zG")` gives `BiliLink("BV1Jj411c7zG", 1)`.
+2. Run `build_ytdl_download_command(<the /en/ link with ?p=2 and spm_id_from>, <scratch dir>)`
+   for real. Expect one file, `…p02 伴奏---BV1Jj411c7zG_p2.mp4`; `ffprobe` shows one avc1 video
+   and one audio stream, about 350.6 s.
+3. The same for `https://www.bilibili.com/video/BV1fP4y1V77G` (single part): `…---BV1fP4y1V77G.mp4`
+   at 720p (the default cap).
+
+Log the file names, sizes, resolutions and durations. A failure here that the tests did not
+catch is a bug to fix before commit 2 is pushed, not a constant to tune.
+
+### Phase 3: the box, the note, end to end
+
+#### 3.1 `templates/search.html`
+
+- `isYoutubeURL` becomes `isDownloadURL`: true when the text contains `http` and any of the
+  YouTube forms it checks today, `bilibili.com/video/`, `bilibili.com/<two letters>/video/`
+  or `b23.tv/` (case-insensitive). Its one caller follows.
+- The label: `{# MSG: Label for an input which takes a YouTube or Bilibili link directly instead of
+  searching titles. #}` `Direct download link (YouTube or Bilibili):`. The prefilled
+  `https://www.youtube.com/watch?v=` value stays (S6 copes with a paste after it).
+- `requestDownload`'s `error` handler rejects with the server's `error` text when the answer
+  carries one, else `TEXT.downloadFailed`, the way `enqueueFile` reads it.
+
+#### 3.2 Song Info's rename note (S9)
+
+- `routes/song_info.py`: pass `name_keeps_id=extract_video_id(song) is not None` to the template.
+- `templates/song_info.html`: the note's condition becomes `name_keeps_id`; its text `The video ID
+  and the file type stay on the end.`, MSG comment "when the song's name ends in a YouTube or
+  Bilibili ID". The other branch is unchanged.
+
+#### 3.3 Tests
+
+`test_search_render.py`: the new label renders. The Song Info route tests: a `---BV1Jj411c7zG`
+song's page shows the video-ID note, a song without an ID the file-type note.
+
+**Commit 3:** `feat(search): Bilibili links in the Advanced box`.
+
+**Catalogs:** regenerate per `pikaraoke/_TRANSLATION.md` (built with
+`scripts/compile_translations.py`), its own commit, **commit 4:** `i18n: regenerate translation
+catalogs for Bilibili downloads` (4 new msgids: the label, the note, the two refusals;
+untranslated in every locale).
+
+#### 3.4 End-to-end check (ui-check)
+
+Read `.claude/skills/ui-check/SKILL.md` in the main checkout first. Real downloads, fake
+processing jobs, a fake `HOME`: Ken's app, `~/.pikaraoke/` and the library are never touched,
+and choice files land in the fake home's `.pikaraoke/tmp/lyric_choices/`.
+
+1. `FAKE_JOB_S=20 .claude/skills/ui-check/launch.sh 5592 <scratchpad> <worktree path>` from the
+   main checkout.
+2. Playwright as admin, 390 px viewport: the search page through the SPA, tick Advanced, leave
+   "Add to queue after download" ticked, fill `#direct-download-url` with
+   `【「官方港版KARAOKE」陈小春 - 献世-哔哩哔哩】 https://b23.tv/BV1Jj411c7zG`. The button
+   enables; tap it. Screenshot the box with the new label.
+3. Wait for `Downloaded:` in `app5592.log` (up to 5 minutes). Expect
+   `lib5592/…p01 原唱---BV1Jj411c7zG.mp4`; `/processing/status` has its row with
+   `processing_status` `needs_pick` and `pick_reason` `no_caption`; the Processing page shows
+   "Pick lyrics"; the queue holds the song.
+4. `POST /library/needs_pick/pick` with the song and `{"kind": "genius", "genius_id": 123,
+   "language": "yue"}` as the pick (check the route for the exact body). Expect
+   `BV1Jj411c7zG.json` with `genius_id` 123 in the fake home's `lyric_choices/`, the fake job to
+   run, and the row to complete.
+5. The same link again: the button answers in-library (or queued, with the box ticked), and no
+   second download starts.
+6. `https://www.bilibili.com/en/video/BV1Jj411c7zG?p=2&spm_id_from=333.788`: a second file
+   `…---BV1Jj411c7zG_p2.mp4`; the p1 file is untouched.
+7. `https://www.bilibili.com/video/av218419933`: the button shows the "isn't a video" message.
+8. Stop the instance by its port (SKILL.md). Log every result, the screenshot path and the
+   page's console errors.
+
+Then the last Results log row and the hand-off to Ken (below).
+
+**Review due** after commit 3 (an identity change across about a dozen files, a new network
+call in a route, the download command). Offer Ken this line, filled in with the hashes; run it
+only when he asks:
+
+```
+/code-review high <commit 1>^..<commit 3> files: pikaraoke/lib/bilibili.py pikaraoke/lib/metadata_parser.py pikaraoke/lib/youtube_dl.py pikaraoke/lib/download_manager.py pikaraoke/routes/search.py pikaraoke/lib/library_tools.py pikaraoke/lib/pipeline_tracker.py pikaraoke/lib/queue_hold.py pikaraoke/lib/library_regen.py. Angles: (1) correctness: every ID caller is on the right side of S1 (identity vs YouTube-link), a Bilibili download reaches needs-a-pick and its pick reaches the lyrics stage, parts never collide; (2) simplicity: duplicated ID parsing left behind, dead YouTube-only branches; (3) robustness: the b23.tv redirect stays on Bilibili hosts, pasted text with CJK punctuation, cleanup never deletes another song. Production profile: one admin (Ken); songs on a local disk on the Linux box, in one library folder that is not a drive root.
+```
+
+## Hand-off to Ken
+
+Phase 3 done; the review line if it hasn't run; and one check only Ken can make, in his own app
+after landing: download the example (`https://www.bilibili.com/en/video/BV1Jj411c7zG`) from the
+Advanced box, pick its lyrics from the Processing page (Cantonese, Genius), and sing it.
+
+## Landing (Ken's go, after Phase 3)
+
+Copy the code commits (1-4) onto `dev` one by one, in order, with their messages; no plan file.
+`plans/open-issues.md` on `dev` gets one "Bilibili downloads" entry: the S11 gaps (outside
+renames lose the row; no thumbnail or view count; "no YouTube ID" wording), quality varies per
+upload logged out (S12, cookies undecided), a link to an instrumental part is processed as
+linked (ruling 3), titles keep the part label. Retire the branch as `archive/bilibili_download`
+(CLAUDE.md).
+
+## Not in scope
+
+- Using the instrumental part as the backing track (ruling 2).
+- Login cookies (ruling 7).
+- Bilibili search, Bilibili playlists or collections on the Processing page's playlist add, the
+  `add_songs` CLI, `bilibili.tv` (the international site), `av` links (ruling 6).
+- Cleaning titles at download time; skipping the overlay on burned-in lyrics (ruling 5).
+- Thumbnails or view counts for Bilibili songs (S11).
+
+## Production profile (for any review)
+
+One admin (Ken); songs on a local disk on the Linux box, in one library folder that is not a
+drive root.
+
+## Results log
+
+### 2026-12-13: specified for Sonnet (Opus 5.5)
+
+Read against `dev` `91be5747`. Checked on this box (yt-dlp 2026.12.12): the Evidence table above;
+every caller of `extract_youtube_id`, `youtube_id_suffix`, `get_youtube_id_from_url`,
+`VIDEO_ID_RE`, `_video_id_from_path`, `classify_url` and `find_by_id`, sorted into S1's two
+sides; `library_tools._pick_reason` returns None for a file without a YouTube ID, so such a
+download is queued with no pick today; the needs-a-pick page treats a Chinese-titled song as a
+Chinese pick (`_is_chinese_entry` reads the file name); `choices_dir()` sits under
+`get_temp_directory()`, which the ui-check fake `HOME` moves. Not run: any download through the
+app, the ui-check walk.
