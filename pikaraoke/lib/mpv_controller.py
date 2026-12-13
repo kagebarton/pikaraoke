@@ -131,6 +131,7 @@ class MpvController:
         self._lock = threading.RLock()  # guards filter rebuilds and pause writes
         self._duration_ready = threading.Event()
         self.is_running = False
+        self._video_crop_supported = False  # set by start(): libmpv before 0.38 has no video-crop
 
         # Observer-tracked state (read by PlaybackController)
         self.position: float = 0.0
@@ -261,6 +262,9 @@ class MpvController:
             **tv_opts,
         )
         p = self._player
+        self._video_crop_supported = p.mpv_version_tuple >= (0, 38, 0)
+        if not self._video_crop_supported:
+            log.info("This libmpv is older than 0.38: black bars will not be cropped")
 
         if audio_device and audio_device != "auto":
             available = {d["name"] for d in self.list_audio_devices()}
@@ -386,8 +390,13 @@ class MpvController:
         vocal_path: str | None = None,
         nonvocal_path: str | None = None,
         vocal_volume: float = 1.0,
+        video_crop: str | None = None,
     ) -> None:
-        """Load a file and start playback with pitch/normalization/subtitles."""
+        """Load a file and start playback with pitch/normalization/subtitles.
+
+        ``video_crop`` is an mpv ``video-crop`` value (``WxH+X+Y``) that crops black bars baked
+        into the picture; ignored on a libmpv too old to have it.
+        """
         p = self._player
         if p is None:  # never started, or torn down on another thread
             return
@@ -423,7 +432,14 @@ class MpvController:
             self.duration = 0.0
             self._duration_ready.clear()
             self._fired_osd_dim = (None, None)  # force overlay refresh on resize
-            p.loadfile(file_path)
+            # A per-file option ends with the file, so the idle screen and the next song
+            # start uncropped without anything having to clear it.
+            options = (
+                {"video_crop": video_crop} if video_crop and self._video_crop_supported else {}
+            )
+            if options:
+                log.info("Cropping black bars: %s", video_crop)
+            p.loadfile(file_path, **options)
 
             if not self._duration_ready.wait(timeout=5):
                 log.warning("Duration not ready after 5s -- proceeding anyway")

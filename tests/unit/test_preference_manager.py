@@ -275,6 +275,7 @@ def test_preference_manager_defaults_exist():
         "random_hide",
         "enable_fair_queue",
         "hide_clock",
+        "auto_crop_bars",
         "subtitle_delay",
         "subtitle_scale",
         "subtitle_pos_offset",

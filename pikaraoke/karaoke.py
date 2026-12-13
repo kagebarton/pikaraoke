@@ -224,6 +224,7 @@ class Karaoke:
             events=self.events,
             filename_from_path=SongManager.filename_from_path,
             mpv=self.mpv_controller,
+            stored_crop=self.db.get_video_crop,
         )
 
         self.mpv_controller.set_callbacks(

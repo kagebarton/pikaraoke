@@ -1086,3 +1086,47 @@ class TestSettingChangesReachTheTimeline:
         pc.set_pitch(5)
         pc.set_vocal_volume(0.9)
         assert self.changed(pc) is None
+
+
+class TestVideoCrop:
+    """The song's stored black-bar box becomes mpv's crop when the setting is on."""
+
+    LETTERBOX = "656x480:632x274+8+102"
+    PILLARBOX = "1280x720:1018x720+130+0"
+
+    def played_crop(self, test_prefs, mock_mpv, tmp_path, stored, on=True):
+        test_prefs.set("auto_crop_bars", on)
+        song = tmp_path / "Song---aaaaaaaaaaa.mp4"
+        song.touch()
+        pc = PlaybackController(
+            test_prefs,
+            EventSystem(),
+            lambda x, remove_youtube_id=True: "Test Song",
+            mock_mpv,
+            stored_crop=lambda path: stored if path == str(song) else None,
+        )
+        assert pc.play_file(str(song), "TestUser", 0, 0.4, "karaoke").success is True
+        return mock_mpv.play.call_args[1]["video_crop"]
+
+    def test_off_by_default_even_with_a_stored_letterbox(self, test_prefs, mock_mpv, tmp_path):
+        crop = self.played_crop(test_prefs, mock_mpv, tmp_path, self.LETTERBOX, on=False)
+        assert crop is None
+
+    def test_on_gives_the_crop_for_a_letterbox(self, test_prefs, mock_mpv, tmp_path):
+        crop = self.played_crop(test_prefs, mock_mpv, tmp_path, self.LETTERBOX)
+        assert crop == "632x274+8+102"
+
+    @pytest.mark.parametrize(
+        "stored", ["", None, PILLARBOX], ids=["undecided", "unscanned", "pillar"]
+    )
+    def test_on_gives_none_without_a_gain(self, test_prefs, mock_mpv, tmp_path, stored):
+        assert self.played_crop(test_prefs, mock_mpv, tmp_path, stored) is None
+
+    def test_a_4_3_window_gives_none_for_the_letterbox(self, test_prefs, mock_mpv, tmp_path):
+        mock_mpv.osd_size = (1440, 1080)
+        assert self.played_crop(test_prefs, mock_mpv, tmp_path, self.LETTERBOX) is None
+
+    def test_the_default_stored_crop_keeps_old_constructors_working(self, test_prefs, mock_mpv):
+        test_prefs.set("auto_crop_bars", True)
+        pc = PlaybackController(test_prefs, EventSystem(), lambda x, y=True: x, mock_mpv)
+        assert pc._video_crop("/songs/a.mp4") is None
