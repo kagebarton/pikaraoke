@@ -3,7 +3,7 @@
 Model: Claude Sonnet 5.5 executes every phase. (Explored and specified 2026-12-13 by Opus 5.5,
 with Ken's rulings from the same conversation.)
 
-**Status: Phases 1-3 built and walked; code commits `317f5f78`, `7dc50078`, `2452192d`, `d97bac34`. Waiting on Ken: the `/code-review` line, then landing.**
+**Status: Phases 1-3 built and walked; code commits `317f5f78`, `7dc50078`, `2452192d`, `d97bac34`. Review fixes `fe928fbc`. Next: custom lyrics on the pick page (rulings 8-11), not yet specified; landing waits for it.**
 
 Branch `bilibili_download` (off local `dev` `91be5747`, which is one docs-only commit ahead of
 `origin/dev`), worktree `.claude/worktrees/bilibili_download`.
@@ -29,6 +29,26 @@ that a song's ID can be Bilibili's.
 5. **Always overlay lyrics**, even on uploads with lyrics burned into the picture.
 6. **Link forms: BV links and b23.tv share links.** `av` links are refused with a message.
 7. **Logged-out downloads; cookies decided later.**
+
+## Rulings: custom lyrics on the pick page (Ken, 2026-12-13, after Phase 3)
+
+Found after Phase 3: a Chinese song with no suitable Genius match is stuck on the pick page,
+since a Chinese pick takes Genius only and transcribe can't time Chinese. This amends the Goal's
+"nothing new is built on the pick side". Decisions only; not specified or built yet.
+
+8. **The pick page offers custom lyrics on every row**, Chinese or not. Transcribe is closed as
+   a lyric route (see 9), so custom lyrics is the way out for any song with no usable caption
+   and no Genius match. A Chinese row still takes Mandarin or Cantonese with it. The pick
+   page's Transcribe button goes in the same change.
+9. **Transcribe is closed everywhere**, not only in the download dialog (`1faa8b5c`, 11-17,
+   which kept it in the pick pass, Song Repair and the library tools). Song Repair's "No
+   lyrics (transcribe)" goes too.
+10. **Library songs whose lyrics were transcribed go to the pick pass** in a bulk regenerate,
+    like songs with no caption, instead of being transcribed again. Ken expects there are none
+    in the song folder.
+11. **Scope:** custom lyrics on the pick page (8) is built on this branch. Closing transcribe
+    elsewhere (9's Song Repair, 10, and the pipeline's own fall-back) is its own small branch,
+    after this one lands.
 
 ## Spec decisions (Opus 5.5, while specifying)
 
