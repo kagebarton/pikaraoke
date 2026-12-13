@@ -3,7 +3,7 @@
 Model: Claude Sonnet 5.5 executes every phase. (Explored and specified 2026-12-13 by Opus 5.5,
 with Ken's rulings from the same conversation.)
 
-**Status: specified, not started. Next: Phase 1.**
+**Status: Phase 1 done (commit `317f5f78`). Next: Phase 2.**
 
 Branch `bilibili_download` (off local `dev` `91be5747`, which is one docs-only commit ahead of
 `origin/dev`), worktree `.claude/worktrees/bilibili_download`.
@@ -459,3 +459,16 @@ download is queued with no pick today; the needs-a-pick page treats a Chinese-ti
 Chinese pick (`_is_chinese_entry` reads the file name); `choices_dir()` sits under
 `get_temp_directory()`, which the ui-check fake `HOME` moves. Not run: any download through the
 app, the ui-check walk.
+
+### 2026-12-13: Phase 1 built (Sonnet 5.5)
+
+Commit `317f5f78` `feat(ids): a song's ID can be Bilibili's BV form`, pushed. Suite before the
+commit: 6205 passed (6188 before the phase). Pre-commit on the changed files: pass (Black
+reformatted `queue_hold.py`'s one condition; isort fixed `test_youtube_dl.py`).
+
+Ran: the full suite; import smoke of the changed modules. New: `bilibili.py`, `test_bilibili.py`,
+`test_pipeline_tracker.py` (the tracker had no test file). One caller beyond the spec's table:
+`scripts/song_select.py` `_is_exact_match` (a song's ID as identity) moved to `extract_video_id`.
+`metadata_parser` keeps its own `_YOUTUBE_ID` pattern rather than importing `youtube_dl.VIDEO_ID_RE`
+(`youtube_dl` imports `ytasr`, which reaches back into the lyrics modules). Nothing run against
+Bilibili itself yet.
