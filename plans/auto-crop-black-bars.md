@@ -3,7 +3,7 @@
 Model: Claude Sonnet 5.5 executes every phase; Ken rules GATE B0. (Plan 2026-12-09, rulings
 2026-12-13, specified for Sonnet 2026-12-13 by Opus 5.5.)
 
-**Status: Phase 0 done (commit 1 `effa24e7`), GATE B0 ruled 2026-12-13, Phase 1 done (commit 2). Next: Phase 2.**
+**Status: Phase 0 done (commit 1 `effa24e7`), GATE B0 ruled 2026-12-13, Phase 1 done (commit 2 `77993640`), Phase 2 done (commit 3 `46c04d5e`). Next: Phase 3.**
 
 Branch `auto_crop_bars` (off `dev` ee94a397; `dev` has moved one docs-only commit since, no
 rebase needed), worktree `.claude/worktrees/auto_crop_bars`.
@@ -613,3 +613,17 @@ third sheet column removed, `MIN_GAIN` unchanged at 0.10; 29 tests pass). Probe 
 `8NJVNkzhJM4` 1.35, `ocDo3ySyHSI` 1.34, `CvKvXNiXQZc` 1.30), `m4nu_F_9dWU` 1.07 near the line, the
 rest 1.03 or less, no errors, none undecided; boxes identical to the Phase 0 A column.
 `scripts/bar_probe.py` made executable (pre-commit's shebang check, as its sibling report scripts).
+
+### 2026-12-13: Phase 2 (Claude Sonnet 5.5)
+
+Commit 3 `46c04d5e`: two `songs` columns and the "Black bars" DB section, `BarSweep`
+(`bar_sweep.py`), wiring after `popularity` in `karaoke.py`. New tests: `test_bar_sweep.py` 9
+(stable over 6 repeated runs), `test_karaoke_database.py` 7 (`TestVideoCrop`). Full suite 6182
+passed in 88 s.
+
+Deviation: the sweep's info line says `N scanned, M worth cropping, K could not decide, E
+unreadable`, not "with bars". The plan's ui-check expects 1 for the letterbox plus pillarbox pair,
+but the pillarbox song has side bars too (130 px), so "with bars" would read 2. "Worth cropping" is
+`video_crop` of the stored box on a 1920x1080 window (the TV's shape, for this log line only); the
+Phase 3 end-to-end check should expect `2 scanned, 1 worth cropping`. The unreadable-file warning
+reads `Could not read <name> for black bars: ...` so it does not share the counts line's prefix.
