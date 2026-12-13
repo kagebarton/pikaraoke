@@ -3,7 +3,7 @@
 Model: Claude Sonnet 5.5 executes every phase; Ken rules GATE B0. (Plan 2026-12-09, rulings
 2026-12-13, specified for Sonnet 2026-12-13 by Opus 5.5.)
 
-**Status: Phase 0 done (commit 1 `effa24e7`), GATE B0 ruled 2026-12-13, Phase 1 done (commit 2 `77993640`), Phase 2 done (commit 3 `46c04d5e`), Phase 3 done (commit 4 `9a3e18bb`). Next: Phase 4.**
+**Status: Phase 0 done (commit 1 `effa24e7`), GATE B0 ruled 2026-12-13, Phase 1 done (commit 2 `77993640`), Phase 2 done (commit 3 `46c04d5e`), Phase 3 done (commit 4 `9a3e18bb`), Phase 4 done (commits 5 `8e412a19`, 6 `34b04c79`). Waiting for Ken's go to land on `dev`.**
 
 Branch `auto_crop_bars` (off `dev` ee94a397; `dev` has moved one docs-only commit since, no
 rebase needed), worktree `.claude/worktrees/auto_crop_bars`.
@@ -649,3 +649,25 @@ libmpv's `mpv_version_tuple`. Full suite 6194 passed in 83 s.
 - A first pass with fixed sleeps ran the pillarbox song after the setting was already off (the
   app takes about 9 s from enqueue to playing), so it was redone waiting on each `Playing file`
   line; the three results above are from the redo. Instance stopped by its port.
+
+### 2026-12-13: Phase 4 (Claude Sonnet 5.5)
+
+Commit 5 `8e412a19`: the Crop black bars row in the Info page's Display group (after Hide clock,
+with its note), `auto_crop_bars` in the info route's render call. Tests: the row renders with its
+note and is checked only when on; `/change_preferences` stores it through a real
+`PreferenceManager` and a second manager reads it back from disk; the group-order and
+control-count tests gained the row (25 to 26). Commit 6 `34b04c79`: catalogs regenerated per
+`_TRANSLATION.md`, 2 new msgids, untranslated in all 14 locales, no fuzzy entries added. Full
+suite 6197 passed in 83 s.
+
+**ui-check page walk** (port 5591, 390x844 viewport, `/info` reached by the nav link, Display
+pill): the row shows between Hide clock and Hide the URL and QR code, with its info tip; unchecked
+at first; ticking it saves (config.ini gains `auto_crop_bars = True`, the page toasts "Your
+preferences were changed successfully"); a full reload shows it checked; no console errors.
+Screenshots in `~/probes/auto_crop_bars/ui/` (`display_off.png`, `display_on.png`,
+`info_display_after_reload.png`). Instance stopped by its port. The preference in that fake home is
+left on; Ken's own `~/.pikaraoke/` was never touched, so the setting is still off for him.
+
+Commits 1-6 on the branch: `effa24e7`, `77993640`, `46c04d5e`, `9a3e18bb`, `8e412a19`, `34b04c79`.
+Commit 2 also carries its plan edits (the ruling entry and Phase 1 row); strip
+`plans/auto-crop-black-bars.md` from it when copying onto `dev`.
