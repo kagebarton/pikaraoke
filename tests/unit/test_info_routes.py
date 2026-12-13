@@ -52,6 +52,7 @@ _PREF_DEFAULTS = {
     "overlay_scale": 1.0,
     "overlay_margin": 16,
     "loudness_target": -24.0,
+    "auto_crop_bars": False,
 }
 
 
@@ -214,6 +215,7 @@ _GROUPS = {
     "display": [
         "hide_notifications",
         "hide_clock",
+        "auto_crop_bars",
         "hide_url",
         "hide_now_playing_overlay",
         "overlay_scale",
@@ -240,7 +242,7 @@ def test_info_every_preference_appears_once_in_its_group(get_info):
     for group, card in zip(cards[::2], cards[1::2]):
         assert re.findall(r'data-pref="(\w+)"', card) == _GROUPS[group]
     assert cards[::2] == list(_GROUPS)
-    assert len(re.findall(r'data-pref="', settings)) == 25
+    assert len(re.findall(r'data-pref="', settings)) == 26
     assert 'class="si-card ip-group" data-pill="audio"' in settings  # Audio is open on load
 
 
@@ -254,6 +256,21 @@ def test_info_target_loudness_is_disabled_while_normalize_is_off(get_info, norma
     assert ("disabled" in target) is (not normalize)
     assert ("is-off" in target["row"]) is (not normalize)
     assert ("checked" in fields["normalize_audio"]) is normalize
+
+
+@pytest.mark.parametrize("on", [True, False])
+def test_info_crop_black_bars_row_shows_its_note_and_the_saved_choice(get_info, on):
+    k = _mock_karaoke()
+    k.preferences.get_or_default.side_effect = lambda key, *a: {
+        **_PREF_DEFAULTS,
+        "auto_crop_bars": on,
+    }[key]
+    body = get_info(karaoke=k)
+    field = setting_fields(body)["auto_crop_bars"]
+
+    assert ("checked" in field) is on
+    assert "Crop black bars" in body
+    assert "Zooms in on videos that have black bars" in body
 
 
 @pytest.mark.parametrize("saved", [100_000_000, 300_000_000, 1_000_000_000])

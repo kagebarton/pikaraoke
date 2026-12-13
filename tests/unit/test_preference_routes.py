@@ -5,6 +5,7 @@ from unittest.mock import MagicMock, patch
 import pytest
 import werkzeug
 from flask import Flask
+from flask_babel import Babel
 
 if not hasattr(werkzeug, "__version__"):
     werkzeug.__version__ = "3.0.0"
@@ -42,6 +43,20 @@ def route_mocks():
             "karaoke": mock_k,
             "broadcast": mock_broadcast,
         }
+
+
+class TestCropBlackBars:
+    def test_the_setting_is_stored_and_reads_back_as_on(self, app, client, route_mocks, tmp_path):
+        Babel(app)  # PreferenceManager.set words its answer through gettext
+        prefs = PreferenceManager(str(tmp_path / "config.ini"))
+        route_mocks["karaoke"].preferences = prefs
+        assert prefs.get_or_default("auto_crop_bars") is False
+
+        resp = client.get("/change_preferences?pref=auto_crop_bars&val=True")
+
+        assert resp.status_code == 200
+        assert prefs.get_or_default("auto_crop_bars") is True
+        assert PreferenceManager(str(tmp_path / "config.ini")).get_or_default("auto_crop_bars")
 
 
 class TestChangePreferencesBroadcast:
