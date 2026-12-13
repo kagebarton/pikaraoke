@@ -426,7 +426,7 @@ Advanced box, pick its lyrics from the Processing page (Cantonese, Genius), and 
 
 ## Landing (Ken's go, after Phase 3)
 
-Copy the code commits (1-4) onto `dev` one by one, in order, with their messages; no plan file.
+Copy the code commits (1-4, then the review fixes `fe928fbc`) onto `dev` one by one, in order, with their messages; no plan file.
 `plans/open-issues.md` on `dev` gets one "Bilibili downloads" entry: the S11 gaps (outside
 renames lose the row; no thumbnail or view count; "no YouTube ID" wording), quality varies per
 upload logged out (S12, cookies undecided), a link to an instrumental part is processed as
@@ -520,3 +520,22 @@ Console errors on the page: two resource errors, the 409 (step 5) and the 400 (s
 expected. Instance stopped by its port. Not run: a real stem or lyric job (the fake job), which
 is Ken's check in the hand-off below. Ken's app, `~/.pikaraoke/` and the library were not touched
 (the walk copied four songs out of `~/pikaraoke-songs` into its own folder, as the skill does).
+
+### 2026-12-13: review of `317f5f78^..2452192d`, fixes (Opus 5.5)
+
+`/code-review high`, three angles (S1 sides and the pick path; duplicated parsing; redirect,
+CJK punctuation, cleanup). No `important` findings; S1 callers, the needs-a-pick path to
+`LyricsFetchStage`, part collisions, the b23.tv host check and CJK cut-off all verified. S11
+scanner pairing not re-raised. Open-issues entries in the reviewed files: none became Easy.
+
+| # | Finding | Severity | Done |
+| --- | --- | --- | --- |
+| 1 | `%(title)s` untrimmed: a long CJK title plus part title passes 255 bytes (errno 36) | pre_existing | `%(title).150B`; checked with yt-dlp 2026.12.12 `prepare_filename`, 80 CJK chars + part title -> 172 bytes, ID intact |
+| 2 | cancel cleanup anchored on the right only: YouTube `V1Jj411c7zG` deletes `---BV1Jj411c7zG.mp4` | pre_existing | left anchor `(?:---\|\[)` + test |
+| 3 | `FILE_ID_PATTERN` accepts `_p1`: part 1 has two identities | nit | `extract_video_id` maps `BV…_p1` to the bare BV ID + tests (incl. an 11-char YouTube ID ending `_p1` kept) |
+| 4 | scheme prefix written three times in `bilibili.py` | nit | `_with_scheme`; `parse_link` uses `_host`. `library_links.classify_url`'s copy left (YouTube-only module) |
+| 5 | YouTube / BV ID shapes written twice | nit | `metadata_parser.YOUTUBE_ID_PATTERN` used by `youtube_dl` (no import cycle: `metadata_parser` imports only `bilibili`); `bilibili.BV_PATTERN` |
+| 6 | "YouTube id" wording in `library_regen`, `DownloadManager`, `find_by_id` | nit | reworded |
+| 7 | `www.b23.tv/x` found but not resolved -> "isn't a video" | nit | any `*.b23.tv` is a short host (narrowing the regex would have sent it down the YouTube path) + test |
+
+Commit `fe928fbc`. Suite: 6246 passed.
