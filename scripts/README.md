@@ -275,7 +275,7 @@ python scripts/lrc_timing_report.py [--folder PATH]
 
 Runs black-bar detection (`pikaraoke/lib/bar_detect.py`) over every video in the library and
 reports what a playback crop would gain on the TV window: one markdown table sorted by gain,
-then the short lists (would crop, changed by the even-bars option B, near the threshold,
+then the short lists (would crop, near the threshold,
 cannot decide, errors). `--sheets` draws a contact sheet per song a crop would touch, with
 frames from three spots as the TV shows them now and cropped. Read only on the library;
 writes only under `--out` (`readings.json`, or `<report>.readings.json` with `--report`, the

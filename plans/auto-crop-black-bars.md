@@ -3,7 +3,7 @@
 Model: Claude Sonnet 5.5 executes every phase; Ken rules GATE B0. (Plan 2026-12-09, rulings
 2026-12-13, specified for Sonnet 2026-12-13 by Opus 5.5.)
 
-**Status: Phase 0 done (commit 1 `effa24e7`). Stopped at GATE B0, waiting for Ken's rulings.**
+**Status: Phase 0 done (commit 1 `effa24e7`), GATE B0 ruled 2026-12-13, Phase 1 done (commit 2). Next: Phase 2.**
 
 Branch `auto_crop_bars` (off `dev` ee94a397; `dev` has moved one docs-only commit since, no
 rebase needed), worktree `.claude/worktrees/auto_crop_bars`.
@@ -338,6 +338,16 @@ sheets folder, the four mpv screenshots, and the three questions below.
 
 Ken's answers go into a "GATE B0 ruling" entry here (Ken's words, then the effect on Phase 1).
 
+### GATE B0 ruling (2026-12-13, Ken)
+
+- Question 1: "go with crop a" -- Option A.
+- Question 2: not answered; `MIN_GAIN` stays 0.10.
+- Question 3: on the `CvKvXNiXQZc` stripes, "leave outliers for now" -- no detector change.
+  Ken confirmed the bottom of that crop, cut right to the burned-in lyrics, is correct.
+
+Effect on Phase 1: delete `symmetric_bars`, its tests, and the B columns and lists in the probe;
+no change to `MIN_GAIN` or the detection.
+
 ### Phase 1: B0's rulings into the detector
 
 - **Option A:** delete `symmetric_bars`, its tests, and the B columns and lists in the probe.
@@ -594,3 +604,12 @@ Deviations and notes:
   runs, so `letterbox.txt` has none. The `all_dark.txt` fixture, from the lavfi run, has one as
   ffmpeg wrote it, and a test covers it.
 - The whole-library run took 936 s, not the plan's ~7 min (about 3.6 s per song).
+
+### 2026-12-13: Phase 1 (Claude Sonnet 5.5)
+
+Commit 2 (Option A: `symmetric_bars` and its 3 tests removed, the probe's B columns, lists and
+third sheet column removed, `MIN_GAIN` unchanged at 0.10; 29 tests pass). Probe re-run on the 16
+(`report_probe16_phase1.md`, 41 s, no sheets): the same four crop (`JM9rx_hN1Ko` 1.37,
+`8NJVNkzhJM4` 1.35, `ocDo3ySyHSI` 1.34, `CvKvXNiXQZc` 1.30), `m4nu_F_9dWU` 1.07 near the line, the
+rest 1.03 or less, no errors, none undecided; boxes identical to the Phase 0 A column.
+`scripts/bar_probe.py` made executable (pre-commit's shebang check, as its sibling report scripts).
