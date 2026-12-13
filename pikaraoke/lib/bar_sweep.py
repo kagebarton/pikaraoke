@@ -42,6 +42,7 @@ class BarSweep:
         self._formats = {ext.lstrip(".") for ext in VIDEO_EXTS}
         self._songs: queue.Queue[str] = queue.Queue()
         self._pending: set[str] = set()  # queued or in flight
+        self._rescan: set[str] = set()  # pending paths downloaded over since they were queued
         self._lock = threading.Lock()
         self._counts = {"scanned": 0, "croppable": 0, "undecided": 0, "unreadable": 0}
         events.on("song_downloaded", self._on_song_downloaded)
@@ -53,7 +54,11 @@ class BarSweep:
         self._enqueue_missing()
 
     def _on_song_downloaded(self, path: str) -> None:
-        # A download over an existing file keeps its row, whose resolution may differ now.
+        # A download over an existing file keeps its row, whose resolution may differ now. If its
+        # scan is under way, that scan may have read the old file, so it runs again afterwards.
+        with self._lock:
+            if path in self._pending:
+                self._rescan.add(path)
         self._db.clear_video_crop(path)
         self._enqueue_missing()
 
@@ -73,10 +78,14 @@ class BarSweep:
             except Exception:
                 # The only worker: dying here would stop every later scan until restart
                 logging.exception(f"Bar sweep failed for {os.path.basename(path)}")
-            finally:
-                with self._lock:
+            with self._lock:
+                again = path in self._rescan
+                self._rescan.discard(path)
+                if not again:
                     self._pending.discard(path)
-            if self._songs.empty():
+            if again:
+                self._songs.put(path)  # still pending, so nothing else queues it meanwhile
+            elif self._songs.empty():
                 self._log_counts()
 
     def _scan(self, path: str) -> None:

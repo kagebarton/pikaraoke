@@ -7,6 +7,7 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
+from pikaraoke.lib import bar_detect
 from pikaraoke.lib import playback_controller as pc_module
 from pikaraoke.lib.events import EventSystem
 from pikaraoke.lib.playback_controller import (
@@ -1094,7 +1095,14 @@ class TestVideoCrop:
     LETTERBOX = "656x480:632x274+8+102"
     PILLARBOX = "1280x720:1018x720+130+0"
 
-    def played_crop(self, test_prefs, mock_mpv, tmp_path, stored, on=True):
+    @pytest.fixture(autouse=True)
+    def probe(self, monkeypatch):
+        """The file's size as ffprobe reports it at song start: the letterbox's frame."""
+        probe = MagicMock(return_value=(656, 480, 205.0))
+        monkeypatch.setattr(bar_detect, "probe_video", probe)
+        return probe
+
+    def played_crop(self, test_prefs, mock_mpv, tmp_path, stored, on=True, forgotten=None):
         test_prefs.set("auto_crop_bars", on)
         song = tmp_path / "Song---aaaaaaaaaaa.mp4"
         song.touch()
@@ -1104,6 +1112,7 @@ class TestVideoCrop:
             lambda x, remove_youtube_id=True: "Test Song",
             mock_mpv,
             stored_crop=lambda path: stored if path == str(song) else None,
+            forget_crop=(forgotten.append if forgotten is not None else lambda _path: None),
         )
         assert pc.play_file(str(song), "TestUser", 0, 0.4, "karaoke").success is True
         return mock_mpv.play.call_args[1]["video_crop"]
@@ -1125,6 +1134,29 @@ class TestVideoCrop:
     def test_a_4_3_window_gives_none_for_the_letterbox(self, test_prefs, mock_mpv, tmp_path):
         mock_mpv.osd_size = (1440, 1080)
         assert self.played_crop(test_prefs, mock_mpv, tmp_path, self.LETTERBOX) is None
+
+    def test_no_crop_to_apply_needs_no_probe(self, test_prefs, mock_mpv, tmp_path, probe):
+        self.played_crop(test_prefs, mock_mpv, tmp_path, self.PILLARBOX)
+        probe.assert_not_called()
+
+    @pytest.mark.parametrize("size", [(1920, 1080, 205.0), None], ids=["resized", "no-video"])
+    def test_a_file_changed_since_measuring_plays_uncropped_and_is_forgotten(
+        self, test_prefs, mock_mpv, tmp_path, probe, size
+    ):
+        probe.return_value = size
+        forgotten = []
+        crop = self.played_crop(test_prefs, mock_mpv, tmp_path, self.LETTERBOX, forgotten=forgotten)
+        assert crop is None
+        assert forgotten == [str(tmp_path / "Song---aaaaaaaaaaa.mp4")]
+
+    def test_an_unreadable_file_plays_uncropped_and_keeps_its_row(
+        self, test_prefs, mock_mpv, tmp_path, probe
+    ):
+        probe.side_effect = bar_detect.BarDetectError("ffprobe exited 1")
+        forgotten = []
+        crop = self.played_crop(test_prefs, mock_mpv, tmp_path, self.LETTERBOX, forgotten=forgotten)
+        assert crop is None
+        assert forgotten == []
 
     def test_the_default_stored_crop_keeps_old_constructors_working(self, test_prefs, mock_mpv):
         test_prefs.set("auto_crop_bars", True)
