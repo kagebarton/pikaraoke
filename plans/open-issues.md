@@ -61,9 +61,9 @@ that queued them is already closed; 7.1f).
   rename done outside the app is caught only by the scan, which moves the DB
   row while the list drops the entry on its next load. As a `songs` column it
   would follow every rename; not moved because the file also holds the bulk
-  run state. Not ruled. Record: `plans/auto-crop-black-bars.md` on branch
-  `auto_crop_bars`, 2026-12-13 conversation.
-- **The background library scans use one core.** `BarSweep` (branch `auto_crop_bars`)
+  run state. Not ruled. Record: `plans/auto-crop-black-bars.md` on
+  `archive/auto_crop_bars`, 2026-12-13 conversation.
+- **The background library scans use one core.** `BarSweep` (landed, tag `archive/auto_crop_bars`)
   scans one song at a time and runs its 15 ffmpeg windows one after another with
   `-threads 1`, so the first whole-library pass took about 15 minutes on a 16-core box.
   The windows do not depend on each other: a pool of 4 to 6 workers inside `detect()`
@@ -72,7 +72,7 @@ that queued them is already closed; 7.1f).
   ffmpeg per song) and likely gains the same; not measured. `PopularityFiller` is
   network-bound, so more threads would risk YouTube rate limits, not help. The one core
   was chosen so a sweep does not slow a song playing; keep the worker count small. Not
-  ruled. Record: `auto_crop_bars` conversation, 2026-12-13.
+  ruled. Record: `archive/auto_crop_bars` conversation, 2026-12-13.
 - **A Reset removes a captioned song's `subtitles/<song>.en.vtt` and writes no
   new one.** The run uses the `.srt`, which stays; nothing found in the app
   reads the `.vtt` later. Not ruled. Record: web plan, Phase 7 checks row.
@@ -624,7 +624,6 @@ Record: `plans/queue-hold.md` on tag `archive/queue_hold`, the manual checks row
 
 ## Open branches (on origin)
 
-- `auto_crop_bars`: plan only (revised 2026-12-13), GATE B0 prototype next.
 - `defer_timing` (`9e7f6da`): plan only, parked behind `lrclib_fit_pick`, which has landed.
 - `whisper_input_fresh_vs_regen`: an experiment; its code commits are onset-loud-start's,
   already on `dev`. Nothing to land; retire when done.
