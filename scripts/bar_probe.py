@@ -2,11 +2,7 @@
 """Run black-bar detection over the library and report what a crop would do.
 
 Each video goes through ``bar_detect.detect``; the result is written as a table sorted by how
-much a crop would enlarge the picture on the TV window, under two readings of the bars:
-
-- A: the box exactly as detected.
-- B: ``symmetric_bars`` applied first, which evens out the bars on an axis when one side reads
-  short (burned-in subtitles sitting in a bar make that side read narrower).
+much a crop of the detected box would enlarge the picture on the TV window.
 
 ``--sheets`` also draws a contact sheet for each song a crop would touch, so the crop can be
 judged by eye: frames from three spots, as the TV shows them now and as they would show cropped.
@@ -41,7 +37,7 @@ from pikaraoke.lib.get_platform import get_default_dl_dir, get_platform  # noqa:
 from pikaraoke.lib.library_regen import list_videos  # noqa: E402
 from pikaraoke.lib.metadata_parser import extract_youtube_id  # noqa: E402
 
-# The gain range that counts as "near the line" for any threshold Ken might pick.
+# The gain range that counts as "near the line" of MIN_GAIN.
 NEAR_LINE = (1.05, 1.15)
 # Sheet spots, as a share of the song, and the tile every picture is fitted into.
 SPOTS = (0.25, 0.50, 0.75)
@@ -61,14 +57,11 @@ class Reading(NamedTuple):
 
 
 class Row(NamedTuple):
-    """A reading with its numbers under both options."""
+    """A reading with the crop's gain on the window and the crop worth applying, if any."""
 
     reading: Reading
-    gain_a: float | None
-    crop_a: str | None
-    detection_b: Detection | None  # None unless B differs from A
-    gain_b: float | None
-    crop_b: str | None
+    gain: float | None
+    crop: str | None
 
 
 def read_library(videos: list[Path]) -> list[Reading]:
@@ -98,27 +91,14 @@ def _reading_json(r: Reading) -> dict:
 
 
 def make_row(reading: Reading, window: tuple[int, int]) -> Row:
-    """The gain and crop under option A, and under B where B differs."""
     d = reading.detection
     if d is None:
-        return Row(reading, None, None, None, None, None)
-    sym = bar_detect.symmetric_bars(d)
-    gain_a = bar_detect.gain(d, *window)
-    if sym == d:
-        return Row(reading, gain_a, bar_detect.video_crop(d, *window), None, None, None)
-    return Row(
-        reading,
-        gain_a,
-        bar_detect.video_crop(d, *window),
-        sym,
-        bar_detect.gain(sym, *window),
-        bar_detect.video_crop(sym, *window),
-    )
+        return Row(reading, None, None)
+    return Row(reading, bar_detect.gain(d, *window), bar_detect.video_crop(d, *window))
 
 
 def _near_line(row: Row) -> bool:
-    gains = [g for g in (row.gain_a, row.gain_b) if g is not None]
-    return any(NEAR_LINE[0] <= g <= NEAR_LINE[1] for g in gains)
+    return row.gain is not None and NEAR_LINE[0] <= row.gain <= NEAR_LINE[1]
 
 
 def _cell(text: str) -> str:
@@ -128,17 +108,13 @@ def _cell(text: str) -> str:
 def _table_row(row: Row) -> str:
     r, d = row.reading, row.reading.detection
     if d is None:
-        return f"| {r.song_id} | {_cell(r.path.name)} | | | | | | | |"
+        return f"| {r.song_id} | {_cell(r.path.name)} | | | | | |"
     left, top, right, bottom = bar_detect.bars(d)
     b = d.box
-    gain_b = f"{row.gain_b:.2f}" if row.gain_b is not None else ""
-    crop_b = ""
-    if row.detection_b is not None:
-        crop_b = row.crop_b or "no"
     return (
         f"| {r.song_id} | {_cell(r.path.name)} | {d.frame_w}x{d.frame_h} | "
-        f"{b.w}x{b.h}+{b.x}+{b.y} | {left}/{top}/{right}/{bottom} | {row.gain_a:.2f} | "
-        f"{row.crop_a or 'no'} | {gain_b} | {crop_b} |"
+        f"{b.w}x{b.h}+{b.x}+{b.y} | {left}/{top}/{right}/{bottom} | {row.gain:.2f} | "
+        f"{row.crop or 'no'} |"
     )
 
 
@@ -152,32 +128,27 @@ def _id_list(title: str, rows: list[Row], extra=None) -> list[str]:
 
 def build_report(rows: list[Row], window: tuple[int, int]) -> str:
     """The markdown report: counts, one table by gain, then the short lists."""
-    decided = [r for r in rows if r.gain_a is not None]
+    decided = [r for r in rows if r.gain is not None]
     errors = [r for r in rows if r.reading.error]
-    undecided = [r for r in rows if r.gain_a is None and not r.reading.error]
-    crop_a = [r for r in decided if r.crop_a]
-    changed = [r for r in decided if r.detection_b is not None]
-    crop_b = [r for r in decided if (r.crop_b if r.detection_b is not None else r.crop_a)]
+    undecided = [r for r in rows if r.gain is None and not r.reading.error]
+    cropped = [r for r in decided if r.crop]
     near = [r for r in decided if _near_line(r)]
     lines = [
         f"# Black-bar probe, {window[0]}x{window[1]} window, MIN_GAIN {bar_detect.MIN_GAIN}",
         "",
         f"- songs: {len(rows)}",
-        f"- would crop under A: {len(crop_a)}",
-        f"- would crop under B: {len(crop_b)}",
-        f"- changed by B: {len(changed)}",
+        f"- would crop: {len(cropped)}",
         f"- near the line ({NEAR_LINE[0]} to {NEAR_LINE[1]}): {len(near)}",
         f"- cannot decide: {len(undecided)}",
         f"- errors: {len(errors)}",
         "",
-        "| ID | name | frame | box | bars L/T/R/B | gain A | crop A | gain B | crop B |",
-        "| --- | --- | --- | --- | --- | --- | --- | --- | --- |",
+        "| ID | name | frame | box | bars L/T/R/B | gain | crop |",
+        "| --- | --- | --- | --- | --- | --- | --- |",
     ]
-    by_gain = sorted(decided, key=lambda r: r.gain_a, reverse=True)
+    by_gain = sorted(decided, key=lambda r: r.gain, reverse=True)
     lines += [_table_row(r) for r in by_gain + undecided + errors]
     lines.append("")
-    lines += _id_list("Would crop under A", crop_a, lambda r: f"  gain {r.gain_a:.2f}")
-    lines += _id_list("Changed by B", changed, lambda r: f"  {r.gain_a:.2f} -> {r.gain_b:.2f}")
+    lines += _id_list("Would crop", cropped, lambda r: f"  gain {r.gain:.2f}")
     lines += _id_list("Near the line", near)
     lines += _id_list("Cannot decide", undecided)
     lines += _id_list("Errors", errors, lambda r: f"  {r.reading.error}")
@@ -211,19 +182,16 @@ def _crop(image: Image.Image, d: Detection) -> Image.Image:
 
 
 def contact_sheet(row: Row) -> Image.Image | None:
-    """Three spots by two or three columns: now, cropped A, and cropped B where B differs."""
+    """Three spots by two columns: the picture as the TV shows it now, and cropped."""
     path, d = row.reading.path, row.reading.detection
     _, _, duration = bar_detect.probe_video(path)
     frames = [grab_frame(path, duration * spot) for spot in SPOTS]
     if any(f is None for f in frames):
         return None
-    columns = [("TV now", None), ("Cropped A", d)]
-    if row.detection_b is not None:
-        columns.append(("Cropped B", row.detection_b))
+    columns = [("TV now", None), ("Cropped", d)]
     sheet = Image.new("RGB", (TILE[0] * len(columns), HEADER_PX + TILE[1] * len(SPOTS)), "#202020")
     draw = ImageDraw.Draw(sheet)
-    gain_b = f" B {row.gain_b:.2f}" if row.gain_b is not None else ""
-    draw.text((6, 8), f"{row.reading.song_id}  gain A {row.gain_a:.2f}{gain_b}", fill="white")
+    draw.text((6, 8), f"{row.reading.song_id}  gain {row.gain:.2f}", fill="white")
     for col, (title, detection) in enumerate(columns):
         draw.text((TILE[0] * col + 220, 8), title, fill="#ffcc00")
         for rank, frame in enumerate(frames):
@@ -239,8 +207,8 @@ def write_sheets(rows: list[Row], out: Path) -> int:
     written = 0
     for row in rows:
         r = row.reading
-        wanted = row.crop_a or row.crop_b or _near_line(row) or r.song_id in ALWAYS_SHEET_IDS
-        if row.gain_a is None or not wanted:
+        wanted = row.crop or _near_line(row) or r.song_id in ALWAYS_SHEET_IDS
+        if row.gain is None or not wanted:
             continue
         sheet = contact_sheet(row)
         if sheet is None:

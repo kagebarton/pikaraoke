@@ -107,21 +107,6 @@ class TestGainAndCrop:
         assert bar_detect.video_crop(LETTERBOX, 1920, 1080, min_gain=0.5) is None
 
 
-class TestSymmetricBars:
-    def test_the_short_side_takes_the_larger_bar(self):
-        # top 106, bottom 66 of 480 (ocDo3ySyHSI-like): both become 106
-        d = Detection(640, 480, Box(0, 106, 640, 480 - 106 - 66))
-        assert bar_detect.symmetric_bars(d) == Detection(640, 480, Box(0, 106, 640, 268))
-
-    def test_bars_too_unequal_are_unchanged(self):
-        d = Detection(640, 480, Box(0, 100, 640, 480 - 100 - 30))
-        assert bar_detect.symmetric_bars(d) == d
-
-    def test_a_missing_bar_is_not_invented(self):
-        d = Detection(640, 480, Box(0, 100, 640, 380))
-        assert bar_detect.symmetric_bars(d) == d
-
-
 def _fake_run(responses):
     """A ``subprocess.run`` stand-in answering from ``responses`` in order, recording calls."""
     calls = []

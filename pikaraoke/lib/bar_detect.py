@@ -195,25 +195,6 @@ def bars(d: Detection) -> tuple[int, int, int, int]:
     return b.x, b.y, d.frame_w - b.x - b.w, d.frame_h - b.y - b.h
 
 
-def symmetric_bars(d: Detection, min_ratio: float = 0.5) -> Detection:
-    """Even out the bars on an axis when one side reads short.
-
-    Burned-in subtitles in a bar make that side read narrower. When both bars on an axis are
-    above 0 and the smaller is at least ``min_ratio`` of the larger, both take the larger.
-    """
-    left, top, right, bottom = bars(d)
-
-    def even_out(near: int, far: int) -> tuple[int, int]:
-        if near > 0 and far > 0 and min(near, far) >= min_ratio * max(near, far):
-            return max(near, far), max(near, far)
-        return near, far
-
-    left, right = even_out(left, right)
-    top, bottom = even_out(top, bottom)
-    box = Box(left, top, d.frame_w - left - right, d.frame_h - top - bottom)
-    return Detection(d.frame_w, d.frame_h, even_inside(box))
-
-
 def gain(d: Detection, window_w: int, window_h: int) -> float:
     """How much larger the cropped picture shows than the uncropped one, in the window."""
     cropped = min(window_w / d.box.w, window_h / d.box.h)
