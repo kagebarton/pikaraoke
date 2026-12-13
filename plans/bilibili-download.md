@@ -3,7 +3,7 @@
 Model: Claude Sonnet 5.5 executes every phase. (Explored and specified 2026-12-13 by Opus 5.5,
 with Ken's rulings from the same conversation.)
 
-**Status: Phases 1-2 done (commits `317f5f78`, `7dc50078`). Next: Phase 3.**
+**Status: Phases 1-3 built and walked; code commits `317f5f78`, `7dc50078`, `2452192d`, `d97bac34`. Waiting on Ken: the `/code-review` line, then landing.**
 
 Branch `bilibili_download` (off local `dev` `91be5747`, which is one docs-only commit ahead of
 `origin/dev`), worktree `.claude/worktrees/bilibili_download`.
@@ -491,3 +491,32 @@ checkout's `pikaraoke`), output under the scratchpad:
 The command line for the second: `... -o %(title)s---BV1fP4y1V77G.%(ext)s ... --no-playlist
 --impersonate chrome https://www.bilibili.com/video/BV1fP4y1V77G?p=1`. No `--write-subs`.
 No bug found by the live run. Not run: a download through the app (Phase 3 walk).
+
+### 2026-12-13: Phase 3 built, ui-check walk run (Sonnet 5.5)
+
+Commits `2452192d` `feat(search): Bilibili links in the Advanced box` and `d97bac34` `i18n:
+regenerate translation catalogs for Bilibili downloads`, pushed. Suite after both: 6241 passed.
+Catalog diff: 4 new msgids (the label, the rename note, the two refusals); two old ones gone
+(`Direct download YouTube url:`, `The YouTube ID and the file type stay on the end.`).
+`pybabel update` matched the new label and note to the old ones as `#, fuzzy` in 11 locales; the
+compile script leaves fuzzy entries out, so those locales show English for both until a
+translator reviews them (the old label was translated in those locales).
+
+Walk (3.4): `FAKE_JOB_S=20 launch.sh 5592 <scratchpad> <worktree>`, Playwright at 390 px as
+`walker`, Advanced ticked, "Add to queue after download" ticked. Script
+`scratchpad/scripts/walk.py`; log `scratchpad/app5592.log`; screenshots
+`scratchpad/shot_box.png` (label), `shot_processing.png`, `shot_av.png`.
+
+| Step | Result |
+| --- | --- |
+| 2. share text `【…哔哩哔哩】 https://b23.tv/BV1Jj411c7zG` | label `Direct download link (YouTube or Bilibili):`; button enabled; log `Download starting: https://www.bilibili.com/video/BV1Jj411c7zG?p=1` |
+| 3. file and row | `Downloaded:` 5 s after the tap; `lib5592/「官方港版KARAOKE」陈小春 - 献世 p01 原唱---BV1Jj411c7zG.mp4`; `/processing/status` row `processing_status` `needs_pick`, `pick_reason` `no_caption`, `download_status` `complete`; queue holds it with `waiting: "pick"`; log `needs a lyrics pick (no_caption)`. The Processing page row reads "No usable caption: pick lyrics"; the "Pick lyrics" button shows after the row is expanded |
+| 4. `POST /library/needs_pick/pick` `{"kind": "genius", "genius_id": 123, "language": "yue"}` | 200, `picked: 1`; `home5592/.pikaraoke/tmp/lyric_choices/BV1Jj411c7zG.json` = `{"genius_id": 123, "yt_id": "BV1Jj411c7zG"}`; fake job ran, row `complete` |
+| 5. same link (`/en/video/BV1Jj411c7zG`) again | no second `Download starting` in the log; the page went on to `/enqueue`, which answered 409 and the button showed `!`. `/enqueue` answers `Cannot enqueue: song is pending` for p1 now: the fake job makes no karaoke files, so the song stays "pending" with nothing to finish it |
+| 6. `?p=2&spm_id_from=333.788` | second file `…p02 伴奏---BV1Jj411c7zG_p2.mp4` after 16 s, listed `needs_pick` `no_caption`; the p1 file untouched |
+| 7. `video/av218419933` | `POST /download` 400; notification "That Bilibili link isn't a video. Copy the link that has BV in it."; button `!` |
+
+Console errors on the page: two resource errors, the 409 (step 5) and the 400 (step 7), both
+expected. Instance stopped by its port. Not run: a real stem or lyric job (the fake job), which
+is Ken's check in the hand-off below. Ken's app, `~/.pikaraoke/` and the library were not touched
+(the walk copied four songs out of `~/pikaraoke-songs` into its own folder, as the skill does).
