@@ -11,7 +11,11 @@ from typing import Any
 
 from flask_babel import _
 
-from pikaraoke.lib.get_platform import get_data_directory
+from pikaraoke.lib.get_platform import (
+    get_data_directory,
+    get_default_dl_dir,
+    get_platform,
+)
 
 
 class PreferenceManager:
@@ -42,6 +46,7 @@ class PreferenceManager:
         "subtitle_pos_offset": 0,
         "audio_delay": 0.0,
         "hide_clock": False,
+        "auto_crop_bars": False,
         "temp_dir": "",
         "blocked_processing_words": "",
         "vocal_volume": 0.4,
@@ -72,6 +77,8 @@ class PreferenceManager:
         # reads several times a second, so a read landing inside a set() would put the old value
         # back before set() writes it.
         self._lock = threading.Lock()
+        self._loaded = False  # config.ini has parsed at least once
+        self._broken = False  # it does not now, and that has been logged
         self._target = target  # Object to sync attributes on
 
         # Migrate config.ini from old default to new data directory
@@ -100,6 +107,33 @@ class PreferenceManager:
             except OSError as e:
                 logging.error(f"Failed to migrate config file: {e}")
 
+    def _read(self) -> bool:
+        """Re-read config.ini into the parser; the caller holds the lock.
+
+        False if an edit broke the file: the last good settings stay in use, and the caller must
+        not write over it. A file already broken at the first read raises, since running on the
+        defaults would drop the admin password and the song folder.
+        """
+        # A fresh parser each time: a failed read leaves the one it read into half filled
+        parser = configparser.ConfigParser()
+        try:
+            found = parser.read(self.config_file_path, encoding="utf-8")
+        except (configparser.Error, UnicodeDecodeError) as e:
+            if not self._loaded:
+                raise
+            if not self._broken:
+                logging.error(
+                    f"Cannot read {self.config_file_path}, keeping the last good settings "
+                    f"until it is fixed: {e}"
+                )
+                self._broken = True
+            return False
+        if found:  # a missing file leaves the settings as they are
+            self._config_obj = parser
+        self._loaded = True
+        self._broken = False
+        return True
+
     def get(
         self,
         preference: str,
@@ -108,8 +142,7 @@ class PreferenceManager:
     ) -> Any:
         """Get a preference value, auto-converting to bool/int/float."""
         with self._lock:
-            # Silently ignores missing files
-            self._config_obj.read(self.config_file_path, encoding="utf-8")
+            self._read()
 
             if not self._config_obj.has_section(section):
                 return default_value
@@ -146,7 +179,8 @@ class PreferenceManager:
         try:
             with self._lock:
                 # Read existing config to preserve other preferences
-                self._config_obj.read(self.config_file_path, encoding="utf-8")
+                if not self._read():
+                    return (False, _("Something went wrong! Your preferences were not changed"))
 
                 if section not in self._config_obj:
                     self._config_obj.add_section(section)
@@ -179,7 +213,8 @@ class PreferenceManager:
         """
         try:
             with self._lock:
-                self._config_obj.read(self.config_file_path, encoding="utf-8")
+                if not self._read():
+                    return (False, _("Something went wrong! Your preferences were not cleared"))
 
                 if self._config_obj.has_section("USERPREFERENCES"):
                     prefs = self._config_obj["USERPREFERENCES"]
@@ -227,7 +262,8 @@ class PreferenceManager:
         blank placeholder reads back as the unset default.
         """
         with self._lock:
-            self._config_obj.read(self.config_file_path, encoding="utf-8")
+            if not self._read():
+                return
 
             if "USERPREFERENCES" not in self._config_obj:
                 self._config_obj.add_section("USERPREFERENCES")
@@ -253,7 +289,8 @@ class PreferenceManager:
         wait. A ``song_countdown`` that is already saved wins.
         """
         with self._lock:
-            self._config_obj.read(self.config_file_path, encoding="utf-8")
+            if not self._read():
+                return
             if not self._config_obj.has_option("USERPREFERENCES", "splash_delay"):
                 return
 
@@ -309,3 +346,12 @@ class PreferenceManager:
                 if pref not in self.HIDDEN_SETTINGS and pref not in self.LIVE_OVERRIDES:
                     setattr(self._target, pref, default)
         return success, message
+
+
+def configured_song_folder(config_file_path: str = "config.ini") -> str:
+    """The song folder the app plays from: config.ini's ``download_path``, else the platform default.
+
+    For scripts, whose ``--folder`` default must be the library the app runs on.
+    """
+    configured = PreferenceManager(config_file_path).get("download_path", "")
+    return os.path.expanduser(configured or get_default_dl_dir(get_platform()))

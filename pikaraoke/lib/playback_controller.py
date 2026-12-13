@@ -13,6 +13,7 @@ from typing import TYPE_CHECKING, Callable
 
 from flask_babel import _
 
+from pikaraoke.lib import bar_detect
 from pikaraoke.lib.events import EventSystem
 from pikaraoke.lib.preference_manager import PreferenceManager
 from pikaraoke.lib.song_manager import split_title
@@ -89,6 +90,8 @@ class PlaybackController:
         events: EventSystem,
         filename_from_path: Callable[[str, bool], str],
         mpv: MpvController,
+        stored_crop: Callable[[str], str | None] = lambda _path: None,
+        forget_crop: Callable[[str], None] = lambda _path: None,
     ) -> None:
         """Initialize the playback controller.
 
@@ -97,11 +100,15 @@ class PlaybackController:
             events: EventSystem instance for event emission.
             filename_from_path: Function to extract display name from path.
             mpv: MpvController instance for MPV IPC.
+            stored_crop: A song's stored black-bar detection (``video_crop`` column), by path.
+            forget_crop: Clears that detection, so the bar sweep measures the song again.
         """
         self.preferences = preferences
         self.events = events
         self.filename_from_path = filename_from_path
         self.mpv = mpv
+        self._stored_crop = stored_crop
+        self._forget_crop = forget_crop
         self._playback_lock = threading.Lock()
         self.timeline = TvTimeline()
         # Injected by Karaoke after queue_manager is available
@@ -152,6 +159,7 @@ class PlaybackController:
         # Find dual-stem companion files (vocal + nonvocal)
         vocal_path, nonvocal_path = self._find_companions(file_path)
         normalization_db = self._normalization_db(nonvocal_path)
+        video_crop = self._video_crop(file_path)
 
         with self._playback_lock:
             # 1. Set all PC state that doesn't depend on mpv.play having run
@@ -181,6 +189,7 @@ class PlaybackController:
                     vocal_path=vocal_path,
                     nonvocal_path=nonvocal_path,
                     vocal_volume=vocal_volume,
+                    video_crop=video_crop,
                 )
 
                 # 3. Duration is only known after mpv.play completes the duration wait
@@ -204,6 +213,37 @@ class PlaybackController:
 
         logging.debug("MPV playback started")
         return PlaybackResult(success=True)
+
+    def _video_crop(self, file_path: str) -> str | None:
+        """The crop that removes the song's baked-in black bars, or None.
+
+        None when the setting is off, the song has no usable detection, the crop would not
+        make the picture show noticeably larger in the window it plays in, or the file is no
+        longer the size it was measured at: replaced outside the app or downloaded over, where a
+        crop for the old frame would show only a corner of the new one.
+        """
+        if not self.preferences.get_or_default("auto_crop_bars"):
+            return None
+        detection = bar_detect.Detection.from_db(self._stored_crop(file_path))
+        if detection is None:
+            return None
+        crop = bar_detect.video_crop(detection, *self.mpv.osd_size)
+        if crop is None:
+            return None
+        name = os.path.basename(file_path)
+        try:
+            probe = bar_detect.probe_video(Path(file_path))
+        except bar_detect.BarDetectError as exc:
+            logging.warning(f"Playing {name} uncropped: {exc}")
+            return None
+        if probe is None or probe[:2] != (detection.frame_w, detection.frame_h):
+            logging.info(
+                f"Playing {name} uncropped: it changed since its black bars were measured, "
+                "which happens again at the next library sync"
+            )
+            self._forget_crop(file_path)
+            return None
+        return crop
 
     def _normalization_db(self, nonvocal_path: str | None) -> float | None:
         """The remix gain for a song's stems, or None.

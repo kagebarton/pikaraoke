@@ -42,15 +42,12 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from pikaraoke.lib.genius import GeniusClient, GeniusUnavailable  # noqa: E402
-from pikaraoke.lib.get_platform import (  # noqa: E402
-    get_default_dl_dir,
-    get_platform,
-    get_temp_directory,
-)
+from pikaraoke.lib.get_platform import get_temp_directory  # noqa: E402
 from pikaraoke.lib.karaoke_database import KaraokeDatabase  # noqa: E402
 from pikaraoke.lib.library_regen import SeedArtifactsStage  # noqa: E402
 from pikaraoke.lib.library_status import CHINESE_SKIP  # noqa: E402
 from pikaraoke.lib.preference_manager import PreferenceManager  # noqa: E402
+from pikaraoke.lib.preference_manager import configured_song_folder  # noqa: E402
 from pikaraoke.lib.srt_provenance import is_generated  # noqa: E402
 from pikaraoke.pipeline.config import PipelineConfig  # noqa: E402
 from pikaraoke.pipeline.orchestrator import PipelineOrchestrator  # noqa: E402
@@ -409,7 +406,7 @@ def run_jobs(
 
 
 def parse_args() -> argparse.Namespace:
-    default_folder = os.path.expanduser(get_default_dl_dir(get_platform()))
+    default_folder = configured_song_folder()
     p = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     p.add_argument(
         "folder",

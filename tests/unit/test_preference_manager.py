@@ -2,13 +2,15 @@
 
 from __future__ import annotations
 
+import configparser
+import logging
 import os
 import tempfile
 import threading
 
 import pytest
 
-from pikaraoke.lib.preference_manager import PreferenceManager
+from pikaraoke.lib.preference_manager import PreferenceManager, configured_song_folder
 
 
 @pytest.fixture
@@ -275,6 +277,7 @@ def test_preference_manager_defaults_exist():
         "random_hide",
         "enable_fair_queue",
         "hide_clock",
+        "auto_crop_bars",
         "subtitle_delay",
         "subtitle_scale",
         "subtitle_pos_offset",
@@ -473,17 +476,17 @@ def test_set_preserves_existing_preferences_across_instances(temp_config_file):
     assert prefs3.get("high_quality") is True
 
 
-def test_a_read_from_another_thread_during_set_cannot_revert_it(temp_config_file):
+def test_a_read_from_another_thread_during_set_cannot_revert_it(temp_config_file, monkeypatch):
     """The TV overlay thread reads preferences while a Flask thread saves one.
 
-    Both share one parser that every call re-reads config.ini into. A read that lands after
-    set() changed the parser but before it wrote the file would load the old value back, and
-    set() would then write that old value. The read is forced into exactly that gap.
+    Both share one parser that every call replaces with what config.ini holds. A read that lands
+    after set() changed the parser but before it wrote the file would see the old value or a half
+    written file. The read is forced into exactly that gap.
     """
     prefs = PreferenceManager(temp_config_file)
     prefs.set("overlay_scale", "1.0")
 
-    parser_set = prefs._config_obj.set
+    parser_set = configparser.ConfigParser.set
     readers: list[threading.Thread] = []
     reader_values: list = []
 
@@ -496,9 +499,9 @@ def test_a_read_from_another_thread_during_set_cannot_revert_it(temp_config_file
         reader.start()
         reader.join(timeout=0.2)  # with the lock, the reader waits for set() to finish
 
-    prefs._config_obj.set = set_then_read_elsewhere
+    monkeypatch.setattr(configparser.ConfigParser, "set", set_then_read_elsewhere)
     ok, _ = prefs.set("overlay_scale", "1.5")
-    prefs._config_obj.set = parser_set
+    monkeypatch.undo()
 
     readers[0].join(timeout=2)
     assert ok
@@ -870,3 +873,85 @@ def test_get_number_holds_a_saved_value_to_its_range(temp_config_file, saved, ex
     prefs.set("song_countdown", saved)
 
     assert prefs.get_number("song_countdown", 0, 99) == expected
+
+
+_BROKEN_FILES = {
+    "duplicate option": b"[USERPREFERENCES]\nsong_countdown = 3\nsong_countdown = 4\n",
+    "no section header": b"song_countdown = 3\n",
+    "not utf-8": b"[USERPREFERENCES]\nsong_countdown = \xff\n",
+}
+
+
+class TestBrokenFile:
+    """A hand edit that leaves config.ini unreadable while the app runs."""
+
+    @pytest.fixture(params=_BROKEN_FILES.values(), ids=_BROKEN_FILES.keys())
+    def broken(self, request, tmp_path):
+        """(prefs that read a good file, its path, the broken bytes now in it)."""
+        config = tmp_path / "config.ini"
+        target = MockTarget()
+        prefs = PreferenceManager(str(config), target=target)
+        prefs.set("song_countdown", 5)
+        config.write_bytes(request.param)
+        return prefs, config, request.param
+
+    def test_the_last_good_settings_stay_and_it_is_logged_once(self, broken, caplog):
+        prefs, _, _ = broken
+        with caplog.at_level(logging.ERROR):
+            assert [prefs.get_or_default("song_countdown") for _ in range(3)] == [5, 5, 5]
+        assert len(caplog.records) == 1
+
+    def test_no_save_writes_over_it(self, broken):
+        prefs, config, content = broken
+
+        assert prefs.set("song_countdown", 9)[0] is False
+        assert prefs.clear()[0] is False
+        assert prefs.reset_all()[0] is False
+        prefs.scaffold_hidden_settings()
+        prefs.migrate_splash_delay()
+
+        assert config.read_bytes() == content
+        assert prefs._target.song_countdown == 5
+
+    def test_a_repaired_file_is_read_again_and_a_new_break_logged(self, broken, caplog):
+        prefs, config, content = broken
+        with caplog.at_level(logging.ERROR):
+            prefs.get_or_default("song_countdown")
+            config.write_text("[USERPREFERENCES]\nsong_countdown = 6\n", encoding="utf-8")
+            assert prefs.get_or_default("song_countdown") == 6
+            config.write_bytes(content)
+            assert prefs.get_or_default("song_countdown") == 6
+        assert len(caplog.records) == 2
+
+    @pytest.mark.parametrize("content", _BROKEN_FILES.values(), ids=_BROKEN_FILES.keys())
+    def test_a_file_broken_at_the_first_read_raises(self, content, tmp_path):
+        config = tmp_path / "config.ini"
+        config.write_bytes(content)
+
+        with pytest.raises((configparser.Error, UnicodeDecodeError)):
+            PreferenceManager(str(config)).scaffold_hidden_settings()
+        assert config.read_bytes() == content
+
+
+class TestConfiguredSongFolder:
+    def test_the_configured_download_path_wins(self, tmp_path):
+        config = tmp_path / "config.ini"
+        config.write_text(
+            f"[USERPREFERENCES]\ndownload_path = {tmp_path}/songs\n", encoding="utf-8"
+        )
+
+        assert configured_song_folder(str(config)) == f"{tmp_path}/songs"
+
+    def test_a_blank_or_missing_path_falls_back_to_the_platform_default(
+        self, tmp_path, monkeypatch
+    ):
+        monkeypatch.setattr(
+            "pikaraoke.lib.preference_manager.get_default_dl_dir",
+            lambda platform: "~/default-songs",
+        )
+        blank = tmp_path / "config.ini"
+        blank.write_text("[USERPREFERENCES]\ndownload_path =\n", encoding="utf-8")
+        expected = os.path.expanduser("~/default-songs")
+
+        assert configured_song_folder(str(blank)) == expected
+        assert configured_song_folder(str(tmp_path / "absent.ini")) == expected

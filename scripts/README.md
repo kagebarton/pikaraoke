@@ -271,6 +271,21 @@ line numbers, never lyric text.
 python scripts/lrc_timing_report.py [--folder PATH]
 ```
 
+## bar_probe.py
+
+Runs black-bar detection (`pikaraoke/lib/bar_detect.py`) over every video in the library and
+reports what a playback crop would gain on the TV window: one markdown table sorted by gain,
+then the short lists (would crop, near the threshold,
+cannot decide, errors). `--sheets` draws a contact sheet per song a crop would touch, with
+frames from three spots as the TV shows them now and cropped. Read only on the library;
+writes only under `--out` (`readings.json`, or `<report>.readings.json` with `--report`, the
+report, and `sheets/`).
+
+```bash
+python scripts/bar_probe.py [--folder PATH] [--out ~/probes/auto_crop_bars] [--ids ID ...] \
+    [--window 1920x1080] [--report report.md] [--sheets]
+```
+
 ## compile_translations.py
 
 Compiles every locale's `messages.po` to `messages.mo`, in place of `pybabel compile`,

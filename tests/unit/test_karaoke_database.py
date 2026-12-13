@@ -471,3 +471,66 @@ class TestLanguageColumn:
         assert db.get_language("/songs/old.mp4") is None
         assert db.get_pipeline_state("/songs/old.mp4") == "ready"
         db.close()
+
+
+class TestVideoCrop:
+    VIDEO = ("mp4", "mkv")
+
+    def test_both_columns_exist_on_a_fresh_database(self, db):
+        cols = {row[1] for row in db._conn.execute("PRAGMA table_info(songs)")}
+        assert {"video_crop", "crop_detector_version"} <= cols
+
+    def test_a_database_without_the_columns_gains_them_and_keeps_rows(self, tmp_path):
+        db_path = str(tmp_path / "v2.db")
+        TestViewCountColumn()._make_v2_db(db_path)
+        db = KaraokeDatabase(db_path)
+        assert db.get_video_crop("/songs/old.mp4") is None
+        assert db.get_songs_needing_crop_scan(1, self.VIDEO) == ["/songs/old.mp4"]
+        db.close()
+
+    def test_set_get_clear(self, db):
+        db.insert_songs([_song("/songs/a.mp4")])
+        db.set_video_crop("/songs/a.mp4", "656x480:632x274+8+102", 1)
+        assert db.get_video_crop("/songs/a.mp4") == "656x480:632x274+8+102"
+        db.clear_video_crop("/songs/a.mp4")
+        assert db.get_video_crop("/songs/a.mp4") is None
+        assert db.get_songs_needing_crop_scan(1, self.VIDEO) == ["/songs/a.mp4"]
+
+    def test_empty_string_is_kept_apart_from_never_scanned(self, db):
+        db.insert_songs([_song("/songs/a.mp4")])
+        db.set_video_crop("/songs/a.mp4", "", 1)
+        assert db.get_video_crop("/songs/a.mp4") == ""
+
+    def test_unknown_song_reads_none(self, db):
+        assert db.get_video_crop("/songs/missing.mp4") is None
+
+    def test_needing_scan_lists_null_and_stale_only(self, db):
+        db.insert_songs(
+            [
+                _song("/songs/never.mp4"),
+                _song("/songs/stale.mp4"),
+                _song("/songs/current.mp4"),
+                _song("/songs/undecided.mkv"),
+                _song("/songs/lyrics.ass", format="ass"),
+            ]
+        )
+        db.set_video_crop("/songs/stale.mp4", "640x480:640x348+0+66", 1)
+        db.set_video_crop("/songs/current.mp4", "640x480:640x348+0+66", 2)
+        db.set_video_crop("/songs/undecided.mkv", "", 2)
+        assert db.get_songs_needing_crop_scan(2, self.VIDEO) == [
+            "/songs/never.mp4",
+            "/songs/stale.mp4",
+        ]
+
+    def test_a_rename_a_move_and_a_delete(self, db):
+        db.insert_songs([_song("/songs/a.mp4"), _song("/songs/b.mp4"), _song("/songs/c.mp4")])
+        for name in "abc":
+            db.set_video_crop(f"/songs/{name}.mp4", f"640x480:640x348+0+{name}", 1)
+        db.update_path("/songs/a.mp4", "/songs/a2.mp4")
+        db.apply_scan_diff(
+            moves=[("/songs/b.mp4", "/songs/b2.mp4")], inserts=[], deletes=["/songs/c.mp4"]
+        )
+        assert db.get_video_crop("/songs/a2.mp4") == "640x480:640x348+0+a"
+        assert db.get_video_crop("/songs/b2.mp4") == "640x480:640x348+0+b"
+        assert db.get_video_crop("/songs/c.mp4") is None
+        assert db.get_songs_needing_crop_scan(1, self.VIDEO) == []

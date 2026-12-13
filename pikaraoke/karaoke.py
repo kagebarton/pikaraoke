@@ -10,6 +10,7 @@ from typing import Any
 
 from flask_babel import _
 
+from pikaraoke.lib.bar_sweep import BarSweep
 from pikaraoke.lib.download_manager import DownloadManager
 from pikaraoke.lib.events import EventSystem
 from pikaraoke.lib.ffmpeg import get_ffmpeg_version, is_transpose_enabled
@@ -72,6 +73,7 @@ class Karaoke:
     library_tools: LibraryTools
     queue_hold: QueueHold
     popularity: PopularityFiller
+    bar_sweep: BarSweep
 
     now_playing_notification: str | None = None
     _volume: float  # backing field; access via .volume property
@@ -222,6 +224,8 @@ class Karaoke:
             events=self.events,
             filename_from_path=SongManager.filename_from_path,
             mpv=self.mpv_controller,
+            stored_crop=self.db.get_video_crop,
+            forget_crop=self.db.clear_video_crop,
         )
 
         self.mpv_controller.set_callbacks(
@@ -326,6 +330,7 @@ class Karaoke:
         self.events.on("song_downloaded", self.library_tools.on_song_downloaded)
         # Before the library startup block, so it hears the warm start's sync_finished.
         self.popularity = PopularityFiller(self.db, self.events)
+        self.bar_sweep = BarSweep(self.db, self.events)
 
         # Wire the overlay state provider so the overlay thread can render the TV screens
         if self.mpv_controller.is_running:
@@ -345,6 +350,7 @@ class Karaoke:
             result = self._scanner.scan(self.download_path)
             self._apply_scan_result(result)
         self.popularity.start()
+        self.bar_sweep.start()
 
     def _build_queue_view(self) -> QueueView:
         """The queue as the TV's screen between songs shows it, read in one go under the lock."""

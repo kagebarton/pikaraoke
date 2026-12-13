@@ -22,7 +22,6 @@ from __future__ import annotations
 
 import argparse
 import logging
-import os
 import subprocess
 import sys
 from dataclasses import dataclass
@@ -33,11 +32,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from pikaraoke.lib.download_manager import DownloadManager  # noqa: E402
 from pikaraoke.lib.events import EventSystem  # noqa: E402
-from pikaraoke.lib.get_platform import (  # noqa: E402
-    get_default_dl_dir,
-    get_platform,
-    get_temp_directory,
-)
+from pikaraoke.lib.get_platform import get_temp_directory  # noqa: E402
 from pikaraoke.lib.karaoke_database import KaraokeDatabase  # noqa: E402
 from pikaraoke.lib.library_links import (  # noqa: E402
     NOT_PROCESSED,
@@ -52,6 +47,7 @@ from pikaraoke.lib.library_regen import (  # noqa: E402
     resolve_plan,
 )
 from pikaraoke.lib.preference_manager import PreferenceManager  # noqa: E402
+from pikaraoke.lib.preference_manager import configured_song_folder  # noqa: E402
 from pikaraoke.lib.song_manager import SongManager  # noqa: E402
 from scripts import regen_alignment_bundles as rab  # noqa: E402
 
@@ -153,7 +149,7 @@ def handoff(song_paths: list[str]) -> int:
 
 
 def parse_args() -> argparse.Namespace:
-    default_folder = os.path.expanduser(get_default_dl_dir(get_platform()))
+    default_folder = configured_song_folder()
     p = argparse.ArgumentParser(
         description=__doc__.splitlines()[0],
         epilog=(

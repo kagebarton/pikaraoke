@@ -376,6 +376,10 @@
 			{{ ip_check('pref-notifications', 'hide_notifications', _('Hide notifications'), hide_notifications) }}
 			{# MSG: Checkbox label which enable/disables the digital clock overlay #}
 			{{ ip_check('pref-hide-clock', 'hide_clock', _('Hide clock'), hide_clock) }}
+			{# MSG: Checkbox label for cropping black bars that are part of a video's picture, so the video fills more of the TV. #}
+			{% call ip_check('pref-auto-crop', 'auto_crop_bars', _('Crop black bars'), auto_crop_bars) %}
+				{# MSG: Note for Crop black bars: it zooms in on videos with black bars in the picture, and applies from the next song. #}{% trans %}Zooms in on videos that have black bars in the picture, so they fill more of the TV. From the next song.{% endtrans %}
+			{% endcall %}
 			{# MSG: Checkbox label which enable/disables the URL display #}
 			{{ ip_check('pref-qr-code', 'hide_url', _('Hide the URL and QR code'), hide_url) }}
 			{# MSG: Checkbox label which enable/disables the now playing and up next overlays #}

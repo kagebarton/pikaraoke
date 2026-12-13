@@ -29,7 +29,6 @@ Run from the repo root::
 from __future__ import annotations
 
 import argparse
-import os
 import sys
 from dataclasses import dataclass
 from pathlib import Path
@@ -38,8 +37,8 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from pikaraoke.lib.ffmpeg import probe_duration  # noqa: E402
-from pikaraoke.lib.get_platform import get_default_dl_dir, get_platform  # noqa: E402
 from pikaraoke.lib.library_regen import VIDEO_EXTS, read_bundle  # noqa: E402
+from pikaraoke.lib.preference_manager import configured_song_folder  # noqa: E402
 from pikaraoke.lib.srt_cues import cue_spans_from_srt  # noqa: E402
 from pikaraoke.lib.srt_slice_fit import (  # noqa: E402
     TRANSCRIBE,
@@ -154,7 +153,7 @@ def cross_report(slices: dict[str, str], songs: dict[str, list[Song]]) -> list[s
 
 
 def main() -> None:
-    default_folder = os.path.expanduser(get_default_dl_dir(get_platform()))
+    default_folder = configured_song_folder()
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     parser.add_argument("--folder", type=Path, default=Path(default_folder))
     parser.add_argument("--slices", type=Path, default=Path(default_folder) / "movie_subs")

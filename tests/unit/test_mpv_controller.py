@@ -145,6 +145,7 @@ def test_set_subtitle_style_clamps_position_to_mpv_range(controller):
 def started(monkeypatch):
     """A controller whose start() ran against a mocked libmpv; quit() runs afterwards."""
     player_cls = MagicMock()
+    player_cls.return_value.mpv_version_tuple = (0, 42, 0)
     monkeypatch.setattr(mpv, "MPV", player_cls)
     c = MpvController()
     monkeypatch.setattr(c, "_generate_qr", lambda: None)
@@ -164,6 +165,22 @@ def test_start_loads_bundled_lato_and_restyles_karaoke_lyrics(started):
         options["sub_ass_style_overrides"]
         == "Karaoke.Fontname=Lato,Karaoke.Fontsize=66,Karaoke.Bold=-1"
     )
+
+
+@pytest.mark.parametrize(("version", "supported"), [((0, 42, 0), True), ((0, 37, 1), False)])
+def test_start_notes_whether_this_libmpv_can_crop(monkeypatch, version, supported):
+    player_cls = MagicMock()
+    player_cls.return_value.mpv_version_tuple = version
+    monkeypatch.setattr(mpv, "MPV", player_cls)
+    c = MpvController()
+    monkeypatch.setattr(c, "_generate_qr", lambda: None)
+    monkeypatch.setattr(c, "load_placeholder", lambda: None)
+    monkeypatch.setattr(c, "_detect_audio_backend", lambda: "wpctl")
+    c.start()
+    try:
+        assert c._video_crop_supported is supported
+    finally:
+        c.quit()
 
 
 # ── Overlay thread ────────────────────────────────────────────────────────────
@@ -370,6 +387,26 @@ def test_play_puts_the_volume_back_to_full_before_loading(ready_controller):
     ready_controller.play("/tmp/song.mp4")
 
     assert at_load == [100]
+
+
+def test_play_passes_the_crop_to_loadfile_as_a_per_file_option(ready_controller):
+    ready_controller._video_crop_supported = True
+    ready_controller.play("/tmp/song.mp4", video_crop="632x274+8+102")
+    ready_controller._player.loadfile.assert_called_once_with(
+        "/tmp/song.mp4", video_crop="632x274+8+102"
+    )
+
+
+def test_play_without_a_crop_loads_the_file_as_before(ready_controller):
+    ready_controller._video_crop_supported = True
+    ready_controller.play("/tmp/song.mp4")
+    ready_controller._player.loadfile.assert_called_once_with("/tmp/song.mp4")
+
+
+def test_play_drops_the_crop_on_a_libmpv_without_video_crop(ready_controller):
+    ready_controller._video_crop_supported = False
+    ready_controller.play("/tmp/song.mp4", video_crop="632x274+8+102")
+    ready_controller._player.loadfile.assert_called_once_with("/tmp/song.mp4")
 
 
 @pytest.mark.parametrize(("asked", "set_to"), [(40, 40), (0, 0), (100, 100), (150, 100), (-5, 0)])

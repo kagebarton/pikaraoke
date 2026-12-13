@@ -7,7 +7,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: PROJECT VERSION\n"
 "Report-Msgid-Bugs-To: EMAIL@ADDRESS\n"
-"POT-Creation-Date: 2026-12-12 13:56-0500\n"
+"POT-Creation-Date: 2026-12-13 12:47-0500\n"
 "PO-Revision-Date: 2025-01-13 22:54-0800\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language: ja_JP\n"
@@ -18,46 +18,46 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Generated-By: Babel 2.17.0\n"
 
-#: karaoke.py:543
+#: karaoke.py:548
 #, python-format
 msgid "Transposing by %s semitones: %s"
 msgstr ""
 
-#: karaoke.py:576
+#: karaoke.py:581
 #, python-format
 msgid "Volume: %s"
 msgstr ""
 
-#: karaoke.py:588
+#: karaoke.py:593
 #, python-format
 msgid "Subtitle delay: %s seconds"
 msgstr ""
 
 #. Message shown on the TV when the original vocals level changes
-#: karaoke.py:599
+#: karaoke.py:604
 #, python-format
 msgid "Original vocals: %s%%"
 msgstr ""
 
 #. Lyric style where each word lights up as it is sung
-#: karaoke.py:611 templates/singer_tips.html:34
+#: karaoke.py:616 templates/singer_tips.html:34
 msgid "Karaoke"
 msgstr ""
 
 #. Lyric style that shows the song's words a whole line at a time
 #. Name of the group of settings about subtitles and karaoke words.
-#: karaoke.py:613 templates/info.html:323 templates/singer_tips.html:36
+#: karaoke.py:618 templates/info.html:323 templates/singer_tips.html:36
 msgid "Subtitles"
 msgstr ""
 
 #. Lyric style that shows no words
-#: karaoke.py:615 templates/singer_tips.html:38
+#: karaoke.py:620 templates/singer_tips.html:38
 msgid "Off"
 msgstr ""
 
 #. Message shown on the TV when the lyric style changes. %s is Karaoke,
 #. Subtitles or Off
-#: karaoke.py:618
+#: karaoke.py:623
 #, python-format
 msgid "Lyrics: %s"
 msgstr ""
@@ -89,44 +89,44 @@ msgstr ""
 msgid "Error downloading song: "
 msgstr ""
 
-#: lib/playback_controller.py:134 routes/files.py:191 routes/song_info.py:538
+#: lib/playback_controller.py:138 routes/files.py:191 routes/song_info.py:538
 #, python-format
 msgid "Song file not found: %s"
 msgstr ""
 
-#: lib/playback_controller.py:295
+#: lib/playback_controller.py:314
 #, python-format
 msgid "Song ended abnormally: %s"
 msgstr ""
 
-#: lib/playback_controller.py:344
+#: lib/playback_controller.py:363
 #, python-format
 msgid "Skip: %s"
 msgstr ""
 
-#: lib/playback_controller.py:385
+#: lib/playback_controller.py:404
 #, python-format
 msgid "Pause: %s"
 msgstr ""
 
-#: lib/playback_controller.py:388
+#: lib/playback_controller.py:407
 #, python-format
 msgid "Resume: %s"
 msgstr ""
 
-#: lib/preference_manager.py:163 lib/preference_manager.py:168
+#: lib/preference_manager.py:164 lib/preference_manager.py:169
 msgid "Your preferences were changed successfully"
 msgstr ""
 
-#: lib/preference_manager.py:171
+#: lib/preference_manager.py:172
 msgid "Something went wrong! Your preferences were not changed"
 msgstr ""
 
-#: lib/preference_manager.py:197
+#: lib/preference_manager.py:198
 msgid "Your preferences were cleared successfully"
 msgstr ""
 
-#: lib/preference_manager.py:200
+#: lib/preference_manager.py:201
 msgid "Something went wrong! Your preferences were not cleared"
 msgstr ""
 
@@ -1738,7 +1738,7 @@ msgid "Copy link"
 msgstr ""
 
 #. Title of the admin section.
-#: templates/info.html:286 templates/info.html:623
+#: templates/info.html:286 templates/info.html:627
 msgid "Admin"
 msgstr ""
 
@@ -1900,141 +1900,155 @@ msgstr ""
 msgid "Hide clock"
 msgstr ""
 
-#. Checkbox label which enable/disables the URL display
+#. Checkbox label for cropping black bars that are part of a video's picture,
+#. so the video fills more of the TV.
 #: templates/info.html:380
+msgid "Crop black bars"
+msgstr ""
+
+#. Note for Crop black bars: it zooms in on videos with black bars in the
+#. picture, and applies from the next song.
+#: templates/info.html:381
+msgid ""
+"Zooms in on videos that have black bars in the picture, so they fill more"
+" of the TV. From the next song."
+msgstr ""
+
+#. Checkbox label which enable/disables the URL display
+#: templates/info.html:384
 msgid "Hide the URL and QR code"
 msgstr ""
 
 #. Checkbox label which enable/disables the now playing and up next overlays
-#: templates/info.html:382
+#: templates/info.html:386
 msgid "Hide now playing and up next"
 msgstr ""
 
 #. Numberbox label for the overlay size multiplier.
-#: templates/info.html:384
+#: templates/info.html:388
 msgid "Overlay size"
 msgstr ""
 
 #. Note for the overlay size: it includes the QR code; 1.0 is the default and
 #. 2.0 is double.
-#: templates/info.html:385
+#: templates/info.html:389
 msgid "Includes the QR code. 1.0 is the default, 2.0 double."
 msgstr ""
 
 #. Numberbox label for how far the TV overlays sit from the screen edges, in
 #. pixels.
-#: templates/info.html:388
+#: templates/info.html:392
 msgid "Overlay margin (px)"
 msgstr ""
 
 #. Note for the overlay margin: how far the TV overlays sit from the screen's
 #. edges.
-#: templates/info.html:389
+#: templates/info.html:393
 msgid "How far the TV overlays sit from the screen's edges."
 msgstr ""
 
 #. Numberbox label for the countdown the TV shows before the next song starts,
 #. in seconds.
-#: templates/info.html:395
+#: templates/info.html:399
 msgid "Countdown (seconds)"
 msgstr ""
 
 #. Note for the countdown: what the TV counts down before the next song starts.
-#: templates/info.html:396
+#: templates/info.html:400
 msgid "What the TV counts down before the next song starts."
 msgstr ""
 
 #. Checkbox label which enable/disables fair queue (round-robin) mode
-#: templates/info.html:399
+#: templates/info.html:403
 msgid "Fair queue"
 msgstr ""
 
 #. Note for fair queue: singers take turns (round robin).
-#: templates/info.html:400
+#: templates/info.html:404
 msgid "Singers take turns (round robin)."
 msgstr ""
 
 #. Numberbox label for limiting the number of songs each guest can have in the
 #. queue.
-#: templates/info.html:403
+#: templates/info.html:407
 msgid "Songs per guest"
 msgstr ""
 
 #. Note for the songs per guest limit: 0 is no limit.
-#: templates/info.html:404
+#: templates/info.html:408
 msgid "The most songs one guest can have in the queue. 0 is no limit."
 msgstr ""
 
 #. Label for the dropdown that sets how well known the admin's random songs
 #. must be
-#: templates/info.html:407
+#: templates/info.html:411
 msgid "Random songs come from"
 msgstr ""
 
 #. Choice in the random songs dropdown: songs with at least 100 million YouTube
 #. views
-#: templates/info.html:408
+#: templates/info.html:412
 msgid "Well known songs (100M+ views)"
 msgstr ""
 
 #. Choice in the random songs dropdown: songs with at least 300 million YouTube
 #. views
-#: templates/info.html:409
+#: templates/info.html:413
 msgid "Very well known songs (300M+ views)"
 msgstr ""
 
 #. Choice in the random songs dropdown: songs with at least 1 billion YouTube
 #. views
-#: templates/info.html:410
+#: templates/info.html:414
 msgid "The biggest songs only (1B+ views)"
 msgstr ""
 
 #. Label for the dropdown that sets how much of a random pick is hidden until
 #. it plays
-#: templates/info.html:413
+#: templates/info.html:417
 msgid "Random songs"
 msgstr ""
 
 #. Choice in the random songs hiding dropdown: nothing about a random pick is
 #. hidden
-#: templates/info.html:414
+#: templates/info.html:418
 msgid "Show all"
 msgstr ""
 
 #. Choice in the random songs hiding dropdown: guests and the TV don't see a
 #. random pick's song until it plays
-#: templates/info.html:415
+#: templates/info.html:419
 msgid "Hide song"
 msgstr ""
 
 #. Choice in the random songs hiding dropdown: guests and the TV see neither
 #. the song nor the singer of a random pick until it plays
-#: templates/info.html:416
+#: templates/info.html:420
 msgid "Hide song and singer"
 msgstr ""
 
 #. Checkbox label which enable/disables high quality video downloads
-#: templates/info.html:422
+#: templates/info.html:426
 msgid "Download high quality videos"
 msgstr ""
 
 #. Label for language selection dropdown
 #. Song Info row: the Chinese language (Mandarin or Cantonese) the song's
 #. lyrics are timed in.
-#: templates/info.html:424 templates/pick_pass.html:83
+#: templates/info.html:428 templates/pick_pass.html:83
 #: templates/playlist.html:68 templates/song_info.html:224
 msgid "Language"
 msgstr ""
 
 #. Label for the folder where PiKaraoke keeps its temporary files.
-#: templates/info.html:430
+#: templates/info.html:434
 msgid "Temporary files folder"
 msgstr ""
 
 #. Note for the temporary files folder: blank uses ~/.pikaraoke/tmp; PiKaraoke
 #. works in a pikaraoke-tmp folder inside the chosen folder and empties it when
 #. it quits; a change applies after a restart.
-#: templates/info.html:431
+#: templates/info.html:435
 msgid ""
 "Blank uses ~/.pikaraoke/tmp. PiKaraoke works in a pikaraoke-tmp folder "
 "inside the one you pick and empties it when it quits. Takes effect after "
@@ -2042,105 +2056,105 @@ msgid ""
 msgstr ""
 
 #. Label for the blocked processing words preference.
-#: templates/info.html:434
+#: templates/info.html:438
 msgid "Skip processing for titles with"
 msgstr ""
 
 #. Note for the blocked words field: words separated by commas, blank skips
 #. none.
-#: templates/info.html:435
+#: templates/info.html:439
 msgid "Words separated by commas. Blank skips none."
 msgstr ""
 
 #. Label for the Genius lyrics API token field.
-#: templates/info.html:438
+#: templates/info.html:442
 msgid "Genius API token"
 msgstr ""
 
 #. Note for the Genius token: blank turns Genius lyrics off, and a change
 #. applies after a restart.
-#: templates/info.html:439
+#: templates/info.html:443
 msgid "Blank turns Genius lyrics off. Takes effect after a restart."
 msgstr ""
 
 #. Tile label: how busy the processor of the computer running Pikaraoke is, in
 #. percent.
-#: templates/info.html:450
+#: templates/info.html:454
 msgid "CPU"
 msgstr ""
 
 #. Tile label: how much of the disk holding the songs is used, in percent.
-#: templates/info.html:455
+#: templates/info.html:459
 msgid "Disk"
 msgstr ""
 
 #. Tile label: how much of the memory (RAM) of the computer running Pikaraoke
 #. is used, in percent.
-#: templates/info.html:461
+#: templates/info.html:465
 msgid "Memory"
 msgstr ""
 
 #. Label of the hardware platform in the versions list.
-#: templates/info.html:469
+#: templates/info.html:473
 msgid "Platform"
 msgstr ""
 
 #. Label of the operating system version in the versions list.
-#: templates/info.html:474
+#: templates/info.html:478
 msgid "OS"
 msgstr ""
 
 #. Warning under the FFmpeg version: its rubberband library is missing, so
 #. songs cannot be shifted in pitch.
-#: templates/info.html:486
+#: templates/info.html:490
 msgid "No pitch shift: FFmpeg has no rubberband."
 msgstr ""
 
 #. Title of the section for updating the tool that downloads from YouTube.
-#: templates/info.html:498
+#: templates/info.html:502
 msgid "Updates"
 msgstr ""
 
 #. Note on why to update yt-dlp, the tool that downloads from YouTube.
-#: templates/info.html:501
+#: templates/info.html:505
 msgid "If downloads or searches stop working, updating yt-dlp usually fixes it."
 msgstr ""
 
 #. Note on why updating yt-dlp can fail. The log is a file on the machine
 #. running Pikaraoke.
-#: templates/info.html:503
+#: templates/info.html:507
 msgid "The update can fail without file permissions; the log says why."
 msgstr ""
 
 #. Title of the card that updates yt-dlp, the tool that downloads from YouTube.
-#: templates/info.html:512
+#: templates/info.html:516
 msgid "Update yt-dlp"
 msgstr ""
 
 #. Line under "Update yt-dlp": the version installed now.
-#: templates/info.html:514
+#: templates/info.html:518
 #, python-format
 msgid "Installed %(youtubedl_version)s"
 msgstr ""
 
 #. Question before yt-dlp is updated.
-#: templates/info.html:519
+#: templates/info.html:523
 msgid "Update yt-dlp now? Downloads in progress may fail."
 msgstr ""
 
 #. Button which updates yt-dlp, the tool that downloads from YouTube, and the
 #. same button in the question that follows it.
-#: templates/info.html:521 templates/processing.html:253
+#: templates/info.html:525 templates/processing.html:253
 msgid "Update"
 msgstr ""
 
 #. Title of the section for options only the Raspberry Pi has.
-#: templates/info.html:530
+#: templates/info.html:534
 msgid "Raspberry Pi"
 msgstr ""
 
 #. Note on why to expand the filesystem of a Raspberry Pi.
-#: templates/info.html:533
+#: templates/info.html:537
 msgid ""
 "If you just installed the pre-built PiKaraoke Pi image and your SD card "
 "is larger than 4 GB, expand the filesystem to use the rest of the space. "
@@ -2149,100 +2163,100 @@ msgstr ""
 
 #. Title of the card that expands the filesystem to fill the SD card of a
 #. Raspberry Pi.
-#: templates/info.html:542
+#: templates/info.html:546
 msgid "Expand filesystem"
 msgstr ""
 
 #. Line under "Expand filesystem": the computer reboots.
-#: templates/info.html:544
+#: templates/info.html:548
 msgid "Reboots the Pi"
 msgstr ""
 
 #. Question before the filesystem of a Raspberry Pi is expanded.
-#: templates/info.html:549
+#: templates/info.html:553
 msgid "Expand the filesystem now? The Pi reboots."
 msgstr ""
 
 #. Button which expands the filesystem of a Raspberry Pi, and the same button
 #. in the question that follows it.
-#: templates/info.html:551
+#: templates/info.html:555
 msgid "Expand"
 msgstr ""
 
 #. Title of the section on shutting down the machine running Pikaraoke.
 #. Button which turns off the machine running Pikaraoke, and the same button in
 #. the question that follows it.
-#: templates/info.html:564 templates/info.html:592
+#: templates/info.html:568 templates/info.html:596
 msgid "Shut down"
 msgstr ""
 
 #. Note on why to shut down the machine before unplugging it. Quit is the
 #. button which closes Pikaraoke only.
-#: templates/info.html:567
+#: templates/info.html:571
 msgid ""
 "Quit closes PiKaraoke but leaves the machine on. Shut down before you "
 "unplug it, or files can be damaged."
 msgstr ""
 
 #. Question before Pikaraoke quits.
-#: templates/info.html:577
+#: templates/info.html:581
 msgid "Quit PiKaraoke? The TV goes dark and every phone disconnects."
 msgstr ""
 
 #. Button which quits Pikaraoke, and the same button in the question that
 #. follows it.
-#: templates/info.html:579
+#: templates/info.html:583
 msgid "Quit"
 msgstr ""
 
 #. Question before the machine running Pikaraoke reboots.
-#: templates/info.html:584
+#: templates/info.html:588
 msgid "Reboot the machine? The TV and every phone disconnect until it is back."
 msgstr ""
 
 #. Button which reboots the machine running Pikaraoke, and the same button in
 #. the question that follows it.
-#: templates/info.html:586
+#: templates/info.html:590
 msgid "Reboot"
 msgstr ""
 
 #. Question before the machine running Pikaraoke turns off.
-#: templates/info.html:590
+#: templates/info.html:594
 msgid "Shut down the machine? Someone has to switch it back on."
 msgstr ""
 
 #. Title of the section for putting every setting back to its default.
-#: templates/info.html:601
+#: templates/info.html:605
 msgid "Preferences"
 msgstr ""
 
 #. Note on what clearing the preferences does.
-#: templates/info.html:604
+#: templates/info.html:608
 msgid "Puts every setting back to its default."
 msgstr ""
 
 #. Question before every preference is put back to its default.
-#: templates/info.html:613
+#: templates/info.html:617
 msgid "Clear every preference? All settings go back to their defaults."
 msgstr ""
 
-#: templates/info.html:615
+#: templates/info.html:619
 msgid "Clear preferences"
 msgstr ""
 
 #. Button in the question before the preferences are cleared.
 #. Link which clears the text from the search box.
-#: templates/info.html:615 templates/search.html:1671
+#: templates/info.html:619 templates/search.html:1671
 msgid "Clear"
 msgstr ""
 
 #. Line saying the person using this page is signed in as the admin.
-#: templates/info.html:629
+#: templates/info.html:633
 msgid "Signed in as admin"
 msgstr ""
 
 #. Link which will log out the user from admin mode.
-#: templates/info.html:631
+#: templates/info.html:635
 msgid "Log out"
 msgstr ""
 
