@@ -43,6 +43,7 @@ from pikaraoke.lib.lrclib import (
     record_meta,
     without_id_tags,
 )
+from pikaraoke.lib.metadata_parser import extract_video_id
 from pikaraoke.lib.source_names import origin_names, qualified_name
 from pikaraoke.lib.srt_slice_fit import (
     DISAGREE,
@@ -552,6 +553,7 @@ def song_info():
         song=song,
         name=k.song_manager.filename_from_path(song),
         status=status,
+        name_keeps_id=extract_video_id(song) is not None,
         duration=_mmss(status.media_duration_s) if status.media_duration_s else None,
         video=video,
         tiles=_tiles(status),

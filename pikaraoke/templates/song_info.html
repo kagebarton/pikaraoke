@@ -340,7 +340,7 @@
       <label for="new-name">{# MSG: Label of the box holding a song's new file name. #}{% trans %}New name{% endtrans %}</label>
       <textarea id="new-name" class="textarea" rows="3">{{ raw_name }}</textarea>
       <span class="si-muted">
-        {% if status.youtube_id %}{# MSG: Rename dialog note: what stays on the end of the name when the song has a YouTube ID. #}{% trans %}The YouTube ID and the file type stay on the end.{% endtrans %}{% else %}{# MSG: Rename dialog note: what stays on the end of the name when the song has no YouTube ID. #}{% trans %}The file type stays on the end.{% endtrans %}{% endif %}
+        {% if name_keeps_id %}{# MSG: Rename dialog note: what stays on the end of the name when the song's name ends in a YouTube or Bilibili ID. #}{% trans %}The video ID and the file type stay on the end.{% endtrans %}{% else %}{# MSG: Rename dialog note: what stays on the end of the name when the song has no video ID. #}{% trans %}The file type stays on the end.{% endtrans %}{% endif %}
         {# MSG: Rename dialog note: the lyric files and History versions follow the rename. #}{% trans %}The lyric files and the History versions move with the song.{% endtrans %}
       </span>
       <span id="rename-error" class="si-error is-hidden" role="alert"></span>

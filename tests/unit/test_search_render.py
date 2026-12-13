@@ -328,7 +328,7 @@ def test_the_labels_keep_their_text_and_show_more_reads_show_more(mock_get, clie
 
     label = re.search(r'<p class="results-label">(.*?)</p>', body, re.S).group(1)
     assert " ".join(label.split()) == "Search results for <small><i>'abc'</i></small>"
-    assert "Direct download YouTube url:" in body
+    assert "Direct download link (YouTube or Bilibili):" in body
     assert re.search(r'id="show-more"[^>]*>\s*Show more\s*</button>', body)
 
 
