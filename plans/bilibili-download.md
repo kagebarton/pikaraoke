@@ -3,7 +3,7 @@
 Model: Claude Sonnet 5.5 executes every phase. (Explored and specified 2026-12-13 by Opus 5.5,
 with Ken's rulings from the same conversation.)
 
-**Status: Phase 1 done (commit `317f5f78`). Next: Phase 2.**
+**Status: Phases 1-2 done (commits `317f5f78`, `7dc50078`). Next: Phase 3.**
 
 Branch `bilibili_download` (off local `dev` `91be5747`, which is one docs-only commit ahead of
 `origin/dev`), worktree `.claude/worktrees/bilibili_download`.
@@ -472,3 +472,22 @@ Ran: the full suite; import smoke of the changed modules. New: `bilibili.py`, `t
 `metadata_parser` keeps its own `_YOUTUBE_ID` pattern rather than importing `youtube_dl.VIDEO_ID_RE`
 (it is a pure file-name module; a cycle was not tested for). Nothing run against
 Bilibili itself yet.
+
+### 2026-12-13: Phase 2 built, live checks run (Sonnet 5.5)
+
+Commit `7dc50078` `feat(download): download Bilibili links, one part, under the BV ID`, pushed.
+Suite before the commit: 6240 passed (6205 after Phase 1). Pre-commit on the changed files: pass
+(Black and isort fixed two files on the first run).
+
+Live checks (2.6), pik python with `PYTHONPATH` at the worktree (a plain run imported the main
+checkout's `pikaraoke`), output under the scratchpad:
+
+| Check | Result |
+| --- | --- |
+| `link_from_text("https://b23.tv/BV1Jj411c7zG")`, and the same behind `【x】 ` | `BiliLink(bvid='BV1Jj411c7zG', part=1)` both |
+| `/en/video/BV1Jj411c7zG?spm_id_from=333.788&p=2`, 720 cap | rc 0; `「官方港版KARAOKE」陈小春 - 献世 p02 伴奏---BV1Jj411c7zG_p2.mp4`, 10 425 650 bytes; h264 648x432 + aac; format duration 350.592 s; the `.f30032.mp4` and `.f30216.m4a` intermediates deleted by the merge |
+| `video/BV1fP4y1V77G`, 720 cap | rc 0; `《献世》陈小春 MV 1080P 60FPS(音质优化)---BV1fP4y1V77G.mp4`, 51 928 530 bytes; h264 960x720 + aac; 350.293 s |
+
+The command line for the second: `... -o %(title)s---BV1fP4y1V77G.%(ext)s ... --no-playlist
+--impersonate chrome https://www.bilibili.com/video/BV1fP4y1V77G?p=1`. No `--write-subs`.
+No bug found by the live run. Not run: a download through the app (Phase 3 walk).
