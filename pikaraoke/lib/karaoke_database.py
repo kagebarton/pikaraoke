@@ -33,6 +33,8 @@ CREATE TABLE IF NOT EXISTS songs (
     pipeline_state TEXT NOT NULL DEFAULT 'skipped',
     view_count INTEGER,
     language TEXT,  -- 'zh' or 'yue' once picked for a Chinese song, else NULL
+    video_crop TEXT,  -- bar_detect's Detection.to_db(); NULL never scanned, '' could not decide
+    crop_detector_version INTEGER,
     created_at TEXT DEFAULT CURRENT_TIMESTAMP,
     updated_at TEXT DEFAULT CURRENT_TIMESTAMP
 );
@@ -81,8 +83,8 @@ class KaraokeDatabase:
             self._conn.execute("PRAGMA user_version = 2")
 
     def _add_missing_columns(self) -> None:
-        """Add the loudnorm_offset_db, pipeline_state, view_count and language columns where
-        missing.
+        """Add the loudnorm_offset_db, pipeline_state, view_count, language, video_crop and
+        crop_detector_version columns where missing.
 
         Checked on every start, whatever user_version says: a database an
         earlier backing_loudness build moved to v3 lost loudnorm_offset_db, and
@@ -104,6 +106,10 @@ class KaraokeDatabase:
                 self._conn.execute("ALTER TABLE songs ADD COLUMN view_count INTEGER")
             if "language" not in cols:
                 self._conn.execute("ALTER TABLE songs ADD COLUMN language TEXT")
+            if "video_crop" not in cols:
+                self._conn.execute("ALTER TABLE songs ADD COLUMN video_crop TEXT")
+            if "crop_detector_version" not in cols:
+                self._conn.execute("ALTER TABLE songs ADD COLUMN crop_detector_version INTEGER")
 
     # ------------------------------------------------------------------
     # Read operations
@@ -280,6 +286,48 @@ class KaraokeDatabase:
                 "SELECT file_path, view_count FROM songs WHERE view_count IS NOT NULL"
             ).fetchall()
         return dict(rows)
+
+    # ------------------------------------------------------------------
+    # Black bars (bar_detect)
+    # ------------------------------------------------------------------
+
+    def set_video_crop(self, file_path: str, value: str, version: int) -> None:
+        """Store a bar detection result: ``Detection.to_db()``, or '' for "could not decide"."""
+        with self._lock, self._conn:
+            self._conn.execute(
+                "UPDATE songs SET video_crop = ?, crop_detector_version = ?, "
+                "updated_at = CURRENT_TIMESTAMP WHERE file_path = ?",
+                (value, version, file_path),
+            )
+
+    def clear_video_crop(self, file_path: str) -> None:
+        """Forget the song's bar detection, so the next sweep scans it again."""
+        with self._lock, self._conn:
+            self._conn.execute(
+                "UPDATE songs SET video_crop = NULL, crop_detector_version = NULL, "
+                "updated_at = CURRENT_TIMESTAMP WHERE file_path = ?",
+                (file_path,),
+            )
+
+    def get_video_crop(self, file_path: str) -> str | None:
+        """Return the stored detection ('' included), or None for no row or never scanned."""
+        with self._lock:
+            row = self._conn.execute(
+                "SELECT video_crop FROM songs WHERE file_path = ?", (file_path,)
+            ).fetchone()
+        return row[0] if row else None
+
+    def get_songs_needing_crop_scan(self, version: int, formats: Iterable[str]) -> list[str]:
+        """Return paths of videos with no detection, or one from a detector older than `version`."""
+        formats = list(formats)
+        placeholders = ",".join("?" * len(formats))
+        with self._lock:
+            rows = self._conn.execute(
+                f"SELECT file_path FROM songs WHERE format IN ({placeholders}) AND "
+                "(video_crop IS NULL OR crop_detector_version IS NULL OR crop_detector_version < ?)",
+                (*formats, version),
+            ).fetchall()
+        return [row[0] for row in rows]
 
     # ------------------------------------------------------------------
     # Metadata (app-level key-value store)
