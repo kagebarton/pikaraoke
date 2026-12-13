@@ -75,8 +75,8 @@ class PopularityFiller:
         self._pending: set[str] = set()  # queued or in flight
         self._failed: set[str] = set()  # failed this run
         self._lock = threading.Lock()
-        # The download's row is in the database before the event, so the database alone
-        # says which songs have an ID
+        # The download manager registers the row before the event, with the view count the
+        # download printed, so the database alone says which songs still need a lookup
         events.on("song_downloaded", lambda _path: self._enqueue_missing())
         events.on("sync_finished", lambda *_: self._enqueue_missing())
 

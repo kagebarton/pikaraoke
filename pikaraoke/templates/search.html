@@ -692,7 +692,7 @@
 		// handle direct download url input change
 		$("#direct-download-url").on("input", function () {
 			var v = $("#direct-download-url").val();
-			if (isYoutubeURL(v)) {
+			if (isDownloadURL(v)) {
 				$("#direct-download-button").removeAttr("disabled");
 			} else {
 				$("#direct-download-button").attr("disabled", true);
@@ -777,7 +777,9 @@
 					},
 					error: function (xhr) {
 						console.warn("Download failed:", xhr && xhr.responseText ? xhr.responseText : "network error");
-						reject(TEXT.downloadFailed);
+						var msg = "";
+						try { msg = JSON.parse(xhr.responseText).error; } catch (err) {}
+						reject(msg || TEXT.downloadFailed);
 					},
 				});
 			});
@@ -1630,12 +1632,14 @@ $(document).on("click.search", ".search_result_items_select", function () {
 });
 	});
 
-	function isYoutubeURL(s) {
-		if (s.includes("http")) {
-			return s.includes("youtube.com/watch?v=") || s.includes("youtube.com/v/") || s.includes("youtu.be/");
-		} else {
-			return false;
-		}
+	// A pasted YouTube or Bilibili link, anywhere in the text (a Bilibili Share paste has a title in front).
+	function isDownloadURL(s) {
+		if (!s.includes("http")) return false;
+		var t = s.toLowerCase();
+		return (
+			t.includes("youtube.com/watch?v=") || t.includes("youtube.com/v/") || t.includes("youtu.be/") ||
+			t.includes("bilibili.com/video/") || /bilibili\.com\/[a-z]{2}\/video\//.test(t) || t.includes("b23.tv/")
+		);
 	}
 </script>
 {% endblock %} {% block header %} {# MSG: Title for the search page. #}
@@ -1680,8 +1684,8 @@ $(document).on("click.search", ".search_result_items_select", function () {
 			<hr class="my-3" />
 			<div class="control">
 				<div class="label">
-					{# MSG: Label for an input which takes a YouTube url directly instead of searching titles. #} {% trans
-					%}Direct download YouTube url:{% endtrans %}
+					{# MSG: Label for an input which takes a YouTube or Bilibili link directly instead of searching titles. #} {% trans
+					%}Direct download link (YouTube or Bilibili):{% endtrans %}
 				</div>
 				<div>
 					<input

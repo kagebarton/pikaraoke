@@ -36,7 +36,7 @@ from pikaraoke.lib.genius import (
     read_choice,
 )
 from pikaraoke.lib.genius_lyrics import parse_lyric_lines
-from pikaraoke.lib.metadata_parser import extract_youtube_id
+from pikaraoke.lib.metadata_parser import extract_video_id
 from pikaraoke.lib.srt_provenance import is_generated
 from pikaraoke.pipeline.config import PipelineConfig
 from pikaraoke.pipeline.context import ChinesePickNeeded, StageContext
@@ -72,7 +72,7 @@ class LyricsFetchStage(BaseStage):
             ctx.artifacts.setdefault("lyrics_origin", "override")
             return
 
-        yt_id = self._extract_yt_id(ctx.song_path)
+        yt_id = self._video_id(ctx.song_path)
         choice = read_choice(yt_id) if yt_id else None
         language = ctx.artifacts.get("language")
 
@@ -213,14 +213,14 @@ class LyricsFetchStage(BaseStage):
             logger.exception("LRCLIB: resolve failed — fill unavailable")
 
     @staticmethod
-    def _extract_yt_id(song_path: Path) -> str | None:
-        """Extract the 11-char YouTube ID from the filename.
+    def _video_id(song_path: Path) -> str | None:
+        """Extract the video ID (YouTube or Bilibili) from the filename.
 
-        Delegates to :func:`pikaraoke.lib.metadata_parser.extract_youtube_id`
+        Delegates to :func:`pikaraoke.lib.metadata_parser.extract_video_id`
         (Design Decision 6).  Returns ``None`` for files without a
         recognisable ID (manually-added library files).
         """
-        return extract_youtube_id(str(song_path))
+        return extract_video_id(str(song_path))
 
     @staticmethod
     def _find_srt(song_path: Path) -> Path | None:

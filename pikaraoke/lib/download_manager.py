@@ -6,11 +6,13 @@ import contextlib
 import glob
 import logging
 import os
+import re
 import subprocess
 from pathlib import Path
 from queue import Queue
-from threading import Thread
+from threading import Lock, Thread
 
+from pikaraoke.lib import bilibili
 from pikaraoke.lib.events import EventSystem
 from pikaraoke.lib.preference_manager import PreferenceManager
 from pikaraoke.lib.song_manager import SongManager
@@ -18,7 +20,8 @@ from pikaraoke.lib.srt_provenance import clear_generated_marker
 from pikaraoke.lib.youtube_dl import (
     build_ytdl_download_command,
     download_auto_en_subs,
-    get_youtube_id_from_url,
+    parse_view_count,
+    video_id_from_url,
 )
 
 
@@ -69,6 +72,9 @@ class DownloadManager:
         # still-queued cancel is handled by the rebuild alone and never recorded
         # here, or a later re-queue of the same URL would be silently skipped.
         self._cancelled_urls: set[str] = set()
+        # Held to check-and-add in queue_download and to move a request from the shadow list
+        # to active_url, so a video is never in neither place or in both.
+        self._lock = Lock()
         self._cancelling: bool = False  # Suppress the error toast for a user-killed download
         self._worker_thread: Thread | None = None
         self._is_downloading: bool = False  # Track if a download is currently in progress
@@ -79,22 +85,40 @@ class DownloadManager:
         self._worker_thread.start()
         logging.debug("Download queue worker started")
 
+    def is_waiting(self, video_id: str | None) -> bool:
+        """Whether a video is queued to download or downloading now."""
+        with self._lock:
+            return self._has_video(video_id)
+
+    def _has_video(self, video_id: str | None) -> bool:
+        """``is_waiting`` for a caller already holding ``_lock``."""
+        if video_id is None:
+            return False
+        urls = [job["video_url"] for job in self.pending_downloads]
+        if self.active_url:
+            urls.append(self.active_url)
+        return any(video_id_from_url(url) == video_id for url in urls)
+
     def queue_download(
         self,
         video_url: str,
         enqueue: bool = False,
         user: str = "Pikaraoke",
         title: str | None = None,
-    ) -> None:
-        """Queue a video for download.
+    ) -> bool:
+        """Queue a video for download, unless it is already waiting or downloading.
 
-        Downloads are processed serially to prevent rate limiting and CPU overload.
+        Downloads are processed serially to prevent rate limiting and CPU overload. The wait
+        check and the add share one lock, so two taps on the same video queue it once.
 
         Args:
-            video_url: YouTube video URL.
+            video_url: YouTube or canonical Bilibili video link.
             enqueue: Whether to hold a playback-queue slot for the song.
             user: Username to attribute the download to.
             title: Display title (defaults to URL if not provided).
+
+        Returns:
+            True when the video was queued, False when it was already waiting.
         """
         from flask_babel import _
 
@@ -104,8 +128,21 @@ class DownloadManager:
 
         displayed_title = title if title else video_url
 
-        # Check how many items are ahead (in queue + currently downloading)
-        pending_count = self.download_queue.qsize() + (1 if self._is_downloading else 0)
+        download_data = {
+            "video_url": video_url,
+            "enqueue": enqueue,
+            "user": user,
+            "title": title,
+        }
+
+        with self._lock:
+            if self._has_video(video_id_from_url(video_url)):
+                logging.info("Download already waiting, not queued again: %s", video_url)
+                return False
+            # Items ahead: in the queue plus the one downloading now
+            pending_count = self.download_queue.qsize() + (1 if self._is_downloading else 0)
+            self.download_queue.put(download_data)
+            self.pending_downloads.append(download_data)
 
         if pending_count > 0:
             # MSG: Message shown when download is added to queue (not first in line)
@@ -117,17 +154,6 @@ class DownloadManager:
             # MSG: Message shown when download is added and will start immediately
             self._events.emit("notification", _("Download starting: %s") % displayed_title)
 
-        download_data = {
-            "video_url": video_url,
-            "enqueue": enqueue,
-            "user": user,
-            "title": title,
-        }
-
-        # Add to the download queue and shadow list
-        self.download_queue.put(download_data)
-        self.pending_downloads.append(download_data)
-
         # Emit download_queued event for pipeline tracker
         self._events.emit(
             "download_queued",
@@ -138,6 +164,7 @@ class DownloadManager:
                 "title": displayed_title,
             },
         )
+        return True
 
     def _process_queue(self) -> None:
         """Worker thread that processes downloads from the queue serially.
@@ -159,15 +186,13 @@ class DownloadManager:
                 q.task_done()
                 continue
 
-            # Remove from shadow queue
-            # Note: Since this is a single worker thread and append happens on main thread,
-            # we simply pop the first item as it corresponds to FIFO queue.
-            # In a multi-worker scenario, this would need a lock.
-            if self.pending_downloads:
-                self.pending_downloads.pop(0)
-
-            self._is_downloading = True
-            self.active_url = video_url
+            # Move from the shadow queue to active in one step, so the video is always waiting.
+            # With a single worker the first shadow item is the one just dequeued (FIFO).
+            with self._lock:
+                if self.pending_downloads:
+                    self.pending_downloads.pop(0)
+                self._is_downloading = True
+                self.active_url = video_url
 
             try:
                 self._execute_download(download_request["video_url"], download_request["title"])
@@ -185,7 +210,7 @@ class DownloadManager:
         """Execute a video download.
 
         Args:
-            video_url: YouTube video URL.
+            video_url: YouTube or canonical Bilibili video link.
             title: Display title (defaults to URL if not provided).
 
         Returns:
@@ -221,7 +246,7 @@ class DownloadManager:
             text=True,
         )
         self._active_process = process
-        video_id = get_youtube_id_from_url(video_url)
+        video_id = video_id_from_url(video_url)
 
         output, _stderr = process.communicate()
         rc = process.returncode
@@ -252,7 +277,11 @@ class DownloadManager:
                 # Move subtitle into subtitles/ BEFORE emitting song_downloaded,
                 # so the processing pipeline can find it for alignment.
                 self._move_downloaded_subtitle(song_path)
-                self._fetch_asr_caption(video_url, song_path)
+                if bilibili.parse_link(video_url) is None:  # the ASR caption is YouTube's
+                    self._fetch_asr_caption(video_url, song_path)
+                # The row comes before the event so each handler finds it; "NA" or no line
+                # stores no count and leaves the popularity filler to look it up.
+                self._song_manager.register_download(song_path, parse_view_count(output))
                 self._events.emit("song_downloaded", song_path)
             else:
                 logging.warning(
@@ -308,7 +337,7 @@ class DownloadManager:
             self._active_process = None
 
         if active_url:
-            video_id = get_youtube_id_from_url(active_url)
+            video_id = video_id_from_url(active_url)
             if video_id:
                 self._cleanup_partial_downloads(video_id)
 
@@ -332,19 +361,22 @@ class DownloadManager:
         recorded; otherwise a later re-queue of the same URL would be silently
         skipped.
         """
-        # Remove from shadow queue
-        self.pending_downloads = [d for d in self.pending_downloads if d["video_url"] != video_url]
-        # Drain from the Queue (there's no public remove, so we rebuild)
-        new_queue: Queue = Queue()
-        removed = False
-        while not self.download_queue.empty():
-            item = self.download_queue.get_nowait()
-            if item["video_url"] == video_url and not removed:
-                removed = True
-                self.download_queue.task_done()
-            else:
-                new_queue.put(item)
-        self.download_queue = new_queue
+        with self._lock:
+            # Remove from shadow queue
+            self.pending_downloads = [
+                d for d in self.pending_downloads if d["video_url"] != video_url
+            ]
+            # Drain from the Queue (there's no public remove, so we rebuild)
+            new_queue: Queue = Queue()
+            removed = False
+            while not self.download_queue.empty():
+                item = self.download_queue.get_nowait()
+                if item["video_url"] == video_url and not removed:
+                    removed = True
+                    self.download_queue.task_done()
+                else:
+                    new_queue.put(item)
+            self.download_queue = new_queue
         if not removed:
             if video_url == self.active_url:
                 self.cancel_active_download(video_url)
@@ -359,16 +391,18 @@ class DownloadManager:
         ``--paths temp:`` there, so a cancelled download would orphan them
         unless both locations are cleaned.
         """
-        # Match the bare 11-char ID, which covers both filename conventions
-        # (Title---VIDEOID.* and Title [VIDEOID].*). Globbing the literal ID rather than
-        # a [VIDEOID] bracket pattern avoids the character-class misread that would match
-        # every file in the directory.
+        # Match the bare ID, which covers both filename conventions (Title---VIDEOID.* and
+        # Title [VIDEOID].*). Globbing the literal ID rather than a [VIDEOID] bracket pattern
+        # avoids the character-class misread that would match every file in the directory.
+        # The ID must be the name's whole ID: part 1's ID is also the start of part 2's
+        # (BV..._p2), part 2's of part 20's, and a YouTube ID can be the tail of a BV ID.
+        id_end = re.compile(r"(?:---|\[)" + re.escape(video_id) + r"(?=[.\]]|$)")
         search_dirs = [Path(self._download_path)]
         if self._temp_dir and Path(self._temp_dir) != Path(self._download_path):
             search_dirs.append(Path(self._temp_dir))
         for search_dir in search_dirs:
             for f in search_dir.glob(f"*{video_id}*"):
-                if f.is_file():
+                if f.is_file() and id_end.search(f.name):
                     try:
                         f.unlink()
                         logging.debug(f"Cleaned up partial download: {f}")
@@ -381,15 +415,20 @@ class DownloadManager:
         Persisted at ``subtitles/<stem>.en.asr.json3`` for the alignment stage's
         YTASR third source (consumed by ``lyrics_fetch._resolve_ytasr`` on Genius
         songs). No auto-caption or any failure is non-fatal — the song just
-        aligns without the third source. Runs a second, media-free yt-dlp pass.
+        aligns without the third source. Runs a second, media-free yt-dlp pass that reads
+        the info JSON the download saved (deleted here) rather than asking YouTube for the
+        video page again.
         """
         song = Path(song_path)
         subtitles_dir = song.parent / "subtitles"
+        info_json = song.parent / f"{song.stem}.info.json"
         try:
-            result = download_auto_en_subs(video_url, str(subtitles_dir), song.stem)
+            result = download_auto_en_subs(video_url, str(subtitles_dir), song.stem, str(info_json))
         except Exception:
             logging.exception("Failed to fetch ASR caption for %s", video_url)
             return
+        finally:
+            info_json.unlink(missing_ok=True)
         if result:
             logging.debug("Fetched ASR caption: %s", result)
 

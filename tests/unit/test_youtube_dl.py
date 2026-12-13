@@ -10,6 +10,7 @@ import pytest
 
 from pikaraoke.lib.youtube_dl import (
     _MANUAL_EN_SUB_ARGS,
+    VIEW_COUNT_MARKER,
     CaptionDownloadFailed,
     SearchResult,
     VideoLookup,
@@ -21,10 +22,11 @@ from pikaraoke.lib.youtube_dl import (
     download_manual_en_subs,
     fetch_popularity,
     get_search_results,
-    get_youtube_id_from_url,
     get_youtubedl_version,
     lookup_video,
+    parse_view_count,
     upgrade_youtubedl,
+    video_id_from_url,
 )
 
 # A real-ASR track: per-word segs carry tOffsetMs (word-seg fraction 2/3).
@@ -63,40 +65,40 @@ def _default_patches():
     )
 
 
-class TestGetYoutubeIdFromUrl:
-    """Tests for the get_youtube_id_from_url function."""
+class TestVideoIdFromUrl:
+    """Tests for the video_id_from_url function."""
 
     def test_standard_watch_url(self):
         """Test parsing standard youtube.com/watch URL."""
         url = "https://www.youtube.com/watch?v=dQw4w9WgXcQ"
-        assert get_youtube_id_from_url(url) == "dQw4w9WgXcQ"
+        assert video_id_from_url(url) == "dQw4w9WgXcQ"
 
     def test_mobile_watch_url(self):
         """Test parsing m.youtube.com URL."""
         url = "https://m.youtube.com/watch?v=dQw4w9WgXcQ"
-        assert get_youtube_id_from_url(url) == "dQw4w9WgXcQ"
+        assert video_id_from_url(url) == "dQw4w9WgXcQ"
 
     def test_short_url(self):
         """Test parsing youtu.be short URL."""
         url = "https://youtu.be/dQw4w9WgXcQ"
-        assert get_youtube_id_from_url(url) == "dQw4w9WgXcQ"
+        assert video_id_from_url(url) == "dQw4w9WgXcQ"
 
     def test_url_with_extra_params(self):
         """Test parsing URL with additional parameters after ?."""
         # Note: current implementation only strips params after second ?
         url = "https://www.youtube.com/watch?v=dQw4w9WgXcQ?extra=param"
-        assert get_youtube_id_from_url(url) == "dQw4w9WgXcQ"
+        assert video_id_from_url(url) == "dQw4w9WgXcQ"
 
     @pytest.mark.parametrize("suffix", ["&list=PLabc123", "&t=30", "&list=PLabc123&index=2"])
     def test_watch_url_with_ampersand_params(self, suffix):
         """A playlist or time parameter after the ID is not part of the ID."""
         url = f"https://www.youtube.com/watch?v=dQw4w9WgXcQ{suffix}"
-        assert get_youtube_id_from_url(url) == "dQw4w9WgXcQ"
+        assert video_id_from_url(url) == "dQw4w9WgXcQ"
 
     def test_short_url_with_params(self):
         """Test parsing short URL with parameters."""
         url = "https://youtu.be/dQw4w9WgXcQ?t=30"
-        assert get_youtube_id_from_url(url) == "dQw4w9WgXcQ"
+        assert video_id_from_url(url) == "dQw4w9WgXcQ"
 
     @pytest.mark.parametrize(
         "url",
@@ -109,7 +111,7 @@ class TestGetYoutubeIdFromUrl:
     )
     def test_other_forms_the_page_accepts(self, url):
         """Each form isYoutubeURL lets through gives the bare ID, so the library check sees it."""
-        assert get_youtube_id_from_url(url) == "dQw4w9WgXcQ"
+        assert video_id_from_url(url) == "dQw4w9WgXcQ"
 
     @pytest.mark.parametrize(
         "url",
@@ -119,21 +121,98 @@ class TestGetYoutubeIdFromUrl:
         ],
     )
     def test_an_id_not_exactly_eleven_characters_is_none(self, url):
-        assert get_youtube_id_from_url(url) is None
+        assert video_id_from_url(url) is None
+
+    @pytest.mark.parametrize(
+        "url, expected",
+        [
+            ("https://www.bilibili.com/video/BV1Jj411c7zG", "BV1Jj411c7zG"),
+            ("https://www.bilibili.com/video/BV1Jj411c7zG?p=1", "BV1Jj411c7zG"),
+            ("https://www.bilibili.com/video/BV1Jj411c7zG?p=2", "BV1Jj411c7zG_p2"),
+            ("https://www.bilibili.com/en/video/BV1Jj411c7zG?spm_id_from=1&p=3", "BV1Jj411c7zG_p3"),
+        ],
+    )
+    def test_bilibili_link_gives_its_file_id(self, url, expected):
+        assert video_id_from_url(url) == expected
+
+    def test_short_link_and_av_link_give_none(self):
+        assert video_id_from_url("https://b23.tv/x") is None
+        assert video_id_from_url("https://www.bilibili.com/video/av218419933") is None
 
     def test_invalid_url_returns_none(self):
         """Test that invalid URL returns None."""
         url = "https://example.com/video"
-        assert get_youtube_id_from_url(url) is None
+        assert video_id_from_url(url) is None
 
     def test_empty_url_returns_none(self):
         """Test that empty URL returns None."""
         url = ""
-        assert get_youtube_id_from_url(url) is None
+        assert video_id_from_url(url) is None
 
 
 class TestBuildYtdlDownloadCommand:
     """Tests for the build_ytdl_download_command function."""
+
+    @pytest.mark.parametrize(
+        "url, file_id, canonical",
+        [
+            (
+                "https://www.bilibili.com/video/BV1Jj411c7zG",
+                "BV1Jj411c7zG",
+                "https://www.bilibili.com/video/BV1Jj411c7zG?p=1",
+            ),
+            (
+                "https://www.bilibili.com/en/video/BV1Jj411c7zG?spm_id_from=333.788&p=2",
+                "BV1Jj411c7zG_p2",
+                "https://www.bilibili.com/video/BV1Jj411c7zG?p=2",
+            ),
+        ],
+    )
+    def test_bilibili_link(self, url, file_id, canonical):
+        """One part, the canonical link, the BV ID in the file name, no YouTube caption args."""
+        patches = _default_patches()
+        with patches[0], patches[1]:
+            cmd = build_ytdl_download_command(url, "/songs")
+
+        assert cmd[cmd.index("-o") + 1] == f"%(title).150B---{file_id}.%(ext)s"
+        assert "--no-playlist" in cmd
+        assert "--write-subs" not in cmd
+        assert cmd[-1] == canonical
+        assert cmd.count(canonical) == 1
+
+    def test_a_youtube_command_saves_the_info_json(self):
+        patches = _default_patches()
+        with patches[0], patches[1]:
+            cmd = build_ytdl_download_command("https://www.youtube.com/watch?v=dQw4w9WgXcQ", "/s")
+            bilibili = build_ytdl_download_command(
+                "https://www.bilibili.com/video/BV1Jj411c7zG", "/s"
+            )
+        assert "--write-info-json" in cmd
+        assert "--write-info-json" not in bilibili
+
+    def test_a_youtube_command_prints_the_view_count_after_the_move(self):
+        patches = _default_patches()
+        with patches[0], patches[1]:
+            cmd = build_ytdl_download_command("https://www.youtube.com/watch?v=dQw4w9WgXcQ", "/s")
+
+        assert "--no-simulate" in cmd
+        assert cmd[cmd.index("--print") + 1] == f"after_move:{VIEW_COUNT_MARKER} %(view_count)s"
+
+    def test_a_bilibili_command_prints_nothing(self):
+        patches = _default_patches()
+        with patches[0], patches[1]:
+            cmd = build_ytdl_download_command("https://www.bilibili.com/video/BV1Jj411c7zG", "/s")
+
+        assert "--print" not in cmd
+        assert "--no-simulate" not in cmd
+
+    def test_a_youtube_command_has_no_playlist_flag_and_asks_for_subs(self):
+        patches = _default_patches()
+        with patches[0], patches[1]:
+            cmd = build_ytdl_download_command("https://www.youtube.com/watch?v=dQw4w9WgXcQ", "/s")
+
+        assert "--no-playlist" not in cmd
+        assert "--write-subs" in cmd
 
     @patch("pikaraoke.lib.youtube_dl._impersonate_args", return_value=["--impersonate", "chrome"])
     @patch("pikaraoke.lib.youtube_dl.get_installed_js_runtime", return_value=None)
@@ -149,7 +228,7 @@ class TestBuildYtdlDownloadCommand:
         assert "-f" in cmd
         assert "-o" in cmd
         output_idx = cmd.index("-o") + 1
-        assert cmd[output_idx] == "%(title)s---%(id)s.%(ext)s"
+        assert cmd[output_idx] == "%(title).150B---%(id)s.%(ext)s"
         assert "--paths" in cmd
         paths_idx = cmd.index("--paths") + 1
         assert cmd[paths_idx] == "home:/songs"
@@ -899,6 +978,22 @@ class TestSelectAsrTrack:
     def test_none_when_no_tracks(self, tmp_path):
         assert _select_asr_track(str(tmp_path), "Song") is None
 
+    def test_deletes_the_vtt_yt_dlp_falls_back_to(self, tmp_path):
+        # An auto track with no json3 comes back as VTT: the manual caption, not ASR.
+        (tmp_path / "Song.en.vtt").write_text("WEBVTT\n", encoding="utf-8")
+        (tmp_path / "Song.en-orig.json3").write_text(_ASR_WORD_JSON3, encoding="utf-8")
+        (tmp_path / "Other.en.vtt").write_text("WEBVTT\n", encoding="utf-8")
+
+        assert _select_asr_track(str(tmp_path), "Song") == str(tmp_path / "Song.en.asr.json3")
+        assert not (tmp_path / "Song.en.vtt").exists()
+        assert (tmp_path / "Other.en.vtt").exists()
+
+    def test_deletes_the_vtt_when_no_track_is_asr(self, tmp_path):
+        (tmp_path / "Song.en.vtt").write_text("WEBVTT\n", encoding="utf-8")
+
+        assert _select_asr_track(str(tmp_path), "Song") is None
+        assert not (tmp_path / "Song.en.vtt").exists()
+
 
 class TestDownloadAutoEnSubs:
     """Tests for downloading the auto-generated (ASR) caption via yt-dlp."""
@@ -926,6 +1021,27 @@ class TestDownloadAutoEnSubs:
         assert cmd[cmd.index("--sub-format") + 1] == "json3"
         # Never convert: that would collapse the per-word timing.
         assert "--convert-subs" not in cmd
+
+    @pytest.mark.parametrize("exists", [True, False], ids=["file there", "file missing"])
+    def test_reads_the_info_json_when_it_exists_else_the_url(self, tmp_path, exists):
+        info_json = tmp_path / "Song.info.json"
+        if exists:
+            info_json.write_text("{}", encoding="utf-8")
+
+        with _default_patches()[0], _default_patches()[1], patch(
+            "subprocess.run", return_value=MagicMock(returncode=0, stdout=b"", stderr=b"")
+        ) as mock_run:
+            download_auto_en_subs(
+                "https://yt/watch?v=x", str(tmp_path / "subtitles"), "Song", str(info_json)
+            )
+
+        cmd = mock_run.call_args[0][0]
+        if exists:
+            assert cmd[cmd.index("--load-info-json") + 1] == str(info_json)
+            assert "https://yt/watch?v=x" not in cmd
+        else:
+            assert "--load-info-json" not in cmd
+            assert cmd[-1] == "https://yt/watch?v=x"
 
     def test_line_level_caption_returns_none(self, tmp_path):
         dest = tmp_path / "subtitles"
@@ -971,3 +1087,13 @@ class TestDownloadAutoEnSubs:
         ):
             result = download_auto_en_subs("https://yt/watch?v=x", str(dest), "Song")
         assert result is None
+
+
+class TestParseViewCount:
+    def test_reads_the_marker_line_among_other_output(self):
+        output = f"[info] x\n{VIEW_COUNT_MARKER} 1234567\nWARNING: y\n"
+        assert parse_view_count(output) == 1234567
+
+    @pytest.mark.parametrize("output", ["", "no marker here\n", f"{VIEW_COUNT_MARKER} NA\n"])
+    def test_none_for_no_line_or_na(self, output):
+        assert parse_view_count(output) is None

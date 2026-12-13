@@ -144,6 +144,42 @@ class TestDownloadManagerQueueDownload:
         item = download_manager.download_queue.get_nowait()
         assert item["video_url"] == "https://youtube.com/watch?v=test123"
 
+    @patch("flask_babel._", side_effect=lambda x: x)
+    def test_second_request_for_a_waiting_video_is_not_queued(
+        self, mock_gettext, download_manager, events
+    ):
+        """A stale page or a second phone must not queue the same video twice, in any link form."""
+        queued = []
+        events.on("download_queued", queued.append)
+
+        first = download_manager.queue_download("https://www.youtube.com/watch?v=dQw4w9WgXcQ")
+        again = download_manager.queue_download("https://youtu.be/dQw4w9WgXcQ")
+
+        assert (first, again) == (True, False)
+        assert download_manager.download_queue.qsize() == 1
+        assert len(download_manager.pending_downloads) == 1
+        assert len(queued) == 1
+
+    @patch("flask_babel._", side_effect=lambda x: x)
+    def test_request_for_the_video_downloading_now_is_not_queued(
+        self, mock_gettext, download_manager
+    ):
+        download_manager.active_url = "https://www.youtube.com/watch?v=dQw4w9WgXcQ"
+
+        queued = download_manager.queue_download("https://www.youtube.com/watch?v=dQw4w9WgXcQ")
+
+        assert queued is False
+        assert download_manager.download_queue.qsize() == 0
+
+    @patch("flask_babel._", side_effect=lambda x: x)
+    def test_a_cancelled_video_can_be_queued_again(self, mock_gettext, download_manager):
+        url = "https://www.youtube.com/watch?v=dQw4w9WgXcQ"
+        download_manager.queue_download(url)
+        download_manager.cancel_pending_download(url)
+
+        assert download_manager.is_waiting("dQw4w9WgXcQ") is False
+        assert download_manager.queue_download(url) is True
+
 
 class TestDownloadManagerExecuteDownload:
     """Tests for DownloadManager._execute_download method."""
@@ -179,6 +215,57 @@ class TestDownloadManagerExecuteDownload:
         # add_if_valid is no longer called directly; a "song_downloaded" event is emitted instead
         assert any("Downloaded" in n for n in notifications)
         assert not any("Error downloading" in n for n in notifications)
+
+    @pytest.mark.parametrize(
+        "output, expected",
+        [
+            ("[info] done\nPIKARAOKE_VIEW_COUNT 1234567\n", 1234567),
+            ("PIKARAOKE_VIEW_COUNT NA\n", None),
+            ("Starting download...", None),
+        ],
+    )
+    @patch("flask_babel._", side_effect=lambda x: x)
+    @patch("subprocess.Popen")
+    @patch("pikaraoke.lib.download_manager.build_ytdl_download_command")
+    def test_the_printed_view_count_is_stored_before_song_downloaded(
+        self,
+        mock_build_cmd,
+        mock_popen,
+        mock_gettext,
+        download_manager,
+        song_manager,
+        events,
+        output,
+        expected,
+    ):
+        order = []
+        song_manager.register_download.side_effect = lambda *a: order.append(("register", a))
+        events.on("song_downloaded", lambda path: order.append(("event", path)))
+        mock_build_cmd.return_value = ["yt-dlp", "url"]
+        mock_popen.return_value.communicate.return_value = (output, None)
+        mock_popen.return_value.returncode = 0
+        path = "/songs/Artist - Song---abc12345678.mp4"
+        song_manager.songs.find_by_id.return_value = path
+
+        with patch("pathlib.Path.mkdir"):
+            download_manager._execute_download("https://youtube.com/watch?v=abc12345678", "T")
+
+        assert order == [("register", (path, expected)), ("event", path)]
+
+    @patch("flask_babel._", side_effect=lambda x: x)
+    @patch("subprocess.Popen")
+    @patch("pikaraoke.lib.download_manager.build_ytdl_download_command")
+    def test_a_failed_download_registers_nothing_and_logs_the_output(
+        self, mock_build_cmd, mock_popen, mock_gettext, download_manager, song_manager, caplog
+    ):
+        mock_build_cmd.return_value = ["yt-dlp", "url"]
+        mock_popen.return_value.communicate.return_value = ("ERROR: video unavailable", None)
+        mock_popen.return_value.returncode = 1
+
+        download_manager._execute_download("https://youtube.com/watch?v=abc12345678", "T")
+
+        song_manager.register_download.assert_not_called()
+        assert "ERROR: video unavailable" in caplog.text
 
     @patch("flask_babel._", side_effect=lambda x: x)
     @patch("subprocess.Popen")
@@ -351,10 +438,27 @@ class TestDownloadManagerSpecialCharacters:
             download_manager._execute_download("https://youtube.com/watch?v=abc12345678", "Title")
 
         _mock_asr_fetch.assert_called_once()
-        url, subs_dir, stem = _mock_asr_fetch.call_args.args
+        url, subs_dir, stem, info_json = _mock_asr_fetch.call_args.args
         assert url == "https://youtube.com/watch?v=abc12345678"
         assert subs_dir.endswith("subtitles")
         assert stem == "Song---abc12345678"
+        assert info_json == "/songs/Song---abc12345678.info.json"
+
+    def test_info_json_is_deleted_after_the_fetch(
+        self, _mock_asr_fetch, download_manager, tmp_path
+    ):
+        """The download's info JSON is a scratch file: gone whether the fetch worked or not."""
+        song = tmp_path / "Song---abc12345678.mp4"
+        info_json = tmp_path / "Song---abc12345678.info.json"
+
+        info_json.write_text("{}", encoding="utf-8")
+        download_manager._fetch_asr_caption("https://youtube.com/watch?v=abc12345678", song)
+        assert not info_json.exists()
+
+        info_json.write_text("{}", encoding="utf-8")
+        _mock_asr_fetch.side_effect = RuntimeError("yt-dlp exploded")
+        download_manager._fetch_asr_caption("https://youtube.com/watch?v=abc12345678", song)
+        assert not info_json.exists()
 
     def test_asr_caption_fetch_failure_is_swallowed(
         self, _mock_asr_fetch, download_manager, tmp_path
@@ -406,6 +510,81 @@ class TestDownloadManagerSpecialCharacters:
         moved = subs / f"{stem}.srt"
         assert moved.read_text() == "1\n00:00:00,000 --> 00:00:01,000\nhi\n"
         assert not is_generated(moved)
+
+
+class TestBilibiliDownload:
+    """A Bilibili download finds its file by the BV ID and skips YouTube's caption fetch."""
+
+    @patch("flask_babel._", side_effect=lambda x: x)
+    @patch("subprocess.Popen")
+    @patch("pikaraoke.lib.download_manager.build_ytdl_download_command")
+    def test_a_download_emits_song_downloaded_and_never_asks_for_an_asr_caption(
+        self,
+        mock_build_cmd,
+        mock_popen,
+        _gettext,
+        download_manager,
+        song_manager,
+        events,
+        _mock_asr_fetch,
+        tmp_path,
+    ):
+        song = tmp_path / "T---BV1Jj411c7zG.mp4"
+        song.write_text("x")
+        downloaded = []
+        events.on("song_downloaded", downloaded.append)
+        mock_build_cmd.return_value = ["yt-dlp", "url"]
+        mock_popen.return_value = MagicMock(
+            communicate=MagicMock(return_value=("", None)), returncode=0
+        )
+        song_manager.songs.find_by_id.return_value = str(song)
+
+        rc = download_manager._execute_download(
+            "https://www.bilibili.com/video/BV1Jj411c7zG?p=1", "T"
+        )
+
+        assert rc == 0
+        song_manager.songs.find_by_id.assert_called_once_with("/songs", "BV1Jj411c7zG")
+        assert downloaded == [str(song)]
+        _mock_asr_fetch.assert_not_called()
+
+    def test_cancelling_part_one_keeps_the_finished_part_two(self, download_manager, tmp_path):
+        download_manager._download_path = str(tmp_path)
+        partial = tmp_path / "T---BV1Jj411c7zG.f30032.mp4.part"
+        other_part = tmp_path / "T---BV1Jj411c7zG_p2.mp4"
+        for f in (partial, other_part):
+            f.write_text("x")
+
+        download_manager._cleanup_partial_downloads("BV1Jj411c7zG")
+
+        assert not partial.exists()
+        assert other_part.exists()
+
+    def test_cancelling_part_two_keeps_part_twenty(self, download_manager, tmp_path):
+        download_manager._download_path = str(tmp_path)
+        partial = tmp_path / "T---BV1Jj411c7zG_p2.f30032.mp4.part"
+        part_twenty = tmp_path / "T---BV1Jj411c7zG_p20.mp4"
+        for f in (partial, part_twenty):
+            f.write_text("x")
+
+        download_manager._cleanup_partial_downloads("BV1Jj411c7zG_p2")
+
+        assert not partial.exists()
+        assert part_twenty.exists()
+
+    def test_cancelling_a_youtube_id_keeps_a_bv_song_ending_in_it(self, download_manager, tmp_path):
+        download_manager._download_path = str(tmp_path)
+        partial = tmp_path / "T---V1Jj411c7zG.f137.mp4.part"
+        bv_song = tmp_path / "Other---BV1Jj411c7zG.mp4"
+        titled = tmp_path / "About V1Jj411c7zG. Live [abcdefghijk].mp4"
+        for f in (partial, bv_song, titled):
+            f.write_text("x")
+
+        download_manager._cleanup_partial_downloads("V1Jj411c7zG")
+
+        assert not partial.exists()
+        assert bv_song.exists()
+        assert titled.exists()
 
 
 class TestCancelActiveDownload:

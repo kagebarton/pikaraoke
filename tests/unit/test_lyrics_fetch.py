@@ -48,21 +48,25 @@ def _no_lrclib_network(monkeypatch):
 
 
 # ---------------------------------------------------------------------------
-# _extract_yt_id
+# _video_id
 # ---------------------------------------------------------------------------
 
 
 class TestExtractYtId:
     def test_pikaraoke_format(self):
-        result = LyricsFetchStage._extract_yt_id(Path("/songs/Artist - Song---dQw4w9WgXcQ.mp4"))
+        result = LyricsFetchStage._video_id(Path("/songs/Artist - Song---dQw4w9WgXcQ.mp4"))
         assert result == "dQw4w9WgXcQ"
 
     def test_ytdlp_bracket_format(self):
-        result = LyricsFetchStage._extract_yt_id(Path("/songs/Artist - Song [dQw4w9WgXcQ].mp4"))
+        result = LyricsFetchStage._video_id(Path("/songs/Artist - Song [dQw4w9WgXcQ].mp4"))
         assert result == "dQw4w9WgXcQ"
 
+    @pytest.mark.parametrize("stem", ["Song---BV1Jj411c7zG", "Song---BV1Jj411c7zG_p2"])
+    def test_a_bilibili_id(self, stem):
+        assert LyricsFetchStage._video_id(Path(f"/songs/{stem}.mp4")) == stem.split("---")[1]
+
     def test_no_id_returns_none(self):
-        result = LyricsFetchStage._extract_yt_id(Path("/songs/Just A Song.mp4"))
+        result = LyricsFetchStage._video_id(Path("/songs/Just A Song.mp4"))
         assert result is None
 
 

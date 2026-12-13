@@ -4,8 +4,8 @@ from __future__ import annotations
 
 import logging
 import os
-import queue
 import threading
+from collections import deque
 from collections.abc import Callable
 from pathlib import Path
 
@@ -28,7 +28,8 @@ class BarSweep:
     hold, because it only reads the video and writes its own two columns; a hold would make the
     queue refuse a regen or rename mid-sweep. A video ffmpeg cannot read stores nothing and is
     retried at the next sync or download; one that was read but has no usable box stores ''
-    and is not retried until the detector version goes up.
+    and is not retried until the detector version goes up. A new download goes to the front of
+    the line, ahead of a startup or sync backlog.
     """
 
     def __init__(
@@ -40,10 +41,11 @@ class BarSweep:
         self._db = db
         self._detect = detect
         self._formats = {ext.lstrip(".") for ext in VIDEO_EXTS}
-        self._songs: queue.Queue[str] = queue.Queue()
-        self._pending: set[str] = set()  # queued or in flight
-        self._rescan: set[str] = set()  # pending paths downloaded over since they were queued
         self._lock = threading.Lock()
+        self._work = threading.Condition(self._lock)
+        self._songs: deque[str] = deque()  # next to scan on the left
+        self._pending: set[str] = set()  # queued or in flight
+        self._rescan: set[str] = set()  # in-flight paths downloaded over since they were queued
         self._counts = {"scanned": 0, "croppable": 0, "undecided": 0, "unreadable": 0}
         events.on("song_downloaded", self._on_song_downloaded)
         events.on("sync_finished", lambda *_: self._enqueue_missing())
@@ -56,36 +58,51 @@ class BarSweep:
     def _on_song_downloaded(self, path: str) -> None:
         # A download over an existing file keeps its row, whose resolution may differ now. If its
         # scan is under way, that scan may have read the old file, so it runs again afterwards.
+        # One still waiting has not read anything yet, so it only moves up the line.
         with self._lock:
-            if path in self._pending:
+            if path in self._songs:
+                self._songs.remove(path)
+                self._songs.appendleft(path)
+            elif path in self._pending:
                 self._rescan.add(path)
         self._db.clear_video_crop(path)
-        self._enqueue_missing()
+        self._enqueue_missing(first=path)
 
-    def _enqueue_missing(self) -> None:
+    def _enqueue_missing(self, first: str | None = None) -> None:
+        """Queue every row needing a scan; `first`, if among them, goes ahead of the line."""
         for path in self._db.get_songs_needing_crop_scan(DETECTOR_VERSION, self._formats):
-            with self._lock:
+            with self._work:
                 if path in self._pending:
                     continue
                 self._pending.add(path)
-            self._songs.put(path)
+                if path == first:
+                    self._songs.appendleft(path)
+                else:
+                    self._songs.append(path)
+                self._work.notify()
 
     def _run(self) -> None:
         while True:
-            path = self._songs.get()
+            with self._work:
+                while not self._songs:
+                    self._work.wait()
+                path = self._songs.popleft()
             try:
                 self._scan(path)
             except Exception:
                 # The only worker: dying here would stop every later scan until restart
                 logging.exception(f"Bar sweep failed for {os.path.basename(path)}")
-            with self._lock:
+            with self._work:
                 again = path in self._rescan
                 self._rescan.discard(path)
-                if not again:
+                if again:
+                    # Still pending, so nothing else queues it; a download goes first
+                    self._songs.appendleft(path)
+                    self._work.notify()
+                else:
                     self._pending.discard(path)
-            if again:
-                self._songs.put(path)  # still pending, so nothing else queues it meanwhile
-            elif self._songs.empty():
+                idle = not self._songs
+            if idle:
                 self._log_counts()
 
     def _scan(self, path: str) -> None:

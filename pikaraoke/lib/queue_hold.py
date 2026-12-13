@@ -16,10 +16,10 @@ from flask_babel import _
 
 from pikaraoke.lib.events import EventSystem
 from pikaraoke.lib.library_tools import LibraryTools
-from pikaraoke.lib.metadata_parser import extract_youtube_id
+from pikaraoke.lib.metadata_parser import extract_video_id
 from pikaraoke.lib.queue_manager import QueueManager
 from pikaraoke.lib.song_manager import SongManager
-from pikaraoke.lib.youtube_dl import get_youtube_id_from_url
+from pikaraoke.lib.youtube_dl import video_id_from_url
 
 
 class QueueHold:
@@ -105,15 +105,14 @@ class QueueHold:
 
     def _held_download(self, song_path: str) -> dict[str, Any] | None:
         """The item holding a slot for the download that produced ``song_path``."""
-        path_id = extract_youtube_id(song_path)
+        path_id = extract_video_id(song_path)
         if not path_id:
             return None
         return next(
             (
                 item
                 for item in self._queue_manager.queue
-                if item.get("waiting") == "download"
-                and get_youtube_id_from_url(item["file"]) == path_id
+                if item.get("waiting") == "download" and video_id_from_url(item["file"]) == path_id
             ),
             None,
         )

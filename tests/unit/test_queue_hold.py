@@ -190,6 +190,21 @@ class TestSongDownloaded:
 
         assert [(i["file"], i["waiting"]) for i in queue_manager.queue] == [(URL, "download")]
 
+    def test_a_bilibili_download_hands_its_slot_to_its_own_part_file(
+        self, hold, queue_manager, events
+    ):
+        url = "https://www.bilibili.com/video/BV1Jj411c7zG?p=2"
+        events.emit(
+            "download_queued", {"video_url": url, "enqueue": True, "user": "Alice", "title": "T"}
+        )
+
+        events.emit("song_downloaded", "/songs/T---BV1Jj411c7zG.mp4")
+        assert queue_manager.queue[0]["file"] == url
+
+        events.emit("song_downloaded", "/songs/T---BV1Jj411c7zG_p2.mp4")
+        [item] = queue_manager.queue
+        assert (item["file"], item["waiting"]) == ("/songs/T---BV1Jj411c7zG_p2.mp4", "processing")
+
     def test_a_path_with_no_video_id_matches_nothing(self, hold, queue_manager, events):
         click(events)
 

@@ -10,8 +10,9 @@ import sys
 from dataclasses import dataclass
 from pathlib import Path
 
-from pikaraoke.lib import ytasr
+from pikaraoke.lib import bilibili, ytasr
 from pikaraoke.lib.get_platform import get_installed_js_runtime
+from pikaraoke.lib.metadata_parser import YOUTUBE_ID_PATTERN
 
 yt_dlp_cmd = [sys.executable, "-m", "yt_dlp"]
 
@@ -25,7 +26,7 @@ _IMPERSONATE_TARGET = "chrome"
 _MANUAL_EN_SUB_ARGS = ["--write-subs", "--sub-langs", "en.*", "--convert-subs", "srt"]
 
 # A YouTube video ID. A channel's is 24 characters ("UC…"), a playlist's longer.
-VIDEO_ID_RE = re.compile(r"[A-Za-z0-9_-]{11}")
+VIDEO_ID_RE = re.compile(YOUTUBE_ID_PATTERN)
 
 
 def _js_runtime_args() -> list[str]:
@@ -81,18 +82,23 @@ def get_youtubedl_version() -> str:
         return "Error"
 
 
-_URL_VIDEO_ID_RE = re.compile(r"(?:[?&]v=|youtu\.be/|/v/)([A-Za-z0-9_-]{11})(?![A-Za-z0-9_-])")
+_URL_VIDEO_ID_RE = re.compile(rf"(?:[?&]v=|youtu\.be/|/v/)({YOUTUBE_ID_PATTERN})(?![A-Za-z0-9_-])")
 
 
-def get_youtube_id_from_url(url: str) -> str | None:
-    """The 11-character video ID in a YouTube link, or None when it carries none.
+def video_id_from_url(url: str) -> str | None:
+    """The song ID a link downloads to, or None when it carries none.
 
-    Reads the forms the search page accepts (``watch?v=``, ``youtu.be/``, ``/v/``); whatever
-    follows the ID (``&list=``, ``?t=``, ``#t=``) is not part of it. Callers compare the ID
-    with a library file's, so a link without one is an answer, not an error.
+    A YouTube link gives its 11-character video ID, reading the forms the search page accepts
+    (``watch?v=``, ``youtu.be/``, ``/v/``); whatever follows the ID (``&list=``, ``?t=``,
+    ``#t=``) is not part of it. A Bilibili link gives the filename ID of its part. A ``b23.tv``
+    short link gives None: the download route resolves it before anything asks. Callers compare
+    the ID with a library file's, so a link without one is an answer, not an error.
     """
     match = _URL_VIDEO_ID_RE.search(url)
-    return match.group(1) if match else None
+    if match:
+        return match.group(1)
+    link = bilibili.parse_link(url)
+    return link.file_id if link else None
 
 
 def upgrade_youtubedl() -> str:
@@ -145,6 +151,17 @@ def upgrade_youtubedl() -> str:
     return youtubedl_version
 
 
+# Starts the output line that carries a downloaded video's view count
+VIEW_COUNT_MARKER = "PIKARAOKE_VIEW_COUNT"
+_VIEW_COUNT_LINE = re.compile(rf"^{VIEW_COUNT_MARKER} (\d+)\s*$", re.MULTILINE)
+
+
+def parse_view_count(output: str) -> int | None:
+    """The view count a download printed; None when there is no such line or it says ``NA``."""
+    match = _VIEW_COUNT_LINE.search(output)
+    return int(match.group(1)) if match else None
+
+
 def build_ytdl_download_command(
     video_url: str,
     download_path: str,
@@ -163,9 +180,16 @@ def build_ytdl_download_command(
         additional_args: Optional additional command-line arguments as a string.
         temp_dir: Optional directory for yt-dlp temporary files.
 
+    A Bilibili link is downloaded as one part, under the link's canonical form and file ID
+    (the filename carries the BV ID, not yt-dlp's ``%(id)s``), and without YouTube's caption
+    arguments. A YouTube download also prints its view count, which :func:`parse_view_count`
+    reads back from the output, and saves its info JSON beside the video so the auto-caption
+    fetch (:func:`download_auto_en_subs`) need not ask YouTube for the video page again.
+
     Returns:
         List of command-line arguments for subprocess execution.
     """
+    link = bilibili.parse_link(video_url)
     file_quality = (
         "bestvideo[ext!=webm][height<=1080]+bestaudio[ext!=webm]/best[ext!=webm]"
         if high_quality
@@ -179,21 +203,30 @@ def build_ytdl_download_command(
         "--paths",
         f"home:{download_path}",
         "-o",
-        "%(title)s---%(id)s.%(ext)s",
+        # The title is capped in bytes: a long Chinese title (3 bytes a character, plus a
+        # part title) would push the name past the 255-byte limit and fail the download.
+        f"%(title).150B---{link.file_id}.%(ext)s" if link else "%(title).150B---%(id)s.%(ext)s",
         "-S",
         "vcodec:h264",
         "--compat-options",
         "filename-sanitization",
-        *_MANUAL_EN_SUB_ARGS,
+        # A multi-part entry downloads every part without this.
+        *(["--no-playlist"] if link else _MANUAL_EN_SUB_ARGS),
     ]
     cmd = yt_dlp_cmd + args + _js_runtime_args() + _impersonate_args()
+    if not link:
+        # --print makes yt-dlp quiet (no progress lines) and, for some print stages, a dry run;
+        # --no-simulate keeps the download real. Errors still reach the captured output.
+        cmd += ["--no-simulate", "--print", f"after_move:{VIEW_COUNT_MARKER} %(view_count)s"]
+        # The auto-caption fetch reads this instead of asking YouTube for the page again.
+        cmd += ["--write-info-json"]
     if youtubedl_proxy:
         cmd += ["--proxy", youtubedl_proxy]
     if temp_dir:
         cmd += ["--paths", f"temp:{temp_dir}"]
     if additional_args:
         cmd += shlex.split(additional_args)
-    cmd += [video_url]
+    cmd += [link.url if link else video_url]
     return cmd
 
 
@@ -504,6 +537,9 @@ def _select_asr_track(dest_dir: str, stem: str) -> str | None:
     ``<stem>.en.asr.json3`` and the rest dropped. Returns the canonical path, or
     ``None`` (after dropping every track) when none clears
     :data:`ytasr.WORD_SEG_MIN_FRAC`.
+
+    An auto track with no json3 makes yt-dlp fall back to VTT, which is the manual
+    caption mirrored back; those ``<stem>.<lang>.vtt`` files are deleted too.
     """
     prefix = f"{stem}."
     canonical = Path(dest_dir) / f"{stem}{ASR_JSON3_SUFFIX}"
@@ -512,7 +548,9 @@ def _select_asr_track(dest_dir: str, stem: str) -> str | None:
         if not entry.is_file() or entry == canonical or not entry.name.startswith(prefix):
             continue
         lang_ext = entry.name[len(prefix) :]  # e.g. "en.json3", "en-orig.json3"
-        if lang_ext.endswith(".json3") and len(lang_ext) > len(".json3"):
+        if lang_ext.endswith(".vtt"):
+            entry.unlink(missing_ok=True)
+        elif lang_ext.endswith(".json3") and len(lang_ext) > len(".json3"):
             candidates.append(entry)
 
     best: Path | None = None
@@ -538,7 +576,9 @@ def _select_asr_track(dest_dir: str, stem: str) -> str | None:
     return str(canonical)
 
 
-def download_auto_en_subs(video_url: str, dest_dir: str, stem: str) -> str | None:
+def download_auto_en_subs(
+    video_url: str, dest_dir: str, stem: str, info_json: str | None = None
+) -> str | None:
     """Download YouTube's *auto-generated* (ASR) English caption as json3.
 
     Fetches the ``en`` and ``en-orig`` auto-caption tracks in word-level ``json3``
@@ -550,6 +590,9 @@ def download_auto_en_subs(video_url: str, dest_dir: str, stem: str) -> str | Non
     keeps any track that arrived before the failure. No media and no manual
     captions are fetched; json3 is kept un-converted because ``--convert-subs
     srt`` collapses the per-word timing this prior depends on.
+
+    ``info_json`` is the video's info JSON from its download. When the file exists, yt-dlp
+    reads it instead of fetching the video page again; otherwise the URL is used.
     """
     os.makedirs(dest_dir, exist_ok=True)
     cmd = (
@@ -566,7 +609,11 @@ def download_auto_en_subs(video_url: str, dest_dir: str, stem: str) -> str | Non
         ]
         + _js_runtime_args()
         + _impersonate_args()
-        + [video_url]
+        + (
+            ["--load-info-json", info_json]
+            if info_json and os.path.isfile(info_json)
+            else [video_url]
+        )
     )
     logging.debug(f"yt-dlp auto-sub download command: {' '.join(cmd)}")
     try:

@@ -227,6 +227,22 @@ class TestRenameDetection:
         row = db._conn.execute("SELECT format FROM songs WHERE file_path = ?", (new,)).fetchone()
         assert (result.moved, row[0]) == (1, "mp4")
 
+    def test_a_renamed_bilibili_song_keeps_its_row(self, scanner, db, tmp_path):
+        for i in range(3):
+            (tmp_path / f"Stable{i}---{'s' * 10}{i}.mp4").write_text("fake")
+        old = _make_song(tmp_path, "Lemon---BV1Jj411c7zG.mp4")
+        part_two = _make_song(tmp_path, "Lemon 2---BV1Jj411c7zG_p2.mp4")
+        scanner.scan(str(tmp_path))
+        db.set_pipeline_state(str(old), "failed")
+
+        old.rename(tmp_path / "Yonezu - Lemon---BV1Jj411c7zG.mp4")
+        result = scanner.scan(str(tmp_path))
+
+        new = str(tmp_path / "Yonezu - Lemon---BV1Jj411c7zG.mp4")
+        assert (result.moved, result.added, result.deleted) == (1, 0, 0)
+        assert db.get_pipeline_state(new) == "failed"
+        assert str(part_two) in db.get_all_song_paths()
+
     def test_a_file_without_an_id_never_pairs_by_id(self, scanner, db, tmp_path):
         for i in range(3):
             (tmp_path / f"Stable{i}---{'s' * 10}{i}.mp4").write_text("fake")

@@ -13,6 +13,7 @@ from unittest.mock import MagicMock
 import pytest
 
 from pikaraoke.lib import library_regen
+from pikaraoke.lib.library_links import Playlist, PlaylistVideo
 
 # scripts/ is not a package — load the module straight from its file. It must
 # be registered in sys.modules before exec so @dataclass can resolve its own
@@ -28,6 +29,10 @@ VID_A = "dQw4w9WgXcQ"
 VID_B = "abcdefghijk"
 
 
+def _playlist(*videos: tuple[str, str]) -> Playlist:
+    return Playlist(title="mix", videos=[PlaylistVideo(id=i, title=t) for i, t in videos])
+
+
 # ---------------------------------------------------------------------------
 # resolve_urls -- playlist expansion failures
 # ---------------------------------------------------------------------------
@@ -35,12 +40,12 @@ VID_B = "abcdefghijk"
 
 class TestResolveUrlsExpansionFailure:
     def test_called_process_error_is_reported_and_other_urls_continue(self, monkeypatch, capsys):
-        def fake_expand(url):
+        def fake_read(url):
             if "bad" in url:
                 raise subprocess.CalledProcessError(1, "yt-dlp")
-            return [VID_B]
+            return _playlist((VID_B, "Song B"))
 
-        monkeypatch.setattr(add_songs, "expand_playlist", fake_expand)
+        monkeypatch.setattr(add_songs, "read_playlist", fake_read)
         urls = [
             "https://www.youtube.com/playlist?list=bad",
             "https://www.youtube.com/playlist?list=good",
@@ -53,12 +58,12 @@ class TestResolveUrlsExpansionFailure:
         assert "failed to expand playlist" in capsys.readouterr().out
 
     def test_unreadable_output_is_reported_and_other_urls_continue(self, monkeypatch, capsys):
-        def fake_expand(url):
+        def fake_read(url):
             if "garbled" in url:
                 raise ValueError("Expecting value: line 1 column 1 (char 0)")
-            return [VID_B]
+            return _playlist((VID_B, "Song B"))
 
-        monkeypatch.setattr(add_songs, "expand_playlist", fake_expand)
+        monkeypatch.setattr(add_songs, "read_playlist", fake_read)
         urls = [
             "https://www.youtube.com/playlist?list=garbled",
             "https://www.youtube.com/playlist?list=good",
@@ -71,12 +76,12 @@ class TestResolveUrlsExpansionFailure:
         assert "failed to expand playlist" in capsys.readouterr().out
 
     def test_timeout_is_reported_and_other_urls_continue(self, monkeypatch, capsys):
-        def fake_expand(url):
+        def fake_read(url):
             if "slow" in url:
                 raise subprocess.TimeoutExpired(cmd="yt-dlp", timeout=300)
-            return [VID_B]
+            return _playlist((VID_B, "Song B"))
 
-        monkeypatch.setattr(add_songs, "expand_playlist", fake_expand)
+        monkeypatch.setattr(add_songs, "read_playlist", fake_read)
         urls = [
             "https://www.youtube.com/playlist?list=slow",
             "https://www.youtube.com/playlist?list=good",
@@ -113,7 +118,9 @@ class TestResolveUrlsDedupe:
 
         entries, unreadable = add_songs.resolve_urls([url], add_songs.library_files(tmp_path))
 
-        assert entries == [add_songs.UrlEntry(id=VID_A, source=url, status="already in library")]
+        assert entries == [
+            add_songs.UrlEntry(id=VID_A, source=url, status="already in library", title="Title")
+        ]
         assert unreadable == 0
 
     def test_video_without_a_bundle_is_in_library_not_processed(self, tmp_path):
@@ -123,7 +130,9 @@ class TestResolveUrlsDedupe:
         entries, unreadable = add_songs.resolve_urls([url], add_songs.library_files(tmp_path))
 
         assert entries == [
-            add_songs.UrlEntry(id=VID_A, source=url, status="in library, not processed")
+            add_songs.UrlEntry(
+                id=VID_A, source=url, status="in library, not processed", title="Title"
+            )
         ]
         assert unreadable == 0
 
@@ -169,6 +178,29 @@ class TestResolveUrlsDedupe:
         assert entries[0].status == "new"
         assert unreadable == 0
 
+    def test_playlist_entries_carry_the_playlist_title(self, monkeypatch):
+        monkeypatch.setattr(
+            add_songs, "read_playlist", lambda url: _playlist((VID_A, "Song A"), (VID_B, "Song B"))
+        )
+
+        entries, _ = add_songs.resolve_urls(["https://www.youtube.com/playlist?list=x"], {})
+
+        assert [(e.id, e.title) for e in entries] == [(VID_A, "Song A"), (VID_B, "Song B")]
+
+    @pytest.mark.parametrize("name", [f"Artist - Song---{VID_A}", f"Artist - Song [{VID_A}]"])
+    def test_library_song_without_a_playlist_title_takes_it_from_the_filename(self, tmp_path, name):
+        url = f"https://www.youtube.com/watch?v={VID_A}"
+        (tmp_path / f"{name}.mp4").touch()
+
+        entries, _ = add_songs.resolve_urls([url], add_songs.library_files(tmp_path))
+
+        assert [e.title for e in entries] == ["Artist - Song"]
+
+    def test_new_single_video_has_no_title_yet(self):
+        entries, _ = add_songs.resolve_urls([f"https://youtu.be/{VID_A}"], library={})
+
+        assert [e.title for e in entries] == [""]
+
     def test_unrecognised_url_counts_as_unreadable(self):
         entries, unreadable = add_songs.resolve_urls(["not a url"], library={})
 
@@ -177,6 +209,12 @@ class TestResolveUrlsDedupe:
 
 
 class TestPrintReport:
+    def test_title_column_sits_between_id_and_source(self, capsys):
+        add_songs.print_report([add_songs.UrlEntry(VID_A, "src", "new", "Song A")])
+
+        header = next(l for l in capsys.readouterr().out.splitlines() if l.startswith("id"))
+        assert header.split() == ["id", "title", "source", "status"]
+
     def test_status_column_is_sized_from_the_longest_status(self, capsys):
         entries = [add_songs.UrlEntry(VID_A, "src", "in library, not processed")]
 

@@ -16,7 +16,7 @@ from pathlib import Path
 import pytest
 
 from pikaraoke.lib import genius_query as gq
-from pikaraoke.lib.genius import GeniusHit
+from pikaraoke.lib.genius import GeniusHit, GeniusUnavailable
 
 DATA = Path(__file__).parent / "data" / "genius_search"
 
@@ -435,3 +435,30 @@ def test_a_typed_term_with_no_words_is_not_asked(typed):
     search = FakeSearch({TITLE_ONLY: []})
     gq.find_song(search, TITLE_ONLY, typed=typed, max_calls=3)
     assert search.asked == [TITLE_ONLY]
+
+
+def test_a_failed_call_ends_the_ladder_and_is_raised_when_nothing_was_found():
+    asked = []
+
+    def search(query):
+        asked.append(query)
+        raise GeniusUnavailable("timed out")
+
+    with pytest.raises(GeniusUnavailable):
+        gq.find_song(search, QUEEN, typed="queen bohemian rhapsody lyrics", max_calls=3)
+    assert asked == ["Queen Bohemian Rhapsody"]
+
+
+def test_a_failed_call_after_some_hits_returns_them_and_asks_no_more():
+    asked = []
+
+    def search(query):
+        asked.append(query)
+        if len(asked) == 2:
+            raise GeniusUnavailable("timed out")
+        return [_hit(1, "Bohemian Rhapsody", "Somebody Else", views=0)]
+
+    found = gq.find_song(search, QUEEN, max_calls=3)
+
+    assert len(asked) == 2
+    assert [h.id for h in found.hits] == [1]

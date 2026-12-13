@@ -7,7 +7,12 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from pikaraoke.lib.genius import HITS_PER_QUERY, GeniusClient, GeniusHit
+from pikaraoke.lib.genius import (
+    HITS_PER_QUERY,
+    GeniusClient,
+    GeniusHit,
+    GeniusUnavailable,
+)
 from pikaraoke.lib.genius_query import LIBRARY_CALLS, find_song, start_query
 from pikaraoke.lib.library_regen import file_title
 
@@ -60,7 +65,11 @@ def ask_lyrics_source(song: Path, genius: GeniusClient) -> tuple:
         if ans.lower() in _SHORTCUTS:
             return _SHORTCUTS[ans.lower()]
         query = ans or query
-        hits, preselect = _search(genius, title, query, start)
+        try:
+            hits, preselect = _search(genius, title, query, start)
+        except GeniusUnavailable:
+            print("  (Genius is not answering)")
+            continue
         if not hits:
             print("  (no Genius hits)")
             continue

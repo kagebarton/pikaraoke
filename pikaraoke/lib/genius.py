@@ -117,7 +117,10 @@ class GeniusClient:
     # -- Search -------------------------------------------------------------
 
     def search(self, query: str, limit: int = HITS_LISTED) -> list[GeniusHit]:
-        """Search Genius for songs.  Returns ``[]`` on any failure.
+        """Search Genius for songs.  Returns ``[]`` when there is no token or nothing matches.
+
+        Raises :class:`GeniusUnavailable` when the request or its answer fails, so an
+        outage isn't read as "found nothing".
 
         Filters: type == "song"; drops Genius's own accounts (translations in
         every language) unless the query names Genius, then only translation
@@ -133,7 +136,7 @@ class GeniusClient:
                 data = self._genius.search(query, per_page=HITS_PER_QUERY, type_="song")
             except Exception as e:
                 logger.warning("Genius search failed: %s", e)
-                return []
+                raise GeniusUnavailable(f"Genius search failed: {e}") from e
 
         if not data:
             return []
@@ -159,11 +162,10 @@ class GeniusClient:
                 if len(hits) >= limit:
                     break
         except (KeyError, AttributeError, TypeError) as e:
-            # Honor the documented "[] on any failure" contract: a malformed
-            # response shape (None section, null primary_artist, hit missing
-            # id/title) must not escape as an unhandled exception to callers.
+            # A malformed response shape (None section, null primary_artist, hit
+            # missing id/title) is a failed search, not an unhandled exception.
             logger.warning("Genius search response parse failed: %s", e)
-            return []
+            raise GeniusUnavailable(f"Genius search answer unreadable: {e}") from e
 
         return hits
 

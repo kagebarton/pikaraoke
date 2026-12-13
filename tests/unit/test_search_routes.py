@@ -12,7 +12,8 @@ from flask import Flask
 if not hasattr(werkzeug, "__version__"):
     werkzeug.__version__ = "3.0.0"
 
-from pikaraoke.lib.genius import GeniusClient, GeniusHit
+from pikaraoke.lib.bilibili import BilibiliLinkError
+from pikaraoke.lib.genius import GeniusClient, GeniusHit, GeniusUnavailable
 from pikaraoke.lib.genius_query import ladder, parse
 from pikaraoke.lib.library_regen import CaptionCheck
 from pikaraoke.routes.search import search_bp
@@ -40,6 +41,7 @@ def app(tmp_path):
     mock_karaoke.song_manager = MagicMock()
     mock_karaoke.song_manager.songs = [OTHER_SONG]
     mock_karaoke.download_path = "/fake/path"
+    mock_karaoke.download_manager.is_waiting.return_value = False
 
     test_app.config["KARAOKE_INSTANCE"] = mock_karaoke
     test_app.config["SITE_NAME"] = "TestKaraoke"
@@ -106,6 +108,15 @@ class TestLyricsSearch:
         found = client.get("/lyrics_search", query_string={"title": self.TITLE, "channel": ""})
         assert found.status_code == 200
         assert found.json == {"hits": [], "preselect": None, "chinese": False}
+
+    def test_a_failed_genius_answers_503_and_stops_the_ladder(self, client, genius):
+        genius.search.side_effect = GeniusUnavailable("timed out")
+
+        found = client.get("/lyrics_search", query_string={"title": self.TITLE, "channel": ""})
+        typed = client.get("/lyrics_search?q=rick+astley")
+
+        assert (found.status_code, typed.status_code) == (503, 503)
+        assert len(genius.search.call_args_list) == 2  # one call each, not a rung per call
 
     def test_typed_text_is_one_call_as_typed_in_genius_order(self, client, genius):
         genius.search.return_value = [
@@ -456,6 +467,25 @@ class TestLyricsSelect:
 
     @patch("pikaraoke.routes.search.write_choice")
     @patch("pikaraoke.routes.search.get_karaoke_instance")
+    def test_video_already_waiting_keeps_its_first_choice(self, mock_get_k, mock_write, client):
+        """A second tap on a video that is queued or downloading must not overwrite the choice
+        the first tap made."""
+        k = _get_karaoke(client.application)
+        mock_get_k.return_value = k
+        k.download_manager.is_waiting.return_value = True
+
+        resp = client.post(
+            "/lyrics_select",
+            data=json.dumps({"yt_id": "dQw4w9WgXcQ", "genius_id": 4848515}),
+            content_type="application/json",
+        )
+
+        assert resp.status_code == 204
+        k.download_manager.is_waiting.assert_called_once_with("dQw4w9WgXcQ")
+        mock_write.assert_not_called()
+
+    @patch("pikaraoke.routes.search.write_choice")
+    @patch("pikaraoke.routes.search.get_karaoke_instance")
     def test_owned_video_answers_in_library_and_writes_nothing(
         self, mock_get_k, mock_write, client
     ):
@@ -522,6 +552,26 @@ class TestDownload:
             mock_get_k.return_value = _get_karaoke(client.application)
             yield
 
+    @pytest.fixture(autouse=True)
+    def delete_choice(self):
+        with patch("pikaraoke.routes.search.delete_choice") as deleted:
+            yield deleted
+
+    def test_owned_video_drops_the_lyric_choice_left_by_the_race(self, client, delete_choice):
+        """A download landing between /lyrics_select and /download leaves a choice that the
+        song's next lyrics run would read."""
+        k = _get_karaoke(client.application)
+        k.song_manager.songs = [f"/fake/path/Title---{OWNED_ID}.mp4"]
+
+        _post_download(client)
+
+        delete_choice.assert_called_once_with(OWNED_ID)
+
+    def test_unowned_video_keeps_its_lyric_choice(self, client, delete_choice):
+        _post_download(client)
+
+        delete_choice.assert_not_called()
+
     @pytest.mark.parametrize("queue", [True, False])
     @pytest.mark.parametrize(
         "owned",
@@ -540,6 +590,25 @@ class TestDownload:
         assert resp.status_code == 200
         assert resp.get_json() == {"status": "in_library", "song_path": owned}
         k.download_manager.queue_download.assert_not_called()
+
+    @pytest.mark.parametrize(
+        "part, owned_name",
+        [(1, "Title---BV1Jj411c7zG.mp4"), (2, "Title---BV1Jj411c7zG_p2.mp4")],
+    )
+    def test_an_owned_bilibili_part_is_caught_and_another_part_is_not(
+        self, client, part, owned_name
+    ):
+        k = _get_karaoke(client.application)
+        owned = f"/fake/path/{owned_name}"
+        k.song_manager.songs = [owned]
+        link = "https://www.bilibili.com/video/BV1Jj411c7zG?p="
+
+        resp = _post_download(client, url=f"{link}{part}")
+        assert resp.get_json() == {"status": "in_library", "song_path": owned}
+
+        other = 3 - part
+        _post_download(client, url=f"{link}{other}")
+        k.download_manager.queue_download.assert_called_once()
 
     @pytest.mark.parametrize("suffix", ["&list=PLabc123", "&t=30", "&list=PLabc123&index=2"])
     def test_link_with_extra_parameters_to_an_owned_video_is_caught(self, client, suffix):
@@ -581,6 +650,61 @@ class TestDownload:
         k.download_manager.queue_download.assert_called_once_with(
             OWNED_URL, queue, "Ken", "A Title"
         )
+
+    def test_a_pasted_bilibili_link_reaches_the_queue_as_the_canonical_link(self, client):
+        k = _get_karaoke(client.application)
+        pasted = (
+            "https://www.youtube.com/watch?v="
+            "https://www.bilibili.com/en/video/BV1Jj411c7zG?p=2&spm_id_from=333.788"
+        )
+
+        resp = _post_download(client, url=pasted, queue=True)
+
+        assert resp.get_json() == {"status": "ok"}
+        k.download_manager.queue_download.assert_called_once_with(
+            "https://www.bilibili.com/video/BV1Jj411c7zG?p=2", True, "Ken", "A Title"
+        )
+
+    def test_a_b23_share_is_resolved_before_the_library_check(self, client):
+        k = _get_karaoke(client.application)
+        owned = "/fake/path/Title---BV1Jj411c7zG.mp4"
+        k.song_manager.songs = [owned]
+        target = "https://www.bilibili.com/video/BV1Jj411c7zG"
+
+        with patch("pikaraoke.lib.bilibili.resolve_short", return_value=target) as resolve:
+            resp = _post_download(client, url="【title】 https://b23.tv/AbCdEf")
+
+        resolve.assert_called_once_with("https://b23.tv/AbCdEf")
+        assert resp.get_json() == {"status": "in_library", "song_path": owned}
+        k.download_manager.queue_download.assert_not_called()
+
+    @pytest.mark.parametrize(
+        "reason, message",
+        [
+            ("not_video", "That Bilibili link isn't a video. Copy the link that has BV in it."),
+            ("short_link", "Couldn't open that b23.tv link. Try the full Bilibili link."),
+        ],
+    )
+    def test_a_refused_bilibili_link_is_answered_400_with_its_message(
+        self, client, reason, message
+    ):
+        k = _get_karaoke(client.application)
+
+        with patch(
+            "pikaraoke.routes.search.link_from_text", side_effect=BilibiliLinkError(reason, "x")
+        ), patch("pikaraoke.routes.search._", side_effect=lambda text: text):
+            resp = _post_download(client, url="https://www.bilibili.com/video/av218419933")
+
+        assert resp.status_code == 400
+        assert resp.get_json() == {"error": message}
+        k.download_manager.queue_download.assert_not_called()
+
+    def test_an_av_link_is_refused_as_not_a_video(self, client):
+        with patch("pikaraoke.routes.search._", side_effect=lambda text: text):
+            resp = _post_download(client, url="https://www.bilibili.com/video/av218419933")
+
+        assert resp.status_code == 400
+        assert "isn't a video" in resp.get_json()["error"]
 
     def test_a_link_that_is_not_a_video_still_reaches_the_download_queue(self, client):
         """No ID to look up, so the guard has nothing to say; the download manager decides."""

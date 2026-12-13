@@ -154,11 +154,11 @@ class SongList:
         return True
 
     def find_by_id(self, directory: str, video_id: str) -> str | None:
-        """Efficiently find a song by its YouTube ID in a directory (non-recursive).
+        """Find a song by its video ID (YouTube or Bilibili) in a directory, non-recursively.
 
         Args:
             directory: The directory to search in.
-            video_id: The YouTube ID to match (searches for "---ID.").
+            video_id: The video ID to match (searches for "---ID.").
 
         Returns:
             The full path to the found song, or None if not found.

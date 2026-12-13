@@ -892,13 +892,20 @@ class TestSongInfoFileRow:
 
         box = re.search(r'<textarea id="new-name"[^>]*rows="3">(.*?)</textarea>', html).group(1)
         assert htmllib.unescape(box) == "Mulan - I'll Make a Man"
-        assert "The YouTube ID and the file type stay on the end." in html
+        assert "The video ID and the file type stay on the end." in html
+
+    def test_a_bilibili_song_keeps_its_id_too(self, env):
+        song = env.add_song("Song---BV1Jj411c7zG_p2.mp4", caption_bundle())
+
+        html = text(env.page(song))
+
+        assert "The video ID and the file type stay on the end." in html
 
     def test_a_song_without_an_id_says_only_the_file_type_stays(self, env):
         html = text(env.page(env.add_song("Plain Song.mp4", poor_genius_bundle())))
 
         assert "The file type stays on the end." in html
-        assert "The YouTube ID" not in html
+        assert "The video ID" not in html
 
     def test_the_delete_link_carries_the_song_and_a_browse_referrer(self, env):
         song = env.add_song("Rock & Roll #1 100% Café---aaaaaaaaaaa.mp4", caption_bundle())

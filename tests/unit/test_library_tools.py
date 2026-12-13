@@ -3952,6 +3952,41 @@ class TestAfterDownloadCheck:
         assert [r["song_path"] for r in listed(download.tools)] == [str(second), download.song]
 
 
+class TestBilibiliDownload:
+    """A song whose ID is Bilibili's goes through the same check and pick as a YouTube one."""
+
+    BV = "BV1Jj411c7zG_p2"
+
+    @pytest.fixture
+    def song(self, download):
+        """A Bilibili download in the fixture's library, known to its song list."""
+        path = str(make_video(download.folder, f"Song---{self.BV}"))
+        download.tools._song_manager.songs.update([download.song, path])
+        return path
+
+    def test_a_download_with_no_caption_is_listed_not_queued(self, download, song):
+        download.tools.on_song_downloaded(song)
+
+        download.processing.enqueue.assert_not_called()
+        [row] = listed(download.tools)
+        assert (row["song_path"], row["reason"]) == (song, "no_caption")
+
+    def test_its_pick_writes_a_choice_file_named_by_the_bilibili_id(self, download, song):
+        download.tools.on_song_downloaded(song)
+
+        download.tools.pick_lyrics(song, {"kind": "genius", "genius_id": 123})
+
+        assert read_choice(self.BV) == {"genius_id": 123, "yt_id": self.BV}
+        download.processing.enqueue.assert_called_once_with(song)
+
+    def test_a_listed_song_is_kept_across_a_restart(self, download, song):
+        download.tools.on_song_downloaded(song)
+
+        restarted = make_tools(download.folder, list(download.tools._song_manager.songs))[0]
+
+        assert [row["song_path"] for row in listed(restarted)] == [song]
+
+
 class TestPlaylistSource:
     def test_a_song_queued_from_a_playlist_is_listed_as_one(self, download):
         download.tools.add_playlist([{"id": "aaaaaaaaaaa", "title": "From the list"}], [])
@@ -4549,6 +4584,18 @@ class TestCheckPlaylist:
             ("Now", "waiting", None),
         ]
 
+    def test_a_video_downloading_from_a_short_link_is_waiting_not_new(self, tmp_path, monkeypatch):
+        tools, _ = make_tools(tmp_path, [])
+        tools._download_manager.pending_downloads = [
+            {"video_url": "https://youtu.be/bbbbbbbbbbb?t=5"}
+        ]
+        tools._download_manager.active_url = "https://www.youtube.com/watch?v=ccccccccccc&t=9"
+        read_as(monkeypatch, playlist_of(("bbbbbbbbbbb", "Queued"), ("ccccccccccc", "Now")))
+
+        videos = tools.check_playlist(PLAYLIST_URL)["videos"]
+
+        assert [v["status"] for v in videos] == ["waiting", "waiting"]
+
     def test_a_video_listed_twice_is_listed_once(self, tmp_path, monkeypatch):
         tools, _ = make_tools(tmp_path, [])
         read_as(monkeypatch, playlist_of(("aaaaaaaaaaa", "Fresh"), ("aaaaaaaaaaa", "Fresh again")))
@@ -4839,6 +4886,15 @@ class TestAddPlaylist:
 
         assert result["downloads"] == 1
         assert [c.args[0][-11:] for c in self.queued(tools)] == ["aaaaaaaaaaa"]
+
+    def test_a_video_already_downloading_from_another_link_form_is_not_queued_again(self, tmp_path):
+        tools, _ = make_tools(tmp_path, [])
+        tools._download_manager.pending_downloads = [{"video_url": "https://youtu.be/bbbbbbbbbbb"}]
+
+        result = tools.add_playlist([{"id": "bbbbbbbbbbb", "title": "B"}], [])
+
+        assert result["downloads"] == 0
+        tools._download_manager.queue_download.assert_not_called()
 
     @pytest.mark.parametrize("videos, unprocessed", [(None, []), ([], None), ("a", []), ({}, [])])
     def test_a_request_that_is_not_two_lists_is_refused(self, tmp_path, videos, unprocessed):

@@ -82,7 +82,7 @@ from pikaraoke.lib.library_status import (
     song_status,
 )
 from pikaraoke.lib.loudness_sweep import LoudnessSweep
-from pikaraoke.lib.metadata_parser import extract_youtube_id
+from pikaraoke.lib.metadata_parser import extract_video_id
 from pikaraoke.lib.official_rank import (
     FIRST_PAGE,
     official_first,
@@ -102,7 +102,11 @@ from pikaraoke.lib.srt_slice_fit import (
     lrc_to_srt,
 )
 from pikaraoke.lib.word_edit import WordSheet, edited_srt
-from pikaraoke.lib.youtube_dl import ASR_JSON3_SUFFIX, get_search_results
+from pikaraoke.lib.youtube_dl import (
+    ASR_JSON3_SUFFIX,
+    get_search_results,
+    video_id_from_url,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -1156,7 +1160,7 @@ class LibraryTools:
         with that source. A language the download dialog picked is stored on the
         song's row before anything else is decided.
         """
-        video_id = extract_youtube_id(song_path)
+        video_id = extract_video_id(song_path)
         with self._state_lock:
             source = "playlist" if video_id in self._playlist_ids else "download"
             self._playlist_ids.discard(video_id)
@@ -1185,7 +1189,7 @@ class LibraryTools:
         (the queue skips it). This is the download handler's boundary: a check
         that fails queues the song as the app did before the check existed.
         """
-        video_id = extract_youtube_id(song_path)
+        video_id = extract_video_id(song_path)
         try:
             reason = self._pick_reason(song_path, video_id)
         except Exception:  # a failed check must not lose the queue add
@@ -1298,7 +1302,7 @@ class LibraryTools:
         if self._is_processed(song_path):
             self.repair(song_path, "genius", genius_id=choice["genius_id"])
         else:
-            write_choice(extract_youtube_id(song_path), choice)
+            write_choice(extract_video_id(song_path), choice)
             self._processing.enqueue(song_path)
 
     @staticmethod
@@ -1381,7 +1385,7 @@ class LibraryTools:
             raise RegenError(PLAYLIST_UNREADABLE) from e
         files = library_files(self._folder)
         spelling = {Path(path): path for path in self._song_manager.songs}
-        downloading = self._downloading_urls()
+        downloading = self._downloading_ids()
         videos = []
         seen = set()
         for video in playlist.videos:
@@ -1391,7 +1395,7 @@ class LibraryTools:
             path = files.get(video.id)
             song = spelling.get(path) if path is not None else None
             if path is None:
-                status = "waiting" if watch_url(video.id) in downloading else "new"
+                status = "waiting" if video.id in downloading else "new"
             elif song is not None and file_status(path) == NOT_PROCESSED:
                 status = "waiting" if self._is_taken(song) else "not_processed"
             else:
@@ -1491,15 +1495,15 @@ class LibraryTools:
         ):
             raise RegenError("Pick Mandarin or Cantonese.")  # before anything is queued
         in_library = library_files(self._folder)
-        waiting = self._downloading_urls()
+        waiting = self._downloading_ids()
         downloads = 0
         for video in videos:
             video_id = video.get("id") if isinstance(video, dict) else None
             url = watch_url(video_id)
-            if not is_video_id(video_id) or video_id in in_library or url in waiting:
+            if not is_video_id(video_id) or video_id in in_library or video_id in waiting:
                 continue
             language = video.get("language")
-            waiting.add(url)
+            waiting.add(video_id)
             with self._state_lock:
                 self._playlist_ids.add(video_id)
                 if language is not None:
@@ -1520,11 +1524,11 @@ class LibraryTools:
                 listed += 1
         return {"downloads": downloads, "processing": processing, "listed": listed}
 
-    def _downloading_urls(self) -> set[str]:
-        """The links waiting to download or downloading now, as ``queue_download`` stores them."""
-        urls = {job["video_url"] for job in list(self._download_manager.pending_downloads)}
-        urls.add(self._download_manager.active_url)
-        return urls
+    def _downloading_ids(self) -> set[str]:
+        """The video IDs waiting to download or downloading now, whatever form their link took."""
+        urls = [job["video_url"] for job in list(self._download_manager.pending_downloads)]
+        urls.append(self._download_manager.active_url)
+        return {video_id for url in urls if url and (video_id := video_id_from_url(url))}
 
     def _is_unprocessed(self, song_path: object) -> bool:
         """Whether a playlist's song is in the library, never processed, and free to take.
@@ -1937,7 +1941,7 @@ class LibraryTools:
                 and item.get("reason") in NEEDS_PICK_REASONS
                 and item.get("source") in NEEDS_PICK_SOURCES
                 and isinstance(added_at, (int, float))
-                and extract_youtube_id(song) is not None
+                and extract_video_id(song) is not None
                 and self._in_library_folder(song)
                 and Path(song).is_file()
             ):

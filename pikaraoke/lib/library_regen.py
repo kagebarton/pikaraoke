@@ -29,8 +29,9 @@ from pikaraoke.lib.genius_query import start_query
 from pikaraoke.lib.get_platform import get_temp_directory
 from pikaraoke.lib.metadata_parser import (
     clean_search_query,
+    extract_video_id,
     extract_youtube_id,
-    youtube_id_suffix,
+    video_id_suffix,
 )
 from pikaraoke.lib.song_list import SongList
 from pikaraoke.lib.srt_cues import cue_spans_from_srt
@@ -481,8 +482,8 @@ def fetch_or_prompt_plan(song: Path) -> Plan:
 
 
 def file_title(song: Path) -> str:
-    """The file name without its extension and YouTube ID: the text a Genius search reads."""
-    suffix = youtube_id_suffix(str(song))
+    """The file name without its extension and video ID: the text a Genius search reads."""
+    suffix = video_id_suffix(str(song))
     return song.stem[: -len(suffix)] if suffix else song.stem
 
 
@@ -906,11 +907,11 @@ def prepare_lyrics(job: SongJob, genius: GeniusClient, lyrics_dir: Path, config:
         return lyrics_path, SeedArtifactsStage(seed)
 
     if plan.kind == "sidecar":
-        yt_id = extract_youtube_id(str(song))
-        if yt_id:
-            write_choice(yt_id, {"genius_id": plan.genius_id})
+        video_id = extract_video_id(str(song))
+        if video_id:
+            write_choice(video_id, {"genius_id": plan.genius_id})
             return None, LyricsFetchStage(genius, config)
-        # No YouTube id — sidecar can't be keyed. Fetch the text directly.
+        # No video ID — sidecar can't be keyed. Fetch the text directly.
         try:
             gsong = genius.fetch_song(plan.genius_id)
         except GeniusUnavailable as e:
@@ -918,7 +919,7 @@ def prepare_lyrics(job: SongJob, genius: GeniusClient, lyrics_dir: Path, config:
             return None, None
         lyrics_path = lyrics_dir / f"{song.stem}.txt"
         lyrics_path.write_text(gsong.text, encoding="utf-8")
-        logger.warning("No YouTube id for %s; YTASR 3rd source unavailable", song.name)
+        logger.warning("No video ID for %s; YTASR 3rd source unavailable", song.name)
         if config.lrclib_fill:
             # This path bypasses LyricsFetchStage (and its LRCLIB leg), so
             # resolve the variant here, where the Genius identity first exists.

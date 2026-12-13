@@ -26,6 +26,10 @@ class TestFilenameFromPath:
         result = SongManager.filename_from_path("/songs/Artist - Song Title---dQw4w9WgXcQ.mp4")
         assert result == "Artist - Song Title"
 
+    @pytest.mark.parametrize("stem", ["Song---BV1Jj411c7zG", "Song---BV1Jj411c7zG_p2"])
+    def test_with_bilibili_id(self, stem):
+        assert SongManager.filename_from_path(f"/songs/{stem}.mp4") == "Song"
+
     def test_keep_youtube_id(self):
         result = SongManager.filename_from_path(
             "/songs/Artist - Song---dQw4w9WgXcQ.mp4", remove_youtube_id=False
@@ -512,3 +516,12 @@ class TestDBCoordination:
         sm.register_download(_native(song))
         assert _native(song) in sm.songs
         mock_db.insert_songs.assert_called_once()
+        mock_db.set_popularity.assert_not_called()
+
+    def test_register_download_stores_the_view_count_the_download_printed(self, tmp_path):
+        song = tmp_path / "New---xyz12345678.mp4"
+        song.write_text("fake")
+        mock_db = MagicMock()
+        sm = SongManager(str(tmp_path), db=mock_db)
+        sm.register_download(_native(song), 1234)
+        mock_db.set_popularity.assert_called_once_with(_native(song), 1234)

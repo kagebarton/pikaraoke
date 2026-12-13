@@ -20,12 +20,19 @@ from flask_smorest import Blueprint
 from marshmallow import Schema, fields
 
 from pikaraoke.lib import chinese_models
+from pikaraoke.lib.bilibili import BilibiliLinkError, link_from_text
 from pikaraoke.lib.chinese_text import LANGUAGES, title_triggers
 from pikaraoke.lib.current_app import get_karaoke_instance, get_site_name
-from pikaraoke.lib.genius import HITS_PER_QUERY, GeniusHit, write_choice
+from pikaraoke.lib.genius import (
+    HITS_PER_QUERY,
+    GeniusHit,
+    GeniusUnavailable,
+    delete_choice,
+    write_choice,
+)
 from pikaraoke.lib.genius_query import LIBRARY_CALLS, SEARCH_PAGE_CALLS, find_song
 from pikaraoke.lib.library_regen import check_video_caption
-from pikaraoke.lib.metadata_parser import extract_youtube_id
+from pikaraoke.lib.metadata_parser import extract_video_id, extract_youtube_id
 from pikaraoke.lib.official_rank import (
     FIRST_PAGE,
     Acts,
@@ -39,10 +46,19 @@ from pikaraoke.lib.youtube_dl import (
     VIDEO_ID_RE,
     SearchResult,
     get_search_results,
-    get_youtube_id_from_url,
+    video_id_from_url,
 )
 
 _ = flask_babel.gettext
+
+# What the page is told when a pasted Bilibili link is refused. Functions, because ``_()`` needs
+# the request's language.
+_BILIBILI_REFUSALS = {
+    # MSG: Shown when the Advanced box gets a Bilibili link that is not a video (an av link, a user page)
+    "not_video": lambda: _("That Bilibili link isn't a video. Copy the link that has BV in it."),
+    # MSG: Shown when a b23.tv short link from Bilibili's Share button can't be opened
+    "short_link": lambda: _("Couldn't open that b23.tv link. Try the full Bilibili link."),
+}
 
 search_bp = Blueprint("search", __name__)
 
@@ -57,7 +73,9 @@ class SearchMoreQuery(Schema):
 
 
 class DownloadBody(Schema):
-    song_url = fields.String(required=True, metadata={"description": "YouTube URL to download"})
+    song_url = fields.String(
+        required=True, metadata={"description": "YouTube or Bilibili link to download"}
+    )
     song_added_by = fields.String(
         required=True, metadata={"description": "Name of the user requesting the download"}
     )
@@ -112,9 +130,9 @@ def _note_library_copies(songs: Iterable[str], rows: list[SearchRow]) -> list[Se
 
 
 def _library_ids(songs: Iterable[str]) -> dict[str, str]:
-    """``{video_id: path}`` for the library files that carry a YouTube ID."""
+    """``{video_id: path}`` for the library files that carry a video ID (YouTube or Bilibili)."""
     # Read from the song list, not find_by_id, which misses "Title [ID].mp4" and subfolders.
-    return {video_id: path for path in songs if (video_id := extract_youtube_id(path))}
+    return {video_id: path for path in songs if (video_id := extract_video_id(path))}
 
 
 def _in_library_reply(video_id: str | None) -> Response | None:
@@ -230,21 +248,36 @@ def caption_check():
 @search_bp.route("/download", methods=["POST"])
 @search_bp.arguments(DownloadBody, location="json")
 def download(form):
-    """Download a video from YouTube, unless the library already has it.
+    """Download a video from YouTube or Bilibili, unless the library already has it.
 
     A stale page or a pasted link must not store a song twice, so a video the library carries
-    is answered ``{"status": "in_library", "song_path"}`` and nothing is queued.
+    is answered ``{"status": "in_library", "song_path"}``, nothing is queued, and a lyric choice
+    saved for it is deleted. A Bilibili link is made canonical first (found in the pasted text,
+    a b23.tv link resolved), so the library check, the Processing row and the queue hold all see
+    one form of it.
     """
     k = get_karaoke_instance()
-    song = form["song_url"]
+    text = form["song_url"]
     user = form["song_added_by"]
     title = form["song_title"]
     queue = form.get("queue", False)
 
-    if (owned := _in_library_reply(get_youtube_id_from_url(song))) is not None:
+    try:
+        link = link_from_text(text)
+    except BilibiliLinkError as e:
+        logging.info("Refused Bilibili link %r: %s", text, e)
+        return jsonify({"error": _BILIBILI_REFUSALS[e.reason]()}), 400
+    song = link.url if link else text
+
+    video_id = video_id_from_url(song)
+    if (owned := _in_library_reply(video_id)) is not None:
+        # A download that landed between this page's /lyrics_select and now left its choice behind.
+        if video_id:
+            delete_choice(video_id)
         return owned
 
-    # Queue the download (processed serially by the download worker)
+    # Queue the download (processed serially by the download worker); a video already waiting
+    # is left as the first tap queued it.
     k.download_manager.queue_download(song, queue, user, title)
 
     return jsonify({"status": "ok"})
@@ -279,26 +312,29 @@ def lyrics_search():
     than two. ``q`` is what someone typed: one call, as typed, in Genius's order, nothing
     preselected. ``title`` wins when both are sent.
 
-    Always 200, with ``hits`` empty when Genius is disabled or finds nothing, so the UI can
-    render an empty state without error handling.
+    200 with ``hits`` empty when Genius is disabled or finds nothing, so the UI can render an
+    empty state; 503 when Genius failed and gave nothing, so a page can say so instead.
     """
     k = get_karaoke_instance()
     title = request.args.get("title", "").strip()
     typed_text = request.args.get("q", "").strip()
     channel = request.args.get("channel", "")
     video_title = title or request.args.get("video_title", "").strip()
-    if title:
-        found = find_song(
-            lambda query: k.genius_client.search(query, limit=HITS_PER_QUERY),
-            title,
-            channel=channel,
-            typed=request.args.get("typed", ""),
-            max_calls=SEARCH_PAGE_CALLS if "channel" in request.args else LIBRARY_CALLS,
-        )
-        hits, preselect = found.hits, found.preselect
-    else:
-        hits = k.genius_client.search(typed_text) if typed_text else []
-        preselect = None
+    try:
+        if title:
+            found = find_song(
+                lambda query: k.genius_client.search(query, limit=HITS_PER_QUERY),
+                title,
+                channel=channel,
+                typed=request.args.get("typed", ""),
+                max_calls=SEARCH_PAGE_CALLS if "channel" in request.args else LIBRARY_CALLS,
+            )
+            hits, preselect = found.hits, found.preselect
+        else:
+            hits = k.genius_client.search(typed_text) if typed_text else []
+            preselect = None
+    except GeniusUnavailable:
+        return jsonify({"error": "Genius is not answering."}), 503
     return jsonify(
         {
             "hits": [_hit_json(h, video_title, channel) for h in hits],
@@ -316,7 +352,8 @@ def lyrics_select():
     ``{genius_id, mode}`` must be present, and ``mode`` can only be ``srt``
     (the video's own caption).  Writes the sidecar; does not fetch lyrics yet.
     A video the library already has is answered ``{"status": "in_library", "song_path"}``
-    instead, and nothing is written.
+    instead, and nothing is written. A video already waiting to download keeps its first
+    choice: a second tap answers 204 and writes nothing.
 
     ``language`` (``zh`` or ``yue``) rides the choice for a Chinese song and goes with a Genius
     pick only: the download handler copies it to the song's row.
@@ -365,6 +402,9 @@ def lyrics_select():
     # A choice written for a video the library has would be read by that song's next lyrics run.
     if (owned := _in_library_reply(yt_id)) is not None:
         return owned
+
+    if get_karaoke_instance().download_manager.is_waiting(yt_id):
+        return "", 204
 
     write_choice(yt_id, payload)
     if language is not None:

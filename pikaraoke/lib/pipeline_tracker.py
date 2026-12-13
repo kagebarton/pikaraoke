@@ -13,20 +13,10 @@ from pikaraoke.lib.download_manager import DownloadManager
 from pikaraoke.lib.events import EventSystem
 from pikaraoke.lib.library_regen import RegenJob
 from pikaraoke.lib.library_status import song_status
-from pikaraoke.lib.metadata_parser import youtube_id_suffix
+from pikaraoke.lib.metadata_parser import extract_video_id
 from pikaraoke.lib.processing_manager import ProcessingManager
 from pikaraoke.lib.song_manager import SongManager
-from pikaraoke.lib.youtube_dl import get_youtube_id_from_url
-
-
-def _video_id_from_path(path: str) -> str | None:
-    """Extract the 11-char YouTube ID from a song filename."""
-    suffix = youtube_id_suffix(path)
-    if not suffix:
-        return None
-    if suffix.startswith("---"):
-        return suffix[3:]
-    return suffix.strip(" []")
+from pikaraoke.lib.youtube_dl import video_id_from_url
 
 
 class PipelineItem:
@@ -447,12 +437,12 @@ class PipelineTracker:
         self._notify_change()
 
     def _on_song_downloaded(self, song_path: str) -> None:
-        path_id = _video_id_from_path(song_path)
+        path_id = extract_video_id(song_path)
         with self._lock:
             for item in self._items:
                 if item.download_status not in ("pending", "active"):
                     continue
-                url_id = get_youtube_id_from_url(item.url)
+                url_id = video_id_from_url(item.url)
                 if path_id and url_id and path_id == url_id:
                     item.song_path = song_path
                     item.download_status = "complete"

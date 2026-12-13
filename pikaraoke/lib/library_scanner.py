@@ -7,7 +7,7 @@ from dataclasses import dataclass
 from enum import Enum
 
 from pikaraoke.lib.karaoke_database import KaraokeDatabase, detect_format
-from pikaraoke.lib.metadata_parser import extract_youtube_id
+from pikaraoke.lib.metadata_parser import extract_video_id, extract_youtube_id
 from pikaraoke.lib.song_list import SongList
 
 _VALID_EXTENSIONS = SongList.VALID_EXTENSIONS
@@ -206,7 +206,7 @@ class LibraryScanner:
         """Pair gone paths with new paths that are the same song (strict 1:1 only).
 
         Two passes: first by basename (a song moved between folders), then,
-        for what is left, by YouTube ID (a song renamed, here or on the other
+        for what is left, by video ID, YouTube or Bilibili (a song renamed, here or on the other
         machine sharing the library). A pair is only accepted when exactly one
         gone and exactly one new path share the key. Paths without an ID take
         no part in the second pass.
@@ -214,7 +214,7 @@ class LibraryScanner:
         moves = self._pair_by_key(gone, new, os.path.basename)
         gone = gone - {old for old, _ in moves}
         new = new - {path for _, path in moves}
-        return moves + self._pair_by_key(gone, new, extract_youtube_id)
+        return moves + self._pair_by_key(gone, new, extract_video_id)
 
     @staticmethod
     def _pair_by_key(
