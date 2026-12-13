@@ -561,21 +561,22 @@ near the line (1.05-1.15) 4; cannot decide 0; errors 0. Gain 1.30 or more: `JM9r
 `m4nu_F_9dWU` 1.07. 243 of 260 read 1.02 or less. Gain B differs from A by at most 0.02 on every
 song; B trims the bottom bar that carries subtitles on `ocDo3ySyHSI` (64 to 106 px).
 
-**Live mpv check** (libmpv 0.42, 1280x720 window, `8NJVNkzhJM4`, crop `632x274+8+102`; script in
-the session scratchpad, shots in `~/probes/auto_crop_bars/mpv/`):
+**Live mpv check** (libmpv 0.42, 1280x720 window, `CvKvXNiXQZc`, crop `964x552+160+88`; script in
+the session scratchpad, shots in `~/probes/auto_crop_bars/mpv/`). First run was on `8NJVNkzhJM4`
+with the same read-backs (crop `632x274+8+102`, display 632x274 then 656x480), but that song is dark
+throughout and the shots could not be compared by eye, so the check was redone on a bright song.
 
 | Step | `video-crop` | `video-out-params` (w x h, dw x dh) |
 | --- | --- | --- |
-| 1 `loadfile(video_crop=...)` | `632x274+8+102` | 656x480, 632x274 |
-| 2 next load, no option | `''` | 656x480, 656x480 |
+| 1 `loadfile(video_crop=...)` | `964x552+160+88` | 1280x720, 964x552 |
+| 2 next load, no option | `''` | 1280x720, 1280x720 |
 | 3 cropped load, then `placeholder.png` | `''` | 960x540, 960x540, no crop fields |
 
-Step 4 (property fallback) not needed. In `1_cropped.png` the picture is about a third larger than
-in `2_uncropped.png` (the song is dark: both screenshots needed brightening to compare, copy in
-`compare_bright.png`). The lyrics keep their size and stay readable; with the crop they sit about
-23 px lower (y 622 against 599) because they are placed against the video rectangle. `placeholder.png`
-is entirely black (1344x768, pixel maximum 0), so `3_placeholder.png` being black says nothing; the
-read-back above is the evidence.
+Step 4 (property fallback) not needed. `CvKvXNiXQZc_1_cropped.png` fills the window with the
+picture; `CvKvXNiXQZc_2_uncropped.png` shows the same frame small, black on all four sides. The
+lyrics keep their size and stay readable in both (this video also has its own burned-in lyrics, which
+the crop keeps). `placeholder.png` is entirely black (1344x768, pixel maximum 0), so
+`CvKvXNiXQZc_3_placeholder.png` being black says nothing; the read-back above is the evidence.
 
 Deviations and notes:
 
