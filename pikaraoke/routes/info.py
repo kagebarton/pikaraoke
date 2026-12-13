@@ -68,6 +68,7 @@ def info():
         volume=int(k.preferences.get_or_default("volume") * 100),
         hide_notifications=k.hide_notifications,
         hide_clock=k.hide_clock,
+        auto_crop_bars=k.preferences.get_or_default("auto_crop_bars"),
         hide_url=k.hide_url,
         hide_now_playing_overlay=k.hide_now_playing_overlay,
         overlay_scale=k.preferences.get_or_default("overlay_scale"),
