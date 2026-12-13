@@ -552,15 +552,14 @@ errors, none undecided. Bars of `ocDo3ySyHSI` read 2/106/2/64 (L/T/R/B). B chang
 but moved gain by at most 0.02 (`JM9rx_hN1Ko` 1.37 to 1.39, `8NJVNkzhJM4` 1.35 to 1.37).
 
 **Whole library** (`report.md`, 260 videos, 936 s on this box with another job running, 14
-sheets): 11 crop under A, 11 under B; B changes 21 songs (10 of them to 1.00, 1.00 on both sides);
+sheets): 11 crop under A, 11 under B; B changes 21 songs (9 of them read 1.00 under both A and B);
 near the line (1.05-1.15) 4; cannot decide 0; errors 0. Gain 1.30 or more: `JM9rx_hN1Ko` 1.37,
 `8NJVNkzhJM4` 1.35, `ocDo3ySyHSI` 1.34, `yipoOY56MbM` 1.33 (640x480, bars 66/66), `Bbp9ZaJD_eA`
 1.33, `sHD_z90ZKV0` 1.32, `xFYQQPAOz7Y` 1.30 (320x240, bars 28/28), `CvKvXNiXQZc` 1.30. Then
 `BV1Jj411c7zG_p1` (no YouTube ID, a Bilibili name) 1.22, `hLQl3WQQoQ0` 1.12 (bars 108/108 and
 70/70), `hvvjiE4AdUI` 1.10 (320x240, bars 12/10), `XdEN1b-dwlw` 1.09 (bars 20/20, no crop at 10%),
 `m4nu_F_9dWU` 1.07. 243 of 260 read 1.02 or less. Gain B differs from A by at most 0.02 on every
-cropping song except the `Bbp9ZaJD_eA` / `sHD_z90ZKV0` pair (+0.01, +0.02); B cuts the bottom bar
-that carries subtitles on `ocDo3ySyHSI` (64 to 106 px).
+song; B trims the bottom bar that carries subtitles on `ocDo3ySyHSI` (64 to 106 px).
 
 **Live mpv check** (libmpv 0.42, 1280x720 window, `8NJVNkzhJM4`, crop `632x274+8+102`; script in
 the session scratchpad, shots in `~/probes/auto_crop_bars/mpv/`):
