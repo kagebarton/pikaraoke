@@ -578,6 +578,14 @@ lyrics keep their size and stay readable in both (this video also has its own bu
 the crop keeps). `placeholder.png` is entirely black (1344x768, pixel maximum 0), so
 `CvKvXNiXQZc_3_placeholder.png` being black says nothing; the read-back above is the evidence.
 
+Ken's read of the `CvKvXNiXQZc` shots: black stripes remain at the top and sides; the bottom,
+cropped right to the burned-in lyrics, is correct. Per-window readings (`windowbox.txt`, y1 top edge,
+y2 bottom edge, x2 right edge): y1 is 101-103 in 12 of 15 windows and 88 in windows 1, 6 and 15 (the
+union takes 88); y2 runs 630-640; x2 runs 1002-1123 (1115-1123 in 13 windows); x1 is 160-161 in 14
+windows and 185 in one. The box 964x552 is 1.746:1, so mpv pillarboxes about 11 px per side in a 16:9
+window on top of the right-edge outlier. A detector change (drop an outlier window per edge rather
+than take the extreme) is a GATE B0 question 3 candidate; none made.
+
 Deviations and notes:
 
 - `readings.json` is named `<report stem>.readings.json` when `--report` is given, so the 16-song
