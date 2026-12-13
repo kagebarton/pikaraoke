@@ -93,7 +93,7 @@ class DownloadManager:
         Downloads are processed serially to prevent rate limiting and CPU overload.
 
         Args:
-            video_url: YouTube video URL.
+            video_url: YouTube or canonical Bilibili video link.
             enqueue: Whether to hold a playback-queue slot for the song.
             user: Username to attribute the download to.
             title: Display title (defaults to URL if not provided).
@@ -187,7 +187,7 @@ class DownloadManager:
         """Execute a video download.
 
         Args:
-            video_url: YouTube video URL.
+            video_url: YouTube or canonical Bilibili video link.
             title: Display title (defaults to URL if not provided).
 
         Returns:
@@ -365,9 +365,9 @@ class DownloadManager:
         # Match the bare ID, which covers both filename conventions (Title---VIDEOID.* and
         # Title [VIDEOID].*). Globbing the literal ID rather than a [VIDEOID] bracket pattern
         # avoids the character-class misread that would match every file in the directory.
-        # The ID must end where the name's ID ends: part 1's ID is also the start of
-        # part 2's (BV..._p2) and part 2's of part 20's, and those are other songs.
-        id_end = re.compile(re.escape(video_id) + r"(?=[.\]]|$)")
+        # The ID must be the name's whole ID: part 1's ID is also the start of part 2's
+        # (BV..._p2), part 2's of part 20's, and a YouTube ID can be the tail of a BV ID.
+        id_end = re.compile(r"(?:---|\[)" + re.escape(video_id) + r"(?=[.\]]|$)")
         search_dirs = [Path(self._download_path)]
         if self._temp_dir and Path(self._temp_dir) != Path(self._download_path):
             search_dirs.append(Path(self._temp_dir))

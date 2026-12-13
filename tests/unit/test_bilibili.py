@@ -177,6 +177,12 @@ class TestLinkFromText:
             link_from_text("https://www.bilibili.com/video/av218419933")
         assert raised.value.reason == "not_video"
 
+    def test_a_b23_subdomain_link_is_resolved_too(self):
+        target = f"https://www.bilibili.com/video/{BV}"
+        with patch("pikaraoke.lib.bilibili.requests.get", return_value=redirect(target)) as get:
+            assert link_from_text("https://www.b23.tv/AbCdEf") == BiliLink(BV, 1)
+        assert get.call_args.args[0] == "https://www.b23.tv/AbCdEf"
+
     def test_a_short_link_to_a_non_video_page_is_not_a_video(self):
         with patch(
             "pikaraoke.lib.bilibili.requests.get",

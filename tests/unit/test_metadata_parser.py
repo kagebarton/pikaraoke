@@ -266,6 +266,10 @@ class TestExtractVideoId:
             ("Song---BV1Jj411c7zG_p2.mp4", "BV1Jj411c7zG_p2"),
             ("Song [BV1Jj411c7zG].mp4", "BV1Jj411c7zG"),
             ("Song---BV1Jj411c7zG_p0.mp4", None),
+            # yt-dlp's own name for part 1; the song's ID is the bare BV ID.
+            ("Song---BV1Jj411c7zG_p1.mp4", "BV1Jj411c7zG"),
+            ("Song---BV1Jj411c7zG_p12.mp4", "BV1Jj411c7zG_p12"),
+            ("Song---abcdefgh_p1.mp4", "abcdefgh_p1"),
             ("Just A Song.mp4", None),
         ],
     )

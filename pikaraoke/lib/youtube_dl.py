@@ -12,6 +12,7 @@ from pathlib import Path
 
 from pikaraoke.lib import bilibili, ytasr
 from pikaraoke.lib.get_platform import get_installed_js_runtime
+from pikaraoke.lib.metadata_parser import YOUTUBE_ID_PATTERN
 
 yt_dlp_cmd = [sys.executable, "-m", "yt_dlp"]
 
@@ -25,7 +26,7 @@ _IMPERSONATE_TARGET = "chrome"
 _MANUAL_EN_SUB_ARGS = ["--write-subs", "--sub-langs", "en.*", "--convert-subs", "srt"]
 
 # A YouTube video ID. A channel's is 24 characters ("UC…"), a playlist's longer.
-VIDEO_ID_RE = re.compile(r"[A-Za-z0-9_-]{11}")
+VIDEO_ID_RE = re.compile(YOUTUBE_ID_PATTERN)
 
 
 def _js_runtime_args() -> list[str]:
@@ -81,7 +82,7 @@ def get_youtubedl_version() -> str:
         return "Error"
 
 
-_URL_VIDEO_ID_RE = re.compile(r"(?:[?&]v=|youtu\.be/|/v/)([A-Za-z0-9_-]{11})(?![A-Za-z0-9_-])")
+_URL_VIDEO_ID_RE = re.compile(rf"(?:[?&]v=|youtu\.be/|/v/)({YOUTUBE_ID_PATTERN})(?![A-Za-z0-9_-])")
 
 
 def video_id_from_url(url: str) -> str | None:
@@ -189,7 +190,9 @@ def build_ytdl_download_command(
         "--paths",
         f"home:{download_path}",
         "-o",
-        f"%(title)s---{link.file_id}.%(ext)s" if link else "%(title)s---%(id)s.%(ext)s",
+        # The title is capped in bytes: a long Chinese title (3 bytes a character, plus a
+        # part title) would push the name past the 255-byte limit and fail the download.
+        f"%(title).150B---{link.file_id}.%(ext)s" if link else "%(title).150B---%(id)s.%(ext)s",
         "-S",
         "vcodec:h264",
         "--compat-options",
