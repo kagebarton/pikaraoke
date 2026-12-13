@@ -3,7 +3,7 @@
 Model: Claude Sonnet 5.5 executes every phase; Ken rules GATE B0. (Plan 2026-12-09, rulings
 2026-12-13, specified for Sonnet 2026-12-13 by Opus 5.5.)
 
-**Status: Phase 0 done (commit 1 `effa24e7`), GATE B0 ruled 2026-12-13, Phase 1 done (commit 2 `77993640`), Phase 2 done (commit 3 `46c04d5e`). Next: Phase 3.**
+**Status: Phase 0 done (commit 1 `effa24e7`), GATE B0 ruled 2026-12-13, Phase 1 done (commit 2 `77993640`), Phase 2 done (commit 3 `46c04d5e`), Phase 3 done (commit 4 `9a3e18bb`). Next: Phase 4.**
 
 Branch `auto_crop_bars` (off `dev` ee94a397; `dev` has moved one docs-only commit since, no
 rebase needed), worktree `.claude/worktrees/auto_crop_bars`.
@@ -627,3 +627,25 @@ but the pillarbox song has side bars too (130 px), so "with bars" would read 2. 
 `video_crop` of the stored box on a 1920x1080 window (the TV's shape, for this log line only); the
 Phase 3 end-to-end check should expect `2 scanned, 1 worth cropping`. The unreadable-file warning
 reads `Could not read <name> for black bars: ...` so it does not share the counts line's prefix.
+
+### 2026-12-13: Phase 3 (Claude Sonnet 5.5)
+
+Commit 4 `9a3e18bb`: `auto_crop_bars` preference (default off), `MpvController.play(video_crop=)`
+riding on `loadfile`, `_video_crop_supported` from `mpv_version_tuple` at `start()`,
+`PlaybackController(stored_crop=)` and `_video_crop`, wiring with `self.db.get_video_crop`. New
+tests: mpv 5 (the crop reaches `loadfile` as `video_crop=`; none leaves `loadfile(path)` alone; an
+old libmpv drops it; `start` sets the flag for 0.42 and 0.37), playback 6. The existing defaults
+test in `test_preference_manager.py` gained the key; the `started` fixture sets the mocked
+libmpv's `mpv_version_tuple`. Full suite 6194 passed in 83 s.
+
+**End-to-end** (ui-check on port 5591, worktree checkout, fake HOME, library of the two `.mp4`s,
+`vo=null`; log and database under the session scratchpad `e2e/`):
+
+- Startup: `Bar sweep: 2 scanned, 1 worth cropping, 0 could not decide, 0 unreadable`.
+- Rows: `8NJVNkzhJM4` `656x480:632x274+8+102|1`; `UmTB6E5mU5w` `1280x720:1018x720+130+0|1`.
+- Setting on (`/change_preferences?pref=auto_crop_bars&val=True`): the letterbox song logs `Cropping
+  black bars: 632x274+8+102`; skip; the pillarbox song plays with no such line.
+- Setting off: the letterbox song plays with no such line.
+- A first pass with fixed sleeps ran the pillarbox song after the setting was already off (the
+  app takes about 9 s from enqueue to playing), so it was redone waiting on each `Playing file`
+  line; the three results above are from the redo. Instance stopped by its port.
