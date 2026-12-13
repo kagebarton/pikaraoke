@@ -3,7 +3,7 @@
 Model: Claude Sonnet 5.5 executes every phase; Ken rules GATE B0. (Plan 2026-12-09, rulings
 2026-12-13, specified for Sonnet 2026-12-13 by Opus 5.5.)
 
-**Status: specified, not started. Next: Phase 0.**
+**Status: Phase 0 done (commit 1 `effa24e7`). Stopped at GATE B0, waiting for Ken's rulings.**
 
 Branch `auto_crop_bars` (off `dev` ee94a397; `dev` has moved one docs-only commit since, no
 rebase needed), worktree `.claude/worktrees/auto_crop_bars`.
@@ -538,3 +538,51 @@ python-mpv 1.0.8's `loadfile(filename, mode, index, **options)` sends per-file o
 0.38; `end_song` loads `placeholder.png` through `loadfile` after `stop()`; no library videos in
 subfolders; the 16 probe songs and their `.ass` files present. Not run: the whole-library probe,
 mpv with a crop.
+
+### 2026-12-13: Phase 0 (Claude Sonnet 5.5)
+
+Commit 1 `effa24e7` (`bar_detect.py`, 32 tests, 5 fixtures, `scripts/bar_probe.py`, README section),
+pushed. Detector reproduces the worked numbers exactly (`8NJVNkzhJM4` 632x274+8+102,
+`CvKvXNiXQZc` 964x552+160+88, `UmTB6E5mU5w` 1018x720+130+0, `7qeShSmmsNg` full frame).
+
+**16-song run** (`report_probe16.md`, 45 s, 6 sheets): under A at 10%, exactly `JM9rx_hN1Ko` 1.37,
+`8NJVNkzhJM4` 1.35, `ocDo3ySyHSI` 1.34, `CvKvXNiXQZc` 1.30 crop. `m4nu_F_9dWU` 1.07 is the only
+near-the-line song; the 8 thin-fringe files read 1.00-1.03; the three full-frame covers 1.00; no
+errors, none undecided. Bars of `ocDo3ySyHSI` read 2/106/2/64 (L/T/R/B). B changed 11 of the 16
+but moved gain by at most 0.02 (`JM9rx_hN1Ko` 1.37 to 1.39, `8NJVNkzhJM4` 1.35 to 1.37).
+
+**Whole library** (`report.md`, 260 videos, 936 s on this box with another job running, 14
+sheets): 11 crop under A, 11 under B; B changes 21 songs (10 of them to 1.00, 1.00 on both sides);
+near the line (1.05-1.15) 4; cannot decide 0; errors 0. Gain 1.30 or more: `JM9rx_hN1Ko` 1.37,
+`8NJVNkzhJM4` 1.35, `ocDo3ySyHSI` 1.34, `yipoOY56MbM` 1.33 (640x480, bars 66/66), `Bbp9ZaJD_eA`
+1.33, `sHD_z90ZKV0` 1.32, `xFYQQPAOz7Y` 1.30 (320x240, bars 28/28), `CvKvXNiXQZc` 1.30. Then
+`BV1Jj411c7zG_p1` (no YouTube ID, a Bilibili name) 1.22, `hLQl3WQQoQ0` 1.12 (bars 108/108 and
+70/70), `hvvjiE4AdUI` 1.10 (320x240, bars 12/10), `XdEN1b-dwlw` 1.09 (bars 20/20, no crop at 10%),
+`m4nu_F_9dWU` 1.07. 243 of 260 read 1.02 or less. Gain B differs from A by at most 0.02 on every
+cropping song except the `Bbp9ZaJD_eA` / `sHD_z90ZKV0` pair (+0.01, +0.02); B cuts the bottom bar
+that carries subtitles on `ocDo3ySyHSI` (64 to 106 px).
+
+**Live mpv check** (libmpv 0.42, 1280x720 window, `8NJVNkzhJM4`, crop `632x274+8+102`; script in
+the session scratchpad, shots in `~/probes/auto_crop_bars/mpv/`):
+
+| Step | `video-crop` | `video-out-params` (w x h, dw x dh) |
+| --- | --- | --- |
+| 1 `loadfile(video_crop=...)` | `632x274+8+102` | 656x480, 632x274 |
+| 2 next load, no option | `''` | 656x480, 656x480 |
+| 3 cropped load, then `placeholder.png` | `''` | 960x540, 960x540, no crop fields |
+
+Step 4 (property fallback) not needed. In `1_cropped.png` the picture is about a third larger than
+in `2_uncropped.png` (the song is dark: both screenshots needed brightening to compare, copy in
+`compare_bright.png`). The lyrics keep their size and stay readable; with the crop they sit about
+23 px lower (y 622 against 599) because they are placed against the video rectangle. `placeholder.png`
+is entirely black (1344x768, pixel maximum 0), so `3_placeholder.png` being black says nothing; the
+read-back above is the evidence.
+
+Deviations and notes:
+
+- `readings.json` is named `<report stem>.readings.json` when `--report` is given, so the 16-song
+  run does not overwrite the whole-library one.
+- No glued reading (`frame=` progress line with a reading on its end) appeared in the four real-song
+  runs, so `letterbox.txt` has none. The `all_dark.txt` fixture, from the lavfi run, has one as
+  ffmpeg wrote it, and a test covers it.
+- The whole-library run took 936 s, not the plan's ~7 min (about 3.6 s per song).
