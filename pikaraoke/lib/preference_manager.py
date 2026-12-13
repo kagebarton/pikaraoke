@@ -42,6 +42,7 @@ class PreferenceManager:
         "subtitle_pos_offset": 0,
         "audio_delay": 0.0,
         "hide_clock": False,
+        "auto_crop_bars": False,
         "temp_dir": "",
         "blocked_processing_words": "",
         "vocal_volume": 0.4,
