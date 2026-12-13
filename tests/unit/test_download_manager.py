@@ -408,6 +408,67 @@ class TestDownloadManagerSpecialCharacters:
         assert not is_generated(moved)
 
 
+class TestBilibiliDownload:
+    """A Bilibili download finds its file by the BV ID and skips YouTube's caption fetch."""
+
+    @patch("flask_babel._", side_effect=lambda x: x)
+    @patch("subprocess.Popen")
+    @patch("pikaraoke.lib.download_manager.build_ytdl_download_command")
+    def test_a_download_emits_song_downloaded_and_never_asks_for_an_asr_caption(
+        self,
+        mock_build_cmd,
+        mock_popen,
+        _gettext,
+        download_manager,
+        song_manager,
+        events,
+        _mock_asr_fetch,
+        tmp_path,
+    ):
+        song = tmp_path / "T---BV1Jj411c7zG.mp4"
+        song.write_text("x")
+        downloaded = []
+        events.on("song_downloaded", downloaded.append)
+        mock_build_cmd.return_value = ["yt-dlp", "url"]
+        mock_popen.return_value = MagicMock(
+            communicate=MagicMock(return_value=("", None)), returncode=0
+        )
+        song_manager.songs.find_by_id.return_value = str(song)
+
+        rc = download_manager._execute_download(
+            "https://www.bilibili.com/video/BV1Jj411c7zG?p=1", "T"
+        )
+
+        assert rc == 0
+        song_manager.songs.find_by_id.assert_called_once_with("/songs", "BV1Jj411c7zG")
+        assert downloaded == [str(song)]
+        _mock_asr_fetch.assert_not_called()
+
+    def test_cancelling_part_one_keeps_the_finished_part_two(self, download_manager, tmp_path):
+        download_manager._download_path = str(tmp_path)
+        partial = tmp_path / "T---BV1Jj411c7zG.f30032.mp4.part"
+        other_part = tmp_path / "T---BV1Jj411c7zG_p2.mp4"
+        for f in (partial, other_part):
+            f.write_text("x")
+
+        download_manager._cleanup_partial_downloads("BV1Jj411c7zG")
+
+        assert not partial.exists()
+        assert other_part.exists()
+
+    def test_cancelling_part_two_keeps_part_twenty(self, download_manager, tmp_path):
+        download_manager._download_path = str(tmp_path)
+        partial = tmp_path / "T---BV1Jj411c7zG_p2.f30032.mp4.part"
+        part_twenty = tmp_path / "T---BV1Jj411c7zG_p20.mp4"
+        for f in (partial, part_twenty):
+            f.write_text("x")
+
+        download_manager._cleanup_partial_downloads("BV1Jj411c7zG_p2")
+
+        assert not partial.exists()
+        assert part_twenty.exists()
+
+
 class TestCancelActiveDownload:
     """Tests for cancelling the in-flight download (process kill + partial cleanup)."""
 

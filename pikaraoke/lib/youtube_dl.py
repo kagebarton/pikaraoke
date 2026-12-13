@@ -168,9 +168,14 @@ def build_ytdl_download_command(
         additional_args: Optional additional command-line arguments as a string.
         temp_dir: Optional directory for yt-dlp temporary files.
 
+    A Bilibili link is downloaded as one part, under the link's canonical form and file ID
+    (the filename carries the BV ID, not yt-dlp's ``%(id)s``), and without YouTube's caption
+    arguments.
+
     Returns:
         List of command-line arguments for subprocess execution.
     """
+    link = bilibili.parse_link(video_url)
     file_quality = (
         "bestvideo[ext!=webm][height<=1080]+bestaudio[ext!=webm]/best[ext!=webm]"
         if high_quality
@@ -184,12 +189,13 @@ def build_ytdl_download_command(
         "--paths",
         f"home:{download_path}",
         "-o",
-        "%(title)s---%(id)s.%(ext)s",
+        f"%(title)s---{link.file_id}.%(ext)s" if link else "%(title)s---%(id)s.%(ext)s",
         "-S",
         "vcodec:h264",
         "--compat-options",
         "filename-sanitization",
-        *_MANUAL_EN_SUB_ARGS,
+        # A multi-part entry downloads every part without this.
+        *(["--no-playlist"] if link else _MANUAL_EN_SUB_ARGS),
     ]
     cmd = yt_dlp_cmd + args + _js_runtime_args() + _impersonate_args()
     if youtubedl_proxy:
@@ -198,7 +204,7 @@ def build_ytdl_download_command(
         cmd += ["--paths", f"temp:{temp_dir}"]
     if additional_args:
         cmd += shlex.split(additional_args)
-    cmd += [video_url]
+    cmd += [link.url if link else video_url]
     return cmd
 
 

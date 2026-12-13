@@ -20,6 +20,7 @@ from flask_smorest import Blueprint
 from marshmallow import Schema, fields
 
 from pikaraoke.lib import chinese_models
+from pikaraoke.lib.bilibili import BilibiliLinkError, link_from_text
 from pikaraoke.lib.chinese_text import LANGUAGES, title_triggers
 from pikaraoke.lib.current_app import get_karaoke_instance, get_site_name
 from pikaraoke.lib.genius import HITS_PER_QUERY, GeniusHit, write_choice
@@ -44,6 +45,15 @@ from pikaraoke.lib.youtube_dl import (
 
 _ = flask_babel.gettext
 
+# What the page is told when a pasted Bilibili link is refused. Functions, because ``_()`` needs
+# the request's language.
+_BILIBILI_REFUSALS = {
+    # MSG: Shown when the Advanced box gets a Bilibili link that is not a video (an av link, a user page)
+    "not_video": lambda: _("That Bilibili link isn't a video. Copy the link that has BV in it."),
+    # MSG: Shown when a b23.tv short link from Bilibili's Share button can't be opened
+    "short_link": lambda: _("Couldn't open that b23.tv link. Try the full Bilibili link."),
+}
+
 search_bp = Blueprint("search", __name__)
 
 # Library copies noted on a search page, so a long list would bury the results.
@@ -57,7 +67,9 @@ class SearchMoreQuery(Schema):
 
 
 class DownloadBody(Schema):
-    song_url = fields.String(required=True, metadata={"description": "YouTube URL to download"})
+    song_url = fields.String(
+        required=True, metadata={"description": "YouTube or Bilibili link to download"}
+    )
     song_added_by = fields.String(
         required=True, metadata={"description": "Name of the user requesting the download"}
     )
@@ -230,16 +242,25 @@ def caption_check():
 @search_bp.route("/download", methods=["POST"])
 @search_bp.arguments(DownloadBody, location="json")
 def download(form):
-    """Download a video from YouTube, unless the library already has it.
+    """Download a video from YouTube or Bilibili, unless the library already has it.
 
     A stale page or a pasted link must not store a song twice, so a video the library carries
-    is answered ``{"status": "in_library", "song_path"}`` and nothing is queued.
+    is answered ``{"status": "in_library", "song_path"}`` and nothing is queued. A Bilibili link
+    is made canonical first (found in the pasted text, a b23.tv link resolved), so the library
+    check, the Processing row and the queue hold all see one form of it.
     """
     k = get_karaoke_instance()
-    song = form["song_url"]
+    text = form["song_url"]
     user = form["song_added_by"]
     title = form["song_title"]
     queue = form.get("queue", False)
+
+    try:
+        link = link_from_text(text)
+    except BilibiliLinkError as e:
+        logging.info("Refused Bilibili link %r: %s", text, e)
+        return jsonify({"error": _BILIBILI_REFUSALS[e.reason]()}), 400
+    song = link.url if link else text
 
     if (owned := _in_library_reply(video_id_from_url(song))) is not None:
         return owned
