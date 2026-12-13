@@ -159,6 +159,18 @@ def test_a_rename_keeps_the_songs_youtube_id(mock_get, _admin, client):
 
 @patch("pikaraoke.routes.batch_song_renamer.is_admin", return_value=True)
 @patch("pikaraoke.routes.batch_song_renamer.get_karaoke_instance")
+def test_a_rename_keeps_a_bilibili_id_and_its_part(mock_get, _admin, client):
+    mock_get.return_value = k = _admin_karaoke()
+    song = "/songs/Artist - Song---BV1Jj411c7zG_p2.mp4"
+    k.song_manager.rename.return_value = "/songs/Better---BV1Jj411c7zG_p2.mp4"
+
+    client.post("/batch-song-renamer/rename-song", data={"old_name": song, "new_name": "Better"})
+
+    k.song_manager.rename.assert_called_once_with(song, "Better---BV1Jj411c7zG_p2")
+
+
+@patch("pikaraoke.routes.batch_song_renamer.is_admin", return_value=True)
+@patch("pikaraoke.routes.batch_song_renamer.get_karaoke_instance")
 def test_a_rename_keeps_a_bracketed_youtube_id(mock_get, _admin, client):
     mock_get.return_value = k = _admin_karaoke()
     song = "/songs/Artist - Song [abc123def45].mp4"

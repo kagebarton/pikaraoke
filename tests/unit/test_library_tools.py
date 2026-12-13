@@ -3893,6 +3893,41 @@ class TestAfterDownloadCheck:
         assert [r["song_path"] for r in listed(download.tools)] == [str(second), download.song]
 
 
+class TestBilibiliDownload:
+    """A song whose ID is Bilibili's goes through the same check and pick as a YouTube one."""
+
+    BV = "BV1Jj411c7zG_p2"
+
+    @pytest.fixture
+    def song(self, download):
+        """A Bilibili download in the fixture's library, known to its song list."""
+        path = str(make_video(download.folder, f"Song---{self.BV}"))
+        download.tools._song_manager.songs.update([download.song, path])
+        return path
+
+    def test_a_download_with_no_caption_is_listed_not_queued(self, download, song):
+        download.tools.on_song_downloaded(song)
+
+        download.processing.enqueue.assert_not_called()
+        [row] = listed(download.tools)
+        assert (row["song_path"], row["reason"]) == (song, "no_caption")
+
+    def test_its_pick_writes_a_choice_file_named_by_the_bilibili_id(self, download, song):
+        download.tools.on_song_downloaded(song)
+
+        download.tools.pick_lyrics(song, {"kind": "genius", "genius_id": 123})
+
+        assert read_choice(self.BV) == {"genius_id": 123, "yt_id": self.BV}
+        download.processing.enqueue.assert_called_once_with(song)
+
+    def test_a_listed_song_is_kept_across_a_restart(self, download, song):
+        download.tools.on_song_downloaded(song)
+
+        restarted = make_tools(download.folder, list(download.tools._song_manager.songs))[0]
+
+        assert [row["song_path"] for row in listed(restarted)] == [song]
+
+
 class TestPlaylistSource:
     def test_a_song_queued_from_a_playlist_is_listed_as_one(self, download):
         download.tools.add_playlist([{"id": "aaaaaaaaaaa", "title": "From the list"}], [])

@@ -4,9 +4,10 @@ import pytest
 
 from pikaraoke.lib.metadata_parser import (
     clean_search_query,
+    extract_video_id,
     extract_youtube_id,
     regex_tidy,
-    youtube_id_suffix,
+    video_id_suffix,
 )
 
 
@@ -222,20 +223,54 @@ class TestRegexTidy:
         assert regex_tidy(name) == "Artist - Song"
 
 
-class TestYoutubeIdSuffix:
-    """Tests for the youtube_id_suffix function."""
+class TestVideoIdSuffix:
+    """Tests for the video_id_suffix function."""
 
     def test_pikaraoke_format(self):
-        assert youtube_id_suffix("/songs/Artist - Song---dQw4w9WgXcQ.mp4") == "---dQw4w9WgXcQ"
+        assert video_id_suffix("/songs/Artist - Song---dQw4w9WgXcQ.mp4") == "---dQw4w9WgXcQ"
 
     def test_ytdlp_bracket_format(self):
-        assert youtube_id_suffix("/songs/Artist - Song [dQw4w9WgXcQ].mp4") == " [dQw4w9WgXcQ]"
+        assert video_id_suffix("/songs/Artist - Song [dQw4w9WgXcQ].mp4") == " [dQw4w9WgXcQ]"
 
     def test_no_youtube_id(self):
-        assert youtube_id_suffix("/songs/My Song.mp4") == ""
+        assert video_id_suffix("/songs/My Song.mp4") == ""
 
     def test_short_bracket_not_matched(self):
-        assert youtube_id_suffix("/songs/Song [short].mp4") == ""
+        assert video_id_suffix("/songs/Song [short].mp4") == ""
+
+    @pytest.mark.parametrize(
+        "name, suffix",
+        [
+            ("Song---BV1Jj411c7zG.mp4", "---BV1Jj411c7zG"),
+            ("Song---BV1Jj411c7zG_p2.mp4", "---BV1Jj411c7zG_p2"),
+            ("Song---BV1Jj411c7zG_p20.mp4", "---BV1Jj411c7zG_p20"),
+            ("Song [BV1Jj411c7zG].mp4", " [BV1Jj411c7zG]"),
+            ("Song---BV1Jj411c7zG_p0.mp4", ""),
+            ("Song---BV1Jj411c7zG_px.mp4", ""),
+        ],
+    )
+    def test_bilibili_ids(self, name, suffix):
+        assert video_id_suffix(f"/songs/{name}") == suffix
+
+    def test_eleven_characters_after_bv_is_a_youtube_id(self):
+        assert video_id_suffix("/songs/Song---BV1Jj411c7z.mp4") == "---BV1Jj411c7z"
+
+
+class TestExtractVideoId:
+    @pytest.mark.parametrize(
+        "name, expected",
+        [
+            ("Artist - Song---dQw4w9WgXcQ.mp4", "dQw4w9WgXcQ"),
+            ("Artist - Song [dQw4w9WgXcQ].mp4", "dQw4w9WgXcQ"),
+            ("Song---BV1Jj411c7zG.mp4", "BV1Jj411c7zG"),
+            ("Song---BV1Jj411c7zG_p2.mp4", "BV1Jj411c7zG_p2"),
+            ("Song [BV1Jj411c7zG].mp4", "BV1Jj411c7zG"),
+            ("Song---BV1Jj411c7zG_p0.mp4", None),
+            ("Just A Song.mp4", None),
+        ],
+    )
+    def test_both_sources(self, name, expected):
+        assert extract_video_id(f"/songs/{name}") == expected
 
 
 class TestExtractYoutubeId:
@@ -249,6 +284,12 @@ class TestExtractYoutubeId:
 
     def test_no_youtube_id(self):
         assert extract_youtube_id("/songs/Just A Song.mp4") is None
+
+    @pytest.mark.parametrize(
+        "name", ["Song---BV1Jj411c7zG.mp4", "Song---BV1Jj411c7zG_p2.mp4", "Song [BV1Jj411c7zG].mp4"]
+    )
+    def test_a_bilibili_song_has_no_youtube_id(self, name):
+        assert extract_youtube_id(f"/songs/{name}") is None
 
     def test_pikaraoke_preferred_over_ytdlp(self):
         """When both formats present, pikaraoke (---) takes priority."""

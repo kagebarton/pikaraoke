@@ -9,7 +9,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from pikaraoke.lib.metadata_parser import extract_youtube_id
+from pikaraoke.lib.metadata_parser import extract_video_id
 
 
 def select_songs(videos: list[Path], patterns: list[str]) -> list[Path]:
@@ -37,7 +37,7 @@ def select_songs(videos: list[Path], patterns: list[str]) -> list[Path]:
 
 
 def _is_exact_match(video: Path, pattern: str) -> bool:
-    return extract_youtube_id(str(video)) == pattern or pattern.lower() in (
+    return extract_video_id(str(video)) == pattern or pattern.lower() in (
         video.stem.lower(),
         video.name.lower(),
     )

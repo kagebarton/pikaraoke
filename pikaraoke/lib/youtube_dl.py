@@ -10,7 +10,7 @@ import sys
 from dataclasses import dataclass
 from pathlib import Path
 
-from pikaraoke.lib import ytasr
+from pikaraoke.lib import bilibili, ytasr
 from pikaraoke.lib.get_platform import get_installed_js_runtime
 
 yt_dlp_cmd = [sys.executable, "-m", "yt_dlp"]
@@ -84,15 +84,20 @@ def get_youtubedl_version() -> str:
 _URL_VIDEO_ID_RE = re.compile(r"(?:[?&]v=|youtu\.be/|/v/)([A-Za-z0-9_-]{11})(?![A-Za-z0-9_-])")
 
 
-def get_youtube_id_from_url(url: str) -> str | None:
-    """The 11-character video ID in a YouTube link, or None when it carries none.
+def video_id_from_url(url: str) -> str | None:
+    """The song ID a link downloads to, or None when it carries none.
 
-    Reads the forms the search page accepts (``watch?v=``, ``youtu.be/``, ``/v/``); whatever
-    follows the ID (``&list=``, ``?t=``, ``#t=``) is not part of it. Callers compare the ID
-    with a library file's, so a link without one is an answer, not an error.
+    A YouTube link gives its 11-character video ID, reading the forms the search page accepts
+    (``watch?v=``, ``youtu.be/``, ``/v/``); whatever follows the ID (``&list=``, ``?t=``,
+    ``#t=``) is not part of it. A Bilibili link gives the filename ID of its part. A ``b23.tv``
+    short link gives None: the download route resolves it before anything asks. Callers compare
+    the ID with a library file's, so a link without one is an answer, not an error.
     """
     match = _URL_VIDEO_ID_RE.search(url)
-    return match.group(1) if match else None
+    if match:
+        return match.group(1)
+    link = bilibili.parse_link(url)
+    return link.file_id if link else None
 
 
 def upgrade_youtubedl() -> str:

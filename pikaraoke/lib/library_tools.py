@@ -82,7 +82,7 @@ from pikaraoke.lib.library_status import (
     song_status,
 )
 from pikaraoke.lib.loudness_sweep import LoudnessSweep
-from pikaraoke.lib.metadata_parser import extract_youtube_id
+from pikaraoke.lib.metadata_parser import extract_video_id
 from pikaraoke.lib.official_rank import (
     FIRST_PAGE,
     official_first,
@@ -1140,7 +1140,7 @@ class LibraryTools:
         with that source. A language the download dialog picked is stored on the
         song's row before anything else is decided.
         """
-        video_id = extract_youtube_id(song_path)
+        video_id = extract_video_id(song_path)
         with self._state_lock:
             source = "playlist" if video_id in self._playlist_ids else "download"
             self._playlist_ids.discard(video_id)
@@ -1169,7 +1169,7 @@ class LibraryTools:
         (the queue skips it). This is the download handler's boundary: a check
         that fails queues the song as the app did before the check existed.
         """
-        video_id = extract_youtube_id(song_path)
+        video_id = extract_video_id(song_path)
         try:
             reason = self._pick_reason(song_path, video_id)
         except Exception:  # a failed check must not lose the queue add
@@ -1282,7 +1282,7 @@ class LibraryTools:
         if self._is_processed(song_path):
             self.repair(song_path, "genius", genius_id=choice["genius_id"])
         else:
-            write_choice(extract_youtube_id(song_path), choice)
+            write_choice(extract_video_id(song_path), choice)
             self._processing.enqueue(song_path)
 
     @staticmethod
@@ -1921,7 +1921,7 @@ class LibraryTools:
                 and item.get("reason") in NEEDS_PICK_REASONS
                 and item.get("source") in NEEDS_PICK_SOURCES
                 and isinstance(added_at, (int, float))
-                and extract_youtube_id(song) is not None
+                and extract_video_id(song) is not None
                 and self._in_library_folder(song)
                 and Path(song).is_file()
             ):

@@ -1,10 +1,12 @@
-"""Song file-name helpers: regex tidying and YouTube ID suffixes.
+"""Song file-name helpers: regex tidying and video ID suffixes.
 
 Pure library module — no Flask imports.
 """
 
 import os
 import re
+
+from pikaraoke.lib import bilibili
 
 # Pictographs and the symbol blocks titles decorate with ("▶", "★", "♥", "⬇"),
 # but no CJK block, so Chinese, Japanese and Korean text stays.
@@ -177,37 +179,49 @@ def regex_tidy(filename: str) -> str:
     return name
 
 
-def youtube_id_suffix(file_path: str) -> str:
-    """Extract the YouTube ID suffix from a filename.
+_YOUTUBE_ID = r"[A-Za-z0-9_-]{11}"
+# A YouTube ID is 11 characters and a Bilibili file ID 12 or more, so the two never overlap.
+_ID = rf"(?:{_YOUTUBE_ID}|{bilibili.FILE_ID_PATTERN})"
+_ID_SUFFIX_RE = re.compile(rf"(---{_ID})$")
+_BRACKETED_ID_SUFFIX_RE = re.compile(rf"(\s*\[{_ID}\])$")
 
-    Returns the suffix string (e.g. '---dQw4w9WgXcQ' or ' [dQw4w9WgXcQ]')
-    or empty string if no YouTube ID is present. Operates on the stem
-    (without extension) of the basename.
+
+def video_id_suffix(file_path: str) -> str:
+    """Extract the video ID suffix (YouTube or Bilibili) from a filename.
+
+    Returns the suffix string (e.g. '---dQw4w9WgXcQ', ' [dQw4w9WgXcQ]' or
+    '---BV1Jj411c7zG_p2') or empty string if no video ID is present. Operates
+    on the stem (without extension) of the basename.
     """
     stem = os.path.splitext(os.path.basename(file_path))[0]
-    match = re.search(r"(---[A-Za-z0-9_-]{11})$", stem)
-    if match:
-        return match.group(1)
-    match = re.search(r"(\s*\[[A-Za-z0-9_-]{11}\])$", stem)
-    if match:
-        return match.group(1)
-    return ""
+    match = _ID_SUFFIX_RE.search(stem) or _BRACKETED_ID_SUFFIX_RE.search(stem)
+    return match.group(1) if match else ""
 
 
-def extract_youtube_id(file_path: str) -> str | None:
-    """Extract the bare 11-char YouTube ID from a filename.
+def extract_video_id(file_path: str) -> str | None:
+    """Extract the bare video ID (YouTube or Bilibili) from a filename.
 
-    Canonical implementation that calls :func:`youtube_id_suffix` and strips
-    delimiters (``---`` or ``[ ]``) to return the bare ID.  Replaces the
-    private ``library_scanner._extract_youtube_id`` logic so there is a single
-    source of truth.
+    Canonical implementation that calls :func:`video_id_suffix` and strips
+    delimiters (``---`` or ``[ ]``) to return the bare ID. For callers that use
+    the ID as the song's identity; callers that build a YouTube link or call
+    YouTube want :func:`extract_youtube_id`.
 
     Returns ``None`` for files without a recognisable ID (manually-added
     library files, etc.).
     """
-    suffix = youtube_id_suffix(file_path)
+    suffix = video_id_suffix(file_path)
     if not suffix:
         return None
     if suffix.startswith("---"):
         return suffix[3:]
     return suffix.strip(" []")
+
+
+def extract_youtube_id(file_path: str) -> str | None:
+    """Extract the bare 11-char YouTube ID from a filename, None for any other ID.
+
+    For callers that build a YouTube link or call YouTube (captions, thumbnails,
+    popularity); a Bilibili song has no YouTube ID.
+    """
+    video_id = extract_video_id(file_path)
+    return video_id if video_id and re.fullmatch(_YOUTUBE_ID, video_id) else None

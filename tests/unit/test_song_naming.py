@@ -14,7 +14,7 @@ from pathlib import Path
 
 import pytest
 
-from pikaraoke.lib.metadata_parser import extract_youtube_id, youtube_id_suffix
+from pikaraoke.lib.metadata_parser import extract_youtube_id, video_id_suffix
 from pikaraoke.lib.song_naming import GeniusPick, LibraryHints, suggest_name
 
 DATA = Path(__file__).parent / "data" / "song_naming"
@@ -23,7 +23,7 @@ LIBRARY = (DATA / "library.txt").read_text("utf-8").splitlines()
 
 
 def _display_name(stem: str) -> str:
-    return stem.removesuffix(youtube_id_suffix(f"{stem}.mp4"))
+    return stem.removesuffix(video_id_suffix(f"{stem}.mp4"))
 
 
 def _hints_without(song_id: str) -> LibraryHints:
