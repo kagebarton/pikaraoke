@@ -468,6 +468,20 @@ class TestBilibiliDownload:
         assert not partial.exists()
         assert part_twenty.exists()
 
+    def test_cancelling_a_youtube_id_keeps_a_bv_song_ending_in_it(self, download_manager, tmp_path):
+        download_manager._download_path = str(tmp_path)
+        partial = tmp_path / "T---V1Jj411c7zG.f137.mp4.part"
+        bv_song = tmp_path / "Other---BV1Jj411c7zG.mp4"
+        titled = tmp_path / "About V1Jj411c7zG. Live [abcdefghijk].mp4"
+        for f in (partial, bv_song, titled):
+            f.write_text("x")
+
+        download_manager._cleanup_partial_downloads("V1Jj411c7zG")
+
+        assert not partial.exists()
+        assert bv_song.exists()
+        assert titled.exists()
+
 
 class TestCancelActiveDownload:
     """Tests for cancelling the in-flight download (process kill + partial cleanup)."""

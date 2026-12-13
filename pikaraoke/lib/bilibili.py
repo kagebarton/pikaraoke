@@ -11,11 +11,14 @@ from urllib.parse import parse_qs, urljoin, urlparse
 
 import requests
 
+_BV_BODY = r"[0-9A-Za-z]{10}"
 # The BV prefix is case-insensitive in a link; the ten characters after it are not.
-BV_RE = re.compile(r"[bB][vV]([0-9A-Za-z]{10})")
+BV_RE = re.compile(rf"[bB][vV]({_BV_BODY})")
+BV_PATTERN = rf"BV{_BV_BODY}"
 
-# A Bilibili song's filename ID: the BV ID, plus ``_pN`` for part N > 1.
-FILE_ID_PATTERN = r"BV[0-9A-Za-z]{10}(?:_p[1-9][0-9]*)?"
+# A Bilibili song's filename ID: the BV ID, plus ``_pN`` for part N > 1. ``_p1`` is accepted
+# because yt-dlp's own ``%(id)s`` names part 1 that way; ``extract_video_id`` drops it.
+FILE_ID_PATTERN = rf"{BV_PATTERN}(?:_p[1-9][0-9]*)?"
 
 _HOSTS = frozenset({"bilibili.com", "www.bilibili.com", "m.bilibili.com"})
 _SHORT_HOST = "b23.tv"
@@ -60,13 +63,9 @@ def parse_link(url: str) -> BiliLink | None:
     ``av`` links, space and festival pages, ``bilibili.tv`` and non-Bilibili links are None. The
     part is the ``p`` query value when it is a whole number from 1, else 1.
     """
-    try:
-        parsed = urlparse(url if "://" in url else f"https://{url}")
-        host = (parsed.hostname or "").lower()
-    except ValueError:  # pasted text like "https://[x": not a link
+    if _host(url) not in _HOSTS:
         return None
-    if host not in _HOSTS:
-        return None
+    parsed = urlparse(_with_scheme(url))  # cannot raise: _host parsed it
     path = _VIDEO_PATH_RE.fullmatch(parsed.path)
     bv = BV_RE.fullmatch(path.group(1)) if path else None
     if not bv:
@@ -84,15 +83,24 @@ class BilibiliLinkError(Exception):
         self.reason = reason
 
 
+def _with_scheme(url: str) -> str:
+    """A pasted link without a scheme (``www.bilibili.com/...``) as ``https://``."""
+    return url if "://" in url else f"https://{url}"
+
+
 def _host(url: str) -> str:
     try:
-        return (urlparse(url).hostname or "").lower()
+        return (urlparse(_with_scheme(url)).hostname or "").lower()
     except ValueError:  # pasted text like "https://[x": not a link
         return ""
 
 
 def _is_bilibili_host(host: str) -> bool:
     return host == "bilibili.com" or host.endswith(".bilibili.com")
+
+
+def _is_short_host(host: str) -> bool:
+    return host == _SHORT_HOST or host.endswith(f".{_SHORT_HOST}")
 
 
 def find_link(text: str) -> str | None:
@@ -109,10 +117,10 @@ def find_link(text: str) -> str | None:
 def resolve_short(url: str) -> str:
     """Follow a b23.tv share link to the Bilibili link it points at.
 
-    Redirects are followed by hand, at most three, and each must stay on ``b23.tv`` or a
+    Redirects are followed by hand, at most three, and each must stay on a ``b23.tv`` or
     ``bilibili.com`` host, so a pasted link can't make the server fetch anywhere else.
     """
-    current = url if "://" in url else f"https://{url}"
+    current = _with_scheme(url)
     for _ in range(_MAX_REDIRECTS):
         try:
             with requests.get(
@@ -131,7 +139,7 @@ def resolve_short(url: str) -> str:
         host = _host(current)
         if _is_bilibili_host(host):
             return current
-        if host != _SHORT_HOST:
+        if not _is_short_host(host):
             raise BilibiliLinkError("short_link", f"redirect to {host or current!r}")
     raise BilibiliLinkError("short_link", f"more than {_MAX_REDIRECTS} redirects")
 
@@ -145,7 +153,7 @@ def link_from_text(text: str) -> BiliLink | None:
     found = find_link(text)
     if found is None:
         return None
-    if _host(found if "://" in found else f"https://{found}") == _SHORT_HOST:
+    if _is_short_host(_host(found)):
         found = resolve_short(found)
     link = parse_link(found)
     if link is None:

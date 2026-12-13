@@ -907,11 +907,11 @@ def prepare_lyrics(job: SongJob, genius: GeniusClient, lyrics_dir: Path, config:
         return lyrics_path, SeedArtifactsStage(seed)
 
     if plan.kind == "sidecar":
-        yt_id = extract_video_id(str(song))
-        if yt_id:
-            write_choice(yt_id, {"genius_id": plan.genius_id})
+        video_id = extract_video_id(str(song))
+        if video_id:
+            write_choice(video_id, {"genius_id": plan.genius_id})
             return None, LyricsFetchStage(genius, config)
-        # No YouTube id — sidecar can't be keyed. Fetch the text directly.
+        # No video ID — sidecar can't be keyed. Fetch the text directly.
         try:
             gsong = genius.fetch_song(plan.genius_id)
         except GeniusUnavailable as e:
@@ -919,7 +919,7 @@ def prepare_lyrics(job: SongJob, genius: GeniusClient, lyrics_dir: Path, config:
             return None, None
         lyrics_path = lyrics_dir / f"{song.stem}.txt"
         lyrics_path.write_text(gsong.text, encoding="utf-8")
-        logger.warning("No YouTube id for %s; YTASR 3rd source unavailable", song.name)
+        logger.warning("No video ID for %s; YTASR 3rd source unavailable", song.name)
         if config.lrclib_fill:
             # This path bypasses LyricsFetchStage (and its LRCLIB leg), so
             # resolve the variant here, where the Genius identity first exists.

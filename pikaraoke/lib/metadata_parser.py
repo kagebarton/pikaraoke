@@ -179,11 +179,13 @@ def regex_tidy(filename: str) -> str:
     return name
 
 
-_YOUTUBE_ID = r"[A-Za-z0-9_-]{11}"
+YOUTUBE_ID_PATTERN = r"[A-Za-z0-9_-]{11}"
 # A YouTube ID is 11 characters and a Bilibili file ID 12 or more, so the two never overlap.
-_ID = rf"(?:{_YOUTUBE_ID}|{bilibili.FILE_ID_PATTERN})"
+_ID = rf"(?:{YOUTUBE_ID_PATTERN}|{bilibili.FILE_ID_PATTERN})"
 _ID_SUFFIX_RE = re.compile(rf"(---{_ID})$")
 _BRACKETED_ID_SUFFIX_RE = re.compile(rf"(\s*\[{_ID}\])$")
+# yt-dlp's own name for part 1 of a multi-part video; the song's ID is the bare BV ID.
+_BILIBILI_PART_ONE_RE = re.compile(rf"({bilibili.BV_PATTERN})_p1")
 
 
 def video_id_suffix(file_path: str) -> str:
@@ -212,9 +214,9 @@ def extract_video_id(file_path: str) -> str | None:
     suffix = video_id_suffix(file_path)
     if not suffix:
         return None
-    if suffix.startswith("---"):
-        return suffix[3:]
-    return suffix.strip(" []")
+    video_id = suffix[3:] if suffix.startswith("---") else suffix.strip(" []")
+    part_one = _BILIBILI_PART_ONE_RE.fullmatch(video_id)
+    return part_one.group(1) if part_one else video_id
 
 
 def extract_youtube_id(file_path: str) -> str | None:
@@ -224,4 +226,4 @@ def extract_youtube_id(file_path: str) -> str | None:
     popularity); a Bilibili song has no YouTube ID.
     """
     video_id = extract_video_id(file_path)
-    return video_id if video_id and re.fullmatch(_YOUTUBE_ID, video_id) else None
+    return video_id if video_id and re.fullmatch(YOUTUBE_ID_PATTERN, video_id) else None

@@ -172,7 +172,7 @@ class TestBuildYtdlDownloadCommand:
         with patches[0], patches[1]:
             cmd = build_ytdl_download_command(url, "/songs")
 
-        assert cmd[cmd.index("-o") + 1] == f"%(title)s---{file_id}.%(ext)s"
+        assert cmd[cmd.index("-o") + 1] == f"%(title).150B---{file_id}.%(ext)s"
         assert "--no-playlist" in cmd
         assert "--write-subs" not in cmd
         assert cmd[-1] == canonical
@@ -200,7 +200,7 @@ class TestBuildYtdlDownloadCommand:
         assert "-f" in cmd
         assert "-o" in cmd
         output_idx = cmd.index("-o") + 1
-        assert cmd[output_idx] == "%(title)s---%(id)s.%(ext)s"
+        assert cmd[output_idx] == "%(title).150B---%(id)s.%(ext)s"
         assert "--paths" in cmd
         paths_idx = cmd.index("--paths") + 1
         assert cmd[paths_idx] == "home:/songs"
