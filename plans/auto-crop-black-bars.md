@@ -518,7 +518,7 @@ and that the setting is his to turn on.
 
 ## Landing (Ken's go, after Phase 4)
 
-Copy the code commits (1-6) onto `dev` one by one, in order, with their messages; no plan file.
+Copy the code commits (1-7) onto `dev` one by one, in order, with their messages; no plan file.
 `plans/open-issues.md` on `dev` gets one "Black bars" entry: libmpv < 0.38 plays uncropped; no
 re-decision on resize (ruling 4); no per-song switch (ruling 3); what B0 decided about burned-in
 subtitles in a bar. Retire the branch as `archive/auto_crop_bars` (CLAUDE.md).
@@ -671,3 +671,39 @@ left on; Ken's own `~/.pikaraoke/` was never touched, so the setting is still of
 Commits 1-6 on the branch: `effa24e7`, `77993640`, `46c04d5e`, `9a3e18bb`, `8e412a19`, `34b04c79`.
 Commit 2 also carries its plan edits (the ruling entry and Phase 1 row); strip
 `plans/auto-crop-black-bars.md` from it when copying onto `dev`.
+
+### 2026-12-13: Review of commits 3-4 (Claude Opus 5.5)
+
+`/code-review high 46c04d5e^..9a3e18bb` over `bar_sweep.py`, `karaoke_database.py`,
+`mpv_controller.py`, `playback_controller.py`, `karaoke.py`; angles correctness (crop never reaches
+idle screen or next song; stale and '' rows), simplicity (duplication with PopularityFiller),
+robustness (worker survival, rows renamed or deleted mid-scan, libmpv < 0.38). 7 findings.
+
+Fixed in commit 7 `4c1b94ec`:
+
+- F2 (Critical): `update_paths` keeps `video_crop` and `format` across a scan-paired move, and an
+  in-place overwrite under the same name is never seen by the sync. Fix at song start instead of in
+  the move: when a crop would apply, `probe_video` the file and compare with the detection's
+  `frame_w`x`frame_h`; on a mismatch or no video stream, play uncropped and `clear_video_crop` (new
+  `forget_crop` callable on PlaybackController); on `BarDetectError`, play uncropped, row kept. No
+  probe when no crop would apply. The UI rename never changes the extension, so clearing on every
+  move was rejected: a batch rename would rescan everything.
+- F1 (Critical): `song_downloaded` on a path in `_pending` marks it in `_rescan` before clearing
+  the row; the worker re-queues it after the scan (kept in `_pending`). A path still queued but not
+  yet started also gets marked, costing one extra scan; accepted over tracking the in-flight path.
+  The `finally` became plain code after `except Exception`.
+- F5 (Easy): `probe_video` returns None when ffprobe finds no video stream; `detect` returns None,
+  so the sweep stores ''.
+
+Tests: the sweep test for a download during its scan (fails on the old code); `FakeDetect` takes a
+list for per-call answers; playback tests for resized, no-video, unreadable, and no-probe-without-
+a-crop; `TestVideoCrop` patches `probe_video` for all its tests. Full suite 6202 passed in 90 s.
+
+Dropped: F3 (duplicate scan in the read-then-lock window; one wasted scan, identical result, needs
+two events at once), F4 (sqlite error in `_video_crop` outside play_file's try; one connection
+behind a lock, so "database is locked" needs a second instance, outside the production profile),
+F6 (PopularityFiller duplication; second copy, CLAUDE.md refactors at the third), F7 (hard-coded
+1920x1080 in the log count; log only, deliberate Phase 2 deviation recorded above).
+
+Commits 1-7 on the branch: `effa24e7`, `77993640`, `46c04d5e`, `9a3e18bb`, `8e412a19`, `34b04c79`,
+`4c1b94ec`.
