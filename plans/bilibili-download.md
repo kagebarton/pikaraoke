@@ -470,5 +470,5 @@ Ran: the full suite; import smoke of the changed modules. New: `bilibili.py`, `t
 `test_pipeline_tracker.py` (the tracker had no test file). One caller beyond the spec's table:
 `scripts/song_select.py` `_is_exact_match` (a song's ID as identity) moved to `extract_video_id`.
 `metadata_parser` keeps its own `_YOUTUBE_ID` pattern rather than importing `youtube_dl.VIDEO_ID_RE`
-(`youtube_dl` imports `ytasr`, which reaches back into the lyrics modules). Nothing run against
+(it is a pure file-name module; a cycle was not tested for). Nothing run against
 Bilibili itself yet.
