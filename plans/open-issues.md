@@ -55,6 +55,14 @@ that queued them is already closed; 7.1f).
 - **An open bulk run keeps a renamed or deleted song under its old path**;
   queuing the run then fails that song's job. Pre-existing. Record:
   `plans/song-files-rename-delete.md` on tag `archive/song_files`, Not covered.
+- **A rename only a library scan sees drops the song from the needs-a-pick
+  list.** The list (`~/.pikaraoke/library_tools/state.json`) is keyed by path;
+  app renames and deletes update it (`song_renamed`, `song_deleted`), but a
+  rename done outside the app is caught only by the scan, which moves the DB
+  row while the list drops the entry on its next load. As a `songs` column it
+  would follow every rename; not moved because the file also holds the bulk
+  run state. Not ruled. Record: `plans/auto-crop-black-bars.md` on branch
+  `auto_crop_bars`, 2026-12-13 conversation.
 - **A Reset removes a captioned song's `subtitles/<song>.en.vtt` and writes no
   new one.** The run uses the `.srt`, which stays; nothing found in the app
   reads the `.vtt` later. Not ruled. Record: web plan, Phase 7 checks row.
@@ -606,6 +614,7 @@ Record: `plans/queue-hold.md` on tag `archive/queue_hold`, the manual checks row
 
 ## Open branches (on origin)
 
+- `auto_crop_bars`: plan only (revised 2026-12-13), GATE B0 prototype next.
 - `defer_timing` (`9e7f6da`): plan only, parked behind `lrclib_fit_pick`, which has landed.
 - `whisper_input_fresh_vs_regen`: an experiment; its code commits are onset-loud-start's,
   already on `dev`. Nothing to land; retire when done.
