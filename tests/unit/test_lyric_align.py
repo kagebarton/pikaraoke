@@ -76,6 +76,16 @@ class TestNoLyrics:
         worker.align_refine.assert_not_called()
         assert "lyric_method" not in ctx.artifacts
 
+    def test_a_song_with_a_language_and_no_lyrics_stops_for_a_chinese_pick(self, tmp_path):
+        stage, ctx, worker = _make_stage_and_ctx(tmp_path)
+        ctx.artifacts.update(lyrics_path=None, language="yue")
+
+        with pytest.raises(PickNeeded) as stopped:
+            stage.run(ctx)
+
+        assert stopped.value.reason == "chinese"
+        worker.align_refine.assert_not_called()
+
 
 # ---------------------------------------------------------------------------
 # _load_lyrics

@@ -758,7 +758,8 @@ class ProcessingManager:
         Returns True when the run succeeded and False when it was cancelled or
         stopped for a pick (a Chinese song with no language or Genius lyrics, or a
         song with no lyrics and no caption: not an error, so ``pick_needed`` is emitted
-        with the reason and ``pipeline_state`` is left alone). Any other error raises, and :meth:`_run_job` reports it.
+        with the reason and ``pipeline_state`` is left alone). Any other error raises, and
+        :meth:`_run_job` reports it.
         ``regen`` is None for a download.
         """
         # Launch and register the active job under one lock hold: a cancel_active()

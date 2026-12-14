@@ -53,7 +53,7 @@ class PipelineItem:
         self.error_message: str | None = None
         self.cancelling: bool = False
         # Lyric source + matcher combo recorded at processing completion
-        # (e.g. "genius+joint", "srt+joint", "transcribe"). Surfaced in the
+        # (e.g. "genius+joint", "srt+cue_align"). Surfaced in the
         # processing-page label so the lyric source is visible at a glance.
         self.lyric_method: str | None = None
         # Set at completion when the song looks poor (see library_status): how
