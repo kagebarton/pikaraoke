@@ -3,10 +3,12 @@
 Model: Claude Sonnet 5.5 executes every phase. (Explored and specified 2026-12-13 by Opus 5.5,
 with Ken's rulings from the same conversation.)
 
-**Status: Phases 1-3 built and walked; code commits `317f5f78`, `7dc50078`, `2452192d`, `d97bac34`. Review fixes `fe928fbc`. Next: custom lyrics on the pick page (rulings 8-11), not yet specified; landing waits for it.**
+**Status: Phases 1-3 built and walked; code commits `317f5f78`, `7dc50078`, `2452192d`, `d97bac34`. Review fixes `fe928fbc`. Phase 4 (custom lyrics on the pick page, rulings 8 and 11) specified 2026-12-14, not built; landing waits for it.**
 
 Branch `bilibili_download` (off local `dev` `91be5747`, which is one docs-only commit ahead of
-`origin/dev`), worktree `.claude/worktrees/bilibili_download`.
+`origin/dev`). Phases 1-3 ran in the worktree `.claude/worktrees/bilibili_download`; since
+2026-12-14 the branch is checked out in the main checkout (`/home/ken/pikaraoke`) and that
+worktree is gone. Read "the worktree" below as wherever the branch is checked out.
 
 ## Goal
 
@@ -34,7 +36,7 @@ that a song's ID can be Bilibili's.
 
 Found after Phase 3: a Chinese song with no suitable Genius match is stuck on the pick page,
 since a Chinese pick takes Genius only and transcribe can't time Chinese. This amends the Goal's
-"nothing new is built on the pick side". Decisions only; not specified or built yet.
+"nothing new is built on the pick side". Specified as Phase 4 (S13-S20).
 
 8. **The pick page offers custom lyrics on every row**, Chinese or not. Transcribe is closed as
    a lyric route (see 9), so custom lyrics is the way out for any song with no usable caption
@@ -145,6 +147,7 @@ renames songs to his naming convention with the existing rename tools.
 | 1 | `bilibili.py` link parsing; both ID functions; every caller moved to the right one | Sonnet | Self-Review |
 | 2 | Download path: b23.tv, `/download` route, yt-dlp command, cleanup; live downloads | Sonnet | Self-Review |
 | 3 | Search page box, Song Info note, catalogs; ui-check end to end | Sonnet | `/code-review` line offered |
+| 4 | Custom lyrics on the pick page, its Transcribe button gone; regen row and queue slot follow the pick | Sonnet | `/code-review` line offered |
 
 ### Phase 1: song IDs know Bilibili
 
@@ -438,15 +441,197 @@ only when he asks:
 /code-review high <commit 1>^..<commit 3> files: pikaraoke/lib/bilibili.py pikaraoke/lib/metadata_parser.py pikaraoke/lib/youtube_dl.py pikaraoke/lib/download_manager.py pikaraoke/routes/search.py pikaraoke/lib/library_tools.py pikaraoke/lib/pipeline_tracker.py pikaraoke/lib/queue_hold.py pikaraoke/lib/library_regen.py. Angles: (1) correctness: every ID caller is on the right side of S1 (identity vs YouTube-link), a Bilibili download reaches needs-a-pick and its pick reaches the lyrics stage, parts never collide; (2) simplicity: duplicated ID parsing left behind, dead YouTube-only branches; (3) robustness: the b23.tv redirect stays on Bilibili hosts, pasted text with CJK punctuation, cleanup never deletes another song. Production profile: one admin (Ken); songs on a local disk on the Linux box, in one library folder that is not a drive root.
 ```
 
+### Phase 4: custom lyrics on the pick page (rulings 8, 11)
+
+Specified 2026-12-14 by Opus 5.5 against `682584ce`. Executor: Sonnet 5.5.
+
+#### Spec decisions for Phase 4
+
+Each fills in rulings 8 and 11; Ken can overrule any of them.
+
+- **S13. A custom pick is a custom repair, processed song or fresh download alike.**
+  `pick_lyrics` queues it with `repair(song, "custom", text=...)`, the route Song Repair's
+  custom lyrics already takes. That route writes the sheet when the run starts, puts the song's
+  files back if the run fails, and adds the YouTube auto-caption as a third source. Sending a
+  fresh download down the download path instead would need a new branch in
+  `LyricsFetchStage` ahead of its Genius-only Chinese gate, a sheet written at pick time with no
+  put-back, and cleanup of that sheet when a later pick is Genius. Checked: the regen route runs
+  the same stages as a download (stems, loudness, align), except the LRCLIB timing check, which
+  applies only to Genius lyrics, so a custom sheet never gets it either way. This branch has no
+  crop check (`auto_crop_bars` has not landed); if it lands on the download path only, custom
+  picks of fresh downloads skip it (note this in the hand-off).
+- **S14. The regen row takes over the song's Processing row.** Today a repair queued from the
+  pick list adds a second row: the song's `needs_pick` row stays, follows the job's live state,
+  and is the one the complete or error event stamps, so an error's Retry on it would run the
+  download path with no pick (transcription, or a Chinese stop). `_on_regen_queued` drops every
+  row of the song, not only finished ones. That is safe because `enqueue_regen` refuses a song
+  any job has, so a row left unfinished is one waiting for a pick. This also fixes the same
+  two-row state for a processed Chinese song picked from the list today.
+- **S15. The queue hold hears `regen_queued`.** A singer's held slot reads "waiting for a pick"
+  until the run ends, because only `processing_queued` moves it to "processing". `QueueHold`
+  subscribes to `regen_queued` and sets the slot to "processing". A processed song has no held
+  slot, so nothing else changes.
+- **S16. The row says "Process" for a song with no karaoke yet.** `repair` labels its job
+  "Process" when `_is_processed` is false and "Repair" otherwise, so a fresh download's row does
+  not read "Repair". "Process" is already a translated row label.
+- **S17. The pick page only, not the bulk-regenerate pick pass.** `pick_pass.html` serves both.
+  The Custom lyrics option and the Transcribe removal apply in list mode only. The run pass keeps
+  Transcribe and gets no custom option; closing Transcribe there goes with ruling 10, which is
+  part of the later branch (ruling 11).
+- **S18. Chinese custom lyrics need a language.** A Chinese row needs Mandarin or Cantonese with
+  either kind of pick, as it does now for Genius. On any other row, Chinese text in the custom
+  box (`chinese_text.is_chinese_text` on its lyric lines) is refused without a language: "These
+  lyrics are Chinese: pick Mandarin or Cantonese." Without this the run would stop for a Chinese
+  pick and list the song again. On the page, the language buttons show on a Chinese row as now,
+  and on any row whose custom text has a Han character. Only a Chinese row requires them, so a
+  Japanese row with kanji can still be sent without a language.
+- **S19. The box starts empty.** No prefill from the song's current lyrics. The box has the same
+  Open file button as Song Repair. On the pick page, LRCLIB is left to the automatic rule
+  (`repair` with no `lrclib_id` and no `lrclib_skip`); picking an LRCLIB match stays on Song
+  Repair.
+- **S20. `pick_lyrics` refuses a transcribe pick** as "Unknown pick." The page button was its
+  only caller. `_choice_for` goes; the pipeline's `{"mode": "raw"}` branch stays until the later
+  branch closes it (ruling 11).
+
+#### 4.1 `pikaraoke/lib/library_tools.py`
+
+- `pick_lyrics(song_path, pick)`: read `kind` and `language` from `pick` (a non-dict is
+  "Unknown pick."). `genius`: the `genius_id` must be a whole number ("Pick a Genius song
+  first."). `custom`: `lines = custom_sheet_lines(pick.get("text"))`, which raises its own
+  messages, and `chinese_text = is_chinese_text("\n".join(lines))`. Any other kind: "Unknown
+  pick.". All of these run before the lock. Under the lock, keep the listed, already picked and
+  `picking` checks. `language is None` and (`_is_chinese_entry(entry)` or a Chinese custom text)
+  is refused: "Pick Mandarin or Cantonese." for a Chinese row, S18's message for Chinese custom
+  text on another row. "A Chinese song takes Genius lyrics." goes, since both remaining kinds
+  are allowed. Keep the language set and put-back, and the `except (RegenError, OSError)`, as
+  they are. Rewrite the docstring for the two kinds.
+- `_queue_pick(song_path, pick)` takes the validated pick:
+  - `custom`: `delete_choice(video_id)` when the song has an ID (a Genius pick whose fetch failed
+    leaves its choice file; a later download of the same video would read it), then
+    `self.repair(song_path, "custom", text=pick["text"])`.
+  - `genius`: as now (processed songs: repair; otherwise write the choice and `enqueue`).
+- Delete `_choice_for` (S20).
+- `repair`: `label="Repair" if self._is_processed(song_path) else "Process"` passed to `_queue`
+  (S16); one docstring line.
+- Imports: `is_chinese_text` from `chinese_text`, `delete_choice` from `genius`.
+
+#### 4.2 `pikaraoke/lib/pipeline_tracker.py` and `pikaraoke/lib/queue_hold.py`
+
+- Tracker `_on_regen_queued`: drop every row whose `song_path` is the song, in place of
+  `_drop_terminal_items` (S14). Say why in the docstring in one sentence. If
+  `_drop_terminal_items` has no other caller after this, delete it.
+- `QueueHold.__init__`: `events.on("regen_queued", self._on_regen_queued)`, a handler that calls
+  `self._set_waiting(data["song_path"], "processing")` (S15).
+
+#### 4.3 `pikaraoke/templates/pick_pass.html` (list mode only, S17)
+
+- `picker` gains `mode: 'genius'` and `custom: ''`; `toggle()` resets both when it opens a
+  song.
+- In list mode, `pickerBox` puts a two-button `sr-toggle` row at the top ("Genius" / "Custom
+  lyrics"), built like `languageChoice()`. Setting `picker.mode` re-renders.
+- Genius mode: as now, without the Transcribe button. The `if (!LIST)` block keeps Transcribe
+  and Skip for the run pass.
+- Custom mode: one line of help ("One line of lyrics per row. Section headers like [Chorus] are
+  ignored.", Song Repair's msgid), a `textarea` holding `picker.custom`, "Open file" (a hidden
+  `.txt` file input that fills the textarea, as Song Repair's does), and "Use lyrics". The
+  textarea's `input` event updates `picker.custom` with no render, as the search input does.
+  Its `change` event re-renders, which shows or hides the language row (S18). "Use lyrics" is
+  disabled while `$.trim(picker.custom) === ''`, while sending, or on a Chinese row with no
+  language. It sends `{kind: 'custom', text: picker.custom}` plus `language` when one is
+  pressed.
+- `isChinese(song)` stays the rule for Genius mode. Add `needsLanguage(song)` (Genius mode:
+  `isChinese(song)`; custom mode: `song.chinese`), which disables "Use lyrics", and
+  `offersLanguage(song)` (`needsLanguage(song)`, or custom mode with `/[㐀-鿿]/` in
+  `picker.custom`), which shows the language row.
+- Remove `T.transcribe` only if the run pass no longer uses it (it does: keep it).
+- New strings: "Genius", "Custom lyrics", "Use lyrics", "Open file"; reuse an existing msgid
+  wherever the same English already has one (`git grep -n "_('Custom lyrics')\|trans %}Open
+  file" pikaraoke/templates`).
+
+#### 4.4 Tests
+
+`tests/unit/test_library_tools.py`, with the real `EventSystem` and `PreferenceManager` the
+suite already uses:
+
+- `TestPickLyrics`: a custom pick on a fresh download queues a regen job whose plan is a seed
+  plan with `custom_text` equal to the text, label "Process", with no choice file written. A
+  custom pick on a processed song queues it as "Repair". A custom pick deletes a stale choice
+  file. A blank text or one with only `[Chorus]` is refused with `custom_sheet_lines`'s message,
+  and nothing is queued or stored. Delete `test_transcribing_writes_the_raw_choice`. Add
+  `{"kind": "transcribe"}` to the "changes nothing" parametrize.
+- `TestChinesePick`: a custom pick with a language on a Chinese row sets the language and queues
+  the custom repair. The parametrize gets a custom pick with no language on a Chinese row ("Pick
+  Mandarin or Cantonese."). The transcribe row now expects "Unknown pick.". Rename the test to
+  drop "and a genius pick". Add: Chinese custom text on a non-Chinese row is refused without a
+  language (S18's message), and accepted with one. Japanese text (kana and kanji) on a
+  non-Chinese row is accepted without one.
+- `TestWhenAListedSongLeaves`: a custom-picked fresh download leaves the list when its regen
+  completes, and is pickable again after a regen error.
+
+`tests/unit/test_pipeline_tracker.py`: a `needs_pick` download row is replaced by the regen row
+when a regen is queued for its song. Its complete event then stamps the regen row, and only one
+row remains. A finished row of another song stays.
+
+`tests/unit/test_queue_hold.py`: a slot held as "pick" becomes "processing" on `regen_queued`,
+and a song with no held slot is untouched.
+
+Full suite, pre-commit on the changed files, then
+`feat(pick): custom lyrics on the pick page; its Transcribe button goes`. Catalogs are their
+own commit, as in Phase 3: `i18n: regenerate translation catalogs for custom lyrics on the pick
+page`, built with `compile_translations.py` after pre-commit's whitespace fix. Its message lists
+the new msgids.
+
+#### 4.5 End-to-end check (ui-check)
+
+`run_app.py` in the ui-check skill fakes `_process_song` only, so a regen job would really run.
+The skill is untracked and local to this box. Edit it in place:
+
+- Fake `ProcessingManager._process_regen(self, regen, song_path)`: log `FAKE regen <label>
+  <plan kind> custom_text_lines=<n>`, sleep `JOB_S`, and emit `processing_complete`, as the
+  `_process_song` fake does. Add it to the rename guard list.
+- Stub `chinese_models.request_download` to log and return False. A Cantonese pick under the
+  fake `HOME` would otherwise start a real model download from Hugging Face.
+
+Walk (`FAKE_JOB_S=20`, a fresh port, 390 px, as in 3.4):
+
+1. Download `https://www.bilibili.com/video/BV1Jj411c7zG` from the Advanced box with "Add to
+   queue after download" ticked; wait for the `needs_pick` row.
+2. Open the pick page from the Processing page. Screenshot the picker in Genius mode (no
+   Transcribe button) and in Custom mode.
+3. Custom mode, with Chinese lines (e.g. four lines of 献世's opening, typed by hand; nothing
+   copied from Genius). Before a language is pressed, "Use lyrics" is disabled. Press Cantonese,
+   then Use lyrics. Expect: the log's `FAKE regen Process seed custom_text_lines=4`; the
+   Processing page has one row for the song, which completes; the singer queue's slot goes from
+   "pick" to "processing", then playable; the song leaves the pick list; the song's language
+   reads `yue` (Song Info).
+4. Download the `?p=2` part. In Genius mode, pick a hit with Mandarin: the choice file is
+   written and the `_process_song` fake runs, as before Phase 4. Both walk songs have Chinese
+   titles, so S18 on a non-Chinese row is left to the unit tests.
+5. Log every result, the screenshot paths and the console errors; stop the instance by its
+   port.
+
+Then a Results log row, and the hand-off below.
+
+**Review due** after the Phase 4 code commit: it changes a core path (picks now queue regen
+jobs for fresh downloads) across three modules and the page. Offer Ken this line, filled in;
+run it only when he asks:
+
+```
+/code-review high <phase 4 commit>^..<phase 4 commit> files: pikaraoke/lib/library_tools.py pikaraoke/lib/pipeline_tracker.py pikaraoke/lib/queue_hold.py pikaraoke/templates/pick_pass.html. Angles: (1) correctness: a custom pick on a fresh download and on a processed song, Chinese and not, reaches a seed-custom regen with the right language and leaves the pick list on finish; the Processing row and the held queue slot follow the regen; (2) simplicity: the pick validation has one path per kind, no leftover transcribe handling, no duplicated custom-sheet checks; (3) robustness: a failed or cancelled regen leaves the song pickable with no stale sheet or choice file, and the tracker's row drop never removes a row of a job that is running. Production profile: one admin (Ken); songs on a local disk on the Linux box, in one library folder that is not a drive root.
+```
+
 ## Hand-off to Ken
 
 Phase 3 done; the review line if it hasn't run; and one check only Ken can make, in his own app
 after landing: download the example (`https://www.bilibili.com/en/video/BV1Jj411c7zG`) from the
 Advanced box, pick its lyrics from the Processing page (Cantonese, Genius), and sing it.
+After Phase 4, a second song with custom lyrics from the pick page (Cantonese), sung the same
+way. If `auto_crop_bars` lands first with its check on the download path only, say that a
+custom pick of a fresh download skips it (S13).
 
 ## Landing (Ken's go, after Phase 3)
 
-Copy the code commits (1-4, then the review fixes `fe928fbc`) onto `dev` one by one, in order, with their messages; no plan file.
+Copy the code commits (1-4, then the review fixes `fe928fbc`, then Phase 4's code and catalog commits and any review fixes) onto `dev` one by one, in order, with their messages; no plan file.
 `plans/open-issues.md` on `dev` gets one "Bilibili downloads" entry: the S11 gaps (outside
 renames lose the row; no thumbnail or view count; "no YouTube ID" wording), quality varies per
 upload logged out (S12, cookies undecided), a link to an instrumental part is processed as
@@ -559,3 +744,18 @@ scanner pairing not re-raised. Open-issues entries in the reviewed files: none b
 | 7 | `www.b23.tv/x` found but not resolved -> "isn't a video" | nit | any `*.b23.tv` is a short host (narrowing the regex would have sent it down the YouTube path) + test |
 
 Commit `fe928fbc`. Suite: 6246 passed.
+
+### 2026-12-14: Phase 4 specified (Opus 5.5)
+
+Read against `682584ce`. Checked in the code: `enqueue_regen` emits `regen_queued`, not
+`processing_queued`, so `QueueHold` leaves a held slot at "pick" during a regen. The tracker's
+`_on_regen_queued` drops only finished rows, so a `needs_pick` row stays, follows the regen's
+live state, and is the one its complete or error event stamps. `build_stages` (regen) and the
+download path's stage list differ by `LyricsFetchStage` and `auto_lrc_timing`. `_check_lrclib`
+runs only for `lyrics_origin == "genius"`. No crop check exists on this branch. A reset keeps
+the ASR json3, the `.lrc` and custom sheets. `LyricAlignStage._check_language` times Chinese
+lines with a language by the Chinese route whatever their origin
+(`TestSetLanguage.test_a_custom_sheet_song_is_queued_too` already queues a custom sheet with a
+language). The ui-check `run_app.py` fakes `_process_song` only, and `chinese_models.request_download`
+fetches from Hugging Face. Not run: anything.
+
