@@ -318,6 +318,22 @@ on `dev` 2026-11-24 with the rest of its Parts 1-2b (`64d7d657`..`4c260de3`,
 as copies); the entries below that say "the rewrite" describe it. Rules, "Not doing" and the
 measurements: `plans/search-official-captions.md` on the tag.
 
+- **A blocked-word title plays as soon as it downloads, with no vocals slider.** A download
+  whose title contains a word in `blocked_processing_words` is marked skipped, and the queue
+  hold releases a skipped song at once (by design since `12e5c153`). Ken's list is
+  `karaoke,instrumental`, so a full mix titled "KARAOKE" is never processed and gets no stems,
+  no timed lyrics, no vocals slider. Bilibili's official KTV uploads say KARAOKE, and the
+  Bilibili download takes the full mix (原唱). An "instrumental" upload has no vocals, so no
+  processing could give it the slider. Proposed, no code: drop "karaoke" from the list and keep
+  "instrumental". On a KTV video with burned-in lyrics, the timed lyrics would then show on top
+  of them; there is no "stems, no lyrics" mode. Found testing `bilibili_download`
+  (`「官方港版KARAOKE」陈小春 - 献世`), 2026-12-14. Ken waits on a group session.
+- **The Advanced link queues by default.** Ken, 2026-12-14: the Advanced link box will mostly
+  take Bilibili songs, which likely need a lyrics pick first, so its "Add to queue after
+  download" should start unticked. That box is also the search dialog's Queue tick (one box
+  since `0ad2e13d`), so unticking it by default turns every guest's Queue into "Add to
+  library". Options: give the link its own box, unticked (recommended); one box, unticked;
+  the link never queues. Ken waits on a group session.
 - **Find official can't judge a title outside ASCII.** The ranking refuses a query with
   CJK, Cyrillic or Greek letters, so Find official on such a playlist video always says
   "No official upload found." Found landing `playlist_find_official`, 2026-12-07. Not ruled.
