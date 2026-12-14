@@ -28,12 +28,7 @@ Sources gathered on 2026-10-26:
   bundle; its own feature after Phase 4 of `movie_subtitles`. Record:
   `plans/movie-subtitle-slice.md` on tag `archive/movie_subtitles`, decision 7 and
   row 27.
-- **Close transcribe everywhere** (next, now that `bilibili_download` has landed). The pick page's
-  Transcribe button went with it (Phase 4); Song Repair's "No lyrics
-  (transcribe)", the pipeline's own fall-back, and a bulk regenerate re-transcribing go on a
-  small branch of their own. Transcribed library songs join the pick pass instead (Ken expects
-  none). Record: `plans/bilibili-download.md` on tag `archive/bilibili_download`, rulings 9-11.
-- **LRCLIB as a lyric pick when Genius has nothing** (after the transcribe closing above, Ken
+- **LRCLIB as a lyric pick when Genius has nothing** (Ken
   2026-12-14). 陳小春 - 獻世 (`BV1Jj411c7zG`, Cantonese) has no Genius page; LRCLIB has
   about 30 records, Traditional, phrase lines, no credits, found by searching the Chinese
   title. NetEase has it too (Simplified, half-lines, credit lines; new unofficial client),
@@ -43,8 +38,10 @@ Sources gathered on 2026-10-26:
   (`plans/chinese-character-timing.md` on `archive/chinese_karaoke`). Open for its plan:
   only when Genius is empty or always beside it; Chinese only or every song (with transcribe
   closed, a captionless English song with no Genius page has only custom lyrics); the pick
-  page only or the search dialog too; one row per distinct text. Until then: paste the
-  LRCLIB text as custom lyrics.
+  page only or the search dialog too; one row per distinct text. Ruling 3 of `regen_language`
+  (Ken 2026-12-14): Song Repair for a Chinese song then offers Genius, LRCLIB, custom lyrics
+  and the language toggle; `regen_language` only removed its transcribe option. Until then:
+  paste the LRCLIB text as custom lyrics.
 
 ## Out of scope by design (web plan D9)
 
@@ -509,7 +506,7 @@ measurements: `plans/search-official-captions.md` on the tag.
   `archive/download_modal_speed`). One lookup asks `tv_simply,default` for both the link and the
   caption, while a download asks yt-dlp's default clients. If they list different manual
   English tracks, the dialog offers YouTube captions from one track and the download saves
-  another, or none (then it transcribes). Five videos agreed when it was built; nothing
+  another, or none (then the song is listed for a lyrics pick). Five videos agreed when it was built; nothing
   enforces it. Closing it costs the second call the landing removed. Found in the
   `/code-review` of `9110167..def8493`, 2026-11-19 (Results log in
   `plans/download-modal-speed.md` on tag `archive/download_modal_speed`). Not ruled.
