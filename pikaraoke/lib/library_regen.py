@@ -524,7 +524,7 @@ def caption_wpm(srt_path: Path, job: SongJob) -> float | None:
 def adopt_caption(job: SongJob, srt_path: Path) -> None:
     """Gate an on-disk caption and set the job's plan from it.
 
-    Applies the words-per-minute gate (``MIN_CAPTION_WPM``): too sparse to be
+    Applies the words-per-minute gate (``caption_gate.MIN_CAPTION_WPM``): too sparse to be
     lyrics discards ``srt_path`` and reverts the job to its fallback (a Genius
     prompt). Dense enough promotes it to the playback-matched
     ``subtitles/<stem>.srt`` -- the same normalization

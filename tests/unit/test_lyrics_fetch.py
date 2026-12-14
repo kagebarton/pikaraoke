@@ -205,8 +205,11 @@ class TestBranchAGeniusSelection:
         # Choice file should be deleted
         assert read_choice("dQw4w9WgXcQ") is None
 
-    def _run_genius_down_with_caption(self, mock_gtd, tmp_path, caption_words: int):
-        """Genius is down for a picked song with a one-cue caption, over a 60 s song."""
+    def _genius_down_with_caption(
+        self, mock_gtd, tmp_path, caption_words: int, duration_s: float | None = 60.0
+    ):
+        """Genius is down for a picked song with a one-cue caption; ``duration_s`` None leaves
+        the length to the probe."""
         mock_gtd.return_value = str(tmp_path / "temp")
         (tmp_path / "temp" / "lyric_choices").mkdir(parents=True, exist_ok=True)
 
@@ -226,14 +229,15 @@ class TestBranchAGeniusSelection:
 
         write_choice("dQw4w9WgXcQ", {"yt_id": "dQw4w9WgXcQ", "genius_id": 456})
 
-        ctx = _make_ctx(song_path, job_tmp, artifacts={"media_duration_s": 60.0})
+        artifacts = {} if duration_s is None else {"media_duration_s": duration_s}
+        ctx = _make_ctx(song_path, job_tmp, artifacts=artifacts)
         return ctx, LyricsFetchStage(genius, PipelineConfig()), caption
 
     @patch("pikaraoke.lib.genius.get_temp_directory")
     def test_genius_failure_falls_through_to_srt(self, mock_gtd, tmp_path):
         """Genius fetch failure → falls through to a caption long enough to be lyrics, keeps
         the choice."""
-        ctx, stage, caption = self._run_genius_down_with_caption(mock_gtd, tmp_path, 20)
+        ctx, stage, caption = self._genius_down_with_caption(mock_gtd, tmp_path, 20)
 
         stage.run(ctx)
 
@@ -245,7 +249,7 @@ class TestBranchAGeniusSelection:
     @patch("pikaraoke.lib.genius.get_temp_directory")
     def test_genius_failure_with_a_sparse_srt_fails_for_a_retry(self, mock_gtd, tmp_path):
         """A caption too sparse to be lyrics is not timed in place of the Genius pick."""
-        ctx, stage, caption = self._run_genius_down_with_caption(mock_gtd, tmp_path, 1)
+        ctx, stage, caption = self._genius_down_with_caption(mock_gtd, tmp_path, 1)
 
         with pytest.raises(RuntimeError, match="Retry when Genius answers"):
             stage.run(ctx)
@@ -253,6 +257,20 @@ class TestBranchAGeniusSelection:
         assert "lyrics_path" not in ctx.artifacts
         assert read_choice("dQw4w9WgXcQ") is not None
         assert caption.is_file()
+
+    @patch("pikaraoke.pipeline.stages.lyrics_fetch.probe_duration", return_value=None)
+    @patch("pikaraoke.lib.genius.get_temp_directory")
+    def test_genius_failure_with_an_unmeasurable_srt_still_falls_through(
+        self, mock_gtd, _mock_probe, tmp_path
+    ):
+        """With no song length the gate can't measure the caption, so it is timed as before."""
+        ctx, stage, caption = self._genius_down_with_caption(mock_gtd, tmp_path, 1, None)
+
+        stage.run(ctx)
+
+        assert ctx.artifacts["lyrics_origin"] == "srt"
+        assert ctx.artifacts["lyrics_path"] == caption
+        assert read_choice("dQw4w9WgXcQ") is not None
 
     @patch("pikaraoke.lib.genius.get_temp_directory")
     def test_genius_failure_with_no_srt_fails_for_a_retry_and_keeps_the_pick(
