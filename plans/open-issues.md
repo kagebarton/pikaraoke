@@ -28,11 +28,11 @@ Sources gathered on 2026-10-26:
   bundle; its own feature after Phase 4 of `movie_subtitles`. Record:
   `plans/movie-subtitle-slice.md` on tag `archive/movie_subtitles`, decision 7 and
   row 27.
-- **Close transcribe everywhere** (next after `bilibili_download` lands). The pick page's
-  Transcribe button goes on `bilibili_download` (Phase 4); Song Repair's "No lyrics
+- **Close transcribe everywhere** (next, now that `bilibili_download` has landed). The pick page's
+  Transcribe button went with it (Phase 4); Song Repair's "No lyrics
   (transcribe)", the pipeline's own fall-back, and a bulk regenerate re-transcribing go on a
   small branch of their own. Transcribed library songs join the pick pass instead (Ken expects
-  none). Record: `plans/bilibili-download.md`, rulings 9-11.
+  none). Record: `plans/bilibili-download.md` on tag `archive/bilibili_download`, rulings 9-11.
 - **LRCLIB as a lyric pick when Genius has nothing** (after the transcribe closing above, Ken
   2026-12-14). 陳小春 - 獻世 (`BV1Jj411c7zG`, Cantonese) has no Genius page; LRCLIB has
   about 30 records, Traditional, phrase lines, no credits, found by searching the Chinese
@@ -107,7 +107,7 @@ that queued them is already closed; 7.1f).
   A custom pick on the pick page parses it a third time: `pick_lyrics` runs
   `custom_sheet_lines` for its Chinese test before `repair` re-checks the sheet, so the refusal
   rules sit on two paths. Fix shape: one check whose lines `pick_lyrics` hands on. Record:
-  `/code-review` of `68f277b4`, finding 5, in `plans/bilibili-download.md` on `bilibili_download`.
+  `/code-review` of `68f277b4`, finding 5, in `plans/bilibili-download.md` on tag `archive/bilibili_download`.
 - **`add_songs --folder` defaults to `~\pikaraoke-songs`** (`get_default_dl_dir`)
   instead of `config.ini`'s `download_path`; `regen_alignment_bundles.py` on
   `dev` has the same default. The status report has no title column. Record:
@@ -347,7 +347,7 @@ measurements: `plans/search-official-captions.md` on the tag.
   Bilibili download takes the full mix (原唱). An "instrumental" upload has no vocals, so no
   processing could give it the slider. Proposed, no code: drop "karaoke" from the list and keep
   "instrumental". On a KTV video with burned-in lyrics, the timed lyrics would then show on top
-  of them; there is no "stems, no lyrics" mode. Found testing `bilibili_download`
+  of them; there is no "stems, no lyrics" mode. Found testing `bilibili_download` (now `archive/bilibili_download`)
   (`「官方港版KARAOKE」陈小春 - 献世`), 2026-12-14. Ken waits on a group session.
 - **The Advanced link queues by default.** Ken, 2026-12-14: the Advanced link box will mostly
   take Bilibili songs, which likely need a lyrics pick first, so its "Add to queue after
@@ -1215,6 +1215,24 @@ Landed on `dev` 2026-11-30 (`37b6ce8f`..`88cf0176`); retired as `archive/backing
   "Phone pages: one look" (owner `queue_phone`) replaces this notice with a "failed" row on
   that guest's Queue page; the hidden-pick case should get that row too, with the neutral
   wording. Record: `/code-review` of `7d491fb7..71c6eeda`, finding 2.
+
+## Bilibili downloads (on `dev`)
+
+Landed on `dev` 2026-12-14 (`eb34c149`..`1a3c3d51`, with the Phase 4 pick-page work); retired as
+`archive/bilibili_download`. Record: `plans/bilibili-download.md` on that tag, S11, S12 and
+ruling 3.
+
+- **A song renamed outside the app loses its row and language.** The library scanner pairs a
+  renamed file with its row by YouTube ID only, so a Bilibili (BV) song renamed by hand, not
+  through the app's rename, is not matched. Not ruled.
+- **Bilibili songs have no thumbnail or view count**, so random "well-known" picks never choose
+  them. Song Repair and the needs-a-pick page say "no YouTube ID" for them, which is true and is
+  why only Genius or custom lyrics are offered. Not ruled.
+- **Quality varies per upload, logged out.** One example served 432p and 132 kbps audio, another
+  1080p and 192 kbps, to the same logged-out yt-dlp. Login cookies are undecided (ruling 7).
+- **A link to an instrumental part is processed as linked.** The part is not swapped for the
+  main one, and it is not used as the backing track (rulings 2 and 3).
+- **Titles keep the part label.** Download titles are not cleaned (not in scope).
 
 ## Test suite (Windows box)
 
