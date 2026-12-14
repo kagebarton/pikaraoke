@@ -7,7 +7,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: PROJECT VERSION\n"
 "Report-Msgid-Bugs-To: EMAIL@ADDRESS\n"
-"POT-Creation-Date: 2026-12-13 13:19-0500\n"
+"POT-Creation-Date: 2026-12-14 09:42-0500\n"
 "PO-Revision-Date: 2025-01-13 22:54-0800\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language: ja_JP\n"
@@ -130,7 +130,7 @@ msgstr ""
 msgid "Something went wrong! Your preferences were not cleared"
 msgstr ""
 
-#: lib/queue_hold.py:178
+#: lib/queue_hold.py:183
 #, python-format
 msgid "%s couldn't be processed"
 msgstr ""
@@ -188,11 +188,11 @@ msgstr ""
 msgid "That name is already taken. Please choose another."
 msgstr ""
 
-#: lib/source_names.py:19
+#: lib/source_names.py:19 templates/pick_pass.html:90
 msgid "Genius"
 msgstr ""
 
-#: lib/source_names.py:20 routes/song_info.py:497
+#: lib/source_names.py:20 routes/song_info.py:497 templates/pick_pass.html:91
 #: templates/song_repair.html:891 templates/song_repair.html:922
 msgid "Custom lyrics"
 msgstr ""
@@ -1095,7 +1095,7 @@ msgstr ""
 msgid "Genius lyrics"
 msgstr ""
 
-#: routes/song_info.py:628 templates/pick_pass.html:80
+#: routes/song_info.py:628 templates/pick_pass.html:82
 #: templates/song_repair.html:142
 msgid "current"
 msgstr ""
@@ -1419,7 +1419,7 @@ msgstr ""
 
 #. Navigation link for the processing pipeline monitoring page.
 #: templates/base.html:182 templates/library_run.html:257
-#: templates/pick_pass.html:386 templates/processing.html:92
+#: templates/pick_pass.html:457 templates/processing.html:92
 #: templates/processing.html:272 templates/song_edit_words.html:268
 #: templates/song_info.html:123 templates/song_info.html:316
 msgid "Processing"
@@ -1599,8 +1599,8 @@ msgstr ""
 msgid "%(letter)s songs"
 msgstr ""
 
-#: templates/files.html:92 templates/pick_pass.html:66
-#: templates/pick_pass.html:406 templates/processing.html:120
+#: templates/files.html:92 templates/pick_pass.html:68
+#: templates/pick_pass.html:477 templates/processing.html:120
 #: templates/processing.html:336
 msgid "No songs in this list."
 msgstr ""
@@ -2032,7 +2032,7 @@ msgstr ""
 #. Label for language selection dropdown
 #. Song Info row: the Chinese language (Mandarin or Cantonese) the song's
 #. lyrics are timed in.
-#: templates/info.html:424 templates/pick_pass.html:83
+#: templates/info.html:424 templates/pick_pass.html:85
 #: templates/playlist.html:68 templates/song_info.html:224
 msgid "Language"
 msgstr ""
@@ -2302,7 +2302,7 @@ msgstr ""
 msgid "No YouTube ID: Genius or transcribe only"
 msgstr ""
 
-#: templates/library_run.html:57 templates/pick_pass.html:75
+#: templates/library_run.html:57 templates/pick_pass.html:77
 msgid "Caption check failed: YouTube didn't answer."
 msgstr ""
 
@@ -2320,7 +2320,7 @@ msgstr ""
 msgid "Could not check the captions again."
 msgstr ""
 
-#: templates/library_run.html:61 templates/pick_pass.html:70
+#: templates/library_run.html:61 templates/pick_pass.html:72
 #, python-format
 msgid "Genius: %(title)s · %(artist)s"
 msgstr ""
@@ -2368,12 +2368,12 @@ msgstr ""
 msgid "Start picks (%(k)s of %(n)s done)"
 msgstr ""
 
-#: templates/library_run.html:72 templates/pick_pass.html:89
+#: templates/library_run.html:72 templates/pick_pass.html:97
 #, python-format
 msgid "Queue %(n)s song"
 msgstr ""
 
-#: templates/library_run.html:73 templates/pick_pass.html:90
+#: templates/library_run.html:73 templates/pick_pass.html:98
 #, python-format
 msgid "Queue %(n)s songs"
 msgstr ""
@@ -2394,7 +2394,7 @@ msgstr ""
 msgid "Keep it"
 msgstr ""
 
-#: templates/library_run.html:78 templates/pick_pass.html:93
+#: templates/library_run.html:78 templates/pick_pass.html:101
 msgid "Could not queue the run."
 msgstr ""
 
@@ -2424,117 +2424,134 @@ msgstr ""
 msgid "Your picks are saved as you go, so you can leave and come back."
 msgstr ""
 
-#: templates/pick_pass.html:60
+#: templates/pick_pass.html:62
 #, python-format
 msgid "%(k)s of %(n)s picked · saved as you go"
 msgstr ""
 
-#: templates/pick_pass.html:61
+#: templates/pick_pass.html:63
 #, python-format
 msgid "%(k)s of %(n)s picked"
 msgstr ""
 
-#: templates/pick_pass.html:62
+#: templates/pick_pass.html:64
 msgid "Picked · processing"
 msgstr ""
 
-#: templates/pick_pass.html:63 templates/pick_pass.html:398
+#: templates/pick_pass.html:65 templates/pick_pass.html:469
 msgid "To pick"
 msgstr ""
 
-#: templates/pick_pass.html:64 templates/pick_pass.html:399
+#: templates/pick_pass.html:66 templates/pick_pass.html:470
 msgid "Picked"
 msgstr ""
 
-#: templates/pick_pass.html:65 templates/pick_pass.html:401
+#: templates/pick_pass.html:67 templates/pick_pass.html:472
 #: templates/processing.html:146
 msgid "Looks poor"
 msgstr ""
 
-#: templates/pick_pass.html:67
+#: templates/pick_pass.html:69
 msgid "Keep"
 msgstr ""
 
-#: templates/pick_pass.html:68
+#: templates/pick_pass.html:70
 msgid "Change"
 msgstr ""
 
-#: templates/pick_pass.html:69 templates/search.html:1755
+#: templates/pick_pass.html:71 templates/search.html:1755
 #: templates/song_info.html:337 templates/song_info.html:360
 msgid "Close"
 msgstr ""
 
-#: templates/pick_pass.html:71
+#: templates/pick_pass.html:73
 msgid "Kept current pick"
 msgstr ""
 
-#: templates/pick_pass.html:72 templates/pick_pass.html:82
+#: templates/pick_pass.html:74 templates/pick_pass.html:84
 msgid "Transcribe"
 msgstr ""
 
-#: templates/pick_pass.html:73
+#: templates/pick_pass.html:75
 msgid "Skipped: left out of this run"
 msgstr ""
 
-#: templates/pick_pass.html:74 templates/processing.html:300
+#: templates/pick_pass.html:76 templates/processing.html:300
 #, python-format
 msgid "%(guessed)s of %(n)s lines guessed"
 msgstr ""
 
-#: templates/pick_pass.html:76 templates/song_repair.html:908
+#: templates/pick_pass.html:78 templates/song_repair.html:908
 msgid "Genius search"
 msgstr ""
 
-#: templates/pick_pass.html:77 templates/song_repair.html:146
+#: templates/pick_pass.html:79 templates/song_repair.html:146
 msgid "Searching…"
 msgstr ""
 
-#: templates/pick_pass.html:78 templates/song_repair.html:144
+#: templates/pick_pass.html:80 templates/song_repair.html:144
 msgid "No Genius results."
 msgstr ""
 
-#: templates/pick_pass.html:79 templates/song_repair.html:145
+#: templates/pick_pass.html:81 templates/song_repair.html:145
 msgid "Search failed. Try again."
 msgstr ""
 
-#: templates/pick_pass.html:81
+#: templates/pick_pass.html:83
 msgid "your pick"
 msgstr ""
 
 #. Buttons on the Add playlist page: the song's language, for a Chinese song.
-#: templates/pick_pass.html:84 templates/playlist.html:114
+#: templates/pick_pass.html:86 templates/playlist.html:114
 #: templates/search.html:1810 templates/song_info.html:226
 msgid "Mandarin"
 msgstr ""
 
-#: templates/pick_pass.html:85 templates/playlist.html:115
+#: templates/pick_pass.html:87 templates/playlist.html:115
 #: templates/search.html:1811 templates/song_info.html:227
 msgid "Cantonese"
 msgstr ""
 
-#: templates/pick_pass.html:86
+#: templates/pick_pass.html:88
 msgid "Skip song"
 msgstr ""
 
-#: templates/pick_pass.html:87
+#: templates/pick_pass.html:89
 msgid "Use pick"
 msgstr ""
 
-#: templates/pick_pass.html:88
+#: templates/pick_pass.html:92 templates/song_repair.html:923
+msgid "One line of lyrics per row. Section headers like [Chorus] are ignored."
+msgstr ""
+
+#: templates/pick_pass.html:93 templates/song_repair.html:925
+#: templates/song_repair.html:952
+msgid "Open file"
+msgstr ""
+
+#: templates/pick_pass.html:94
+msgid "Use lyrics"
+msgstr ""
+
+#: templates/pick_pass.html:95 templates/song_repair.html:150
+msgid "Could not read that file."
+msgstr ""
+
+#: templates/pick_pass.html:96
 #, python-format
 msgid "Keep current pick for all %(n)s not yet picked"
 msgstr ""
 
-#: templates/pick_pass.html:91
+#: templates/pick_pass.html:99
 #, python-format
 msgid "%(label)s (%(n)s still to pick)"
 msgstr ""
 
-#: templates/pick_pass.html:92
+#: templates/pick_pass.html:100
 msgid "Could not save that pick."
 msgstr ""
 
-#: templates/pick_pass.html:390
+#: templates/pick_pass.html:461
 #, python-format
 msgid "%(run)s: picks"
 msgstr ""
@@ -3986,10 +4003,6 @@ msgstr ""
 msgid "Custom lyrics."
 msgstr ""
 
-#: templates/song_repair.html:150
-msgid "Could not read that file."
-msgstr ""
-
 #: templates/song_repair.html:151
 msgid "Hide preview"
 msgstr ""
@@ -4106,14 +4119,6 @@ msgstr ""
 
 #: templates/song_repair.html:912
 msgid "Search Genius"
-msgstr ""
-
-#: templates/song_repair.html:923
-msgid "One line of lyrics per row. Section headers like [Chorus] are ignored."
-msgstr ""
-
-#: templates/song_repair.html:925 templates/song_repair.html:952
-msgid "Open file"
 msgstr ""
 
 #: templates/song_repair.html:930
