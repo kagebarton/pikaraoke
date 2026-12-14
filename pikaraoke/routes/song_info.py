@@ -616,9 +616,7 @@ def _current_source(status: SongStatus) -> str | None:
         return repair_source(status.sheet_kind)
     if status.origin == "srt":
         return "caption"
-    if status.origin == "genius":
-        return "genius"
-    return "transcribe" if status.category == "no_lyrics" else None
+    return "genius" if status.origin == "genius" else None
 
 
 def _current_label(status: SongStatus) -> str:

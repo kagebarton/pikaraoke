@@ -1513,10 +1513,10 @@ class TestApplyLrclibChoice:
 
         assert lr.lrclib.read_song_lrc(job.song_path).state == "skipped"
 
-    def test_seed_and_transcribe_plans_leave_the_file_alone(self, tmp_path):
+    def test_seed_and_skip_plans_leave_the_file_alone(self, tmp_path):
         for plan in (
             lr.Plan(kind="seed", seed={"lyrics_origin": "genius"}),
-            lr.Plan(kind="transcribe"),
+            lr.Plan(kind="skip"),
         ):
             job, lrc = self._job_with_lrc(tmp_path, plan, self.GENIUS_BUNDLE)
 
@@ -1580,9 +1580,8 @@ class TestApplyCustomChoice:
         [
             lr.Plan(kind="seed", seed={"lyrics_origin": "srt"}, label="fetched srt"),
             lr.Plan(kind="sidecar", genius_id=5, label="genius pick"),
-            lr.Plan(kind="transcribe"),
         ],
-        ids=["caption", "genius", "transcribe"],
+        ids=["caption", "genius"],
     )
     @pytest.mark.parametrize("kind", lr.SHEETS)
     def test_a_repair_to_another_source_deletes_any_kind_of_sheet(self, tmp_path, plan, kind):
@@ -1718,12 +1717,12 @@ class TestApplyCustomChoice:
         """A plan that missed the sheet (not a repair) must not cost the admin's lyrics."""
         sheet = _write_sheet(tmp_path, YT_STEM, "kept\n")
 
-        lr.apply_custom_choice(self._job_with(tmp_path, lr.Plan(kind="transcribe")))
+        lr.apply_custom_choice(self._job_with(tmp_path, lr.Plan(kind="sidecar", genius_id=5)))
 
         assert sheet.read_text(encoding="utf-8") == "kept\n"
 
     def test_no_sheet_and_no_custom_plan_is_a_no_op(self, tmp_path):
-        lr.apply_custom_choice(self._job_with(tmp_path, lr.Plan(kind="transcribe")))
+        lr.apply_custom_choice(self._job_with(tmp_path, lr.Plan(kind="sidecar", genius_id=5)))
 
         assert not (tmp_path / "lyrics").exists()
 
