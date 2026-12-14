@@ -84,8 +84,8 @@ backfill only ever fills in what's absent.
    Enter at the choose prompt searches again.
 
    Options: numbered hit picks Genius lyrics; `s` = use local SRT;
-   `t` = transcribe (no reference lyrics); `k` = skip song entirely;
-   any other input is treated as a new search query. `s`, `t` and `k`
+   `k` = skip song entirely;
+   any other input is treated as a new search query. `s` and `k`
    also work at the search prompt, which skips the Genius search.
 
    Selections are held in memory on each `SongJob` and resolved to a
@@ -109,13 +109,13 @@ itself (`resolve_lyrics`) and hands it straight to `run_one`:
 - **bundle** → cleaned `lyrics.align_lines` from
   `alignment_debug/<stem>.json` (via `--use-bundle-lyrics`), written to
   a temp `<stem>.txt`.
-- **transcribe** → `None`, which makes `LyricAlignStage` transcribe.
+- **skip**, or a source that can't be read (Genius down, no local SRT) → `None`: a
+  song with no lyrics is left alone, never transcribed.
 
 This deliberately bypasses the live app's `LyricsFetchStage` +
 `genius.write_choice()` sidecar, which is keyed by YouTube ID — that
 mechanism can't serve files without an 11-char ID (e.g. manually-added
-library songs), so it would silently fall back to transcription even
-when a Genius pick was made. Resolving in the CLI removes that
+library songs), so a Genius pick would not be honoured for them. Resolving in the CLI removes that
 dependency entirely (and leaves no stale sidecar files behind).
 
 Because `LyricsFetchStage` does not run, `resolve_lyrics` also returns what

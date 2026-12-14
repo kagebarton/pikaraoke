@@ -235,8 +235,10 @@ class TestBranchAGeniusSelection:
         assert read_choice("dQw4w9WgXcQ") is not None
 
     @patch("pikaraoke.lib.genius.get_temp_directory")
-    def test_genius_failure_no_srt_sets_none(self, mock_gtd, tmp_path):
-        """Genius failure + no SRT → lyrics_path = None, origin = 'none'."""
+    def test_genius_failure_with_no_srt_fails_for_a_retry_and_keeps_the_pick(
+        self, mock_gtd, tmp_path
+    ):
+        """Genius failure + no caption → the job fails (the pick was made), never a transcription."""
         mock_gtd.return_value = str(tmp_path / "temp")
         (tmp_path / "temp" / "lyric_choices").mkdir(parents=True, exist_ok=True)
 
@@ -252,10 +254,10 @@ class TestBranchAGeniusSelection:
 
         ctx = _make_ctx(song_path, job_tmp)
         stage = LyricsFetchStage(genius, PipelineConfig())
-        stage.run(ctx)
+        with pytest.raises(RuntimeError, match="Retry when Genius answers"):
+            stage.run(ctx)
 
-        assert ctx.artifacts["lyrics_path"] is None
-        assert ctx.artifacts["lyrics_origin"] == "none"
+        assert read_choice("dQw4w9WgXcQ") is not None
 
 
 # ---------------------------------------------------------------------------
@@ -465,7 +467,8 @@ class TestBranchALrclib:
         write_choice("dQw4w9WgXcQ", {"yt_id": "dQw4w9WgXcQ", "genius_id": 456})
         ctx = _make_ctx(song_path, job_tmp)
 
-        LyricsFetchStage(genius, PipelineConfig()).run(ctx)
+        with pytest.raises(RuntimeError):
+            LyricsFetchStage(genius, PipelineConfig()).run(ctx)
 
         mock_search.assert_not_called()
 
@@ -491,51 +494,61 @@ class TestBranchALrclib:
 
 
 # ---------------------------------------------------------------------------
-# Branch (b): raw mode selection
+# Branch (b): explicit caption selection, and an old raw choice
 # ---------------------------------------------------------------------------
 
 
-class TestBranchBRawSelection:
-    """Raw mode → lyrics_path = None, origin = 'none'."""
+class TestBranchBCaptionSelection:
+    """A caption pick uses the caption; a missing one, or an old ``raw`` choice, is a pick."""
 
-    @patch("pikaraoke.lib.genius.get_temp_directory")
-    def test_raw_mode_sets_none(self, mock_gtd, tmp_path):
-        mock_gtd.return_value = str(tmp_path / "temp")
-        (tmp_path / "temp" / "lyric_choices").mkdir(parents=True, exist_ok=True)
+    @pytest.fixture
+    def stage_parts(self, tmp_path):
+        with patch("pikaraoke.lib.genius.get_temp_directory") as gtd:
+            gtd.return_value = str(tmp_path / "temp")
+            (tmp_path / "temp" / "lyric_choices").mkdir(parents=True, exist_ok=True)
+            song_path = tmp_path / "Song---dQw4w9WgXcQ.mp4"
+            song_path.touch()
+            job_tmp = tmp_path / "job_tmp"
+            job_tmp.mkdir()
+            yield song_path, job_tmp, LyricsFetchStage(
+                MagicMock(spec=GeniusClient), PipelineConfig()
+            )
 
-        genius = MagicMock(spec=GeniusClient)
-        song_path = tmp_path / "Song---dQw4w9WgXcQ.mp4"
-        song_path.touch()
-        job_tmp = tmp_path / "job_tmp"
-        job_tmp.mkdir()
-
-        write_choice("dQw4w9WgXcQ", {"yt_id": "dQw4w9WgXcQ", "mode": "raw"})
-
+    def test_a_caption_pick_uses_the_caption_and_deletes_the_choice(self, stage_parts, tmp_path):
+        song_path, job_tmp, stage = stage_parts
+        subs = tmp_path / "subtitles"
+        subs.mkdir()
+        (subs / "Song---dQw4w9WgXcQ.en.srt").write_text("srt content")
+        write_choice("dQw4w9WgXcQ", {"yt_id": "dQw4w9WgXcQ", "mode": "srt"})
         ctx = _make_ctx(song_path, job_tmp)
-        stage = LyricsFetchStage(genius, PipelineConfig())
+
         stage.run(ctx)
 
-        assert ctx.artifacts["lyrics_path"] is None
-        assert ctx.artifacts["lyrics_origin"] == "none"
-
-    @patch("pikaraoke.lib.genius.get_temp_directory")
-    def test_raw_mode_deletes_choice(self, mock_gtd, tmp_path):
-        mock_gtd.return_value = str(tmp_path / "temp")
-        (tmp_path / "temp" / "lyric_choices").mkdir(parents=True, exist_ok=True)
-
-        genius = MagicMock(spec=GeniusClient)
-        song_path = tmp_path / "Song---dQw4w9WgXcQ.mp4"
-        song_path.touch()
-        job_tmp = tmp_path / "job_tmp"
-        job_tmp.mkdir()
-
-        write_choice("dQw4w9WgXcQ", {"yt_id": "dQw4w9WgXcQ", "mode": "raw"})
-
-        ctx = _make_ctx(song_path, job_tmp)
-        stage = LyricsFetchStage(genius, PipelineConfig())
-        stage.run(ctx)
-
+        assert ctx.artifacts["lyrics_path"] == subs / "Song---dQw4w9WgXcQ.en.srt"
+        assert ctx.artifacts["lyrics_origin"] == "srt"
         assert read_choice("dQw4w9WgXcQ") is None
+
+    def test_a_caption_pick_whose_caption_is_gone_lists_the_song_for_a_pick(self, stage_parts):
+        song_path, job_tmp, stage = stage_parts
+        write_choice("dQw4w9WgXcQ", {"yt_id": "dQw4w9WgXcQ", "mode": "srt"})
+        ctx = _make_ctx(song_path, job_tmp)
+
+        with pytest.raises(PickNeeded) as stopped:
+            stage.run(ctx)
+
+        assert stopped.value.reason == "no_caption"
+        assert read_choice("dQw4w9WgXcQ") is None
+
+    def test_an_old_raw_choice_is_read_as_no_choice(self, stage_parts):
+        song_path, job_tmp, stage = stage_parts
+        write_choice("dQw4w9WgXcQ", {"yt_id": "dQw4w9WgXcQ", "mode": "raw"})
+        ctx = _make_ctx(song_path, job_tmp)
+
+        with pytest.raises(PickNeeded) as stopped:
+            stage.run(ctx)
+
+        assert stopped.value.reason == "no_caption"
+        assert "lyrics_path" not in ctx.artifacts or ctx.artifacts["lyrics_path"] is None
 
 
 # ---------------------------------------------------------------------------
@@ -544,7 +557,7 @@ class TestBranchBRawSelection:
 
 
 class TestBranchCSrtFallback:
-    """No choice file → look for SRT → or fall through to transcription."""
+    """No choice file → look for SRT → or list the song for a pick."""
 
     def test_srt_exists_sets_path(self, tmp_path):
         genius = MagicMock(spec=GeniusClient)
@@ -564,7 +577,7 @@ class TestBranchCSrtFallback:
         assert ctx.artifacts["lyrics_path"] == subs / "Song---dQw4w9WgXcQ.en.srt"
         assert ctx.artifacts["lyrics_origin"] == "srt"
 
-    def test_no_srt_sets_none(self, tmp_path):
+    def test_no_srt_lists_the_song_for_a_pick_and_never_transcribes(self, tmp_path):
         genius = MagicMock(spec=GeniusClient)
         song_path = tmp_path / "Song---dQw4w9WgXcQ.mp4"
         song_path.touch()
@@ -573,10 +586,10 @@ class TestBranchCSrtFallback:
 
         ctx = _make_ctx(song_path, job_tmp)
         stage = LyricsFetchStage(genius, PipelineConfig())
-        stage.run(ctx)
+        with pytest.raises(PickNeeded) as stopped:
+            stage.run(ctx)
 
-        assert ctx.artifacts["lyrics_path"] is None
-        assert ctx.artifacts["lyrics_origin"] == "none"
+        assert stopped.value.reason == "no_caption"
 
     def test_plain_srt_fallback(self, tmp_path):
         genius = MagicMock(spec=GeniusClient)
@@ -636,10 +649,8 @@ class TestShortCircuitOverride:
         ctx = _make_ctx(song_path, job_tmp, artifacts={"lyrics_path": None})
 
         stage = LyricsFetchStage(genius, PipelineConfig())
-        stage.run(ctx)
-
-        # Should proceed to branch (c) — SRT fallback
-        assert "lyrics_origin" in ctx.artifacts
+        with pytest.raises(PickNeeded):  # proceeds to branch (c): no caption, so a pick
+            stage.run(ctx)
 
     def test_override_without_existing_origin_gets_default(self, tmp_path):
         genius = MagicMock(spec=GeniusClient)
@@ -680,7 +691,7 @@ class TestShortCircuitOverride:
 class TestNoYouTubeId:
     """Manually-added library files with no yt_id → no choice lookup."""
 
-    def test_no_yt_id_goes_to_srt_fallback(self, tmp_path):
+    def test_no_yt_id_goes_to_srt_fallback_then_a_pick(self, tmp_path):
         genius = MagicMock(spec=GeniusClient)
         song_path = tmp_path / "My Song.mp4"
         song_path.touch()
@@ -689,10 +700,8 @@ class TestNoYouTubeId:
 
         ctx = _make_ctx(song_path, job_tmp)
         stage = LyricsFetchStage(genius, PipelineConfig())
-        stage.run(ctx)
-
-        assert ctx.artifacts["lyrics_path"] is None
-        assert ctx.artifacts["lyrics_origin"] == "none"
+        with pytest.raises(PickNeeded):
+            stage.run(ctx)
 
 
 # ---------------------------------------------------------------------------

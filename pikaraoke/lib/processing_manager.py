@@ -32,7 +32,6 @@ from pikaraoke.lib.get_platform import get_temp_directory, is_windows
 from pikaraoke.lib.library_regen import (
     RegenJob,
     build_stages,
-    finish_regen_job,
     prepare_regen_job,
     put_back_lyric_files,
     snapshot_lyric_files,
@@ -794,12 +793,6 @@ class ProcessingManager:
 
         if self._song_manager is not None:
             self._song_manager.set_pipeline_state(song_path, "ready")
-
-        if regen is not None:
-            try:
-                finish_regen_job(regen.song.song_path, ctx.artifacts.get("lyric_method"))
-            except OSError as e:
-                logging.warning(f"Could not drop the old bundle of {song_path}: {e}")
 
         self._events.emit(
             "processing_complete",

@@ -3,21 +3,24 @@
 Runs first after ``PreparePtyStage`` so Genius failures surface before
 expensive audio extraction.  Sets:
 
-- ``ctx.artifacts["lyrics_path"]``: ``Path | None``
-- ``ctx.artifacts["lyrics_origin"]``: ``"genius"`` | ``"srt"`` | ``"none"`` | ``"override"``
+- ``ctx.artifacts["lyrics_path"]``: ``Path``
+- ``ctx.artifacts["lyrics_origin"]``: ``"genius"`` | ``"srt"`` | ``"override"``
 
 A song with a language set (a Chinese song) takes only branch a: with no Genius pick it raises
-:class:`PickNeeded`, as does a Genius text in Chinese when no language is set, and a
-Genius pick that Genius doesn't return fails the job, to be retried. All three raise before the
+:class:`PickNeeded` (``chinese``), as does a Genius text in Chinese when no language is set, and
+a Genius pick that Genius doesn't return fails the job, to be retried. All three raise before the
 choice file is deleted, so the pick the admin already made stays.
+
+A song with no lyrics source at all is never transcribed: it raises :class:`PickNeeded`
+(``no_caption``) to be listed for a pick. A Genius pick that Genius doesn't return, with no
+caption to fall back to, fails the job instead, as the pick was already made.
 
 Three branches:
 
 a) Explicit Genius selection → fetch from Genius → write ``lyrics.txt``
    to ``ctx.tmp_dir``, set ``lyrics_path``, delete the choice file.
-b) Explicit raw selection → ``lyrics_path = None`` (force transcribe).
-c) No choice file → look for existing SRT, or fall through to
-   transcription.
+b) Explicit YouTube SRT selection → that caption, or a pick when it is gone.
+c) No choice file → look for existing SRT, or a pick.
 """
 
 from __future__ import annotations
@@ -29,6 +32,7 @@ from pikaraoke.lib import lrclib, ytasr
 from pikaraoke.lib.chinese_text import is_chinese_text
 from pikaraoke.lib.ffmpeg import probe_duration
 from pikaraoke.lib.genius import (
+    PICKED_LYRICS_UNAVAILABLE,
     GeniusClient,
     GeniusSong,
     GeniusUnavailable,
@@ -75,6 +79,7 @@ class LyricsFetchStage(BaseStage):
         yt_id = self._video_id(ctx.song_path)
         choice = read_choice(yt_id) if yt_id else None
         language = ctx.artifacts.get("language")
+        genius_down: GeniusUnavailable | None = None
 
         # Branch a: explicit Genius selection
         if choice and "genius_id" in choice:
@@ -111,44 +116,35 @@ class LyricsFetchStage(BaseStage):
                 # Do NOT delete the choice file — re-runs can retry.
                 if language:
                     # Both picks are made: a Chinese song fails, to be retried, not picked again.
-                    raise RuntimeError(
-                        "Genius didn't return the lyrics picked for this song. "
-                        "Retry when Genius answers."
-                    ) from e
+                    raise RuntimeError(PICKED_LYRICS_UNAVAILABLE) from e
                 logger.warning("Genius fetch failed for %s: %s — falling back", yt_id, e)
-                # Fall through.
+                genius_down = e
+                # Fall through to a caption, if the song has one.
 
         if language:
             raise PickNeeded("chinese", f"Language {language} picked but no Genius lyrics to time")
 
-        # Branch b: explicit raw selection
-        if choice and choice.get("mode") == "raw":
-            ctx.artifacts["lyrics_path"] = None
-            ctx.artifacts["lyrics_origin"] = "none"
-            delete_choice(yt_id)
-            logger.info("Lyrics: user chose to transcribe — skipping subtitles")
-            return
-
-        # Branch b2: explicit YouTube SRT selection
+        # Branch b: explicit YouTube SRT selection
         if choice and choice.get("mode") == "srt":
             srt_path = self._find_srt(ctx.song_path)
-            ctx.artifacts["lyrics_path"] = srt_path
-            ctx.artifacts["lyrics_origin"] = "srt" if srt_path else "none"
             delete_choice(yt_id)
-            if srt_path:
-                logger.info("Lyrics: YouTube SRT, user-selected (%s)", srt_path.name)
-            else:
-                logger.warning("Lyrics: SRT selected but none found — will transcribe")
+            if srt_path is None:
+                raise PickNeeded("no_caption", "The caption picked for this song is gone")
+            ctx.artifacts["lyrics_path"] = srt_path
+            ctx.artifacts["lyrics_origin"] = "srt"
+            logger.info("Lyrics: YouTube SRT, user-selected (%s)", srt_path.name)
             return
 
-        # Branch c: SRT fallback (current behaviour)
+        # Branch c: no pick; use a caption if the song has one
         srt_path = self._find_srt(ctx.song_path)
-        ctx.artifacts["lyrics_path"] = srt_path
-        ctx.artifacts["lyrics_origin"] = "srt" if srt_path else "none"
-        if srt_path:
+        if srt_path is not None:
+            ctx.artifacts["lyrics_path"] = srt_path
+            ctx.artifacts["lyrics_origin"] = "srt"
             logger.info("Lyrics: YouTube SRT (%s)", srt_path.name)
-        else:
-            logger.info("Lyrics: no subtitles found — will transcribe from audio")
+            return
+        if genius_down is not None:
+            raise RuntimeError(PICKED_LYRICS_UNAVAILABLE) from genius_down
+        raise PickNeeded("no_caption", "No lyrics picked and no caption")
 
     # ------------------------------------------------------------------
     # Helpers

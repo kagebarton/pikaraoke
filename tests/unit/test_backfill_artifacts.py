@@ -116,7 +116,7 @@ class TestResolveLyrics:
             "genius": {"id": 42, "title": "Title", "artist": "Artist"},
         }
 
-    def test_unavailable_genius_transcribes_and_claims_no_origin(self, tmp_path):
+    def test_unavailable_genius_has_no_lyrics_and_claims_no_origin(self, tmp_path):
         song = _touch_video(tmp_path, "song")
 
         resolved = backfill.resolve_lyrics(_job(song, ("genius", 42)), _FakeGenius(), tmp_path)
@@ -145,10 +145,10 @@ class TestResolveLyrics:
         assert path is not None
         assert seed == {}
 
-    def test_raw_choice_transcribes(self, tmp_path):
+    def test_a_skip_choice_has_no_lyrics(self, tmp_path):
         song = _touch_video(tmp_path, "song")
 
-        assert backfill.resolve_lyrics(_job(song, ("transcribe",)), None, tmp_path) == (None, {})
+        assert backfill.resolve_lyrics(_job(song, ("skip",)), None, tmp_path) == (None, {})
 
 
 class _FakeWorker:
@@ -214,25 +214,25 @@ class TestRunJobsSeedsTheOrigin:
         assert ctx.artifacts == {"lyrics_origin": "srt"}
         assert isinstance(stages[1], LoadVocalFromM4aStage)
 
-    def test_transcribed_run_seeds_nothing(self, tmp_path, pipeline_runs):
+    def test_a_song_with_no_lyrics_is_skipped_not_run(self, tmp_path, pipeline_runs, capsys):
         _song_with_stems(tmp_path, "song")
         jobs = backfill.scan_folder(tmp_path)
-        jobs[0].choice = ("transcribe",)
+        jobs[0].choice = ("skip",)
         config = PipelineConfig()
         config.intermediate_dir = str(tmp_path)
 
-        backfill.run_jobs(jobs, config, None, lambda _song: None)
+        counts = backfill.run_jobs(jobs, config, None, lambda _song: None)
 
-        stages, lyrics_path = pipeline_runs[0]
-        assert lyrics_path is None
-        assert not any(isinstance(s, SeedArtifactsStage) for s in stages)
+        assert pipeline_runs == []
+        assert counts == (0, 0)
+        assert "SKIPPED: song" in capsys.readouterr().out
 
 
 class TestRunJobsSkipsChineseSongs:
     def test_a_chinese_song_is_left_to_the_app(self, tmp_path, pipeline_runs, monkeypatch, capsys):
         song = _song_with_stems(tmp_path, "song")
         jobs = backfill.scan_folder(tmp_path)
-        jobs[0].choice = ("transcribe",)
+        jobs[0].choice = ("srt",)
         config = PipelineConfig()
         config.intermediate_dir = str(tmp_path)
 
