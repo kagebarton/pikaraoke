@@ -820,7 +820,7 @@ class TestSongInfoFileRow:
     def test_a_queued_regeneration_refuses_rename_and_delete_on_the_page(self, env):
         """The server refuses them from then on; the page says so without a reload."""
         html = text(env.page(env.add_song("A---aaaaaaaaaaa.mp4", poor_genius_bundle())))
-        done = html.split("$('#regenerate').on('click'")[1].split(".fail(")[0]
+        done = html.split("function queued(answer)")[1].split("function post(")[0]
 
         assert "$('#rename-open, #delete-open').prop('disabled', true);" in done
         assert "$('#file-refusal').text(" in done and "This song is processing, so" in done
@@ -834,7 +834,7 @@ class TestSongInfoFileRow:
         else:
             env.k.queue_manager.is_song_in_queue.return_value = True
         html = text(env.page(song))
-        done = html.split("$('#regenerate').on('click'")[1].split(".fail(")[0]
+        done = html.split("function queued(answer)")[1].split("function post(")[0]
 
         assert "$('#rename-open, #delete-open').prop('disabled', true);" in done
         assert "$('#file-refusal')" not in done
@@ -1060,31 +1060,104 @@ def chinese_genius_bundle() -> dict:
 
 
 class TestLanguageSetting:
-    def test_the_page_offers_the_setting_for_a_song_with_chinese_lyrics(self, env):
-        html = text(env.page(env.add_song("A---aaaaaaaaaaa.mp4", chinese_genius_bundle())))
+    def row(self, html: str) -> str:
+        """The Picks row's text: label, note and value, or '' when the page has no such row."""
+        match = re.search(r'<span class="si-key">Language(.*?)</div>', html, re.S)
+        return re.sub(r"<[^>]+>", " ", match.group(1)) if match else ""
 
-        assert 'data-language="zh"' in html and 'data-language="yue"' in html
-        assert 'is-primary" data-language' not in html  # nothing chosen yet
-
-    def test_the_current_language_is_marked(self, env):
+    @pytest.mark.parametrize(
+        ("language", "shown"), [("zh", "Mandarin"), ("yue", "Cantonese"), (None, "Not set")]
+    )
+    def test_the_picks_row_shows_the_language_for_a_chinese_song(self, env, language, shown):
         song = env.add_song("A---aaaaaaaaaaa.mp4", chinese_genius_bundle())
-        env.k.song_manager.get_language.return_value = "yue"
+        env.k.song_manager.get_language.return_value = language
+
+        row = " ".join(self.row(env.page(song).get_data(as_text=True)).split())
+
+        assert row.endswith(shown)
+        assert "To change it, tap Regenerate." in row
+
+    def test_the_row_has_no_buttons(self, env):
+        song = env.add_song("A---aaaaaaaaaaa.mp4", chinese_genius_bundle())
 
         html = text(env.page(song))
 
-        assert 'is-primary" data-language="yue"' in html
-        assert 'is-primary" data-language="zh"' not in html
+        assert "si-lang-btn" not in html
 
-    def test_a_song_with_english_lyrics_and_no_language_has_no_setting(self, env):
+    def test_a_song_with_english_lyrics_and_no_language_has_no_row(self, env):
         html = text(env.page(env.add_song("A---aaaaaaaaaaa.mp4", poor_genius_bundle())))
 
-        assert 'data-language="' not in html
+        assert self.row(html) == ""
 
     def test_a_language_with_english_lyrics_still_shows_it(self, env):
         song = env.add_song("A---aaaaaaaaaaa.mp4", poor_genius_bundle())
         env.k.song_manager.get_language.return_value = "zh"
 
-        assert 'is-primary" data-language="zh"' in text(env.page(song))
+        assert "Mandarin" in self.row(env.page(song).get_data(as_text=True))
+
+    def test_the_panel_picks_the_songs_language_and_opens_closed(self, env):
+        song = env.add_song("A---aaaaaaaaaaa.mp4", chinese_genius_bundle())
+        env.k.song_manager.get_language.return_value = "yue"
+
+        html = text(env.page(song))
+
+        assert 'id="regen-panel" class="si-regen is-hidden"' in html
+        assert 'aria-expanded="false" aria-controls="regen-panel"' in html
+        assert 'data-language="yue" aria-pressed="true"' in html
+        assert 'data-language="zh" aria-pressed="false"' in html
+        assert 'id="regen-go" class="button si-btn">' in html  # enabled: a language is picked
+
+    def test_a_chinese_song_with_no_language_starts_with_go_off(self, env):
+        song = env.add_song("A---aaaaaaaaaaa.mp4", chinese_genius_bundle())
+
+        html = text(env.page(song))
+
+        assert 'aria-pressed="true"' not in html
+        assert 'id="regen-go" class="button si-btn" disabled>' in html
+
+    def test_the_go_labels_are_whole_messages(self, env):
+        song = env.add_song("A---aaaaaaaaaaa.mp4", chinese_genius_bundle())
+
+        html = text(env.page(song))
+
+        assert "Retime in Mandarin" in html and "Retime in Cantonese" in html
+
+    def test_an_english_song_regenerates_in_one_tap(self, env):
+        html = text(env.page(env.add_song("A---aaaaaaaaaaa.mp4", poor_genius_bundle())))
+
+        assert 'id="regen-panel"' not in html and 'aria-controls="regen-panel"' not in html
+        assert "$('#regenerate').on('click', regenerate);" in html
+
+    def test_a_chinese_song_that_replays_a_caption_has_no_panel(self, env):
+        """It can't be retimed from a pick, so the language can't be changed in place."""
+        bundle = caption_bundle()
+        bundle["lyrics"] = {**bundle["lyrics"], "lines": CHINESE_LINES}
+        song = env.add_song("A---aaaaaaaaaaa.mp4", bundle)
+        env.k.song_manager.get_language.return_value = "zh"
+
+        html = text(env.page(song))
+
+        assert "Mandarin" in self.row(html) and 'id="regen-panel"' not in html
+
+    def test_a_busy_chinese_song_cannot_open_the_panel(self, env):
+        song = env.add_song("A---aaaaaaaaaaa.mp4", chinese_genius_bundle())
+        env.k.song_manager.get_language.return_value = "zh"
+        env.processing.pending_jobs = [song]
+
+        html = text(env.page(song))
+
+        assert re.search(r'id="regenerate"[^>]* disabled>', html)
+
+    def test_the_alignment_of_a_chinese_song_counts_characters(self, env):
+        bundle = custom_bundle()
+        bundle["pipeline_decisions"] = {"method_used": "ctc"}
+        bundle["output_summary"] = {"line_count": 10, "lines_with_words": 10}
+        bundle["ctc"] = {"long_sweeps": []}
+
+        html = text(env.page(env.add_song("A---aaaaaaaaaaa.mp4", bundle)))
+
+        assert "of 10 lines timed character by character" in html
+        assert "timed word by word" not in html
 
     def post(self, env, song, language):
         return env.client.post("/song_info/language", json={"song": song, "language": language})
