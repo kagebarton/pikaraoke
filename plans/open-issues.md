@@ -228,6 +228,15 @@ From the `library_tools` real-world run, 2026-10-20. Record: `library-tools.md`.
   before it reaches a move of about 0.4 s. Record: `plans/refine-ablation.md` on
   `archive/refine_ablation` (probe, report script and raw results under
   `scripts/`).
+- **A caption that can't be read is still handed on as lyrics.** If
+  `subtitles/<stem>.srt` isn't UTF-8 or has a broken timestamp, `lyrics_fetch`'s
+  caption branch logs "Cannot read SRT", the length gate passes it as unmeasurable,
+  and the job fails later in align (`read_text(encoding="utf-8")`), after
+  extraction and stem separation. This happens on the plain caption path and on the
+  Genius-down fallback (`d2579d75`, review 2026-12-14). The fix belongs in the
+  branch, for both paths: reject an unreadable caption up front. Still open: what
+  the admin is told. Only a hand-placed caption can hit this, since yt-dlp writes
+  UTF-8. Not ruled.
 
 ## Chinese timing (on `dev`; plan on `archive/chinese_build`)
 
