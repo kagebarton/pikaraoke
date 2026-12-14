@@ -35,6 +35,8 @@
   .pp-tag { font-size: 11px; font-weight: 700; border: 1px solid var(--dark-border-light); color: var(--dark-text-light); border-radius: 4px; padding: 1px 6px; margin-left: 6px; white-space: nowrap; }
   .pp-warn { color: var(--dark-warning); }
   .pp-picker .sr-toggle { margin: 0; background: var(--dark-bg-primary); }
+  .pp-custom-text { display: block; width: 100%; min-height: 180px; padding: 10px 12px; box-sizing: border-box; resize: vertical; font: inherit; font-size: 14px; line-height: 1.4; border-radius: 8px; border: 1px solid var(--dark-border); background: var(--dark-bg-tertiary); color: var(--dark-text-light); }
+  .pp-link { align-self: flex-start; min-height: 44px; padding: 0; background: none; border: 0; color: var(--dark-link); font: inherit; cursor: pointer; }
   .pp-buttons { display: flex; gap: 8px; }
   .pp-buttons .button { flex: 1; min-height: 44px; font-weight: 700; }
   .pp-foot { display: flex; flex-direction: column; gap: 10px; margin-top: 14px; }
@@ -85,6 +87,12 @@
       cantonese: {{ _('Cantonese') | tojson }},
       skip: {{ _('Skip song') | tojson }},
       usePick: {{ _('Use pick') | tojson }},
+      genius: {{ _('Genius') | tojson }},
+      customLyrics: {{ _('Custom lyrics') | tojson }},
+      customHelp: {{ _('One line of lyrics per row. Section headers like [Chorus] are ignored.') | tojson }},
+      openFile: {{ _('Open file') | tojson }},
+      useLyrics: {{ _('Use lyrics') | tojson }},
+      fileFailed: {{ _('Could not read that file.') | tojson }},
       keepAll: {{ _('Keep current pick for all %(n)s not yet picked', n='{n}') | tojson }},
       queueOne: {{ _('Queue %(n)s song', n='{n}') | tojson }},
       queueMany: {{ _('Queue %(n)s songs', n='{n}') | tojson }},
@@ -102,7 +110,7 @@
     };
     // What the open picker holds: the search text, its results, the selected hit and, for a
     // Chinese song, the language (nothing preselected unless the song already has one).
-    var picker = { query: '', hits: null, message: null, selected: null, language: null };
+    var picker = { query: '', hits: null, message: null, selected: null, language: null, mode: 'genius', custom: '' };
 
     var fill = libraryPages.fill;
     var el = libraryPages.el;
@@ -192,14 +200,24 @@
       return item;
     }
 
-    // A Chinese song takes a language and Genius lyrics only: the listed song says so, or the hit
-    // picked does (the server flags each hit). Only the listed songs' picks carry a language.
-    function isChinese(song) {
-      return LIST && (song.chinese || (picker.selected !== null && picker.selected.chinese === true));
+    // A Chinese song takes a language with either kind of pick: the listed song says so, or, for
+    // a Genius pick, the hit picked does (the server flags each hit). Only the listed songs'
+    // picks carry a language.
+    function isCustom() { return LIST && picker.mode === 'custom'; }
+
+    function needsLanguage(song) {
+      if (!LIST) return false;
+      if (isCustom()) return song.chinese === true;
+      return song.chinese || (picker.selected !== null && picker.selected.chinese === true);
+    }
+
+    // Chinese text on any row also asks for a language, as the server requires (a Japanese row
+    // with kanji can still be sent without one).
+    function offersLanguage(song) {
+      return needsLanguage(song) || (isCustom() && /[\u3400-\u9fff]/.test(picker.custom));
     }
 
     function pickerBox(song) {
-      var chinese = isChinese(song);
       var box = el('div', 'pp-picker');
       var top = el('div', 'pp-picker-top').append(
         el('span', null, song.title).css({ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }),
@@ -207,6 +225,25 @@
       );
       var now = song.now;
       if (song.poor) now += ' · ' + fill(T.poorNote, { guessed: song.guessed, n: song.line_count });
+      var parts = [top, el('span', 'pp-muted', now)];
+      if (LIST) parts.push(modeChoice());
+      if (offersLanguage(song)) parts.push(languageChoice());
+      parts.push.apply(parts, isCustom() ? customParts(song) : geniusParts(song));
+      return box.append(parts);
+    }
+
+    function modeChoice() {
+      var row = el('div', 'sr-toggle').attr('role', 'group');
+      $.each([['genius', T.genius], ['custom', T.customLyrics]], function (i, option) {
+        row.append(el('button', null, option[1])
+          .attr('type', 'button').attr('aria-pressed', picker.mode === option[0])
+          .on('click', function () { picker.mode = option[0]; render(); }));
+      });
+      return row;
+    }
+
+    function geniusParts(song) {
+      var chinese = needsLanguage(song);
       var input = $('<input class="input" type="search" autocomplete="off">').val(picker.query)
         .attr('aria-label', T.searchLabel);
       input.on('input', function () { picker.query = $(this).val(); });
@@ -226,24 +263,58 @@
         savePick(song, pick);
       });
       var buttons = el('div', 'pp-buttons');
-      // A Chinese song is timed from Genius lyrics only: no transcribing it.
-      if (!chinese) {
+      // The run pass keeps Transcribe and Skip; the list's way out of a missing Genius match is Custom lyrics.
+      if (!LIST) {
         buttons.append(el('button', 'button', T.transcribe).attr('type', 'button').prop('disabled', state.sending)
           .on('click', function () { savePick(song, { kind: 'transcribe' }); }));
-      }
-      if (!LIST) {
         buttons.append(el('button', 'button', T.skip).attr('type', 'button').prop('disabled', state.sending)
           .on('click', function () { savePick(song, { kind: 'skip' }); }));
       }
       buttons.append(use);
-      var parts = [top, el('span', 'pp-muted', now)];
-      if (chinese) parts.push(languageChoice());
-      parts.push(el('div', 'pp-search').append(input, search), hitList(song), buttons);
-      return box.append(parts);
+      return [el('div', 'pp-search').append(input, search), hitList(song), buttons];
+    }
+
+    function customParts(song) {
+      var help = el('label', 'pp-muted', T.customHelp).attr('for', 'pp-custom-text');
+      var use = el('button', 'button is-primary', T.useLyrics).attr('type', 'button');
+      var text = $('<textarea id="pp-custom-text" class="pp-custom-text" spellcheck="false" autocomplete="off"></textarea>')
+        .val(picker.custom);
+      var file = $('<input type="file" class="is-hidden" accept=".txt,text/plain">');
+      function refresh() {
+        use.prop('disabled', $.trim(picker.custom) === '' || state.sending ||
+          (song.chinese === true && picker.language === null));
+      }
+      refresh();
+      // Typing only updates the held text and the button; a re-render here would drop the focus.
+      text.on('input', function () { picker.custom = $(this).val(); refresh(); });
+      // A re-render only when the language row appears or goes, so a tap on Use lyrics that blurs
+      // the box is not lost to a rebuilt button.
+      text.on('change', function () {
+        picker.custom = $(this).val();
+        if (offersLanguage(song) !== !!$('#pp-picker-language').length) render();
+      });
+      var open = el('button', 'pp-link', T.openFile).attr('type', 'button')
+        .on('click', function () { file[0].click(); });
+      // The file is read here in the browser, as UTF-8, into the box; nothing is uploaded.
+      file.on('change', function () {
+        var chosen = this.files[0];
+        this.value = '';  // so the same file can be opened again
+        if (!chosen) return;
+        var reader = new FileReader();
+        reader.onload = function () { picker.custom = reader.result; render(); };
+        reader.onerror = function () { showNotification(T.fileFailed, 'is-danger'); };
+        reader.readAsText(chosen, 'UTF-8');
+      });
+      use.on('click', function () {
+        var pick = { kind: 'custom', text: picker.custom };
+        if (offersLanguage(song) && picker.language !== null) pick.language = picker.language;
+        savePick(song, pick);
+      });
+      return [help, text, open, file, el('div', 'pp-buttons').append(use)];
     }
 
     function languageChoice() {
-      var row = el('div', 'sr-toggle').attr('role', 'group').attr('aria-label', T.language);
+      var row = el('div', 'sr-toggle').attr('id', 'pp-picker-language').attr('role', 'group').attr('aria-label', T.language);
       $.each([['zh', T.mandarin], ['yue', T.cantonese]], function (i, option) {
         row.append(el('button', null, option[1])
           .attr('type', 'button').attr('aria-pressed', picker.language === option[0])
@@ -293,7 +364,7 @@
         state.open = null;
       } else {
         state.open = song.song;
-        picker = { query: song.query, hits: null, message: null, selected: null, language: song.language || null };
+        picker = { query: song.query, hits: null, message: null, selected: null, language: song.language || null, mode: 'genius', custom: '' };
       }
       render();
       if (state.open === song.song && picker.hits === null) searchGenius(song);
