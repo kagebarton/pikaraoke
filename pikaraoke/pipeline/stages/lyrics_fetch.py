@@ -188,7 +188,10 @@ class LyricsFetchStage(BaseStage):
     def _caption_passes(self, ctx: StageContext, srt_path: Path) -> bool:
         """Whether ``srt_path`` passes the caption length gate (an unmeasurable one passes)."""
         wpm = measure_wpm(srt_path, lambda: self._media_duration(ctx), ctx.song_path.name)
-        return caption_passes(wpm)
+        if caption_passes(wpm):
+            return True
+        logger.info("Caption %s too sparse to be lyrics (%.0f wpm)", srt_path.name, wpm)
+        return False
 
     def _resolve_lrclib(self, ctx: StageContext, song: GeniusSong) -> None:
         """Fetch an LRCLIB synced variant for the E1 gated-fill path.
