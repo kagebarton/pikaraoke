@@ -84,11 +84,17 @@ class PipelineCancelled(Exception):
             super().__init__("Pipeline cancelled")
 
 
-class ChinesePickNeeded(Exception):
-    """Raised when a Chinese song has no language or no Genius lyrics yet.
+class PickNeeded(Exception):
+    """Raised when a song can't go on without the admin picking its lyrics.
 
-    Not a failure: the song is listed for the admin to pick its language and lyrics.
+    Not a failure: the song is listed for a pick. ``reason`` is one of the library tools'
+    ``NEEDS_PICK_REASONS`` (``chinese``: no language or no Genius lyrics picked for a Chinese
+    song; ``no_caption``: no lyrics to time and no caption); ``detail`` is the log line.
     """
+
+    def __init__(self, reason: str, detail: str) -> None:
+        super().__init__(detail)
+        self.reason = reason
 
 
 # ---------------------------------------------------------------------------

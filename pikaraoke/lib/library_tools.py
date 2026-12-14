@@ -163,7 +163,8 @@ MOVIE_SUBTITLES_MAX_CHARS = 300_000
 CAPTION_RETRY_PAUSE_S = 30
 
 # Why a downloaded song waits for the admin to pick its lyrics, and where it came from (D6).
-# ``chinese``: a Chinese song with no language or no Genius lyrics picked; ``library``: a song
+# ``chinese``: a Chinese song with no language or no Genius lyrics picked; ``no_caption``: a
+# song the pipeline reached with no lyrics and no caption; ``library`` (a source): a song
 # processed before the language pick existed.
 NEEDS_PICK_REASONS = ("no_caption", "sparse_caption", "chinese")
 NEEDS_PICK_SOURCES = ("playlist", "download", "library")
@@ -444,7 +445,7 @@ class LibraryTools:
         self._needs_pick = self._load_needs_pick(state)
         self._start_checks()  # a run left mid-check picks up where it stopped
         events.on("processing_complete", self._on_processing_complete)
-        events.on("chinese_pick_needed", self._on_chinese_pick_needed)
+        events.on("pick_needed", self._on_pick_needed)
         events.on("song_deleted", self._forget_needs_pick)
         events.on("processing_skipped", self._forget_needs_pick)
         events.on("download_error", self._on_download_failed)
@@ -1191,8 +1192,8 @@ class LibraryTools:
             self._save()
         logger.info("%s needs a lyrics pick (%s)", Path(song_path).name, reason)
 
-    def _on_chinese_pick_needed(self, song_path: str) -> None:
-        """A job stopped for a Chinese pick: list its song, keeping the source it was listed from.
+    def _on_pick_needed(self, song_path: str, reason: str) -> None:
+        """A job stopped for a lyrics pick: list its song, keeping the source it was listed from.
 
         A song not listed yet came from a download, or from a regen when it is already processed.
         """
@@ -1204,7 +1205,7 @@ class LibraryTools:
             source = "library"
         else:
             source = "download"
-        self._list_for_pick(song_path, "chinese", source)
+        self._list_for_pick(song_path, reason, source)
         self._events.emit("needs_pick", song_path)
 
     def start_chinese_check(self) -> None:

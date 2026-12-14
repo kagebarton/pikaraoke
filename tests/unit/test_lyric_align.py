@@ -30,7 +30,7 @@ from pikaraoke.lib.tv.fonts import KARAOKE_PLAYBACK_PX, W_BOLD
 from pikaraoke.lib.tv.text_fit import text_width
 from pikaraoke.lib.windowed_realign import merge_spans, replay_span
 from pikaraoke.pipeline.config import PipelineConfig
-from pikaraoke.pipeline.context import CancelToken, ChinesePickNeeded, PipelineCancelled
+from pikaraoke.pipeline.context import CancelToken, PickNeeded, PipelineCancelled
 from pikaraoke.pipeline.stages.lyric_align import LyricAlignStage, generate_ass
 from pikaraoke.pipeline.workers.whisper_worker import AlignmentCancelledError
 
@@ -50,11 +50,11 @@ class TestCheckLanguage:
         assert stage._check_language("zh", self.CHINESE) is True
 
     def test_chinese_lines_with_no_language_need_a_pick(self, stage):
-        with pytest.raises(ChinesePickNeeded):
+        with pytest.raises(PickNeeded):
             stage._check_language(None, self.CHINESE)
 
     def test_a_language_with_no_lyrics_needs_a_pick(self, stage):
-        with pytest.raises(ChinesePickNeeded):
+        with pytest.raises(PickNeeded):
             stage._check_language("yue", None)
 
     def test_no_language_and_no_lyrics_is_a_plain_transcription(self, stage):
@@ -2153,7 +2153,7 @@ class TestChineseModelWait:
         stage, ctx, _whisper, room, _ctc = _chinese_stage_and_ctx(tmp_path)
         monkeypatch.setattr(chinese_models, "status", lambda language: (state, "no space left"))
 
-        with pytest.raises(ChinesePickNeeded, match="not downloaded"):
+        with pytest.raises(PickNeeded, match="not downloaded"):
             stage.run(ctx)
 
         room.for_chinese.assert_not_called()

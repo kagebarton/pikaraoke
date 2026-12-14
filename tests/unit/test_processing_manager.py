@@ -30,7 +30,7 @@ from pikaraoke.lib.song_list import SongList
 from pikaraoke.pipeline.config import PipelineConfig
 from pikaraoke.pipeline.context import (
     CancelToken,
-    ChinesePickNeeded,
+    PickNeeded,
     PipelineCancelled,
     StageContext,
 )
@@ -685,26 +685,38 @@ class TestChinesePick:
     def test_a_download_stopped_for_a_pick_emits_the_event_and_not_an_error(
         self, events, preferences, mock_orchestrator, tmp_path
     ):
-        mock_orchestrator.join.side_effect = ChinesePickNeeded("no language")
+        mock_orchestrator.join.side_effect = PickNeeded("chinese", "no language")
         mgr, sm = self._manager(events, preferences, mock_orchestrator, tmp_path)
         picks, errors, completes = [], [], []
-        events.on("chinese_pick_needed", picks.append)
+        events.on("pick_needed", lambda path, reason: picks.append((path, reason)))
         events.on("processing_error", errors.append)
         events.on("processing_complete", completes.append)
 
         _run_download(mgr, self.SONG)
 
-        assert picks == [self.SONG]
+        assert picks == [(self.SONG, "chinese")]
         assert errors == [] and completes == []
         sm.set_pipeline_state.assert_not_called()
+
+    def test_the_pick_event_carries_the_reason_the_job_stopped_for(
+        self, events, preferences, mock_orchestrator, tmp_path
+    ):
+        mock_orchestrator.join.side_effect = PickNeeded("no_caption", "no lyrics to time")
+        mgr, _ = self._manager(events, preferences, mock_orchestrator, tmp_path)
+        picks = []
+        events.on("pick_needed", lambda path, reason: picks.append((path, reason)))
+
+        _run_download(mgr, self.SONG)
+
+        assert picks == [(self.SONG, "no_caption")]
 
     def test_a_regen_stopped_for_a_pick_puts_its_files_back_and_leaves_the_state(
         self, events, preferences, mock_orchestrator, tmp_path
     ):
-        mock_orchestrator.join.side_effect = ChinesePickNeeded("no language")
+        mock_orchestrator.join.side_effect = PickNeeded("chinese", "no language")
         mgr, sm = self._manager(events, preferences, mock_orchestrator, tmp_path)
         picks, errors = [], []
-        events.on("chinese_pick_needed", picks.append)
+        events.on("pick_needed", lambda path, reason: picks.append((path, reason)))
         events.on("processing_error", errors.append)
         regen = _regen_job(tmp_path)
 
@@ -715,7 +727,7 @@ class TestChinesePick:
         ) as finish:
             mgr._process_regen(regen, str(regen.song.song_path))
 
-        assert picks == [str(regen.song.song_path)]
+        assert picks == [(str(regen.song.song_path), "chinese")]
         assert errors == []
         put_back.assert_called_once()
         finish.assert_not_called()
@@ -726,7 +738,7 @@ class TestChinesePick:
     ):
         """A Repair wipes the song's outputs before the run finds it needs a pick; the song
         must still play with its old lyrics while it waits."""
-        mock_orchestrator.join.side_effect = ChinesePickNeeded("no language")
+        mock_orchestrator.join.side_effect = PickNeeded("chinese", "no language")
         mgr, _ = self._manager(events, preferences, mock_orchestrator, tmp_path)
         regen = _regen_job(tmp_path)
         regen.reset = True
