@@ -12,6 +12,7 @@ from unittest.mock import MagicMock
 
 import pytest
 
+from pikaraoke.lib import caption_gate
 from pikaraoke.lib import library_regen as lr
 from pikaraoke.lib import lrc_auto_timing
 from pikaraoke.lib.alignment_capture import SCHEMA_VERSION
@@ -973,16 +974,16 @@ def unreadable_caption(request, tmp_path) -> Path:
 
 class TestSrtWordCount:
     def test_counts_the_cleaned_cue_words(self, tmp_path):
-        assert lr._srt_word_count(_make_srt(tmp_path, YT_STEM, n_words=7)) == 7
+        assert caption_gate.srt_word_count(_make_srt(tmp_path, YT_STEM, n_words=7)) == 7
 
     def test_a_caption_that_cannot_be_read_has_no_count(self, unreadable_caption, caplog):
-        with caplog.at_level("WARNING", logger=lr.logger.name):
-            assert lr._srt_word_count(unreadable_caption) is None
+        with caplog.at_level("WARNING", logger=caption_gate.logger.name):
+            assert caption_gate.srt_word_count(unreadable_caption) is None
 
         assert "Cannot read SRT" in caplog.text
 
     def test_a_missing_caption_has_no_count(self, tmp_path):
-        assert lr._srt_word_count(tmp_path / "gone.srt") is None
+        assert caption_gate.srt_word_count(tmp_path / "gone.srt") is None
 
 
 class TestGateOnDiskCaption:

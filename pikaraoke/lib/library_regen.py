@@ -18,10 +18,9 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import NamedTuple
 
-import srt
-
 from pikaraoke.lib import lrc_auto_timing, lrclib, ytasr
 from pikaraoke.lib.alignment_capture import SCHEMA_VERSION
+from pikaraoke.lib.caption_gate import caption_passes, measure_wpm
 from pikaraoke.lib.ffmpeg import probe_duration
 from pikaraoke.lib.genius import (
     PICKED_LYRICS_UNAVAILABLE,
@@ -39,7 +38,6 @@ from pikaraoke.lib.metadata_parser import (
     video_id_suffix,
 )
 from pikaraoke.lib.song_list import SongList
-from pikaraoke.lib.srt_cues import cue_spans_from_srt
 from pikaraoke.lib.srt_provenance import clear_generated_marker, is_generated
 from pikaraoke.lib.stem_loudness import stem_paths
 from pikaraoke.lib.youtube_dl import (
@@ -62,13 +60,6 @@ from pikaraoke.pipeline.stages.stem_separation import StemSeparationStage
 logger = logging.getLogger(__name__)
 
 VIDEO_EXTS = {".mp4", ".mkv", ".avi", ".webm", ".mov"}
-
-# A fetched caption whose cleaned words-per-minute of song falls below this is
-# treated as not-really-lyrics (e.g. a dialog-only track) and sent to the
-# Genius prompt instead. Applies only to captions pulled fresh from yt-dlp; a
-# caption already trusted by an srt-origin bundle is reused as-is.
-MIN_CAPTION_WPM = 15.0
-
 
 # ---------------------------------------------------------------------------
 # Seed stage
@@ -512,23 +503,6 @@ def default_query(song: Path) -> str:
 # ---------------------------------------------------------------------------
 
 
-def _srt_word_count(srt_path: Path) -> int | None:
-    """Cleaned-cue word count for an SRT, or None if it can't be read or parsed.
-
-    Counts the same cleaned cue text the matcher consumes, so a dialog-only
-    caption (few sung words) scores low. A caption that isn't UTF-8
-    (``UnicodeDecodeError``) or holds an out-of-range timestamp
-    (``OverflowError``) can't be measured, and the gate passes what it can't measure.
-    """
-    try:
-        raw = srt_path.read_text(encoding="utf-8")
-        texts, _ = cue_spans_from_srt(raw)
-    except (OSError, ValueError, OverflowError, srt.SRTParseError) as e:
-        logger.warning("Cannot read SRT %s: %s", srt_path, e)
-        return None
-    return sum(len(t.split()) for t in texts)
-
-
 def media_duration(job: SongJob) -> float | None:
     """Song duration in seconds: the bundle value, else an ffprobe fallback."""
     recorded = (job.bundle or {}).get("media_duration_s")
@@ -539,24 +513,7 @@ def media_duration(job: SongJob) -> float | None:
 
 def caption_wpm(srt_path: Path, job: SongJob) -> float | None:
     """Words per minute of song for ``srt_path``, or None if not measurable."""
-    return _wpm(srt_path, lambda: media_duration(job), job.song_path.name)
-
-
-def _wpm(srt_path: Path, duration: Callable[[], float | None], name: str) -> float | None:
-    """:func:`caption_wpm` against any length; ``duration`` is read only for a readable caption."""
-    words = _srt_word_count(srt_path)
-    if words is None:
-        return None
-    seconds = duration()
-    if not seconds:
-        logger.warning("No duration for %s; skipping length check", name)
-        return None
-    return words / (seconds / 60.0)
-
-
-def _caption_passes(wpm: float | None) -> bool:
-    """The length gate. A caption whose length can't be measured passes."""
-    return wpm is None or wpm >= MIN_CAPTION_WPM
+    return measure_wpm(srt_path, lambda: media_duration(job), job.song_path.name)
 
 
 # ---------------------------------------------------------------------------
@@ -577,7 +534,7 @@ def adopt_caption(job: SongJob, srt_path: Path) -> None:
     song = job.song_path
     fallback = job.plan.fallback or Plan(kind="prompt", label="fetch failed -> genius")
     wpm = caption_wpm(srt_path, job)
-    if not _caption_passes(wpm):
+    if not caption_passes(wpm):
         logger.info("Fetched caption for %s too sparse (%.0f wpm); discarding", song.name, wpm)
         srt_path.unlink(missing_ok=True)
         job.plan = fallback
@@ -653,8 +610,8 @@ def _measure_caption(
     readable one."""
     if srt_path is None:
         return CaptionCheck(found=False, wpm=None, passed=False)
-    wpm = _wpm(Path(srt_path), duration, name)
-    return CaptionCheck(found=True, wpm=wpm, passed=_caption_passes(wpm))
+    wpm = measure_wpm(Path(srt_path), duration, name)
+    return CaptionCheck(found=True, wpm=wpm, passed=caption_passes(wpm))
 
 
 def check_caption(job: SongJob) -> CaptionCheck:

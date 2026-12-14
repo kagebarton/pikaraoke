@@ -33,6 +33,7 @@ import logging
 from pathlib import Path
 
 from pikaraoke.lib.candidate_match import best_candidate_per_line, find_candidates
+from pikaraoke.lib.caption_gate import MIN_CAPTION_WPM
 from pikaraoke.lib.ffmpeg import probe_duration
 from pikaraoke.lib.genius_lyrics import clean_srt_line
 from pikaraoke.lib.token_align import _normalize_token
@@ -43,11 +44,6 @@ logger = logging.getLogger(__name__)
 # line-level, not real ASR — reject it. Real ASR runs 73-82% across the corpus
 # (the per-event first word carries no offset), manual-mirrored is a flat 0%.
 WORD_SEG_MIN_FRAC = 0.5
-
-# Real words-per-minute over media duration below this means the caption
-# degenerated to ``[Music]``/sparse tags with too little timing to adopt. Shared
-# value with the regen tool's caption gate.
-MIN_CAPTION_WPM = 15.0
 
 # The final word has no following word to bound it; hold it this long.
 LAST_WORD_HOLD_S = 0.3

@@ -13,7 +13,8 @@ choice file is deleted, so the pick the admin already made stays.
 
 A song with no lyrics source at all is never transcribed: it raises :class:`PickNeeded`
 (``no_caption``) to be listed for a pick. A Genius pick that Genius doesn't return, with no
-caption to fall back to, fails the job instead, as the pick was already made.
+caption to fall back to or one that fails the length gate, fails the job instead, as the pick
+was already made.
 
 Three branches:
 
@@ -29,6 +30,7 @@ import logging
 from pathlib import Path
 
 from pikaraoke.lib import lrclib, ytasr
+from pikaraoke.lib.caption_gate import caption_passes, measure_wpm
 from pikaraoke.lib.chinese_text import is_chinese_text
 from pikaraoke.lib.ffmpeg import probe_duration
 from pikaraoke.lib.genius import (
@@ -137,13 +139,17 @@ class LyricsFetchStage(BaseStage):
 
         # Branch c: no pick; use a caption if the song has one
         srt_path = self._find_srt(ctx.song_path)
+        if genius_down is not None and (
+            srt_path is None or not self._caption_passes(ctx, srt_path)
+        ):
+            # A song given a Genius pick skipped the download's caption gate; a caption too
+            # sparse to be lyrics would time a near-empty karaoke file.
+            raise RuntimeError(PICKED_LYRICS_UNAVAILABLE) from genius_down
         if srt_path is not None:
             ctx.artifacts["lyrics_path"] = srt_path
             ctx.artifacts["lyrics_origin"] = "srt"
             logger.info("Lyrics: YouTube SRT (%s)", srt_path.name)
             return
-        if genius_down is not None:
-            raise RuntimeError(PICKED_LYRICS_UNAVAILABLE) from genius_down
         raise PickNeeded("no_caption", "No lyrics picked and no caption")
 
     # ------------------------------------------------------------------
@@ -178,6 +184,11 @@ class LyricsFetchStage(BaseStage):
             if media_dur is not None:
                 ctx.artifacts["media_duration_s"] = media_dur
         return media_dur
+
+    def _caption_passes(self, ctx: StageContext, srt_path: Path) -> bool:
+        """Whether ``srt_path`` passes the caption length gate (an unmeasurable one passes)."""
+        wpm = measure_wpm(srt_path, lambda: self._media_duration(ctx), ctx.song_path.name)
+        return caption_passes(wpm)
 
     def _resolve_lrclib(self, ctx: StageContext, song: GeniusSong) -> None:
         """Fetch an LRCLIB synced variant for the E1 gated-fill path.
