@@ -4084,6 +4084,16 @@ class TestPickLyrics:
 
         assert read_choice(VIDEO_ID) is None
 
+    def test_a_custom_pick_that_cannot_queue_keeps_the_choice_file(self, download):
+        download.tools.on_song_downloaded(download.song)
+        write_choice(VIDEO_ID, {"genius_id": 5})
+        download.processing.enqueue_regen.return_value = False
+
+        with pytest.raises(RegenError):
+            download.tools.pick_lyrics(download.song, {"kind": "custom", "text": "Line one\n"})
+
+        assert read_choice(VIDEO_ID) == {"genius_id": 5, "yt_id": VIDEO_ID}
+
     @pytest.mark.parametrize("text", ["", "   \n", "[Chorus]\n[Verse]", None, 5])
     def test_custom_lyrics_with_no_lyric_lines_are_refused_and_nothing_is_stored(
         self, download, text
@@ -5282,6 +5292,16 @@ class TestChinesePick:
         assert download.tools.needs_pick_view()["picked"] == 0
         download.tools.pick_lyrics(download.song, pick | {"language": "zh"})
         download.processing.enqueue_regen.assert_called_once()
+
+    def test_a_language_with_custom_lyrics_that_are_not_chinese_is_not_stored(self, download):
+        download.tools.on_song_downloaded(download.song)
+
+        download.tools.pick_lyrics(
+            download.song, {"kind": "custom", "text": "I love you 愛\n", "language": "zh"}
+        )
+
+        download.processing.enqueue_regen.assert_called_once()
+        download.tools._song_manager.set_language.assert_not_called()
 
     def test_japanese_custom_text_on_another_row_needs_no_language(self, download):
         download.tools.on_song_downloaded(download.song)

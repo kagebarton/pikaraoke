@@ -204,6 +204,8 @@
     // a Genius pick, the hit picked does (the server flags each hit). Only the listed songs'
     // picks carry a language.
     function isCustom() { return LIST && picker.mode === 'custom'; }
+    // The server's Han ranges (chinese_text.HAN_CHARS), astral ones included.
+    var HAN = new RegExp('[' + {{ han_chars | default('') | tojson }} + ']', 'u');
 
     function needsLanguage(song) {
       if (!LIST) return false;
@@ -214,7 +216,7 @@
     // Chinese text on any row also asks for a language, as the server requires (a Japanese row
     // with kanji can still be sent without one).
     function offersLanguage(song) {
-      return needsLanguage(song) || (isCustom() && /[\u3400-\u9fff]/.test(picker.custom));
+      return needsLanguage(song) || (isCustom() && HAN.test(picker.custom));
     }
 
     function pickerBox(song) {
@@ -295,13 +297,18 @@
       });
       var open = el('button', 'pp-link', T.openFile).attr('type', 'button')
         .on('click', function () { file[0].click(); });
-      // The file is read here in the browser, as UTF-8, into the box; nothing is uploaded.
+      // The file is read here in the browser, as UTF-8, into the box; nothing is uploaded. A file
+      // in another encoding (GBK, Big5) decodes to replacement characters, so it is refused.
       file.on('change', function () {
         var chosen = this.files[0];
         this.value = '';  // so the same file can be opened again
         if (!chosen) return;
         var reader = new FileReader();
-        reader.onload = function () { picker.custom = reader.result; render(); };
+        reader.onload = function () {
+          if (reader.result.indexOf('\uFFFD') !== -1) { showNotification(T.fileFailed, 'is-danger'); return; }
+          picker.custom = reader.result;
+          render();
+        };
         reader.onerror = function () { showNotification(T.fileFailed, 'is-danger'); };
         reader.readAsText(chosen, 'UTF-8');
       });
@@ -387,12 +394,18 @@
         var id = libraryPages.geniusSelected(found, [song.pick && song.pick.genius_id, song.genius_id]);
         picker.selected = $.grep(found.hits, function (hit) { return hit.id === id; })[0] || null;
         picker.message = found.hits.length ? null : T.noGenius;
-        render();
+        renderUnlessTyping();
       }).fail(function () {
         if (seq !== state.seq || state.open !== song.song) return;
         picker.message = T.searchFailed;
-        render();
+        renderUnlessTyping();
       });
+    }
+
+    // The Custom lyrics box would be rebuilt, dropping the focus and the phone's keyboard; the
+    // answer is shown when the admin switches back to Genius.
+    function renderUnlessTyping() {
+      if (!isCustom()) render();
     }
 
     function savePick(song, pick) {

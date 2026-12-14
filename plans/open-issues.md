@@ -94,6 +94,10 @@ that queued them is already closed; 7.1f).
   the error comes after it (the `ready` state write or an event handler). Record: web plan, Phase 3.1 row.
 - **Custom-sheet review leftovers**: `_custom_repair_plan`
   normalizes the sheet text twice. Record: `plans/custom-lyrics-sheet.md`, Code review rows 7-8.
+  A custom pick on the pick page parses it a third time: `pick_lyrics` runs
+  `custom_sheet_lines` for its Chinese test before `repair` re-checks the sheet, so the refusal
+  rules sit on two paths. Fix shape: one check whose lines `pick_lyrics` hands on. Record:
+  `/code-review` of `68f277b4`, finding 5, in `plans/bilibili-download.md` on `bilibili_download`.
 - **`add_songs --folder` defaults to `~\pikaraoke-songs`** (`get_default_dl_dir`)
   instead of `config.ini`'s `download_path`; `regen_alignment_bundles.py` on
   `dev` has the same default. The status report has no title column. Record:

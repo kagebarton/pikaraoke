@@ -1244,9 +1244,10 @@ class LibraryTools:
 
         A Chinese song (see :meth:`_is_chinese_entry`), and any song given Chinese
         custom lyrics, needs a ``"language"`` (``zh`` or ``yue``). The language is
-        stored on the song; a song already processed is repaired with the Genius
-        pick instead of queued as a download. Raises :class:`RegenError`, with a
-        message for the admin, when nothing was queued.
+        stored on the song, and ignored with custom lyrics when neither they nor the song
+        are Chinese (the page offers it for any Han character, kanji included); a song
+        already processed is repaired with the Genius pick instead of queued as a download.
+        Raises :class:`RegenError`, with a message for the admin, when nothing was queued.
         """
         kind = pick.get("kind") if isinstance(pick, dict) else None
         if kind == "genius":
@@ -1266,11 +1267,14 @@ class LibraryTools:
                 raise RegenError("That song isn't waiting for a pick.")
             if self._is_picked(entry):
                 raise RegenError("That song is already waiting or processing.")
+            chinese_entry = self._is_chinese_entry(entry)
             if language is None:
-                if self._is_chinese_entry(entry):
+                if chinese_entry:
                     raise RegenError("Pick Mandarin or Cantonese.")
                 if chinese_text:
                     raise RegenError("These lyrics are Chinese: pick Mandarin or Cantonese.")
+            elif kind == "custom" and not (chinese_entry or chinese_text):
+                language = None
             entry.picking = True
         previous = self._song_manager.get_language(song_path)
         try:
@@ -1293,10 +1297,11 @@ class LibraryTools:
         """Queue a validated pick: a custom one as a repair, a Genius one by song state."""
         video_id = extract_video_id(song_path)
         if pick["kind"] == "custom":
-            if video_id is not None:
-                # A Genius pick whose fetch failed leaves its choice; a later download would read it.
-                delete_choice(video_id)
             self.repair(song_path, "custom", text=pick["text"])
+            # A failed Genius pick leaves its choice, which a later download would read. Dropped
+            # only once queued, so a refused pick keeps it; the custom run never reads it.
+            if video_id is not None:
+                delete_choice(video_id)
         elif self._is_processed(song_path):
             self.repair(song_path, "genius", genius_id=pick["genius_id"])
         else:
