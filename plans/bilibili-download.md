@@ -3,7 +3,7 @@
 Model: Claude Sonnet 5.5 executes every phase. (Explored and specified 2026-12-13 by Opus 5.5,
 with Ken's rulings from the same conversation.)
 
-**Status: Phases 1-4 built and walked; code commits `317f5f78`, `7dc50078`, `2452192d`, `d97bac34`, review fixes `fe928fbc`, Phase 4 `68f277b4` and `375f78a0`. Phase 4 review not run; landing waits for Ken.**
+**Status: Phases 1-4 built and walked; code commits `317f5f78`, `7dc50078`, `2452192d`, `d97bac34`, review fixes `fe928fbc`, Phase 4 `68f277b4` and `375f78a0`. Phase 4 reviewed, fixes in `44301938`; Windows GPU checks fine; landing waits for Ken.**
 
 Branch `bilibili_download` (off local `dev` `91be5747`, which is one docs-only commit ahead of
 `origin/dev`). Phases 1-3 ran in the worktree `.claude/worktrees/bilibili_download`; since
@@ -829,3 +829,7 @@ snapshot; a fresh download that had an `.lrc` before the pick would get it writt
 orphan. Not checked: whether a needs-a-pick download can have an `.lrc`. Not run: ui-check.
 
 Suite: 6269 passed.
+
+### 2026-12-14: Windows GPU checks (Ken)
+
+Ken ran the Windows GPU test procedure for `bilibili_download` at `9e251676` (Bilibili download from the Advanced box, custom lyrics from the pick page, Genius pick) and reported the checks fine. No per-step results, timings or artifacts were recorded. Landing waits for Ken's go.
