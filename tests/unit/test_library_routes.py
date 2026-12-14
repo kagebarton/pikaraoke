@@ -708,7 +708,7 @@ class TestSongInfoPage:
 
         assert f"behind (v{SCHEMA_VERSION - 1})" in html
 
-    def test_a_transcribed_song_has_no_alignment_tab_but_can_regenerate(self, env):
+    def test_a_transcribed_song_has_no_alignment_tab_and_no_regenerate(self, env):
         song = env.add_song("A---aaaaaaaaaaa.mp4")
         (env.folder / "karaoke").mkdir()
         (env.folder / "karaoke" / "A---aaaaaaaaaaa.ass").write_text("", encoding="utf-8")
@@ -716,7 +716,7 @@ class TestSongInfoPage:
 
         assert "No lyrics" in html
         assert 'data-tab="alignment"' not in html
-        assert 'id="regenerate"' in html
+        assert 'id="regenerate"' not in html
 
     def test_an_unprocessed_song_has_nothing_to_regenerate_from(self, env):
         html = text(env.page(env.add_song("A---aaaaaaaaaaa.mp4")))
@@ -2109,7 +2109,6 @@ class TestRepairPage:
         assert "var CURRENT_GENIUS_ID = 7" in html
         assert "rp-tag" in card(html, "genius")
         assert "rp-tag" not in card(html, "caption")
-        assert "rp-tag" not in card(html, "transcribe")
 
     def test_a_custom_lyrics_song_is_current_as_custom(self, env):
         bundle = caption_bundle()
@@ -2147,9 +2146,7 @@ class TestRepairPage:
         assert "var CURRENT_SOURCE = null" in text(self.page(env, gone))
         assert 'var CURRENT_SOURCE = "custom"' in text(self.page(env, left))
 
-    @pytest.mark.parametrize(
-        "source", ["caption", "genius", "custom", "movie", "lrclib", "transcribe"]
-    )
+    @pytest.mark.parametrize("source", ["caption", "genius", "custom", "movie", "lrclib"])
     def test_a_known_source_in_the_link_opens_the_page_with_it_chosen(self, env, source):
         song = env.add_song("A---aaaaaaaaaaa.mp4", poor_genius_bundle())
 
@@ -2160,7 +2157,7 @@ class TestRepairPage:
         assert f'var PRESELECT = "{source}"' in html
         assert 'var CURRENT_SOURCE = "genius"' in html  # what is current is still told apart
 
-    @pytest.mark.parametrize("source", ["bogus", "", "lrc", "CAPTION"])
+    @pytest.mark.parametrize("source", ["bogus", "", "lrc", "CAPTION", "transcribe"])
     def test_an_unknown_source_in_the_link_is_ignored(self, env, source):
         song = env.add_song("A---aaaaaaaaaaa.mp4", poor_genius_bundle())
 
@@ -2182,21 +2179,24 @@ class TestRepairPage:
         assert "rp-tag" in card(html, "caption")
         assert "rp-tag" not in card(html, "genius")
 
-    def test_a_transcribed_song_is_current_on_the_transcribe_card(self, env):
+    def test_a_transcribed_song_has_no_current_source_and_the_page_offers_no_transcription(
+        self, env
+    ):
         song = env.add_song("A---aaaaaaaaaaa.mp4")
         (env.folder / "karaoke").mkdir()
         (env.folder / "karaoke" / "A---aaaaaaaaaaa.ass").write_text("", encoding="utf-8")
 
         html = text(self.page(env, song))
 
-        assert 'var CURRENT_SOURCE = "transcribe"' in html
-        assert "rp-tag" in card(html, "transcribe")
+        assert "var CURRENT_SOURCE = null" in html
+        assert 'data-source="transcribe"' not in html
+        assert "No lyrics (transcribe)" not in html
 
     def test_an_unprocessed_song_has_no_current_source(self, env):
         html = text(self.page(env, env.add_song("A---aaaaaaaaaaa.mp4")))
 
         assert "var CURRENT_SOURCE = null" in html
-        assert all("rp-tag" not in card(html, s) for s in ("caption", "genius", "transcribe"))
+        assert all("rp-tag" not in card(html, s) for s in ("caption", "genius"))
 
     def test_the_page_knows_whether_the_song_has_a_youtube_id(self, env):
         with_id = text(self.page(env, env.add_song("A---aaaaaaaaaaa.mp4", caption_bundle())))
@@ -2240,7 +2240,6 @@ class TestRepairPage:
         html = text(self.page(env, env.add_song("A---aaaaaaaaaaa.mp4", caption_bundle())))
 
         assert html.index('data-source="genius"') < html.index('data-source="custom"')
-        assert html.index('data-source="custom"') < html.index('data-source="transcribe"')
         assert "Type or paste the lyrics, or open a .txt file." in card(html, "custom")
         assert "rp-tag" not in card(html, "custom")
 
@@ -2251,7 +2250,7 @@ class TestRepairPage:
         html = text(self.page(env, song))
 
         assert "rp-tag" in card(html, "custom")
-        assert all("rp-tag" not in card(html, s) for s in ("caption", "genius", "transcribe"))
+        assert all("rp-tag" not in card(html, s) for s in ("caption", "genius"))
 
     def box(self, html: str) -> str:
         """The text the custom-lyrics box starts with, as the page's markup holds it."""
@@ -2323,7 +2322,6 @@ class TestRepairPage:
         html = text(self.page(env, env.add_song("A---aaaaaaaaaaa.mp4", caption_bundle())))
 
         assert html.index('data-source="custom"') < html.index('data-source="movie"')
-        assert html.index('data-source="movie"') < html.index('data-source="transcribe"')
         assert "Time the song from the movie's own subtitles." in card(html, "movie")
         assert "rp-tag" not in card(html, "movie")
 
@@ -2331,7 +2329,6 @@ class TestRepairPage:
         html = text(self.page(env, env.add_song("A---aaaaaaaaaaa.mp4", caption_bundle())))
 
         assert html.index('data-source="movie"') < html.index('data-source="lrclib"')
-        assert html.index('data-source="lrclib"') < html.index('data-source="transcribe"')
         assert "Time the song from an LRCLIB match's own line times." in card(html, "lrclib")
         assert "rp-tag" not in card(html, "lrclib")
 
@@ -2566,7 +2563,6 @@ class TestRepairPage:
 
         assert "rp-tag" in card(html, "movie")
         assert all("rp-tag" not in card(html, s) for s in ("caption", "genius", "custom"))
-        assert "rp-tag" not in card(html, "transcribe")
 
     def test_the_movie_box_starts_with_the_saved_slice_escaped_as_text(self, env):
         song = env.add_song("A---aaaaaaaaaaa.mp4", movie_bundle())
@@ -4065,7 +4061,7 @@ class TestRepairRoute:
     def test_a_guest_cannot(self, env, song):
         env.admin = False
 
-        response = self.repair(env, song, source="transcribe")
+        response = self.repair(env, song, source="caption")
 
         assert response.status_code == 403
         env.processing.enqueue_regen.assert_not_called()
@@ -4080,20 +4076,24 @@ class TestRepairRoute:
         outside.write_bytes(b"")
         write_bundle(env.folder, outside.stem, **poor_genius_bundle())
 
-        assert self.repair(env, str(outside), source="transcribe").status_code == 400
+        assert self.repair(env, str(outside), source="caption").status_code == 400
         env.processing.enqueue_regen.assert_not_called()
         assert not list(env.folder.glob("regen_backups/*"))
 
     def test_each_source_queues_its_plan_as_a_repair_that_wipes_first(self, env, song):
-        for source, kind in (("caption", "fetch"), ("transcribe", "transcribe")):
-            env.processing.enqueue_regen.reset_mock()
+        assert self.repair(env, song, source="caption").get_json() == {"success": True}
 
-            assert self.repair(env, song, source=source).get_json() == {"success": True}
+        regen = self.queued(env)
+        assert regen.song.plan.kind == "fetch"
+        assert (regen.label, regen.reset) == ("Repair", True)
+        assert str(regen.song.song_path) == song
 
-            regen = self.queued(env)
-            assert regen.song.plan.kind == kind
-            assert (regen.label, regen.reset) == ("Repair", True)
-            assert str(regen.song.song_path) == song
+    def test_transcription_is_no_longer_a_source(self, env, song):
+        response = self.repair(env, song, source="transcribe")
+
+        assert response.status_code == 400
+        assert "Unknown lyric source" in response.get_json()["error"]
+        env.processing.enqueue_regen.assert_not_called()
 
     def test_a_genius_pick_queues_a_sidecar_plan_and_backs_up_only_that_song(self, env, song):
         env.add_song("B---bbbbbbbbbbb.mp4", poor_genius_bundle())
@@ -4209,7 +4209,7 @@ class TestRepairRoute:
     def test_a_busy_song_is_refused(self, env, song):
         env.processing.get_active_job.return_value = song
 
-        response = self.repair(env, song, source="transcribe")
+        response = self.repair(env, song, source="caption")
 
         assert response.status_code == 400
         assert "waiting or running" in response.get_json()["error"]
@@ -4548,9 +4548,9 @@ class TestRunPages:
     def test_the_pick_page_takes_no_other_pick_while_one_saves(self, env, run):
         code = page_script(text(env.client.get("/library/run/picks")))
 
-        # Keep, Transcribe and Skip song; Use pick also waits for a selected hit (and a
+        # Keep and Skip song; Use pick also waits for a selected hit (and a
         # Chinese song's language).
-        assert code.count(".prop('disabled', state.sending)") == 3
+        assert code.count(".prop('disabled', state.sending)") == 2
         assert "picker.selected === null || state.sending ||" in code
         # A save's answer closes only the picker it was made in.
         assert "if (state.open === song.song) state.open = null;" in code
@@ -4681,7 +4681,7 @@ class TestRunQueueRoute:
     @staticmethod
     def pick_everything(env, run):
         post_run(env, "pick", song=run["unlined"], pick={"kind": "keep"})
-        post_run(env, "pick", song=run["no_id"], pick={"kind": "transcribe"})
+        post_run(env, "pick", song=run["no_id"], pick={"kind": "genius", "genius_id": 4})
 
     def flashes(self, env) -> list:
         with env.client.session_transaction() as session:
@@ -4807,7 +4807,7 @@ class TestNeedsPickRoute:
     def test_a_guest_cannot_pick(self, env, listed_song):
         env.admin = False
 
-        response = post_pick(env, song=listed_song, pick={"kind": "transcribe"})
+        response = post_pick(env, song=listed_song, pick={"kind": "skip"})
 
         assert response.status_code == 403
         assert response.get_json()["success"] is False
@@ -4858,7 +4858,7 @@ class TestNeedsPickRoute:
 
     @pytest.mark.parametrize("song", [None, 5, ["x"]])
     def test_a_request_without_a_song_is_refused(self, env, listed_song, song):
-        response = post_pick(env, song=song, pick={"kind": "transcribe"})
+        response = post_pick(env, song=song, pick={"kind": "genius", "genius_id": 9})
 
         assert response.status_code == 400
         env.processing.enqueue.assert_not_called()

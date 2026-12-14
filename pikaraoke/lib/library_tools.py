@@ -119,7 +119,6 @@ REPAIR_SOURCES = (
     "caption",
     "genius",
     *(kind for kind in SHEETS if repair_source(kind) == kind),
-    "transcribe",
 )
 
 # Fetched Genius songs kept, so a repair's preview, its LRCLIB step and the
@@ -144,7 +143,7 @@ RUN_LABELS = {"stale": "Update", "all": "Reprocess", "reset": "Reset"}
 
 # The group a picked song moves to; the others a song can stand in are ``checking``,
 # ``needs_pick``, ``caption`` and ``reuse`` (see :meth:`_Run.undecided_group`).
-_PICK_GROUPS = {"genius": "genius", "keep": "genius", "transcribe": "transcribe", "skip": "skip"}
+_PICK_GROUPS = {"genius": "genius", "keep": "genius", "skip": "skip"}
 
 # A typed Genius title or artist is shown back on the pick page, and an LRCLIB search is
 # sent on; this much is plenty for either.
@@ -337,7 +336,7 @@ class _Entry:
 
     ``check`` is the caption check once measured: ``{found, passed, wpm, failed}``
     (``failed``: it couldn't run; a state file from before has no such key). ``pick`` is
-    ``{kind: genius | keep | transcribe | skip, genius_id?, title?, artist?}``.
+    ``{kind: genius | keep | skip, genius_id?, title?, artist?}``.
     """
 
     status: SongStatus
@@ -382,8 +381,6 @@ class _Run:
         """
         if entry.status.sheet_kind is not None:
             return "reuse"
-        if self.mode == "all" and entry.status.category == "no_lyrics":
-            return "transcribe"
         if self.mode != "reset" and entry.reusable:
             return "reuse"
         if not entry.status.youtube_id:
@@ -877,7 +874,7 @@ class LibraryTools:
         ``lrclib`` (an LRCLIB match's own line times, the record ``lrclib_id`` or
         the ``.lrc`` on disk: fitted again here by :meth:`check_lrc_timing`, and
         only a fit is queued, with the fitted lines as the song's sheet; a record
-        given by id becomes the song's ``.lrc``) or ``transcribe``. For
+        given by id becomes the song's ``.lrc``). For
         Genius and custom the LRCLIB match is the record
         ``lrclib_id``, or none at all with ``lrclib_skip`` (which wins over an
         id); with neither, the automatic rule applies. The song's files are
@@ -901,8 +898,6 @@ class LibraryTools:
             job.plan = self._movie_repair_plan(job, text)
         elif source == "lrclib":
             job.plan = self._lrc_repair_plan(job, lrclib_id)
-        elif source == "transcribe":
-            job.plan = self._transcribe_plan()
         else:
             raise RegenError("Unknown lyric source.")
         job.replaces_custom = source not in SHEETS
@@ -999,7 +994,7 @@ class LibraryTools:
 
         ``songs`` are in list order, each with its ``group``: ``checking``
         (caption not measured yet), ``needs_pick``, ``genius`` (a pick or a
-        keep), ``caption``, ``reuse``, ``transcribe`` or ``skip``. A song with
+        keep), ``caption``, ``reuse`` or ``skip``. A song with
         ``needs_pick`` true is one a pick decides, whether or not it has one
         yet; ``to_pick`` counts those songs and ``picked`` the ones already
         picked. ``failed`` counts the songs with no pick whose caption check
@@ -1029,9 +1024,8 @@ class LibraryTools:
         """Record the admin's pick for a song that needs one, replacing an earlier pick.
 
         ``pick`` is ``{"kind": "genius", "genius_id", "title", "artist"}`` (a
-        Genius hit), ``{"kind": "keep"}`` (the Genius song the bundle records),
-        ``{"kind": "transcribe"}`` or ``{"kind": "skip"}`` (left out of this
-        run). Raises :class:`RegenError` for anything else.
+        Genius hit), ``{"kind": "keep"}`` (the Genius song the bundle records)
+        or ``{"kind": "skip"}`` (left out of this run). Raises :class:`RegenError` for anything else.
         """
         with self._state_lock:
             run = self._open_run()
@@ -1166,8 +1160,8 @@ class LibraryTools:
     def _check_download(self, song_path: str, source: str) -> bool:
         """Queue a song for processing, or list it as needing a lyrics pick; True when queued.
 
-        A song needs no pick when the search page's picker chose Genius lyrics
-        or transcription, when the caption it has passes the length gate (a
+        A song needs no pick when the search page's picker chose Genius lyrics,
+        when the caption it has passes the length gate (a
         picker choice of the caption included), or when its title is blocked
         (the queue skips it). This is the download handler's boundary: a check
         that fails queues the song as the app did before the check existed.
@@ -1570,7 +1564,7 @@ class LibraryTools:
         if self._song_manager.get_language(song_path):
             # A Chinese song is timed from Genius lyrics only, whatever its caption says.
             return None if choice and "genius_id" in choice else "chinese"
-        if choice is not None and choice.get("mode") != "srt":
+        if choice is not None and "genius_id" in choice:
             return None
         job = SongJob(Path(song_path), bundle=None, stale_reason="downloaded")
         had_caption = find_local_srt(job.song_path) is not None
@@ -1699,21 +1693,14 @@ class LibraryTools:
             song_path=song, bundle=read_bundle(song.parent, song.stem), stale_reason="selected"
         )
 
-    @staticmethod
-    def _transcribe_plan() -> Plan:
-        return Plan(kind="transcribe", label="no lyrics -> transcribe")
-
     def _regen_job(self, song_path: str) -> SongJob | None:
         """The song's job with the plan a plain regenerate uses, or None without one.
 
         A song with a custom sheet replays it, even with no bundle left; one with
-        a recorded pick reuses it; one whose only output is a transcription (no
-        bundle, a karaoke file) transcribes again.
+        a recorded pick reuses it; any other song has none.
         """
         job = self._song_job(song_path)
         job.plan = reuse_plan(job)
-        if job.plan is None and song_status(job.song_path).category == "no_lyrics":
-            job.plan = self._transcribe_plan()
         return job if job.plan is not None else None
 
     def _open_run(self) -> _Run:
@@ -1779,7 +1766,7 @@ class LibraryTools:
     def _valid_pick(entry: _Entry, pick: object) -> dict:
         """``pick`` as the run stores it; the client's text is trimmed and capped."""
         kind = pick.get("kind") if isinstance(pick, dict) else None
-        if kind in ("transcribe", "skip"):
+        if kind == "skip":
             return {"kind": kind}
         if kind == "keep":
             if entry.genius_id is None:
@@ -1821,8 +1808,6 @@ class LibraryTools:
                 )
         elif group == "caption":
             job.plan = self._caption_plan(job)
-        elif group == "transcribe":
-            job.plan = self._transcribe_plan()
         else:  # genius: a pick or a keep
             job.plan = Plan(kind="sidecar", genius_id=entry.pick["genius_id"], label="genius pick")
         return job

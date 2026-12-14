@@ -71,7 +71,6 @@
       close: {{ _('Close') | tojson }},
       pickedGenius: {{ _('Genius: %(title)s · %(artist)s', title='{title}', artist='{artist}') | tojson }},
       keptPick: {{ _('Kept current pick') | tojson }},
-      pickedTranscribe: {{ _('Transcribe') | tojson }},
       pickedSkip: {{ _('Skipped: left out of this run') | tojson }},
       poorNote: {{ _('%(guessed)s of %(n)s lines guessed', guessed='{guessed}', n='{n}') | tojson }},
       checkFailed: {{ _("Caption check failed: YouTube didn't answer.") | tojson }},
@@ -81,7 +80,6 @@
       searchFailed: {{ _('Search failed. Try again.') | tojson }},
       current: {{ _('current') | tojson }},
       yourPick: {{ _('your pick') | tojson }},
-      transcribe: {{ _('Transcribe') | tojson }},
       language: {{ _('Language') | tojson }},
       mandarin: {{ _('Mandarin') | tojson }},
       cantonese: {{ _('Cantonese') | tojson }},
@@ -130,7 +128,7 @@
       if (LIST) return T.pickedProcessing;
       if (pick.kind === 'keep') return T.keptPick;
       if (pick.kind === 'genius') return fill(T.pickedGenius, { title: pick.title, artist: pick.artist });
-      return pick.kind === 'transcribe' ? T.pickedTranscribe : T.pickedSkip;
+      return T.pickedSkip;
     }
 
     function visibleSongs() {
@@ -265,10 +263,8 @@
         savePick(song, pick);
       });
       var buttons = el('div', 'pp-buttons');
-      // The run pass keeps Transcribe and Skip; the list's way out of a missing Genius match is Custom lyrics.
+      // The run pass keeps Skip; the list's way out of a missing Genius match is Custom lyrics.
       if (!LIST) {
-        buttons.append(el('button', 'button', T.transcribe).attr('type', 'button').prop('disabled', state.sending)
-          .on('click', function () { savePick(song, { kind: 'transcribe' }); }));
         buttons.append(el('button', 'button', T.skip).attr('type', 'button').prop('disabled', state.sending)
           .on('click', function () { savePick(song, { kind: 'skip' }); }));
       }

@@ -421,17 +421,13 @@ class TestRegenerate:
         saved = sorted(p.name for p in (backup / "alignment_debug").iterdir())
         assert saved == [f"{mine.stem}.json"]
 
-    def test_a_song_with_only_a_transcription_transcribes_again(self, tmp_path):
+    def test_a_song_with_only_a_transcription_has_no_regenerate(self, tmp_path):
         [video] = make_videos(tmp_path, "A---aaaaaaaaaaa")
         (tmp_path / "karaoke").mkdir()
         (tmp_path / "karaoke" / f"{video.stem}.ass").write_text("", encoding="utf-8")
         tools, processing = make_tools(tmp_path, [str(video)])
 
-        assert tools.can_regenerate(str(video))
-        tools.regenerate(str(video))
-
-        regen = processing.enqueue_regen.call_args.args[0]
-        assert regen.song.plan.kind == "transcribe"
+        assert not tools.can_regenerate(str(video))
 
     def test_a_custom_sheet_is_replayed_over_the_recorded_pick(self, tmp_path):
         [video] = make_videos(tmp_path, "A---aaaaaaaaaaa")
@@ -984,7 +980,6 @@ class TestRepair:
         [
             ("caption", {}, True),
             ("genius", {"genius_id": 7}, True),
-            ("transcribe", {}, True),
             ("custom", {"text": "Line one\n"}, False),
         ],
     )
@@ -1090,17 +1085,19 @@ class TestRepair:
         sheet = tmp_path / "lyrics" / f"{song.stem}.custom.txt"
         assert sheet.read_text(encoding="utf-8") == "the old words\n"
 
-    def test_a_transcribe_repair_queues_a_transcribe_plan(self, tmp_path, song):
-        regen = self.repaired(tmp_path, song, "transcribe")
+    def test_a_transcribe_repair_is_refused(self, tmp_path, song):
+        tools, processing = make_tools(tmp_path, [str(song)])
 
-        assert regen.reset is True
-        assert regen.song.plan.kind == "transcribe"
+        with pytest.raises(RegenError, match="Unknown lyric source"):
+            tools.repair(str(song), "transcribe")
+
+        processing.enqueue_regen.assert_not_called()
 
     def test_backs_up_only_that_song(self, tmp_path, song):
         other = make_video(tmp_path, "B---bbbbbbbbbbb")
         genius_bundle(tmp_path, other.stem)
 
-        self.repaired(tmp_path, song, "transcribe")
+        self.repaired(tmp_path, song, "caption")
 
         [backup] = tmp_path.glob("regen_backups/*")
         assert [p.name for p in (backup / "alignment_debug").iterdir()] == [f"{song.stem}.json"]
@@ -1166,7 +1163,7 @@ class TestRepair:
         processing.enqueue_regen.return_value = False
 
         with pytest.raises(RegenError, match="waiting or running"):
-            tools.repair(str(song), "transcribe")
+            tools.repair(str(song), "caption")
 
     def test_only_video_songs(self, tmp_path):
         mp3 = tmp_path / "Track.mp3"
@@ -1174,7 +1171,7 @@ class TestRepair:
         tools, processing = make_tools(tmp_path, [str(mp3)])
 
         with pytest.raises(RegenError, match="video songs only"):
-            tools.repair(str(mp3), "transcribe")
+            tools.repair(str(mp3), "caption")
         processing.enqueue_regen.assert_not_called()
 
 
@@ -2509,13 +2506,13 @@ class TestOpenRun:
             ("stale", {"unlined"}, {"behind": "reuse", "unlined": "caption"}),
             (
                 "all",
-                {"unlined", "unprocessed"},
+                {"unlined", "transcribed", "unprocessed"},
                 {
                     "current": "reuse",
                     "behind": "reuse",
                     "unlined": "caption",
                     "caption": "reuse",
-                    "transcribed": "transcribe",
+                    "transcribed": "needs_pick",
                     "unprocessed": "needs_pick",
                     "no_id": "needs_pick",
                 },
@@ -2751,7 +2748,7 @@ class TestRunsReplayCustomSheets(OpensRuns):
         """The plain song was grouped without a sheet; a custom repair since then wins."""
         tools, processing, _ = self.opened(tmp_path, monkeypatch, library, mode)
         if self.group_of(tools, self.PLAIN) == "needs_pick":
-            tools.save_pick(library[1], {"kind": "transcribe"})
+            tools.save_pick(library[1], {"kind": "genius", "genius_id": 9})
         write_sheet(tmp_path, self.PLAIN)
 
         tools.queue_run()
@@ -2963,9 +2960,10 @@ class TestRunPicks:
 
         view = tools.run_view()
 
-        assert [s["needs_pick"] for s in view["songs"]].count(True) == 3
+        assert [s["needs_pick"] for s in view["songs"]].count(True) == 4
         assert groups(tools)["unlined"] == "needs_pick"
-        assert (view["to_pick"], view["picked"]) == (3, 0)
+        assert groups(tools)["transcribed"] == "needs_pick"  # a transcription is no lyric source
+        assert (view["to_pick"], view["picked"]) == (4, 0)
 
     def test_a_genius_pick_is_trimmed_and_moves_the_song_to_genius(self, run):
         tools, _, paths = run
@@ -2983,17 +2981,23 @@ class TestRunPicks:
             "artist": "x" * 200,
         }
         view = tools.run_view()
-        assert (view["to_pick"], view["picked"]) == (3, 1)
+        assert (view["to_pick"], view["picked"]) == (4, 1)
 
-    def test_transcribe_and_skip_picks(self, run):
+    def test_a_skip_pick_leaves_the_song_out_of_the_run(self, run):
         tools, _, paths = run
 
-        tools.save_pick(paths["no_id"], {"kind": "transcribe"})
         tools.save_pick(paths["unprocessed"], {"kind": "skip"})
 
-        assert groups(tools)["no_id"] == "transcribe"
         assert groups(tools)["unprocessed"] == "skip"
         assert tools.run_view()["queueable"] == 6
+
+    def test_a_transcribe_pick_is_refused(self, run):
+        tools, _, paths = run
+
+        with pytest.raises(RegenError, match="Unknown pick"):
+            tools.save_pick(paths["no_id"], {"kind": "transcribe"})
+
+        assert run_song(tools, "no_id")["pick"] is None
 
     def test_a_pick_can_be_changed(self, run):
         tools, _, paths = run
@@ -3082,11 +3086,11 @@ class TestRunPicks:
 
     def test_keep_all_leaves_a_pick_the_admin_made(self, run):
         tools, _, paths = run
-        tools.save_pick(paths["unlined"], {"kind": "transcribe"})
+        tools.save_pick(paths["unlined"], {"kind": "skip"})
 
         assert tools.keep_all() == 0
 
-        assert run_song(tools, "unlined")["pick"] == {"kind": "transcribe"}
+        assert run_song(tools, "unlined")["pick"] == {"kind": "skip"}
 
 
 class TestRunState:
@@ -3381,7 +3385,7 @@ class TestFailedCaptionChecks:
         tools, _ = make_tools(tmp_path, list(paths.values()))
         tools.open_run("reset")
         finish_checks(tools)
-        tools.save_pick(paths["behind"], {"kind": "transcribe"})
+        tools.save_pick(paths["behind"], {"kind": "skip"})
         assert tools.run_view()["failed"] == 1
         asked.clear()
 
@@ -3482,6 +3486,7 @@ class TestQueueRun:
     def test_a_reprocess_queues_each_songs_plan_without_a_reset(self, tmp_path, monkeypatch):
         tools, processing, paths = open_run(tmp_path, monkeypatch, "all", RUN_ANSWERS)
         tools.save_pick(paths["unprocessed"], {"kind": "genius", "genius_id": 9})
+        tools.save_pick(paths["transcribed"], {"kind": "genius", "genius_id": 8})
         tools.save_pick(paths["no_id"], {"kind": "skip"})
 
         result = tools.queue_run()
@@ -3496,7 +3501,7 @@ class TestQueueRun:
             "behind": "seed",
             "unlined": "fetch",  # its caption passed
             "caption": "seed",
-            "transcribed": "transcribe",
+            "transcribed": "sidecar",  # a transcription is no lyric source to replay
             "unprocessed": "sidecar",
         }
         assert plans["unprocessed"].genius_id == 9
@@ -3506,7 +3511,7 @@ class TestQueueRun:
     def test_a_reset_queues_a_wiping_job_per_song(self, tmp_path, monkeypatch):
         tools, processing, paths = open_run(tmp_path, monkeypatch, "reset", RUN_ANSWERS)
         tools.save_pick(paths["behind"], {"kind": "keep"})
-        tools.save_pick(paths["transcribed"], {"kind": "transcribe"})
+        tools.save_pick(paths["transcribed"], {"kind": "genius", "genius_id": 3})
         tools.save_pick(paths["unprocessed"], {"kind": "genius", "genius_id": 4})
         tools.save_pick(paths["no_id"], {"kind": "genius", "genius_id": 5})
 
@@ -3522,7 +3527,7 @@ class TestQueueRun:
             "behind": "sidecar",
             "unlined": "fetch",
             "caption": "fetch",
-            "transcribed": "transcribe",
+            "transcribed": "sidecar",
             "unprocessed": "sidecar",
             "no_id": "sidecar",
         }
@@ -3559,6 +3564,7 @@ class TestQueueRun:
     def test_skipped_songs_are_dropped(self, tmp_path, monkeypatch):
         tools, processing, paths = open_run(tmp_path, monkeypatch, "all", RUN_ANSWERS)
         tools.save_pick(paths["unprocessed"], {"kind": "skip"})
+        tools.save_pick(paths["transcribed"], {"kind": "genius", "genius_id": 3})
         tools.save_pick(paths["no_id"], {"kind": "genius", "genius_id": 2})
 
         result = tools.queue_run()
@@ -3574,17 +3580,13 @@ class TestQueueRun:
         )
         tools.open_run("all")
         finish_checks(tools)
-        tools.save_pick(paths["unprocessed"], {"kind": "skip"})
-        tools.save_pick(paths["no_id"], {"kind": "skip"})
+        for key in ("unprocessed", "transcribed", "no_id"):
+            tools.save_pick(paths[key], {"kind": "skip"})
 
         result = tools.queue_run()
 
-        assert (result["queued"], result["busy"]) == (3, 2)
-        assert set(self.jobs(processing)) == {
-            STEMS["current"],
-            STEMS["caption"],
-            STEMS["transcribed"],
-        }
+        assert (result["queued"], result["busy"]) == (2, 2)
+        assert set(self.jobs(processing)) == {STEMS["current"], STEMS["caption"]}
 
     def test_a_run_of_busy_songs_queues_nothing_and_stays_open(self, tmp_path, monkeypatch):
         paths = bulk_library(tmp_path)
@@ -3753,14 +3755,22 @@ class TestPickAndRename:
 
 
 class TestAfterDownloadCheck:
-    @pytest.mark.parametrize("choice", [{"genius_id": 7}, {"mode": "raw"}])
-    def test_a_song_the_picker_chose_lyrics_for_is_queued(self, download, choice):
-        write_choice(VIDEO_ID, choice)
+    def test_a_song_the_picker_chose_lyrics_for_is_queued(self, download):
+        write_choice(VIDEO_ID, {"genius_id": 7})
 
         download.tools.on_song_downloaded(download.song)
 
         download.processing.enqueue.assert_called_once_with(download.song)
         assert listed(download.tools) == []
+
+    def test_an_old_transcribe_choice_is_read_as_no_choice(self, download):
+        write_choice(VIDEO_ID, {"mode": "raw"})
+
+        download.tools.on_song_downloaded(download.song)
+
+        download.processing.enqueue.assert_not_called()
+        [row] = listed(download.tools)
+        assert row["reason"] == "no_caption"
 
     def test_a_picker_caption_choice_that_passes_the_gate_is_queued(self, download):
         write_choice(VIDEO_ID, {"mode": "srt"})
@@ -4968,7 +4978,7 @@ class TestAddPlaylist:
 
 class TestRepairSources:
     def test_nobody_repairs_to_an_automatic_or_edited_sheet(self):
-        assert REPAIR_SOURCES == ("caption", "genius", "custom", "movie", "lrclib", "transcribe")
+        assert REPAIR_SOURCES == ("caption", "genius", "custom", "movie", "lrclib")
 
 
 class TestNowSource:
