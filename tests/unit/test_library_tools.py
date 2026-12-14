@@ -4412,6 +4412,33 @@ class TestNeedsPickAcrossARestart:
         assert self.restart(download).needs_pick_view()["songs"] == []
 
 
+class TestASongWithoutAVideoId:
+    """A song with no ID in its name (a movie split) has no choice file to carry a pick."""
+
+    @pytest.fixture
+    def no_id(self, download):
+        song = str(make_video(download.folder, "Rent (2005) - Seasons of Love"))
+        download.tools._song_manager.songs.add(song)
+        download.tools._events.emit("pick_needed", song, "no_caption")
+        return song
+
+    def test_a_genius_pick_is_queued_as_a_process_regen(self, download, no_id):
+        download.tools.pick_lyrics(no_id, {"kind": "genius", "genius_id": 42})
+
+        regen = download.processing.enqueue_regen.call_args.args[0]
+        assert (regen.label, regen.song.plan.kind, regen.song.plan.genius_id) == (
+            "Process",
+            "sidecar",
+            42,
+        )
+        download.processing.enqueue.assert_not_called()
+
+    def test_it_is_listed_again_after_a_restart(self, download, no_id):
+        restarted = TestNeedsPickAcrossARestart.restart(download)
+
+        assert [row["song_path"] for row in listed(restarted)] == [no_id]
+
+
 class TestNeedsPickView:
     def test_each_song_is_shaped_for_the_pick_page(self, download):
         download.tools.on_song_downloaded(download.song)

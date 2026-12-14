@@ -168,6 +168,8 @@ class LyricAlignStage(BaseStage):
             raise RuntimeError(f"[{self.name}] No vocal_wav in artifacts")
         if lyrics_path is None:
             # An override or a regen plan that brought no lyrics: never transcribed for them.
+            if ctx.artifacts.get("language"):
+                raise PickNeeded("chinese", "Language picked but no lyrics to time")
             raise PickNeeded("no_caption", "no lyrics to time")
 
         # Debug-capture scratchpad: populated as the stage progresses,
@@ -328,8 +330,8 @@ class LyricAlignStage(BaseStage):
         # Joint route only: before the snap, demote zero-corroboration align
         # lines whose claimed span is near-silent in the stem — lyrics the
         # aligner smeared over an instrumental break with no transcribe or
-        # ytasr support. Transcribe/cue objects carry no per-candidate
-        # evidence, so the veto never sees them. Shares the snap's decode.
+        # ytasr support. Cue objects carry no per-candidate evidence, so the
+        # veto never sees them. Shares the snap's decode.
         if capture_method_used == "joint":
             if env is not None:
                 line_objects, veto_stats = veto_uncorroborated_lines(line_objects, env)

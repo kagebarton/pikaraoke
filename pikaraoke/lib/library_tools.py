@@ -745,7 +745,8 @@ class LibraryTools:
         return fit_slice(srt_text, streams, length)
 
     def _lrc_record(self, song: Path, lrclib_id: int | None) -> dict:
-        """The LRCLIB record an LRCLIB timing uses: ``lrclib_id``, else the song's ``.lrc`` on disk."""
+        """The LRCLIB record an LRCLIB timing uses: ``lrclib_id``, else the song's ``.lrc`` on
+        disk."""
         if lrclib_id is not None:
             return self._lrclib_record(lrclib_id)
         lrc = lrclib.read_song_lrc(song)
@@ -1025,7 +1026,8 @@ class LibraryTools:
 
         ``pick`` is ``{"kind": "genius", "genius_id", "title", "artist"}`` (a
         Genius hit), ``{"kind": "keep"}`` (the Genius song the bundle records)
-        or ``{"kind": "skip"}`` (left out of this run). Raises :class:`RegenError` for anything else.
+        or ``{"kind": "skip"}`` (left out of this run). Raises :class:`RegenError` for anything
+        else.
         """
         with self._state_lock:
             run = self._open_run()
@@ -1241,7 +1243,8 @@ class LibraryTools:
         custom lyrics, needs a ``"language"`` (``zh`` or ``yue``). The language is
         stored on the song, and ignored with custom lyrics when neither they nor the song
         are Chinese (the page offers it for any Han character, kanji included); a song
-        already processed is repaired with the Genius pick instead of queued as a download.
+        already processed, or with no video ID, is repaired with the Genius pick instead of
+        queued as a download.
         Raises :class:`RegenError`, with a message for the admin, when nothing was queued.
         """
         kind = pick.get("kind") if isinstance(pick, dict) else None
@@ -1297,7 +1300,8 @@ class LibraryTools:
             # only once queued, so a refused pick keeps it; the custom run never reads it.
             if video_id is not None:
                 delete_choice(video_id)
-        elif self._is_processed(song_path):
+        elif video_id is None or self._is_processed(song_path):
+            # A choice file is keyed by the video ID: a song without one is repaired instead.
             self.repair(song_path, "genius", genius_id=pick["genius_id"])
         else:
             write_choice(video_id, {"genius_id": pick["genius_id"]})
@@ -1917,7 +1921,6 @@ class LibraryTools:
                 and item.get("reason") in NEEDS_PICK_REASONS
                 and item.get("source") in NEEDS_PICK_SOURCES
                 and isinstance(added_at, (int, float))
-                and extract_video_id(song) is not None
                 and self._in_library_folder(song)
                 and Path(song).is_file()
             ):
