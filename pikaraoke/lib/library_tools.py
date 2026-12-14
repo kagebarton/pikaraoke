@@ -134,6 +134,11 @@ GENIUS_CACHE_SIZE = 20
 LRCLIB_CACHE_SIZE = 100
 
 
+def _replays_pick(job: SongJob | None) -> bool:
+    """Whether the job replays a Genius pick or a custom sheet, so a language can be retimed."""
+    return job is not None and (is_genius_reuse(job.plan) or is_custom_plan(job.plan))
+
+
 def _remember(cache: dict, key: object, value: object, size: int) -> None:
     """Store ``value`` as the newest entry of ``cache``, dropping the oldest past ``size``."""
     cache.pop(key, None)
@@ -606,6 +611,14 @@ class LibraryTools:
             raise RegenError("Pick lyrics with Repair lyrics first.")
         self._queue(job, reset=False, label="Regenerate")
 
+    def can_retime_language(self, song_path: str) -> bool:
+        """Whether a regen can replay the song's Genius pick or custom sheet in a new language.
+
+        A caption, LRCLIB or movie-subtitle song has no such pick: changing its language
+        lists it for the pick page instead of retiming it.
+        """
+        return _replays_pick(self._regen_job(song_path))
+
     def set_language(self, song_path: str, language: object) -> bool:
         """Set a song's Chinese language and retime it; True when a regen was queued.
 
@@ -627,7 +640,7 @@ class LibraryTools:
         job = self._regen_job(song_path)
         self._song_manager.set_language(song_path, language)
         chinese_models.request_download(language)
-        if job is None or not (is_genius_reuse(job.plan) or is_custom_plan(job.plan)):
+        if not _replays_pick(job):
             self._list_for_pick(song_path, "chinese", "library")
             return False
         try:

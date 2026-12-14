@@ -569,6 +569,46 @@ NOT_CUE_TIMED = "isn't timed from a caption"
 UNREADABLE = "can't be read or hold no lyric lines"
 
 
+class TestCanRetimeLanguage:
+    """A new language can be timed only from a Genius pick or a custom sheet."""
+
+    def tools_for(self, tmp_path, prepare=None):
+        [video] = make_videos(tmp_path, "A---aaaaaaaaaaa")
+        if prepare is not None:
+            prepare(video)
+        tools, _ = make_tools(tmp_path, [str(video)])
+        return tools, str(video)
+
+    def test_a_recorded_genius_pick_can(self, tmp_path):
+        tools, song = self.tools_for(tmp_path, lambda v: genius_bundle(tmp_path, v.stem))
+
+        assert tools.can_retime_language(song)
+
+    def test_a_custom_sheet_can_even_over_a_genius_pick(self, tmp_path):
+        def prepare(video):
+            genius_bundle(tmp_path, video.stem)
+            write_sheet(tmp_path, video.stem)
+
+        tools, song = self.tools_for(tmp_path, prepare)
+
+        assert tools.can_retime_language(song)
+
+    def test_a_movie_sheet_cannot(self, tmp_path):
+        def prepare(video):
+            genius_bundle(tmp_path, video.stem)
+            write_movie_sheet(tmp_path, video.stem)
+
+        tools, song = self.tools_for(tmp_path, prepare)
+
+        assert tools.can_regenerate(song)
+        assert not tools.can_retime_language(song)
+
+    def test_a_song_with_no_plan_cannot(self, tmp_path):
+        tools, song = self.tools_for(tmp_path)
+
+        assert not tools.can_retime_language(song)
+
+
 class TestWordSheet:
     @pytest.mark.parametrize("write, kind, origin", CUE_SOURCES.values(), ids=list(CUE_SOURCES))
     def test_a_cue_sheet_is_read_with_its_lines_and_times(self, tmp_path, write, kind, origin):

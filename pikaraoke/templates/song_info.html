@@ -3,6 +3,7 @@
 
 {% block styles %}
 <link rel="stylesheet" href="{{ url_for('static', filename='library-pages.css') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='phone-rows.css') }}">
 <style>
   .si-head { display: flex; gap: 12px; align-items: center; }
   .si-thumb { width: 96px; height: 54px; flex: none; border-radius: 6px; object-fit: cover; background: var(--dark-bg-tertiary); border: 1px solid var(--dark-border); }
@@ -23,7 +24,12 @@
   .si-chg { color: #a9d8f7; }
   .si-kv code { color: var(--dark-text-light); word-break: break-all; }
   .si-actions { margin-top: 18px; padding-top: 14px; border-top: 1px solid var(--dark-border); display: flex; gap: 8px; }
-  .si-lang { display: flex; gap: 6px; }
+  .si-key .info-tip-btn { margin: -8px -10px; }
+  #regenerate[aria-expanded="true"] { background: var(--dark-primary); border-color: transparent; color: #fff; }
+  .si-regen { margin-top: 12px; padding: 12px; border-radius: 8px; background: var(--dark-bg-tertiary); display: flex; flex-direction: column; gap: 10px; }
+  .si-regen-label { display: flex; align-items: center; gap: 8px; font-weight: 700; font-size: 14px; }
+  .si-regen .sr-toggle { margin: 0; }
+  .si-regen-go { display: flex; gap: 8px; }
   .si-btn { flex: 1; min-height: 44px; font-weight: 700; padding-left: 0.5em; padding-right: 0.5em; }
   .si-file { margin-top: 16px; display: flex; flex-direction: column; gap: 8px; }
   .si-file-row { display: flex; gap: 8px; }
@@ -97,63 +103,99 @@
       }
     });
 
-    $('.si-lang-btn').on('click', function () {
-      var button = $(this);
-      if (button.hasClass('is-primary')) return;
-      $('.si-lang-btn, #regenerate, #repair, #edit-words').prop('disabled', true);
-      $.ajax({
-        url: {{ url_for("song_info.language") | tojson }},
-        method: 'POST',
-        contentType: 'application/json',
-        data: JSON.stringify({ song: {{ song | tojson }}, language: button.attr('data-language') })
-      }).done(function (answer) {
-        $('.si-lang-btn').removeClass('is-primary');
-        button.addClass('is-primary');
-        var note = $('#regen-note').removeClass('is-hidden').empty();
-        if (answer.queued) {
-          note.text({{ _('Queued. It runs after any new downloads.') | tojson }});
-          $('#rename-open, #delete-open').prop('disabled', true);
-          {% if not delete_refusal %}
-          $('#file-refusal').text({{ busy_refusal | tojson }}).removeClass('is-hidden');
-          {% endif %}
-        } else {
-          $('.si-lang-btn, #regenerate, #repair, #edit-words').prop('disabled', false);
-          {# MSG: Song Info note after a language change for a song with no Genius pick or custom lyrics to retime from. #}
-          note.text({{ _('This song has no Genius pick or custom lyrics to retime. Pick its lyrics on the Processing page.') | tojson }} + ' ');
-          note.append($('<a class="no-spa"></a>').attr('href', {{ url_for('processing.processing') | tojson }}).text({{ _('Processing') | tojson }}));
-        }
-      }).fail(function (xhr) {
-        var message = '';
-        try { message = JSON.parse(xhr.responseText).error; } catch (err) {}
-        showNotification(message || {{ _('Could not set the language.') | tojson }}, 'is-danger');
-        $('.si-lang-btn, #regenerate, #repair, #edit-words').prop('disabled', false);
-      });
-    });
+    var lyricControls = '#regenerate, #regen-go, #regen-cancel, #regen-lang button, #repair, #edit-words';
 
-    $('#regenerate').on('click', function () {
-      var button = $(this);
-      button.prop('disabled', true);
-      $('#repair, #edit-words').prop('disabled', true);
+    {# One done path for a plain regen and a language retime: both queue the same regen. #}
+    function queued(answer) {
+      var note = $('#regen-note').removeClass('is-hidden').empty();
+      if (answer.queued === false) {
+        $(lyricControls).prop('disabled', false);
+        {# MSG: Song Info note after a language change for a song with no Genius pick or custom lyrics to retime from. #}
+        note.text({{ _('This song has no Genius pick or custom lyrics to retime. Pick its lyrics on the Processing page.') | tojson }} + ' ');
+        note.append($('<a class="no-spa"></a>').attr('href', {{ url_for('processing.processing') | tojson }}).text({{ _('Processing') | tojson }}));
+        return;
+      }
+      note.text({{ _('Queued. It runs after any new downloads.') | tojson }});
+      $('#rename-open, #delete-open').prop('disabled', true);
+      {# A song playing or in the queue keeps that reason: the server checks it first. #}
+      {% if not delete_refusal %}
+      $('#file-refusal').text({{ busy_refusal | tojson }}).removeClass('is-hidden');
+      {% endif %}
+    }
+
+    function post(url, data, fallback, done) {
+      $(lyricControls).prop('disabled', true);
       $.ajax({
-        url: '{{ url_for("song_info.regenerate") }}',
+        url: url,
         method: 'POST',
         contentType: 'application/json',
-        data: JSON.stringify({ song: {{ song | tojson }} })
-      }).done(function () {
-        $('#regen-note').text({{ _('Queued. It runs after any new downloads.') | tojson }}).removeClass('is-hidden');
-        $('#rename-open, #delete-open').prop('disabled', true);
-        {# A song playing or in the queue keeps that reason: the server checks it first. #}
-        {% if not delete_refusal %}
-        $('#file-refusal').text({{ busy_refusal | tojson }}).removeClass('is-hidden');
-        {% endif %}
-      }).fail(function (xhr) {
+        data: JSON.stringify($.extend({ song: {{ song | tojson }} }, data))
+      }).done(done).fail(function (xhr) {
         var message = '';
         try { message = JSON.parse(xhr.responseText).error; } catch (err) {}
-        showNotification(message || {{ _('Could not queue the regeneration.') | tojson }}, 'is-danger');
-        button.prop('disabled', false);
-        $('#repair, #edit-words').prop('disabled', false);
+        showNotification(message || fallback, 'is-danger');
+        $(lyricControls).prop('disabled', false);
       });
+    }
+
+    function regenerate() {
+      post({{ url_for("song_info.regenerate") | tojson }}, {},
+        {{ _('Could not queue the regeneration.') | tojson }}, queued);
+    }
+
+    {% if regen_language %}
+    var songLanguage = {{ language | tojson }};
+    var picked = songLanguage;
+    var goLabels = {
+      {# MSG: Go button in Song Info's Regenerate panel: time the song again in Mandarin, a change from its current language. #}
+      zh: {{ _('Retime in Mandarin') | tojson }},
+      {# MSG: Go button in Song Info's Regenerate panel: time the song again in Cantonese, a change from its current language. #}
+      yue: {{ _('Retime in Cantonese') | tojson }}
+    };
+
+    function showPicked() {
+      $('#regen-lang button').each(function () {
+        $(this).attr('aria-pressed', $(this).attr('data-language') === picked ? 'true' : 'false');
+      });
+      $('#regen-go').prop('disabled', !picked)
+        .text(!picked || picked === songLanguage ? {{ _('Regenerate') | tojson }} : goLabels[picked]);
+    }
+
+    function setPanel(open) {
+      $('#regen-panel').toggleClass('is-hidden', !open);
+      $('#regenerate').attr('aria-expanded', open ? 'true' : 'false');
+    }
+
+    $('#regen-lang button').on('click', function () {
+      picked = $(this).attr('data-language');
+      showPicked();
     });
+    $('#regen-cancel').on('click', function () {
+      picked = songLanguage;
+      showPicked();
+      setPanel(false);
+    });
+    $('#regenerate').on('click', function () {
+      setPanel($('#regen-panel').hasClass('is-hidden'));
+    });
+    $('#regen-go').on('click', function () {
+      if (picked === songLanguage) {
+        setPanel(false);
+        regenerate();
+        return;
+      }
+      post({{ url_for("song_info.language") | tojson }}, { language: picked },
+        {{ _('Could not set the language.') | tojson }}, function (answer) {
+          songLanguage = picked;
+          showPicked();
+          setPanel(false);
+          queued(answer);
+        });
+    });
+    showPicked();
+    {% else %}
+    $('#regenerate').on('click', regenerate);
+    {% endif %}
   });
 </script>
 {% endblock %}
@@ -221,11 +263,8 @@
     {% if language or status.chinese_lyrics %}
     <div class="si-row">
       {# MSG: Song Info row: the Chinese language (Mandarin or Cantonese) the song's lyrics are timed in. #}
-      <span class="si-key">{% trans %}Language{% endtrans %}</span>
-      <span class="si-val si-lang" role="group">
-        <button type="button" class="button is-small si-lang-btn{% if language == 'zh' %} is-primary{% endif %}" data-language="zh"{% if busy %} disabled{% endif %}>{% trans %}Mandarin{% endtrans %}</button>
-        <button type="button" class="button is-small si-lang-btn{% if language == 'yue' %} is-primary{% endif %}" data-language="yue"{% if busy %} disabled{% endif %}>{% trans %}Cantonese{% endtrans %}</button>
-      </span>
+      <span class="si-key">{% trans %}Language{% endtrans %}{% call info_tip() %}{# MSG: Note beside the Language row on Song Info: the language is changed from Regenerate. #}{% trans %}The language picks the model that times the lyrics. To change it, tap Regenerate.{% endtrans %}{% endcall %}</span>
+      <span class="si-val">{% if language == 'zh' %}{% trans %}Mandarin{% endtrans %}{% elif language == 'yue' %}{% trans %}Cantonese{% endtrans %}{% else %}{# MSG: Song Info Language row for a Chinese song whose language was never chosen. #}{% trans %}Not set{% endtrans %}{% endif %}</span>
     </div>
     {% endif %}
     {% if status.lrclib_state != 'n/a' %}
@@ -241,7 +280,7 @@
 <div class="si-panel is-hidden" id="tab-alignment">
   <div class="si-card">
     <div class="si-block">
-      <div><span class="si-big">{{ alignment.timed }}</span> {% trans lines=alignment.line_count %}of {{ lines }} lines timed word by word{% endtrans %}</div>
+      <div><span class="si-big">{{ alignment.timed }}</span> {% if alignment.chinese %}{# MSG: Song Info Alignment tab for a Chinese song: lines are timed per character, as Chinese has no spaces between words. #}{% trans lines=alignment.line_count %}of {{ lines }} lines timed character by character{% endtrans %}{% else %}{% trans lines=alignment.line_count %}of {{ lines }} lines timed word by word{% endtrans %}{% endif %}</div>
       {% if alignment.guessed %}
       {% if alignment.cue %}
       <span class="si-muted">{% trans guessed=alignment.guessed %}The other {{ guessed }} are spaced evenly across their captions.{% endtrans %}</span>
@@ -309,9 +348,22 @@
   <button type="button" id="edit-words" class="button si-btn" data-href="{{ url_for('song_info.edit_words_page', song=song) }}"{% if busy %} disabled{% endif %}>{% trans %}Edit words{% endtrans %}</button>
   {% endif %}
   {% if can_regenerate %}
-  <button type="button" id="regenerate" class="button si-btn"{% if busy %} disabled{% endif %}>{% trans %}Regenerate{% endtrans %}</button>
+  <button type="button" id="regenerate" class="button si-btn"{% if regen_language %} aria-expanded="false" aria-controls="regen-panel"{% endif %}{% if busy %} disabled{% endif %}>{% trans %}Regenerate{% endtrans %}</button>
   {% endif %}
 </div>
+{% if regen_language %}
+<div id="regen-panel" class="si-regen is-hidden">
+  <div class="si-regen-label"><span id="regen-lang-label">{# MSG: Label above the Mandarin and Cantonese buttons in Song Info's Regenerate panel. #}{% trans %}Language of the song{% endtrans %}</span>{% call info_tip() %}{# MSG: Note beside the language buttons in Song Info's Regenerate panel. #}{% trans %}Regenerate redoes the timing from the same Genius lyrics, and the current version is backed up first. Pick the other language and the song is timed with that language's model from now on.{% endtrans %}{% endcall %}</div>
+  <div id="regen-lang" class="sr-toggle" role="group" aria-labelledby="regen-lang-label">
+    <button type="button" data-language="zh" aria-pressed="{{ 'true' if language == 'zh' else 'false' }}">{% trans %}Mandarin{% endtrans %}</button>
+    <button type="button" data-language="yue" aria-pressed="{{ 'true' if language == 'yue' else 'false' }}">{% trans %}Cantonese{% endtrans %}</button>
+  </div>
+  <div class="si-regen-go">
+    <button type="button" id="regen-go" class="button si-btn"{% if not language %} disabled{% endif %}>{% trans %}Regenerate{% endtrans %}</button>
+    <button type="button" id="regen-cancel" class="button is-outlined si-btn">{% trans %}Cancel{% endtrans %}</button>
+  </div>
+</div>
+{% endif %}
 <p id="regen-note" class="si-muted mt-2{% if not busy %} is-hidden{% endif %}">
   {% if busy %}{% trans %}This song has a regen waiting or running.{% endtrans %} <a class="no-spa" href="{{ url_for('processing.processing') }}">{% trans %}Processing{% endtrans %}</a>{% endif %}
 </p>
