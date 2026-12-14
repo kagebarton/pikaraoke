@@ -803,3 +803,29 @@ Console errors on the page: none in steps 1-3 or 4. Instance stopped by its port
 stem or lyric job (the fake), a Japanese or non-Chinese-row custom pick through the page (unit
 tests only, S18), Open file through a real file chooser, the bulk pick pass page (unchanged in
 list-mode-off paths, not opened). Ken's app, `~/.pikaraoke/` and the library were not touched.
+
+### 2026-12-14: review of `68f277b4`, fixes (Opus 5.5)
+
+`/code-review high`, three angles (custom pick to a seed-custom regen with its language, the
+row and slot following it; one validation path per kind; a failed or cancelled regen leaves
+the song pickable, the row drop spares running jobs). Open-issues entries in the reviewed files:
+none became Easy.
+
+| # | Finding | Severity | Done |
+| --- | --- | --- | --- |
+| 1 | `_queue_pick` deletes the choice file before `repair`, which can raise: a refused custom pick loses a Genius choice | important | `delete_choice` after `repair` returns (the custom run never reads the choice) + test |
+| 2 | the regen takes over a download's row as `regen`: cancel keeps the song but `QueueHold` drops the slot; a Genius pick's cancel deletes both | important | `_on_regen_queued` keeps `kind="download"`, `url` and `user` from an unfinished download row, or from a failed one carrying a regen job (its retry); a completed download's later Repair stays `regen` + 3 tests |
+| 3 | the takeover drops the requester and Remove | nit | fixed by 2 |
+| 4 | a Genius search answering in Custom mode re-renders and drops the textarea's focus | nit | search callbacks render only outside Custom mode |
+| 5 | three parses of one custom sheet per pick | nit | logged in `plans/open-issues.md` under "Custom-sheet review leftovers" |
+| 6 | page Han range `[㐀-鿿]` vs server `HAN_CHARS` | nit | `picks_page` passes `HAN_CHARS`; the page builds a `u`-flag RegExp. Checked in headless Chromium: 愛, U+20000, U+F900 match; kana-only and the empty run-page class do not |
+| 7 | a language sent with custom lyrics that are not Chinese is stored | nit | ignored when neither the entry nor the text is Chinese (custom only; a Genius pick's language is the hit's) + test |
+| 8 | Open file reads GBK/Big5 as U+FFFD with no warning | nit | a result with U+FFFD shows `fileFailed` and leaves the box |
+| 9 | a 101-char comment | nit | rewritten with fix 1 |
+
+Not covered: an active cancel of a download-kind regen deletes the song when
+`processing_cancelled` fires, before `_process_regen`'s `finally` puts back its lyric-file
+snapshot; a fresh download that had an `.lrc` before the pick would get it written back as an
+orphan. Not checked: whether a needs-a-pick download can have an `.lrc`. Not run: ui-check.
+
+Suite: 6269 passed.
