@@ -27,23 +27,23 @@ PIPELINE_THREAD_PREFIX = "pikaraoke-pipeline"
 
 from pikaraoke.lib import chinese_models
 from pikaraoke.lib.events import EventSystem
-from pikaraoke.lib.genius import GeniusClient
+from pikaraoke.lib.genius import GeniusClient, delete_choice
 from pikaraoke.lib.get_platform import get_temp_directory, is_windows
 from pikaraoke.lib.library_regen import (
     RegenJob,
     build_stages,
-    finish_regen_job,
     prepare_regen_job,
     put_back_lyric_files,
     snapshot_lyric_files,
 )
+from pikaraoke.lib.metadata_parser import extract_video_id
 from pikaraoke.lib.preference_manager import PreferenceManager
 from pikaraoke.lib.process_terminal import ProcessTerminal
 from pikaraoke.lib.song_manager import SongManager
 from pikaraoke.pipeline.config import PipelineConfig
 from pikaraoke.pipeline.context import (
     CancelToken,
-    ChinesePickNeeded,
+    PickNeeded,
     PipelineCancelled,
     StageContext,
 )
@@ -686,10 +686,12 @@ class ProcessingManager:
 
         logging.info(f"Processing started: {Path(song_path).name}", extra=LIFECYCLE_EXTRA)
         language = self._language_of(song_path)
-        self._launch_and_report(
+        ctx = self._run_pipeline(
             song_path,
             lambda: self._orchestrator.run_one_async(Path(song_path), language=language),
         )
+        if ctx is not None:
+            self._report_complete(song_path, ctx)
 
     def _process_regen(self, regen: RegenJob, song_path: str) -> None:
         """Run one regen job: prepare its files, then drive the pipeline over them.
@@ -701,7 +703,7 @@ class ProcessingManager:
         preparing) raises; :meth:`_run_job` reports it as a processing error
         and the song's ``pipeline_state`` is left alone either way.
 
-        Anything but a successful run (an error, a stop for a Chinese pick, or a
+        Anything but a successful run (an error, a stop for a lyrics pick, or a
         cancel during setup or during the run) puts the song's ``lyrics/<stem>.lrc``
         and custom sheet back as they were, and for a reset the files its wipe
         deleted: the old bundle stays, so the LRCLIB choice, the lyrics it was timed
@@ -716,7 +718,7 @@ class ProcessingManager:
         lyrics_dir = Path(
             tempfile.mkdtemp(prefix="regen_lyrics_", dir=self._config.intermediate_dir or None)
         )
-        succeeded = False
+        ran = False
         try:
             # The CLI sets the same flag: keep the de-reverb stem for the next run.
             config = dataclasses.replace(self._config, cache_dereverb_stem=True)
@@ -732,35 +734,36 @@ class ProcessingManager:
                     gpu_room=self._gpu_room,
                 ),
             ]
-            succeeded = self._launch_and_report(
+            ctx = self._run_pipeline(
                 song_path,
                 lambda: self._orchestrator.run_one_async(
                     job.song_path, lyrics_path, stages, language=self._language_of(song_path)
                 ),
-                regen=regen,
             )
+            # Set before reporting: a failure while reporting a finished run must
+            # not throw its new .lrc away.
+            ran = ctx is not None
+            if ctx is not None:
+                self._report_complete(song_path, ctx)
         finally:
             shutil.rmtree(lyrics_dir, ignore_errors=True)
-            if not succeeded:
+            if not ran:
                 put_back_lyric_files(files_before)
 
     def _language_of(self, song_path: str) -> str | None:
         """The song's picked Chinese language, as the pipeline's stages read it."""
         return self._song_manager.get_language(song_path) if self._song_manager else None
 
-    def _launch_and_report(
-        self,
-        song_path: str,
-        launch: Callable[[], CancelToken],
-        regen: RegenJob | None = None,
-    ) -> bool:
-        """Launch a pipeline run, wait for it, and report how it ended.
+    def _run_pipeline(
+        self, song_path: str, launch: Callable[[], CancelToken]
+    ) -> StageContext | None:
+        """Launch a pipeline run and wait for it.
 
-        Returns True when the run succeeded and False when it was cancelled or
-        stopped for a pick (a Chinese song with no language or Genius lyrics: not
-        an error, so ``chinese_pick_needed`` is emitted and ``pipeline_state`` is
-        left alone). Any other error raises, and :meth:`_run_job` reports it.
-        ``regen`` is None for a download.
+        Returns the run's context, or None when it was cancelled or stopped for a
+        pick (a Chinese song with no language or Genius lyrics, or a song with no
+        lyrics and no caption: not an error, so ``pick_needed`` is emitted with the
+        reason and ``pipeline_state`` is left alone). Any other error raises, and
+        :meth:`_run_job` reports it.
         """
         # Launch and register the active job under one lock hold: a cancel_active()
         # landing between the launch and the token assignment would otherwise be
@@ -780,33 +783,35 @@ class ProcessingManager:
                     active.cancel_token = token
         if cancelled_in_setup:
             self._report_cancelled(song_path)
-            return False
+            return None
 
         try:
             ctx = self._orchestrator.join()
         except PipelineCancelled:
             self._report_cancelled(song_path)
-            return False
-        except ChinesePickNeeded as e:
-            logging.info(f"Needs a Chinese pick: {Path(song_path).name} ({e})")
-            self._events.emit("chinese_pick_needed", song_path)
-            return False
+            return None
+        except PickNeeded as e:
+            logging.info(f"Needs a lyrics pick ({e.reason}): {Path(song_path).name} ({e})")
+            self._events.emit("pick_needed", song_path, e.reason)
+            return None
+        return ctx
 
+    def _report_complete(self, song_path: str, ctx: StageContext) -> None:
+        """Mark a finished run ``ready``, drop its lyric choice and announce it.
+
+        The lyrics stage leaves the choice in place, so a retry of a run that failed later
+        still has its pick.
+        """
+        if video_id := extract_video_id(song_path):
+            delete_choice(video_id)
         if self._song_manager is not None:
             self._song_manager.set_pipeline_state(song_path, "ready")
-
-        if regen is not None:
-            try:
-                finish_regen_job(regen.song.song_path, ctx.artifacts.get("lyric_method"))
-            except OSError as e:
-                logging.warning(f"Could not drop the old bundle of {song_path}: {e}")
 
         self._events.emit(
             "processing_complete",
             {"song_path": song_path, "lyric_method": ctx.artifacts.get("lyric_method")},
         )
         logging.info(f"Processing complete: {Path(song_path).name}", extra=LIFECYCLE_EXTRA)
-        return True
 
     def _report_cancelled(self, song_path: str) -> None:
         # Leave state as 'pending' — user-initiated cancel, not a system

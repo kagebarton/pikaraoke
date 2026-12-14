@@ -18,15 +18,26 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import NamedTuple
 
-import srt
-
 from pikaraoke.lib import lrc_auto_timing, lrclib, ytasr
 from pikaraoke.lib.alignment_capture import SCHEMA_VERSION
+from pikaraoke.lib.caption_gate import caption_passes, measure_wpm
 from pikaraoke.lib.ffmpeg import probe_duration
-from pikaraoke.lib.genius import GeniusClient, GeniusUnavailable, write_choice
+from pikaraoke.lib.genius import (
+    PICKED_LYRICS_UNAVAILABLE,
+    GeniusClient,
+    GeniusUnavailable,
+    write_choice,
+)
 from pikaraoke.lib.genius_lyrics import parse_lyric_lines
 from pikaraoke.lib.genius_query import start_query
 from pikaraoke.lib.get_platform import get_temp_directory
+from pikaraoke.lib.lyric_origins import (
+    CUSTOM_ORIGIN,
+    LRC_AUTO_ORIGIN,
+    LRC_ORIGIN,
+    LRC_ORIGINS,
+    MOVIE_ORIGIN,
+)
 from pikaraoke.lib.metadata_parser import (
     clean_search_query,
     extract_video_id,
@@ -34,7 +45,6 @@ from pikaraoke.lib.metadata_parser import (
     video_id_suffix,
 )
 from pikaraoke.lib.song_list import SongList
-from pikaraoke.lib.srt_cues import cue_spans_from_srt
 from pikaraoke.lib.srt_provenance import clear_generated_marker, is_generated
 from pikaraoke.lib.stem_loudness import stem_paths
 from pikaraoke.lib.youtube_dl import (
@@ -57,13 +67,6 @@ from pikaraoke.pipeline.stages.stem_separation import StemSeparationStage
 logger = logging.getLogger(__name__)
 
 VIDEO_EXTS = {".mp4", ".mkv", ".avi", ".webm", ".mov"}
-
-# A fetched caption whose cleaned words-per-minute of song falls below this is
-# treated as not-really-lyrics (e.g. a dialog-only track) and sent to the
-# Genius prompt instead. Applies only to captions pulled fresh from yt-dlp; a
-# caption already trusted by an srt-origin bundle is reused as-is.
-MIN_CAPTION_WPM = 15.0
-
 
 # ---------------------------------------------------------------------------
 # Seed stage
@@ -106,7 +109,6 @@ class Plan:
       * ``fetch``      -> placeholder for a song whose video caption may be
         downloadable: the run phase tries yt-dlp and, on success + length gate,
         becomes a seed-srt plan, else reverts to :attr:`fallback`.
-      * ``transcribe`` -> no lyrics; transcription mode (writes no bundle).
       * ``skip``       -> drop the song.
       * ``prompt``     -> placeholder until the interactive pass resolves it.
 
@@ -143,17 +145,6 @@ class SongJob:
     plan: Plan | None = None
     replaces_custom: bool = False
     first_download: bool = False
-
-
-# The bundle's ``lyrics.origin`` for each kind. ``"srt"`` already means a YouTube
-# caption, and History reads origins from old bundles where no file says the kind.
-CUSTOM_ORIGIN = "custom"
-MOVIE_ORIGIN = "movie_srt"
-LRC_ORIGIN = "lrclib_srt"
-LRC_AUTO_ORIGIN = lrc_auto_timing.ORIGIN
-# Timed from an LRCLIB record, picked by hand on Repair or by the check (at download, or
-# the regen script's ``--lrclib-auto``).
-LRC_ORIGINS = (LRC_ORIGIN, LRC_AUTO_ORIGIN)
 
 
 def is_genius_reuse(plan: Plan | None) -> bool:
@@ -261,7 +252,7 @@ class SheetKind(NamedTuple):
 # SRT with clip times (``.custom.srt``), or an LRCLIB match's lines fitted to the
 # clip as an SRT (``.lrclib.srt``); the last two are timed on the cue route. The
 # file is the one record that the song uses them: a bundle's provenance is ignored
-# by a reset and a transcribe run deletes the bundle. A song keeps one sheet,
+# by a reset. A song keeps one sheet,
 # whichever kind. The first three kinds are also the repair sources that save one.
 #
 # Three more kinds hold a cue sheet after the admin fixed its words line by line: a
@@ -410,7 +401,7 @@ def reuse_plan(job: SongJob) -> Plan | None:
     The on-disk SRT is never trusted for a non-srt origin:
     ``ground_truth_refs.youtube_srt_present`` is unreliable — the pipeline
     writes its own generated SRT to ``subtitles/<stem>.srt`` and a
-    genius/transcribe run with no real caption flags the field off its own
+    genius run with no real caption flags the field off its own
     output.
     """
     custom = custom_plan(job)
@@ -508,23 +499,6 @@ def default_query(song: Path) -> str:
 # ---------------------------------------------------------------------------
 
 
-def _srt_word_count(srt_path: Path) -> int | None:
-    """Cleaned-cue word count for an SRT, or None if it can't be read or parsed.
-
-    Counts the same cleaned cue text the matcher consumes, so a dialog-only
-    caption (few sung words) scores low. A caption that isn't UTF-8
-    (``UnicodeDecodeError``) or holds an out-of-range timestamp
-    (``OverflowError``) can't be measured, and the gate passes what it can't measure.
-    """
-    try:
-        raw = srt_path.read_text(encoding="utf-8")
-        texts, _ = cue_spans_from_srt(raw)
-    except (OSError, ValueError, OverflowError, srt.SRTParseError) as e:
-        logger.warning("Cannot read SRT %s: %s", srt_path, e)
-        return None
-    return sum(len(t.split()) for t in texts)
-
-
 def media_duration(job: SongJob) -> float | None:
     """Song duration in seconds: the bundle value, else an ffprobe fallback."""
     recorded = (job.bundle or {}).get("media_duration_s")
@@ -535,24 +509,7 @@ def media_duration(job: SongJob) -> float | None:
 
 def caption_wpm(srt_path: Path, job: SongJob) -> float | None:
     """Words per minute of song for ``srt_path``, or None if not measurable."""
-    return _wpm(srt_path, lambda: media_duration(job), job.song_path.name)
-
-
-def _wpm(srt_path: Path, duration: Callable[[], float | None], name: str) -> float | None:
-    """:func:`caption_wpm` against any length; ``duration`` is read only for a readable caption."""
-    words = _srt_word_count(srt_path)
-    if words is None:
-        return None
-    seconds = duration()
-    if not seconds:
-        logger.warning("No duration for %s; skipping length check", name)
-        return None
-    return words / (seconds / 60.0)
-
-
-def _caption_passes(wpm: float | None) -> bool:
-    """The length gate. A caption whose length can't be measured passes."""
-    return wpm is None or wpm >= MIN_CAPTION_WPM
+    return measure_wpm(srt_path, lambda: media_duration(job), job.song_path.name)
 
 
 # ---------------------------------------------------------------------------
@@ -563,7 +520,7 @@ def _caption_passes(wpm: float | None) -> bool:
 def adopt_caption(job: SongJob, srt_path: Path) -> None:
     """Gate an on-disk caption and set the job's plan from it.
 
-    Applies the words-per-minute gate (``MIN_CAPTION_WPM``): too sparse to be
+    Applies the words-per-minute gate (``caption_gate.MIN_CAPTION_WPM``): too sparse to be
     lyrics discards ``srt_path`` and reverts the job to its fallback (a Genius
     prompt). Dense enough promotes it to the playback-matched
     ``subtitles/<stem>.srt`` -- the same normalization
@@ -573,7 +530,7 @@ def adopt_caption(job: SongJob, srt_path: Path) -> None:
     song = job.song_path
     fallback = job.plan.fallback or Plan(kind="prompt", label="fetch failed -> genius")
     wpm = caption_wpm(srt_path, job)
-    if not _caption_passes(wpm):
+    if not caption_passes(wpm):
         logger.info("Fetched caption for %s too sparse (%.0f wpm); discarding", song.name, wpm)
         srt_path.unlink(missing_ok=True)
         job.plan = fallback
@@ -649,8 +606,8 @@ def _measure_caption(
     readable one."""
     if srt_path is None:
         return CaptionCheck(found=False, wpm=None, passed=False)
-    wpm = _wpm(Path(srt_path), duration, name)
-    return CaptionCheck(found=True, wpm=wpm, passed=_caption_passes(wpm))
+    wpm = measure_wpm(Path(srt_path), duration, name)
+    return CaptionCheck(found=True, wpm=wpm, passed=caption_passes(wpm))
 
 
 def check_caption(job: SongJob) -> CaptionCheck:
@@ -762,7 +719,7 @@ def build_stages(
     """Stem reuse/generation + the optional lyric stage + lyric-align.
 
     ``LyricAlignStage`` gets the stem worker so its de-reverb retry (and the
-    de-reverb cache) is live — backfill omits it. ``auto_lrc_timing`` arms its
+    de-reverb cache) is live. ``auto_lrc_timing`` arms its
     LRCLIB check, for a job's first download only. ``gpu_room`` lets the stage
     time a Chinese song; the CLI tools pass none and skip those songs.
     """
@@ -915,8 +872,8 @@ def prepare_lyrics(job: SongJob, genius: GeniusClient, lyrics_dir: Path, config:
         try:
             gsong = genius.fetch_song(plan.genius_id)
         except GeniusUnavailable as e:
-            logger.warning("Genius fetch failed (%s); transcribing instead", e)
-            return None, None
+            logger.warning("Genius fetch failed (%s); the pick can't be timed", e)
+            raise RuntimeError(PICKED_LYRICS_UNAVAILABLE) from e
         lyrics_path = lyrics_dir / f"{song.stem}.txt"
         lyrics_path.write_text(gsong.text, encoding="utf-8")
         logger.warning("No video ID for %s; YTASR 3rd source unavailable", song.name)
@@ -934,8 +891,7 @@ def prepare_lyrics(job: SongJob, genius: GeniusClient, lyrics_dir: Path, config:
         }
         return lyrics_path, SeedArtifactsStage(seed)
 
-    # transcribe: no lyrics, no lyric stage.
-    return None, None
+    raise RegenError(f"No lyrics to time for a {plan.kind} plan.")
 
 
 # ---------------------------------------------------------------------------
@@ -1218,7 +1174,7 @@ def prepare_regen_job(
 
     A Genius pick is fetched first, before anything is changed: when Genius
     doesn't answer, the pipeline's fetch would fall back to a caption or
-    transcribe, and the run would replace the song's lyrics with that.
+    fail the run, and the run would replace the song's lyrics with the caption.
     """
     job = replace(regen.song)
     song = job.song_path
@@ -1254,18 +1210,3 @@ def prepare_regen_job(
         backfill_lrc(job, config)
 
     return prepare_lyrics(job, genius, lyrics_dir, config)
-
-
-def finish_regen_job(song: Path, lyric_method: str | None) -> None:
-    """After a successful run: one that transcribed removes the song's old bundle.
-
-    ``lyric_method`` is the run's ``ctx.artifacts["lyric_method"]``.
-    ``LyricAlignStage`` sets it to ``transcribe`` exactly when it had no lyrics,
-    which is exactly when it writes no bundle. A transcribe *plan* is not the
-    test: a Genius pick also ends up transcribing when Genius is unavailable.
-    The old bundle would otherwise stay: Song Info would show the old lyrics,
-    and the next reuse run would bring them back. The backup holds the removed
-    bundle.
-    """
-    if lyric_method == "transcribe":
-        bundle_path(song.parent, song.stem).unlink(missing_ok=True)

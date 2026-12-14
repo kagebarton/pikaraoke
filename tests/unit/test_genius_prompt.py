@@ -39,7 +39,7 @@ def _ask(monkeypatch, answers, hits=(SURE,), prompts=None):
 
 @pytest.mark.parametrize(
     "answer,choice",
-    [("s", ("srt",)), ("T", ("transcribe",)), ("k", ("skip",)), ("q", ("skip",))],
+    [("s", ("srt",)), ("K", ("skip",)), ("q", ("skip",))],
 )
 def test_a_shortcut_at_the_search_prompt_picks_without_searching(monkeypatch, answer, choice):
     assert _ask(monkeypatch, [answer]) == (choice, [])
@@ -79,9 +79,9 @@ def test_the_start_text_typed_again_is_the_song_s_own_search_again(monkeypatch):
 
 
 def test_no_hits_returns_to_the_search_prompt(monkeypatch):
-    choice, searches = _ask(monkeypatch, ["", "t"], hits=[])
+    choice, searches = _ask(monkeypatch, ["", "k"], hits=[])
 
-    assert choice == ("transcribe",)
+    assert choice == ("skip",)
     assert searches == [(START, HITS_PER_QUERY), ("Song", HITS_PER_QUERY)]
 
 

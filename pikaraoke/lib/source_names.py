@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from flask_babel import _
 
-from pikaraoke.lib.library_regen import (
+from pikaraoke.lib.lyric_origins import (
     CUSTOM_ORIGIN,
     LRC_AUTO_ORIGIN,
     LRC_ORIGIN,

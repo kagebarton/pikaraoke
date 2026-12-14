@@ -423,17 +423,13 @@ class TestRegenerate:
         saved = sorted(p.name for p in (backup / "alignment_debug").iterdir())
         assert saved == [f"{mine.stem}.json"]
 
-    def test_a_song_with_only_a_transcription_transcribes_again(self, tmp_path):
+    def test_a_song_with_only_a_transcription_has_no_regenerate(self, tmp_path):
         [video] = make_videos(tmp_path, "A---aaaaaaaaaaa")
         (tmp_path / "karaoke").mkdir()
         (tmp_path / "karaoke" / f"{video.stem}.ass").write_text("", encoding="utf-8")
         tools, processing = make_tools(tmp_path, [str(video)])
 
-        assert tools.can_regenerate(str(video))
-        tools.regenerate(str(video))
-
-        regen = processing.enqueue_regen.call_args.args[0]
-        assert regen.song.plan.kind == "transcribe"
+        assert not tools.can_regenerate(str(video))
 
     def test_a_custom_sheet_is_replayed_over_the_recorded_pick(self, tmp_path):
         [video] = make_videos(tmp_path, "A---aaaaaaaaaaa")
@@ -986,7 +982,6 @@ class TestRepair:
         [
             ("caption", {}, True),
             ("genius", {"genius_id": 7}, True),
-            ("transcribe", {}, True),
             ("custom", {"text": "Line one\n"}, False),
         ],
     )
@@ -1092,17 +1087,19 @@ class TestRepair:
         sheet = tmp_path / "lyrics" / f"{song.stem}.custom.txt"
         assert sheet.read_text(encoding="utf-8") == "the old words\n"
 
-    def test_a_transcribe_repair_queues_a_transcribe_plan(self, tmp_path, song):
-        regen = self.repaired(tmp_path, song, "transcribe")
+    def test_a_transcribe_repair_is_refused(self, tmp_path, song):
+        tools, processing = make_tools(tmp_path, [str(song)])
 
-        assert regen.reset is True
-        assert regen.song.plan.kind == "transcribe"
+        with pytest.raises(RegenError, match="Unknown lyric source"):
+            tools.repair(str(song), "transcribe")
+
+        processing.enqueue_regen.assert_not_called()
 
     def test_backs_up_only_that_song(self, tmp_path, song):
         other = make_video(tmp_path, "B---bbbbbbbbbbb")
         genius_bundle(tmp_path, other.stem)
 
-        self.repaired(tmp_path, song, "transcribe")
+        self.repaired(tmp_path, song, "caption")
 
         [backup] = tmp_path.glob("regen_backups/*")
         assert [p.name for p in (backup / "alignment_debug").iterdir()] == [f"{song.stem}.json"]
@@ -1168,7 +1165,7 @@ class TestRepair:
         processing.enqueue_regen.return_value = False
 
         with pytest.raises(RegenError, match="waiting or running"):
-            tools.repair(str(song), "transcribe")
+            tools.repair(str(song), "caption")
 
     def test_only_video_songs(self, tmp_path):
         mp3 = tmp_path / "Track.mp3"
@@ -1176,7 +1173,7 @@ class TestRepair:
         tools, processing = make_tools(tmp_path, [str(mp3)])
 
         with pytest.raises(RegenError, match="video songs only"):
-            tools.repair(str(mp3), "transcribe")
+            tools.repair(str(mp3), "caption")
         processing.enqueue_regen.assert_not_called()
 
 
@@ -2558,13 +2555,13 @@ class TestOpenRun:
             ("stale", {"unlined"}, {"behind": "reuse", "unlined": "caption"}),
             (
                 "all",
-                {"unlined", "unprocessed"},
+                {"unlined", "transcribed", "unprocessed"},
                 {
                     "current": "reuse",
                     "behind": "reuse",
                     "unlined": "caption",
                     "caption": "reuse",
-                    "transcribed": "transcribe",
+                    "transcribed": "needs_pick",
                     "unprocessed": "needs_pick",
                     "no_id": "needs_pick",
                 },
@@ -2800,7 +2797,7 @@ class TestRunsReplayCustomSheets(OpensRuns):
         """The plain song was grouped without a sheet; a custom repair since then wins."""
         tools, processing, _ = self.opened(tmp_path, monkeypatch, library, mode)
         if self.group_of(tools, self.PLAIN) == "needs_pick":
-            tools.save_pick(library[1], {"kind": "transcribe"})
+            tools.save_pick(library[1], {"kind": "genius", "genius_id": 9})
         write_sheet(tmp_path, self.PLAIN)
 
         tools.queue_run()
@@ -3022,9 +3019,10 @@ class TestRunPicks:
 
         view = tools.run_view()
 
-        assert [s["needs_pick"] for s in view["songs"]].count(True) == 3
+        assert [s["needs_pick"] for s in view["songs"]].count(True) == 4
         assert groups(tools)["unlined"] == "needs_pick"
-        assert (view["to_pick"], view["picked"]) == (3, 0)
+        assert groups(tools)["transcribed"] == "needs_pick"  # a transcription is no lyric source
+        assert (view["to_pick"], view["picked"]) == (4, 0)
 
     def test_a_genius_pick_is_trimmed_and_moves_the_song_to_genius(self, run):
         tools, _, paths = run
@@ -3042,17 +3040,23 @@ class TestRunPicks:
             "artist": "x" * 200,
         }
         view = tools.run_view()
-        assert (view["to_pick"], view["picked"]) == (3, 1)
+        assert (view["to_pick"], view["picked"]) == (4, 1)
 
-    def test_transcribe_and_skip_picks(self, run):
+    def test_a_skip_pick_leaves_the_song_out_of_the_run(self, run):
         tools, _, paths = run
 
-        tools.save_pick(paths["no_id"], {"kind": "transcribe"})
         tools.save_pick(paths["unprocessed"], {"kind": "skip"})
 
-        assert groups(tools)["no_id"] == "transcribe"
         assert groups(tools)["unprocessed"] == "skip"
         assert tools.run_view()["queueable"] == 6
+
+    def test_a_transcribe_pick_is_refused(self, run):
+        tools, _, paths = run
+
+        with pytest.raises(RegenError, match="Unknown pick"):
+            tools.save_pick(paths["no_id"], {"kind": "transcribe"})
+
+        assert run_song(tools, "no_id")["pick"] is None
 
     def test_a_pick_can_be_changed(self, run):
         tools, _, paths = run
@@ -3141,11 +3145,11 @@ class TestRunPicks:
 
     def test_keep_all_leaves_a_pick_the_admin_made(self, run):
         tools, _, paths = run
-        tools.save_pick(paths["unlined"], {"kind": "transcribe"})
+        tools.save_pick(paths["unlined"], {"kind": "skip"})
 
         assert tools.keep_all() == 0
 
-        assert run_song(tools, "unlined")["pick"] == {"kind": "transcribe"}
+        assert run_song(tools, "unlined")["pick"] == {"kind": "skip"}
 
 
 class TestRunState:
@@ -3440,7 +3444,7 @@ class TestFailedCaptionChecks:
         tools, _ = make_tools(tmp_path, list(paths.values()))
         tools.open_run("reset")
         finish_checks(tools)
-        tools.save_pick(paths["behind"], {"kind": "transcribe"})
+        tools.save_pick(paths["behind"], {"kind": "skip"})
         assert tools.run_view()["failed"] == 1
         asked.clear()
 
@@ -3541,6 +3545,7 @@ class TestQueueRun:
     def test_a_reprocess_queues_each_songs_plan_without_a_reset(self, tmp_path, monkeypatch):
         tools, processing, paths = open_run(tmp_path, monkeypatch, "all", RUN_ANSWERS)
         tools.save_pick(paths["unprocessed"], {"kind": "genius", "genius_id": 9})
+        tools.save_pick(paths["transcribed"], {"kind": "genius", "genius_id": 8})
         tools.save_pick(paths["no_id"], {"kind": "skip"})
 
         result = tools.queue_run()
@@ -3555,7 +3560,7 @@ class TestQueueRun:
             "behind": "seed",
             "unlined": "fetch",  # its caption passed
             "caption": "seed",
-            "transcribed": "transcribe",
+            "transcribed": "sidecar",  # a transcription is no lyric source to replay
             "unprocessed": "sidecar",
         }
         assert plans["unprocessed"].genius_id == 9
@@ -3565,7 +3570,7 @@ class TestQueueRun:
     def test_a_reset_queues_a_wiping_job_per_song(self, tmp_path, monkeypatch):
         tools, processing, paths = open_run(tmp_path, monkeypatch, "reset", RUN_ANSWERS)
         tools.save_pick(paths["behind"], {"kind": "keep"})
-        tools.save_pick(paths["transcribed"], {"kind": "transcribe"})
+        tools.save_pick(paths["transcribed"], {"kind": "genius", "genius_id": 3})
         tools.save_pick(paths["unprocessed"], {"kind": "genius", "genius_id": 4})
         tools.save_pick(paths["no_id"], {"kind": "genius", "genius_id": 5})
 
@@ -3581,7 +3586,7 @@ class TestQueueRun:
             "behind": "sidecar",
             "unlined": "fetch",
             "caption": "fetch",
-            "transcribed": "transcribe",
+            "transcribed": "sidecar",
             "unprocessed": "sidecar",
             "no_id": "sidecar",
         }
@@ -3618,6 +3623,7 @@ class TestQueueRun:
     def test_skipped_songs_are_dropped(self, tmp_path, monkeypatch):
         tools, processing, paths = open_run(tmp_path, monkeypatch, "all", RUN_ANSWERS)
         tools.save_pick(paths["unprocessed"], {"kind": "skip"})
+        tools.save_pick(paths["transcribed"], {"kind": "genius", "genius_id": 3})
         tools.save_pick(paths["no_id"], {"kind": "genius", "genius_id": 2})
 
         result = tools.queue_run()
@@ -3633,17 +3639,13 @@ class TestQueueRun:
         )
         tools.open_run("all")
         finish_checks(tools)
-        tools.save_pick(paths["unprocessed"], {"kind": "skip"})
-        tools.save_pick(paths["no_id"], {"kind": "skip"})
+        for key in ("unprocessed", "transcribed", "no_id"):
+            tools.save_pick(paths[key], {"kind": "skip"})
 
         result = tools.queue_run()
 
-        assert (result["queued"], result["busy"]) == (3, 2)
-        assert set(self.jobs(processing)) == {
-            STEMS["current"],
-            STEMS["caption"],
-            STEMS["transcribed"],
-        }
+        assert (result["queued"], result["busy"]) == (2, 2)
+        assert set(self.jobs(processing)) == {STEMS["current"], STEMS["caption"]}
 
     def test_a_run_of_busy_songs_queues_nothing_and_stays_open(self, tmp_path, monkeypatch):
         paths = bulk_library(tmp_path)
@@ -3723,6 +3725,44 @@ class TestQueueRun:
         assert tools.run_view() is not None
 
 
+class TestRunFollowsTheLibrary:
+    """A song changed while the run is open leaves it or moves in it, never queues stale."""
+
+    def test_a_renamed_song_keeps_its_row_under_the_new_path(self, tmp_path, monkeypatch):
+        tools, _, paths = open_run(tmp_path, monkeypatch, "stale", RUN_ANSWERS)
+        before = [Path(s["song"]).stem for s in tools.run_view()["songs"]]
+        old = Path(paths["behind"])
+        new = old.with_name("Renamed---bbbbbbbbbbb.mp4")
+        old.rename(new)
+
+        tools.song_renamed(str(old), str(new))
+
+        after = [Path(s["song"]).stem for s in tools.run_view()["songs"]]
+        assert after == ["Renamed---bbbbbbbbbbb" if stem == old.stem else stem for stem in before]
+        restarted, _ = make_tools(tmp_path, [str(new)])
+        assert str(new) in {s["song"] for s in restarted.run_view()["songs"]}
+
+    def test_a_deleted_song_leaves_the_run(self, tmp_path, monkeypatch):
+        tools, processing, paths = open_run(tmp_path, monkeypatch, "stale", RUN_ANSWERS)
+
+        tools._events.emit("song_deleted", paths["behind"])
+
+        assert paths["behind"] not in {s["song"] for s in tools.run_view()["songs"]}
+        tools.queue_run()
+        queued = {call.args[0].song.song_path for call in processing.enqueue_regen.call_args_list}
+        assert Path(paths["behind"]) not in queued
+
+    def test_a_repaired_song_leaves_the_run_with_its_old_pick(self, tmp_path, monkeypatch):
+        answers = {**RUN_ANSWERS, "unlined": NO_CAPTION}  # unlined then waits for a pick
+        tools, processing, paths = open_run(tmp_path, monkeypatch, "stale", answers)
+        tools.save_pick(paths["unlined"], {"kind": "genius", "genius_id": 9})
+
+        tools.repair(paths["unlined"], "caption")
+
+        assert paths["unlined"] not in {s["song"] for s in tools.run_view()["songs"]}
+        assert tools.run_view()["to_pick"] == 0  # its pick went with it; the run can queue
+
+
 # ---------------------------------------------------------------------------
 # After a download: the caption check and the needs-a-pick list
 # ---------------------------------------------------------------------------
@@ -3770,7 +3810,7 @@ class TestIsWaitingForPick:
         download.tools.on_song_downloaded(download.song)
         assert download.tools.is_waiting_for_pick(download.song) is True
 
-        download.tools.pick_lyrics(download.song, {"kind": "transcribe"})
+        download.tools.pick_lyrics(download.song, {"kind": "genius", "genius_id": 9})
 
         # still listed, as picked, while its job waits: that is processing
         assert download.tools.is_waiting_for_pick(download.song) is False
@@ -3812,14 +3852,22 @@ class TestPickAndRename:
 
 
 class TestAfterDownloadCheck:
-    @pytest.mark.parametrize("choice", [{"genius_id": 7}, {"mode": "raw"}])
-    def test_a_song_the_picker_chose_lyrics_for_is_queued(self, download, choice):
-        write_choice(VIDEO_ID, choice)
+    def test_a_song_the_picker_chose_lyrics_for_is_queued(self, download):
+        write_choice(VIDEO_ID, {"genius_id": 7})
 
         download.tools.on_song_downloaded(download.song)
 
         download.processing.enqueue.assert_called_once_with(download.song)
         assert listed(download.tools) == []
+
+    def test_an_old_transcribe_choice_is_read_as_no_choice(self, download):
+        write_choice(VIDEO_ID, {"mode": "raw"})
+
+        download.tools.on_song_downloaded(download.song)
+
+        download.processing.enqueue.assert_not_called()
+        [row] = listed(download.tools)
+        assert row["reason"] == "no_caption"
 
     def test_a_picker_caption_choice_that_passes_the_gate_is_queued(self, download):
         write_choice(VIDEO_ID, {"mode": "srt"})
@@ -4111,18 +4159,67 @@ class TestPickLyrics:
         assert read_choice(VIDEO_ID) == {"genius_id": 42, "yt_id": VIDEO_ID}
         download.processing.enqueue.assert_called_once_with(download.song)
 
-    def test_transcribing_writes_the_raw_choice(self, download):
+    def test_a_custom_pick_on_a_fresh_download_queues_a_process_regen_with_the_sheet(
+        self, download
+    ):
         download.tools.on_song_downloaded(download.song)
 
-        download.tools.pick_lyrics(download.song, {"kind": "transcribe"})
+        download.tools.pick_lyrics(
+            download.song, {"kind": "custom", "text": "[Verse]\nLine one\nLine two\n"}
+        )
 
-        assert read_choice(VIDEO_ID) == {"mode": "raw", "yt_id": VIDEO_ID}
-        download.processing.enqueue.assert_called_once_with(download.song)
+        regen = download.processing.enqueue_regen.call_args.args[0]
+        assert (regen.label, regen.reset) == ("Process", True)
+        assert (regen.song.plan.kind, regen.song.plan.seed) == ("seed", {"lyrics_origin": "custom"})
+        assert regen.song.plan.custom_text == "[Verse]\nLine one\nLine two\n"
+        assert read_choice(VIDEO_ID) is None
+        download.processing.enqueue.assert_not_called()
+
+    def test_a_custom_pick_on_a_processed_song_queues_a_repair(self, download):
+        download.tools.on_song_downloaded(download.song)
+        genius_bundle(download.folder, STEM)
+
+        download.tools.pick_lyrics(download.song, {"kind": "custom", "text": "Line one\n"})
+
+        assert download.processing.enqueue_regen.call_args.args[0].label == "Repair"
+
+    def test_a_custom_pick_deletes_a_stale_choice_file(self, download):
+        download.tools.on_song_downloaded(download.song)
+        write_choice(VIDEO_ID, {"genius_id": 5})
+
+        download.tools.pick_lyrics(download.song, {"kind": "custom", "text": "Line one\n"})
+
+        assert read_choice(VIDEO_ID) is None
+
+    def test_a_custom_pick_that_cannot_queue_keeps_the_choice_file(self, download):
+        download.tools.on_song_downloaded(download.song)
+        write_choice(VIDEO_ID, {"genius_id": 5})
+        download.processing.enqueue_regen.return_value = False
+
+        with pytest.raises(RegenError):
+            download.tools.pick_lyrics(download.song, {"kind": "custom", "text": "Line one\n"})
+
+        assert read_choice(VIDEO_ID) == {"genius_id": 5, "yt_id": VIDEO_ID}
+
+    @pytest.mark.parametrize("text", ["", "   \n", "[Chorus]\n[Verse]", None, 5])
+    def test_custom_lyrics_with_no_lyric_lines_are_refused_and_nothing_is_stored(
+        self, download, text
+    ):
+        download.tools.on_song_downloaded(download.song)
+        write_choice(VIDEO_ID, {"genius_id": 5})
+
+        with pytest.raises(RegenError):
+            download.tools.pick_lyrics(download.song, {"kind": "custom", "text": text})
+
+        download.processing.enqueue_regen.assert_not_called()
+        download.processing.enqueue.assert_not_called()
+        assert read_choice(VIDEO_ID) == {"genius_id": 5, "yt_id": VIDEO_ID}
+        assert download.tools.needs_pick_view()["picked"] == 0
 
     def test_a_picked_song_stays_listed_as_picked(self, download):
         download.tools.on_song_downloaded(download.song)
 
-        download.tools.pick_lyrics(download.song, {"kind": "transcribe"})
+        download.tools.pick_lyrics(download.song, {"kind": "genius", "genius_id": 9})
 
         view = download.tools.needs_pick_view()
         assert (view["to_pick"], view["picked"]) == (1, 1)
@@ -4130,7 +4227,7 @@ class TestPickLyrics:
 
     def test_a_second_pick_is_refused(self, download):
         download.tools.on_song_downloaded(download.song)
-        download.tools.pick_lyrics(download.song, {"kind": "transcribe"})
+        download.tools.pick_lyrics(download.song, {"kind": "genius", "genius_id": 9})
 
         with pytest.raises(RegenError, match="already waiting or processing"):
             download.tools.pick_lyrics(download.song, {"kind": "genius", "genius_id": 5})
@@ -4151,7 +4248,7 @@ class TestPickLyrics:
         view = download.tools.needs_pick_view()
         assert (view["to_pick"], view["picked"]) == (1, 1)
         with pytest.raises(RegenError, match="already waiting or processing"):
-            download.tools.pick_lyrics(download.song, {"kind": "transcribe"})
+            download.tools.pick_lyrics(download.song, {"kind": "genius", "genius_id": 9})
 
         download.processing.enqueue.assert_not_called()
         assert read_choice(VIDEO_ID) is None
@@ -4169,15 +4266,15 @@ class TestPickLyrics:
 
         monkeypatch.setattr("pikaraoke.lib.library_tools.write_choice", write_then_pick_again)
 
-        download.tools.pick_lyrics(download.song, {"kind": "transcribe"})
+        download.tools.pick_lyrics(download.song, {"kind": "genius", "genius_id": 9})
 
         assert len(inner) == 1
         download.processing.enqueue.assert_called_once_with(download.song)
-        assert read_choice(VIDEO_ID) == {"mode": "raw", "yt_id": VIDEO_ID}
+        assert read_choice(VIDEO_ID) == {"genius_id": 9, "yt_id": VIDEO_ID}
 
     def test_a_song_that_is_not_listed_is_refused(self, download):
         with pytest.raises(RegenError, match="isn't waiting for a pick"):
-            download.tools.pick_lyrics(download.song, {"kind": "transcribe"})
+            download.tools.pick_lyrics(download.song, {"kind": "genius", "genius_id": 9})
 
         download.processing.enqueue.assert_not_called()
 
@@ -4186,6 +4283,7 @@ class TestPickLyrics:
         [
             None,
             "transcribe",
+            {"kind": "transcribe"},
             {"kind": "skip"},
             {"kind": "keep"},
             {"kind": "genius"},
@@ -4193,7 +4291,9 @@ class TestPickLyrics:
             {"kind": "genius", "genius_id": True},
         ],
     )
-    def test_a_pick_that_is_not_a_genius_song_or_transcribe_changes_nothing(self, download, pick):
+    def test_a_pick_that_is_not_a_genius_song_or_custom_lyrics_changes_nothing(
+        self, download, pick
+    ):
         download.tools.on_song_downloaded(download.song)
 
         with pytest.raises(RegenError):
@@ -4218,11 +4318,11 @@ class TestPickLyrics:
 
         monkeypatch.setattr("pikaraoke.lib.library_tools.write_choice", disk_full_once)
         with pytest.raises(RegenError, match="Could not save that pick"):
-            download.tools.pick_lyrics(download.song, {"kind": "transcribe"})
+            download.tools.pick_lyrics(download.song, {"kind": "genius", "genius_id": 9})
 
         download.processing.enqueue.assert_not_called()
         assert download.tools.needs_pick_view()["picked"] == 0
-        download.tools.pick_lyrics(download.song, {"kind": "transcribe"})
+        download.tools.pick_lyrics(download.song, {"kind": "genius", "genius_id": 9})
         download.processing.enqueue.assert_called_once_with(download.song)
 
     def test_a_queue_that_fails_leaves_the_song_to_pick_again(self, download):
@@ -4230,7 +4330,7 @@ class TestPickLyrics:
         download.processing.enqueue.side_effect = RuntimeError("queue closed")
 
         with pytest.raises(RuntimeError):
-            download.tools.pick_lyrics(download.song, {"kind": "transcribe"})
+            download.tools.pick_lyrics(download.song, {"kind": "genius", "genius_id": 9})
 
         assert download.tools.needs_pick_view()["picked"] == 0
 
@@ -4238,11 +4338,31 @@ class TestPickLyrics:
 class TestWhenAListedSongLeaves:
     def test_finishing_processing_drops_the_song(self, download):
         download.tools.on_song_downloaded(download.song)
-        download.tools.pick_lyrics(download.song, {"kind": "transcribe"})
+        download.tools.pick_lyrics(download.song, {"kind": "genius", "genius_id": 9})
 
         download.tools._events.emit("processing_complete", {"song_path": download.song})
 
         assert download.tools.needs_pick_view()["songs"] == []
+
+    def test_a_custom_picked_download_leaves_when_its_regen_completes(self, download):
+        download.tools.on_song_downloaded(download.song)
+        download.tools.pick_lyrics(download.song, {"kind": "custom", "text": "Line one\n"})
+
+        download.tools._events.emit("processing_complete", {"song_path": download.song})
+
+        assert download.tools.needs_pick_view()["songs"] == []
+
+    def test_a_custom_pick_whose_regen_errors_is_pickable_again(self, download):
+        download.tools.on_song_downloaded(download.song)
+        download.tools.pick_lyrics(download.song, {"kind": "custom", "text": "Line one\n"})
+
+        download.tools._events.emit(
+            "processing_error", {"song_path": download.song, "error": "boom"}
+        )
+
+        assert download.tools.needs_pick_view()["picked"] == 0
+        download.tools.pick_lyrics(download.song, {"kind": "custom", "text": "Line two\n"})
+        assert download.processing.enqueue_regen.call_count == 2
 
     def test_deleting_the_song_drops_it(self, download):
         download.tools.on_song_downloaded(download.song)
@@ -4253,7 +4373,7 @@ class TestWhenAListedSongLeaves:
 
     def test_a_job_that_fails_offers_the_pick_again(self, download):
         download.tools.on_song_downloaded(download.song)
-        download.tools.pick_lyrics(download.song, {"kind": "transcribe"})
+        download.tools.pick_lyrics(download.song, {"kind": "genius", "genius_id": 9})
 
         # It failed before the lyrics stage, so its choice file is still there.
         download.processing.pending_jobs.remove(download.song)  # the job ran, and failed
@@ -4267,7 +4387,7 @@ class TestWhenAListedSongLeaves:
 
     def test_a_job_cancelled_while_it_waits_offers_the_pick_again(self, download):
         download.tools.on_song_downloaded(download.song)
-        download.tools.pick_lyrics(download.song, {"kind": "transcribe"})
+        download.tools.pick_lyrics(download.song, {"kind": "genius", "genius_id": 9})
 
         # Cancelling a waiting job emits no event, and its choice file stays.
         download.processing.pending_jobs.remove(download.song)
@@ -4288,14 +4408,14 @@ class TestWhenAListedSongLeaves:
             "processing_skipped", path
         )
 
-        download.tools.pick_lyrics(download.song, {"kind": "transcribe"})
+        download.tools.pick_lyrics(download.song, {"kind": "genius", "genius_id": 9})
 
         assert download.tools.needs_pick_view()["songs"] == []
         assert listed(download.tools) == []
         saved = json.loads(download.tools._state_path.read_text(encoding="utf-8"))
         assert saved["needs_pick"] == []
         with pytest.raises(RegenError, match="isn't waiting for a pick"):
-            download.tools.pick_lyrics(download.song, {"kind": "transcribe"})
+            download.tools.pick_lyrics(download.song, {"kind": "genius", "genius_id": 9})
 
     def test_a_job_for_another_song_changes_nothing(self, download):
         download.tools.on_song_downloaded(download.song)
@@ -4331,7 +4451,7 @@ class TestNeedsPickAcrossARestart:
 
     def test_a_pick_is_not_remembered_because_its_choice_file_is_not(self, download):
         download.tools.on_song_downloaded(download.song)
-        download.tools.pick_lyrics(download.song, {"kind": "transcribe"})
+        download.tools.pick_lyrics(download.song, {"kind": "genius", "genius_id": 9})
 
         assert self.restart(download).needs_pick_view()["picked"] == 0
 
@@ -4389,6 +4509,33 @@ class TestNeedsPickAcrossARestart:
         assert self.restart(download).needs_pick_view()["songs"] == []
 
 
+class TestASongWithoutAVideoId:
+    """A song with no ID in its name (a movie split) has no choice file to carry a pick."""
+
+    @pytest.fixture
+    def no_id(self, download):
+        song = str(make_video(download.folder, "Rent (2005) - Seasons of Love"))
+        download.tools._song_manager.songs.add(song)
+        download.tools._events.emit("pick_needed", song, "no_caption")
+        return song
+
+    def test_a_genius_pick_is_queued_as_a_process_regen(self, download, no_id):
+        download.tools.pick_lyrics(no_id, {"kind": "genius", "genius_id": 42})
+
+        regen = download.processing.enqueue_regen.call_args.args[0]
+        assert (regen.label, regen.song.plan.kind, regen.song.plan.genius_id) == (
+            "Process",
+            "sidecar",
+            42,
+        )
+        download.processing.enqueue.assert_not_called()
+
+    def test_it_is_listed_again_after_a_restart(self, download, no_id):
+        restarted = TestNeedsPickAcrossARestart.restart(download)
+
+        assert [row["song_path"] for row in listed(restarted)] == [no_id]
+
+
 class TestNeedsPickView:
     def test_each_song_is_shaped_for_the_pick_page(self, download):
         download.tools.on_song_downloaded(download.song)
@@ -4415,7 +4562,7 @@ class TestNeedsPickView:
 
     def test_a_chinese_song_is_flagged_with_its_current_language(self, download):
         download.tools._song_manager.get_language.return_value = "yue"
-        download.tools._events.emit("chinese_pick_needed", download.song)
+        download.tools._events.emit("pick_needed", download.song, "chinese")
 
         [song] = download.tools.needs_pick_view()["songs"]
 
@@ -4976,7 +5123,7 @@ class TestAddPlaylist:
 
 class TestRepairSources:
     def test_nobody_repairs_to_an_automatic_or_edited_sheet(self):
-        assert REPAIR_SOURCES == ("caption", "genius", "custom", "movie", "lrclib", "transcribe")
+        assert REPAIR_SOURCES == ("caption", "genius", "custom", "movie", "lrclib")
 
 
 class TestNowSource:
@@ -5090,17 +5237,26 @@ class TestChineseListing:
         download.tools._list_for_pick(download.song, "no_caption", "playlist")
         download.events.clear()
 
-        download.tools._events.emit("chinese_pick_needed", download.song)
+        download.tools._events.emit("pick_needed", download.song, "chinese")
 
         [row] = listed(download.tools)
         assert (row["reason"], row["source"]) == ("chinese", "playlist")
         assert download.events == [download.song]
 
     def test_a_song_with_no_listing_comes_from_a_download(self, download):
-        download.tools._events.emit("chinese_pick_needed", download.song)
+        download.tools._events.emit("pick_needed", download.song, "chinese")
 
         [row] = listed(download.tools)
         assert (row["reason"], row["source"]) == ("chinese", "download")
+
+    def test_a_job_with_no_lyrics_and_no_caption_lists_its_song_with_that_reason(self, download):
+        download.events.clear()
+
+        download.tools._events.emit("pick_needed", download.song, "no_caption")
+
+        [row] = listed(download.tools)
+        assert (row["reason"], row["source"]) == ("no_caption", "download")
+        assert download.events == [download.song]
 
     @pytest.mark.parametrize("state", ["ready", "skipped"])
     def test_a_processed_song_a_regen_stopped_comes_from_the_library(self, download, state):
@@ -5108,13 +5264,13 @@ class TestChineseListing:
         download.tools._song_manager.get_pipeline_state.return_value = state
         genius_bundle(download.folder, STEM)
 
-        download.tools._events.emit("chinese_pick_needed", download.song)
+        download.tools._events.emit("pick_needed", download.song, "chinese")
 
         [row] = listed(download.tools)
         assert row["source"] == "library"
 
     def test_the_listing_survives_a_restart(self, download):
-        download.tools._events.emit("chinese_pick_needed", download.song)
+        download.tools._events.emit("pick_needed", download.song, "chinese")
 
         restarted, _ = make_tools(download.folder, [download.song])
 
@@ -5181,7 +5337,7 @@ class TestChineseListing:
 
 
 class TestChinesePick:
-    """The pick for a Chinese song: a language and Genius lyrics, then queued by what the song is."""
+    """The pick for a Chinese song: a language with Genius or custom lyrics, queued by what the song is."""
 
     @staticmethod
     def listed_chinese(download, state="pending", processed=False):
@@ -5192,7 +5348,7 @@ class TestChinesePick:
         languages = {}
         manager.get_language.side_effect = languages.get
         manager.set_language.side_effect = languages.__setitem__
-        download.tools._events.emit("chinese_pick_needed", download.song)
+        download.tools._events.emit("pick_needed", download.song, "chinese")
         return languages
 
     def test_a_pick_starts_the_languages_model_download(self, download, monkeypatch):
@@ -5254,10 +5410,11 @@ class TestChinesePick:
         [
             ({"kind": "genius", "genius_id": 7}, "Pick Mandarin or Cantonese."),
             ({"kind": "genius", "genius_id": 7, "language": "ja"}, "Pick Mandarin or Cantonese."),
-            ({"kind": "transcribe", "language": "zh"}, "A Chinese song takes Genius lyrics."),
+            ({"kind": "custom", "text": "献世\n"}, "Pick Mandarin or Cantonese."),
+            ({"kind": "transcribe", "language": "zh"}, "Unknown pick."),
         ],
     )
-    def test_a_chinese_song_needs_a_language_and_a_genius_pick(self, download, pick, message):
+    def test_a_chinese_song_needs_a_language_and_a_known_pick(self, download, pick, message):
         self.listed_chinese(download)
 
         with pytest.raises(RegenError, match=message):
@@ -5269,9 +5426,53 @@ class TestChinesePick:
     def test_a_song_that_is_not_chinese_still_picks_without_a_language(self, download):
         download.tools.on_song_downloaded(download.song)
 
-        download.tools.pick_lyrics(download.song, {"kind": "transcribe"})
+        download.tools.pick_lyrics(download.song, {"kind": "genius", "genius_id": 9})
 
         download.processing.enqueue.assert_called_once_with(download.song)
+        download.tools._song_manager.set_language.assert_not_called()
+
+    def test_a_custom_pick_with_a_language_sets_it_and_queues_the_custom_repair(self, download):
+        languages = self.listed_chinese(download)
+
+        download.tools.pick_lyrics(
+            download.song, {"kind": "custom", "text": "献世\n", "language": "yue"}
+        )
+
+        assert languages[download.song] == "yue"
+        regen = download.processing.enqueue_regen.call_args.args[0]
+        assert regen.song.plan.custom_text == "献世\n"
+        download.processing.enqueue.assert_not_called()
+
+    def test_chinese_custom_text_on_another_row_needs_a_language_too(self, download):
+        download.tools.on_song_downloaded(download.song)
+        pick = {"kind": "custom", "text": "我爱你\n你爱我\n"}
+
+        with pytest.raises(
+            RegenError, match="These lyrics are Chinese: pick Mandarin or Cantonese"
+        ):
+            download.tools.pick_lyrics(download.song, pick)
+
+        download.processing.enqueue_regen.assert_not_called()
+        assert download.tools.needs_pick_view()["picked"] == 0
+        download.tools.pick_lyrics(download.song, pick | {"language": "zh"})
+        download.processing.enqueue_regen.assert_called_once()
+
+    def test_a_language_with_custom_lyrics_that_are_not_chinese_is_not_stored(self, download):
+        download.tools.on_song_downloaded(download.song)
+
+        download.tools.pick_lyrics(
+            download.song, {"kind": "custom", "text": "I love you 愛\n", "language": "zh"}
+        )
+
+        download.processing.enqueue_regen.assert_called_once()
+        download.tools._song_manager.set_language.assert_not_called()
+
+    def test_japanese_custom_text_on_another_row_needs_no_language(self, download):
+        download.tools.on_song_downloaded(download.song)
+
+        download.tools.pick_lyrics(download.song, {"kind": "custom", "text": "ありがとうの歌\nさよならの花\n"})
+
+        download.processing.enqueue_regen.assert_called_once()
         download.tools._song_manager.set_language.assert_not_called()
 
     def test_a_listed_song_with_a_chinese_name_needs_a_language_too(self, tmp_path, monkeypatch):

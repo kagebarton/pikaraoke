@@ -47,21 +47,18 @@
         genius: {{ _('Picked: Genius') | tojson }},
         caption: {{ _('Uses its YouTube caption') | tojson }},
         reuse: {{ _('Keeps its lyric pick') | tojson }},
-        transcribe: {{ _('No lyrics (transcribe)') | tojson }},
         skip: {{ _('Skipped') | tojson }}
       },
       waitingCheck: {{ _('Waiting for the caption check.') | tojson }},
       captionOk: {{ _('Caption OK') | tojson }},
       poor: {{ _('Looks poor: %(guessed)s of %(n)s lines guessed', guessed='{guessed}', n='{n}') | tojson }},
-      noYoutubeId: {{ _('No YouTube ID: Genius or transcribe only') | tojson }},
+      noYoutubeId: {{ _('No YouTube ID: Genius only') | tojson }},
       checkFailed: {{ _("Caption check failed: YouTube didn't answer.") | tojson }},
       failedOne: {{ _("%(n)s caption check failed: YouTube didn't answer.", n='{n}') | tojson }},
       failedMany: {{ _("%(n)s caption checks failed: YouTube didn't answer.", n='{n}') | tojson }},
       recheckFailed: {{ _('Could not check the captions again.') | tojson }},
       pickedGenius: {{ _('Genius: %(title)s · %(artist)s', title='{title}', artist='{artist}') | tojson }},
       keptPick: {{ _('Keeps its current Genius pick') | tojson }},
-      pickedTranscribe: {{ _('Transcribe, your pick') | tojson }},
-      willTranscribe: {{ _('Transcribes again.') | tojson }},
       skipped: {{ _('Left out of this run.') | tojson }},
       showMore: {{ _('Show %(n)s more', n='{n}') | tojson }},
       showFewer: {{ _('Show fewer') | tojson }},
@@ -79,7 +76,7 @@
       discardFailed: {{ _('Could not discard the run.') | tojson }}
     };
 
-    var GROUPS = ['checking', 'needs_pick', 'genius', 'caption', 'reuse', 'transcribe', 'skip'];
+    var GROUPS = ['checking', 'needs_pick', 'genius', 'caption', 'reuse', 'skip'];
     var COLLAPSE_AFTER = 5;
     var POLL_MS = 2000;
 
@@ -100,15 +97,12 @@
       var pick = song.pick;
       if (pick.kind === 'keep') return T.keptPick;
       if (pick.kind === 'genius') return fill(T.pickedGenius, { title: pick.title, artist: pick.artist });
-      return pick.kind === 'transcribe' ? T.pickedTranscribe : T.skipped;
+      return T.skipped;
     }
 
     function subText(song, group) {
       if (group === 'checking') return T.waitingCheck;
-      if (group === 'genius' || group === 'skip' || (group === 'transcribe' && song.pick)) {
-        return pickText(song);
-      }
-      if (group === 'transcribe') return song.now + ' ' + T.willTranscribe;
+      if (group === 'genius' || group === 'skip') return pickText(song);
       return song.now;
     }
 

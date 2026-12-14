@@ -12,6 +12,7 @@ from unittest.mock import MagicMock
 
 import pytest
 
+from pikaraoke.lib import caption_gate
 from pikaraoke.lib import library_regen as lr
 from pikaraoke.lib import lrc_auto_timing
 from pikaraoke.lib.alignment_capture import SCHEMA_VERSION
@@ -482,7 +483,15 @@ class TestCustomSheetWinsEveryPlan:
         song = tmp_path / f"{YT_STEM}.mp4"
 
         assert lr.custom_sheet_file(song, "lrclib_auto") == lrc_auto_timing.sheet_path(song)
-        assert lr.SHEETS["lrclib_auto"].origin == lrc_auto_timing.ORIGIN == lr.LRC_AUTO_ORIGIN
+        assert lr.SHEETS["lrclib_auto"].origin == lr.LRC_AUTO_ORIGIN
+
+    def test_the_origin_names_are_the_strings_old_bundles_hold(self):
+        assert (lr.CUSTOM_ORIGIN, lr.MOVIE_ORIGIN, lr.LRC_ORIGIN, lr.LRC_AUTO_ORIGIN) == (
+            "custom",
+            "movie_srt",
+            "lrclib_srt",
+            "lrclib_auto_srt",
+        )
         assert lr.LRC_ORIGINS == (lr.LRC_ORIGIN, lr.LRC_AUTO_ORIGIN)
 
     def test_no_sheet_and_a_file_that_is_no_sheet_have_no_kind(self, tmp_path):
@@ -973,16 +982,16 @@ def unreadable_caption(request, tmp_path) -> Path:
 
 class TestSrtWordCount:
     def test_counts_the_cleaned_cue_words(self, tmp_path):
-        assert lr._srt_word_count(_make_srt(tmp_path, YT_STEM, n_words=7)) == 7
+        assert caption_gate.srt_word_count(_make_srt(tmp_path, YT_STEM, n_words=7)) == 7
 
     def test_a_caption_that_cannot_be_read_has_no_count(self, unreadable_caption, caplog):
-        with caplog.at_level("WARNING", logger=lr.logger.name):
-            assert lr._srt_word_count(unreadable_caption) is None
+        with caplog.at_level("WARNING", logger=caption_gate.logger.name):
+            assert caption_gate.srt_word_count(unreadable_caption) is None
 
         assert "Cannot read SRT" in caplog.text
 
     def test_a_missing_caption_has_no_count(self, tmp_path):
-        assert lr._srt_word_count(tmp_path / "gone.srt") is None
+        assert caption_gate.srt_word_count(tmp_path / "gone.srt") is None
 
 
 class TestGateOnDiskCaption:
@@ -1513,10 +1522,10 @@ class TestApplyLrclibChoice:
 
         assert lr.lrclib.read_song_lrc(job.song_path).state == "skipped"
 
-    def test_seed_and_transcribe_plans_leave_the_file_alone(self, tmp_path):
+    def test_seed_and_skip_plans_leave_the_file_alone(self, tmp_path):
         for plan in (
             lr.Plan(kind="seed", seed={"lyrics_origin": "genius"}),
-            lr.Plan(kind="transcribe"),
+            lr.Plan(kind="skip"),
         ):
             job, lrc = self._job_with_lrc(tmp_path, plan, self.GENIUS_BUNDLE)
 
@@ -1580,9 +1589,8 @@ class TestApplyCustomChoice:
         [
             lr.Plan(kind="seed", seed={"lyrics_origin": "srt"}, label="fetched srt"),
             lr.Plan(kind="sidecar", genius_id=5, label="genius pick"),
-            lr.Plan(kind="transcribe"),
         ],
-        ids=["caption", "genius", "transcribe"],
+        ids=["caption", "genius"],
     )
     @pytest.mark.parametrize("kind", lr.SHEETS)
     def test_a_repair_to_another_source_deletes_any_kind_of_sheet(self, tmp_path, plan, kind):
@@ -1718,12 +1726,12 @@ class TestApplyCustomChoice:
         """A plan that missed the sheet (not a repair) must not cost the admin's lyrics."""
         sheet = _write_sheet(tmp_path, YT_STEM, "kept\n")
 
-        lr.apply_custom_choice(self._job_with(tmp_path, lr.Plan(kind="transcribe")))
+        lr.apply_custom_choice(self._job_with(tmp_path, lr.Plan(kind="sidecar", genius_id=5)))
 
         assert sheet.read_text(encoding="utf-8") == "kept\n"
 
     def test_no_sheet_and_no_custom_plan_is_a_no_op(self, tmp_path):
-        lr.apply_custom_choice(self._job_with(tmp_path, lr.Plan(kind="transcribe")))
+        lr.apply_custom_choice(self._job_with(tmp_path, lr.Plan(kind="sidecar", genius_id=5)))
 
         assert not (tmp_path / "lyrics").exists()
 
@@ -1976,7 +1984,7 @@ class TestPrepareRegenJob:
         return lr.prepare_regen_job(regen, genius or MagicMock(), PipelineConfig(), lyrics_dir)
 
     def test_reset_wipes_outputs_but_keeps_captions_and_lrc(self, tmp_path):
-        regen = self._regen(tmp_path, lr.Plan(kind="transcribe"), reset=True)
+        regen = self._regen(tmp_path, lr.Plan(kind="seed", lyrics_lines=["hello"]), reset=True)
         subs = tmp_path / "subtitles"
         subs.mkdir()
         asr = subs / f"{YT_STEM}{ASR_JSON3_SUFFIX}"
@@ -2051,7 +2059,7 @@ class TestPrepareRegenJob:
         assert stage._seed["lyrics_origin"] == origin
 
     def test_no_reset_leaves_the_outputs(self, tmp_path):
-        regen = self._regen(tmp_path, lr.Plan(kind="transcribe"))
+        regen = self._regen(tmp_path, lr.Plan(kind="seed", lyrics_lines=["hello"]))
         subs = tmp_path / "subtitles"
         subs.mkdir()
         srt = subs / f"{YT_STEM}.srt"
@@ -2136,7 +2144,9 @@ class TestPrepareRegenJob:
     def test_a_plan_of_another_kind_does_not_ask_genius(self, tmp_path):
         genius = MagicMock()
 
-        self._prepare(self._regen(tmp_path, lr.Plan(kind="transcribe")), tmp_path, genius)
+        self._prepare(
+            self._regen(tmp_path, lr.Plan(kind="seed", lyrics_lines=["hello"])), tmp_path, genius
+        )
 
         genius.fetch_song.assert_not_called()
 
@@ -2256,10 +2266,25 @@ class TestPrepareRegenJob:
 
         assert lr.lrclib.read_song_lrc(tmp_path / f"{YT_STEM}.mp4").state == "skipped"
 
-    def test_a_transcribe_plan_has_no_lyrics_and_no_stage(self, tmp_path):
-        regen = self._regen(tmp_path, lr.Plan(kind="transcribe"))
+    def test_a_plan_with_no_lyrics_is_refused(self, tmp_path):
+        regen = self._regen(tmp_path, lr.Plan(kind="skip"))
 
-        assert self._prepare(regen, tmp_path) == (None, None)
+        with pytest.raises(lr.RegenError, match="No lyrics to time"):
+            self._prepare(regen, tmp_path)
+
+    def test_a_pick_without_a_video_id_that_genius_does_not_return_fails_for_a_retry(
+        self, tmp_path
+    ):
+        """The sidecar needs a video id; without one the lyrics are fetched here, and a
+        miss fails the run rather than timing nothing."""
+        _touch_video(tmp_path, "No id song")
+        job = _job(tmp_path, "No id song", None)
+        job.plan = lr.Plan(kind="sidecar", genius_id=1)
+        genius = MagicMock()
+        genius.fetch_song.side_effect = lr.GeniusUnavailable("503")
+
+        with pytest.raises(RuntimeError, match="Retry when Genius answers"):
+            lr.prepare_lyrics(job, genius, tmp_path / "work", PipelineConfig())
 
 
 class TestPutBackLyricFiles:
@@ -2365,34 +2390,3 @@ class TestPutBackLyricFiles:
         lr.put_back_lyric_files(snapshot)
 
         assert sheet.read_text(encoding="utf-8") == "my own words\n"
-
-
-class TestFinishRegenJob:
-    """The run says whether it transcribed (``lyric_method``); only then is the
-    old bundle stale, because a transcribe run writes no bundle."""
-
-    def _song_with_bundle(self, tmp_path):
-        song = _touch_video(tmp_path, YT_STEM)
-        _write_bundle(tmp_path, YT_STEM, {"schema_version": 10})
-        return song, tmp_path / "alignment_debug" / f"{YT_STEM}.json"
-
-    def test_a_run_that_transcribed_removes_the_old_bundle(self, tmp_path):
-        song, bundle = self._song_with_bundle(tmp_path)
-
-        lr.finish_regen_job(song, "transcribe")
-
-        assert not bundle.exists()
-
-    def test_a_run_that_transcribed_without_a_bundle_is_fine(self, tmp_path):
-        song, bundle = self._song_with_bundle(tmp_path)
-        bundle.unlink()
-
-        lr.finish_regen_job(song, "transcribe")  # does not raise
-
-    def test_a_run_with_lyrics_or_no_report_leaves_the_bundle(self, tmp_path):
-        song, bundle = self._song_with_bundle(tmp_path)
-
-        for method in ("genius+joint", "srt+cue_align", None):
-            lr.finish_regen_job(song, method)
-
-            assert bundle.exists()

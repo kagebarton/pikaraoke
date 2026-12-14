@@ -45,6 +45,13 @@ class GeniusUnavailable(Exception):
     """Raised when Genius is configured but a request fails."""
 
 
+# The failure for a run whose Genius pick Genius doesn't return and that has no caption to
+# fall back to: listing the song for a pick again would ask for the same pick.
+PICKED_LYRICS_UNAVAILABLE = (
+    "Genius didn't return the lyrics picked for this song. Retry when Genius answers."
+)
+
+
 # ---------------------------------------------------------------------------
 # Data class for search hits
 # ---------------------------------------------------------------------------

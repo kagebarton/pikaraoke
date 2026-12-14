@@ -371,7 +371,7 @@ class TestResetWithNewGeniusPick:
 
 
 # ---------------------------------------------------------------------------
-# A transcribe run drops the old bundle
+# run_jobs
 # ---------------------------------------------------------------------------
 
 
@@ -382,7 +382,7 @@ class TestRunJobsArmsFirstDownloadsOnly:
     def _armed(self, tmp_path, monkeypatch, *, first_download):
         _touch_video(tmp_path, "Song")
         job = _job(tmp_path, "Song", None)
-        job.plan = regen.Plan(kind="transcribe")
+        job.plan = regen.Plan(kind="sidecar", genius_id=9)
         job.first_download = first_download
         build = MagicMock(return_value=[])
         monkeypatch.setattr(regen, "build_stages", build)
@@ -422,7 +422,7 @@ class TestRunJobsSkipsChineseSongs:
             _touch_video(tmp_path, stem)
         jobs = [_job(tmp_path, stem, None) for stem in ("Chinese", "English")]
         for job in jobs:
-            job.plan = regen.Plan(kind="transcribe")
+            job.plan = regen.Plan(kind="sidecar", genius_id=9)
         ran = []
 
         class FakeOrchestrator:
@@ -431,7 +431,7 @@ class TestRunJobsSkipsChineseSongs:
 
             def run_one(self, song, lyrics_path, language=None):
                 ran.append(song.stem)
-                return SimpleNamespace(artifacts={"lyric_method": "transcribe"})
+                return SimpleNamespace(artifacts={"lyric_method": "genius+joint"})
 
         monkeypatch.setattr(regen, "PipelineOrchestrator", FakeOrchestrator)
         monkeypatch.setattr(regen, "StemWorker", MagicMock())
@@ -448,20 +448,16 @@ class TestRunJobsSkipsChineseSongs:
         assert "SKIPPED: Chinese" in capsys.readouterr().out
 
 
-class TestRunJobsFinishesEachSong:
-    """A transcribe run writes no bundle, so the old one must go once the run
-    succeeds (``finish_regen_job``, told by the run's ``lyric_method``); a failed
-    run keeps it."""
+class TestRunJobsPutsBackFilesOfAFailedSong:
+    """A song whose run fails gets its lyric files back; the batch goes on."""
 
-    def _run(
-        self, tmp_path, monkeypatch, run_error, lyric_method="transcribe", plan=None, prepare=None
-    ):
+    def _run(self, tmp_path, monkeypatch, run_error, plan=None, prepare=None):
         _touch_video(tmp_path, "Song")
         (tmp_path / "alignment_debug").mkdir()
         bundle = tmp_path / "alignment_debug" / "Song.json"
         bundle.write_text("{}", encoding="utf-8")
         job = _job(tmp_path, "Song", {})
-        job.plan = plan or regen.Plan(kind="transcribe")
+        job.plan = plan or regen.Plan(kind="sidecar", genius_id=9)
 
         class FakeOrchestrator:
             def __init__(self, *args):
@@ -470,7 +466,7 @@ class TestRunJobsFinishesEachSong:
             def run_one(self, song, lyrics_path, language=None):
                 if run_error:
                     raise run_error
-                return SimpleNamespace(artifacts={"lyric_method": lyric_method})
+                return SimpleNamespace(artifacts={"lyric_method": "genius+joint"})
 
         monkeypatch.setattr(regen, "PipelineOrchestrator", FakeOrchestrator)
         monkeypatch.setattr(regen, "StemWorker", MagicMock())
@@ -482,28 +478,6 @@ class TestRunJobsFinishesEachSong:
 
         counts = regen.run_jobs([job], config, MagicMock(), _no_language)
         return counts, bundle
-
-    def test_a_successful_transcribe_removes_the_old_bundle(self, tmp_path, monkeypatch):
-        counts, bundle = self._run(tmp_path, monkeypatch, None)
-
-        assert counts == (1, 0, 0)
-        assert not bundle.exists()
-
-    def test_a_genius_pick_that_ended_up_transcribing_removes_it_too(self, tmp_path, monkeypatch):
-        plan = regen.Plan(kind="sidecar", genius_id=9)
-
-        counts, bundle = self._run(tmp_path, monkeypatch, None, "transcribe", plan)
-
-        assert counts == (1, 0, 0)
-        assert not bundle.exists()
-
-    def test_a_run_with_lyrics_keeps_the_old_bundle(self, tmp_path, monkeypatch):
-        plan = regen.Plan(kind="sidecar", genius_id=9)
-
-        counts, bundle = self._run(tmp_path, monkeypatch, None, "genius+joint", plan)
-
-        assert counts == (1, 0, 0)
-        assert bundle.exists()
 
     def test_a_failed_song_gets_its_lrc_back(self, tmp_path, monkeypatch):
         lrc = tmp_path / "lyrics" / "Song.lrc"
@@ -534,12 +508,6 @@ class TestRunJobsFinishesEachSong:
 
         assert counts == (1, 0, 0)
         assert lrc.read_text(encoding="utf-8") == "[lrclib_id:2]\n"
-
-    def test_a_failed_transcribe_keeps_the_old_bundle(self, tmp_path, monkeypatch):
-        counts, bundle = self._run(tmp_path, monkeypatch, RuntimeError("boom"))
-
-        assert counts == (0, 1, 0)
-        assert bundle.exists()
 
     def test_a_song_that_fails_before_its_run_fails_alone(self, tmp_path, monkeypatch):
         """Preparing the lyrics is part of the song's try: the batch goes on, files put back."""

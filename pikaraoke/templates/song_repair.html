@@ -175,7 +175,7 @@
     };
 
     var state = {
-      source: null,      // 'caption' | 'genius' | 'custom' | 'movie' | 'lrclib' | 'transcribe'
+      source: null,      // 'caption' | 'genius' | 'custom' | 'movie' | 'lrclib'
       genius: null,      // the picked Genius result {id, title, artist}
       lrclib: null,      // 'none' | the picked candidate's id
       candidates: [],    // LRCLIB's matches for the picked Genius song
@@ -259,7 +259,7 @@
     }
 
     function refreshStep1() {
-      var complete = state.source === 'caption' || state.source === 'transcribe' ||
+      var complete = state.source === 'caption' ||
         (state.source === 'genius' && state.genius !== null) ||
         (state.source === 'custom' && $.trim(customText()) !== '') ||  // the server checks the lyrics
         (state.source === 'movie' && state.movieCard !== null && state.movieCard.status === 'fits') ||
@@ -904,10 +904,6 @@
     <label class="rp-src" data-source="lrclib">
       <input type="radio" name="source">
       <span><b>{% trans %}LRCLIB timing{% endtrans %}</b>{{ current_tag('lrclib') }}<span class="rp-muted rp-src-desc">{% trans %}Time the song from an LRCLIB match's own line times.{% endtrans %}</span></span>
-    </label>
-    <label class="rp-src" data-source="transcribe">
-      <input type="radio" name="source">
-      <span><b>{% trans %}No lyrics (transcribe){% endtrans %}</b>{{ current_tag('transcribe') }}<span class="rp-muted rp-src-desc">{% trans %}Words come from what the singer is heard singing.{% endtrans %}</span></span>
     </label>
   </div>
 

@@ -10,7 +10,7 @@ import pytest
 from pikaraoke.lib import lrclib
 from pikaraoke.lib import processing_manager as pm
 from pikaraoke.lib.events import EventSystem
-from pikaraoke.lib.genius import GeniusUnavailable
+from pikaraoke.lib.genius import GeniusUnavailable, read_choice, write_choice
 from pikaraoke.lib.library_regen import (
     Plan,
     RegenError,
@@ -30,7 +30,7 @@ from pikaraoke.lib.song_list import SongList
 from pikaraoke.pipeline.config import PipelineConfig
 from pikaraoke.pipeline.context import (
     CancelToken,
-    ChinesePickNeeded,
+    PickNeeded,
     PipelineCancelled,
     StageContext,
 )
@@ -685,48 +685,76 @@ class TestChinesePick:
     def test_a_download_stopped_for_a_pick_emits_the_event_and_not_an_error(
         self, events, preferences, mock_orchestrator, tmp_path
     ):
-        mock_orchestrator.join.side_effect = ChinesePickNeeded("no language")
+        mock_orchestrator.join.side_effect = PickNeeded("chinese", "no language")
         mgr, sm = self._manager(events, preferences, mock_orchestrator, tmp_path)
         picks, errors, completes = [], [], []
-        events.on("chinese_pick_needed", picks.append)
+        events.on("pick_needed", lambda path, reason: picks.append((path, reason)))
         events.on("processing_error", errors.append)
         events.on("processing_complete", completes.append)
 
         _run_download(mgr, self.SONG)
 
-        assert picks == [self.SONG]
+        assert picks == [(self.SONG, "chinese")]
         assert errors == [] and completes == []
         sm.set_pipeline_state.assert_not_called()
+
+    def test_the_pick_event_carries_the_reason_the_job_stopped_for(
+        self, events, preferences, mock_orchestrator, tmp_path
+    ):
+        mock_orchestrator.join.side_effect = PickNeeded("no_caption", "no lyrics to time")
+        mgr, _ = self._manager(events, preferences, mock_orchestrator, tmp_path)
+        picks = []
+        events.on("pick_needed", lambda path, reason: picks.append((path, reason)))
+
+        _run_download(mgr, self.SONG)
+
+        assert picks == [(self.SONG, "no_caption")]
 
     def test_a_regen_stopped_for_a_pick_puts_its_files_back_and_leaves_the_state(
         self, events, preferences, mock_orchestrator, tmp_path
     ):
-        mock_orchestrator.join.side_effect = ChinesePickNeeded("no language")
+        mock_orchestrator.join.side_effect = PickNeeded("chinese", "no language")
         mgr, sm = self._manager(events, preferences, mock_orchestrator, tmp_path)
         picks, errors = [], []
-        events.on("chinese_pick_needed", picks.append)
+        events.on("pick_needed", lambda path, reason: picks.append((path, reason)))
         events.on("processing_error", errors.append)
         regen = _regen_job(tmp_path)
 
         with patch.object(
             pm, "prepare_regen_job", return_value=(None, "lyric-stage")
-        ), patch.object(pm, "put_back_lyric_files") as put_back, patch.object(
-            pm, "finish_regen_job"
-        ) as finish:
+        ), patch.object(pm, "put_back_lyric_files") as put_back:
             mgr._process_regen(regen, str(regen.song.song_path))
 
-        assert picks == [str(regen.song.song_path)]
+        assert picks == [(str(regen.song.song_path), "chinese")]
         assert errors == []
         put_back.assert_called_once()
-        finish.assert_not_called()
         sm.set_pipeline_state.assert_not_called()
+
+    def test_a_regen_that_finished_keeps_its_files_when_reporting_it_fails(
+        self, events, preferences, mock_orchestrator, tmp_path
+    ):
+        """An error after a successful run (the state write) must not restore the old .lrc."""
+        ctx = MagicMock(spec=StageContext)
+        ctx.artifacts = {}
+        mock_orchestrator.join.return_value = ctx
+        mgr, sm = self._manager(events, preferences, mock_orchestrator, tmp_path)
+        sm.set_pipeline_state.side_effect = RuntimeError("database is locked")
+        regen = _regen_job(tmp_path)
+
+        with patch.object(
+            pm, "prepare_regen_job", return_value=(None, "lyric-stage")
+        ), patch.object(pm, "put_back_lyric_files") as put_back:
+            with pytest.raises(RuntimeError):
+                mgr._process_regen(regen, str(regen.song.song_path))
+
+        put_back.assert_not_called()
 
     def test_a_reset_regen_stopped_for_a_pick_puts_back_the_karaoke_its_wipe_deleted(
         self, events, preferences, mock_orchestrator, tmp_path
     ):
         """A Repair wipes the song's outputs before the run finds it needs a pick; the song
         must still play with its old lyrics while it waits."""
-        mock_orchestrator.join.side_effect = ChinesePickNeeded("no language")
+        mock_orchestrator.join.side_effect = PickNeeded("chinese", "no language")
         mgr, _ = self._manager(events, preferences, mock_orchestrator, tmp_path)
         regen = _regen_job(tmp_path)
         regen.reset = True
@@ -767,12 +795,12 @@ class TestChinesePick:
 # ---------------------------------------------------------------------------
 
 
-def _regen_job(folder, label="Repair", stem="Song---abc123", kind="transcribe") -> RegenJob:
+def _regen_job(folder, label="Repair", stem="Song---abc123", kind="seed") -> RegenJob:
     song = SongJob(
         song_path=folder / f"{stem}.mp4",
         bundle=None,
         stale_reason="selected",
-        plan=Plan(kind=kind),
+        plan=Plan(kind=kind, lyrics_lines=["hello"] if kind == "seed" else None),
     )
     return RegenJob(song=song, reset=False, label=label)
 
@@ -1214,16 +1242,14 @@ class TestProcessRegen:
         assert prepared.call_args.args[2].cache_dereverb_stem is True
         assert mgr._config.cache_dereverb_stem is False
 
-    def test_a_successful_regen_sets_ready_and_finishes_the_job(
-        self, events, preferences, mock_orchestrator, tmp_path, prepared, monkeypatch
+    def test_a_successful_regen_sets_ready_and_reports_it_complete(
+        self, events, preferences, mock_orchestrator, tmp_path, prepared
     ):
         regen = _regen_job(tmp_path)
         path = str(regen.song.song_path)
         ctx = MagicMock(spec=StageContext)
         ctx.artifacts = {"lyric_method": "genius+joint"}
         mock_orchestrator.join.return_value = ctx
-        finish = MagicMock()
-        monkeypatch.setattr(pm, "finish_regen_job", finish)
         sm = MagicMock()
         done = []
         events.on("processing_complete", done.append)
@@ -1231,48 +1257,13 @@ class TestProcessRegen:
         self._run(events, preferences, mock_orchestrator, tmp_path, regen, sm)
 
         sm.set_pipeline_state.assert_called_once_with(path, "ready")
-        finish.assert_called_once_with(regen.song.song_path, "genius+joint")
         assert done == [{"song_path": path, "lyric_method": "genius+joint"}]
 
-    def test_a_genius_pick_that_ends_up_transcribing_drops_the_old_bundle(
-        self, events, preferences, mock_orchestrator, tmp_path, prepared
-    ):
-        # The plan says sidecar, but Genius was unavailable and the run
-        # transcribed: it wrote no bundle, so the old one has to go.
-        regen = _regen_job(tmp_path, kind="sidecar")
-        bundle = tmp_path / "alignment_debug" / f"{regen.song.song_path.stem}.json"
-        bundle.parent.mkdir()
-        bundle.write_text("{}", encoding="utf-8")
-        ctx = MagicMock(spec=StageContext)
-        ctx.artifacts = {"lyric_method": "transcribe"}
-        mock_orchestrator.join.return_value = ctx
-
-        self._run(events, preferences, mock_orchestrator, tmp_path, regen)
-
-        assert not bundle.exists()
-
-    def test_a_run_with_lyrics_keeps_the_old_bundle_whatever_the_plan(
-        self, events, preferences, mock_orchestrator, tmp_path, prepared
-    ):
-        regen = _regen_job(tmp_path, kind="transcribe")
-        bundle = tmp_path / "alignment_debug" / f"{regen.song.song_path.stem}.json"
-        bundle.parent.mkdir()
-        bundle.write_text("{}", encoding="utf-8")
-        ctx = MagicMock(spec=StageContext)
-        ctx.artifacts = {"lyric_method": "genius+joint"}
-        mock_orchestrator.join.return_value = ctx
-
-        self._run(events, preferences, mock_orchestrator, tmp_path, regen)
-
-        assert bundle.exists()
-
     def test_a_failed_regen_leaves_pipeline_state_as_it_was(
-        self, events, preferences, mock_orchestrator, tmp_path, prepared, monkeypatch
+        self, events, preferences, mock_orchestrator, tmp_path, prepared
     ):
         regen = _regen_job(tmp_path)
         mock_orchestrator.join.side_effect = RuntimeError("whisper fell over")
-        finish = MagicMock()
-        monkeypatch.setattr(pm, "finish_regen_job", finish)
         sm = MagicMock()
         errors = []
         events.on("processing_error", errors.append)
@@ -1280,7 +1271,6 @@ class TestProcessRegen:
         self._run(events, preferences, mock_orchestrator, tmp_path, regen, sm)
 
         sm.set_pipeline_state.assert_not_called()
-        finish.assert_not_called()
         assert errors == [{"song_path": str(regen.song.song_path), "error": "whisper fell over"}]
 
     def test_a_cancelled_regen_emits_cancelled_and_leaves_state_alone(
@@ -1530,8 +1520,8 @@ class TestSetupFailures:
         assert mgr.pending_jobs == []
 
 
-class TestLaunchAndReportResult:
-    def test_reports_true_when_the_run_succeeded(
+class TestRunPipelineResult:
+    def test_returns_the_context_when_the_run_succeeded(
         self, events, preferences, mock_orchestrator, tmp_path
     ):
         ctx = MagicMock(spec=StageContext)
@@ -1539,23 +1529,53 @@ class TestLaunchAndReportResult:
         mock_orchestrator.join.return_value = ctx
         mgr = _runnable_manager(events, preferences, mock_orchestrator, tmp_path)
 
-        result = mgr._launch_and_report(
-            "/songs/A---abc.mp4", lambda: CancelToken(threading.Event())
-        )
+        result = mgr._run_pipeline("/songs/A---abc.mp4", lambda: CancelToken(threading.Event()))
 
-        assert result is True
+        assert result is ctx
 
-    def test_reports_false_when_the_run_was_cancelled(
+    def test_returns_none_when_the_run_was_cancelled(
         self, events, preferences, mock_orchestrator, tmp_path
     ):
         mock_orchestrator.join.side_effect = PipelineCancelled()
         mgr = _runnable_manager(events, preferences, mock_orchestrator, tmp_path)
 
-        result = mgr._launch_and_report(
-            "/songs/A---abc.mp4", lambda: CancelToken(threading.Event())
-        )
+        result = mgr._run_pipeline("/songs/A---abc.mp4", lambda: CancelToken(threading.Event()))
 
-        assert result is False
+        assert result is None
+
+
+class TestLyricChoiceLifetime:
+    """The lyrics stage leaves the pick; a finished run drops it."""
+
+    SONG = "/songs/Song---dQw4w9WgXcQ.mp4"
+
+    @pytest.fixture
+    def choices(self, tmp_path):
+        with patch("pikaraoke.lib.genius.get_temp_directory", return_value=str(tmp_path)):
+            yield
+
+    def test_a_finished_run_deletes_the_songs_choice(
+        self, events, preferences, mock_orchestrator, tmp_path, choices
+    ):
+        write_choice("dQw4w9WgXcQ", {"genius_id": 1})
+        ctx = MagicMock(spec=StageContext)
+        ctx.artifacts = {}
+        mgr = _runnable_manager(events, preferences, mock_orchestrator, tmp_path)
+
+        mgr._report_complete(self.SONG, ctx)
+
+        assert read_choice("dQw4w9WgXcQ") is None
+
+    def test_a_run_that_failed_keeps_the_choice_for_its_retry(
+        self, events, preferences, mock_orchestrator, tmp_path, choices
+    ):
+        write_choice("dQw4w9WgXcQ", {"genius_id": 1})
+        mock_orchestrator.join.side_effect = RuntimeError("stem separation failed")
+        mgr = _runnable_manager(events, preferences, mock_orchestrator, tmp_path)
+
+        _run_download(mgr, self.SONG)
+
+        assert read_choice("dQw4w9WgXcQ") == {"genius_id": 1, "yt_id": "dQw4w9WgXcQ"}
 
 
 class TestCancelWhilePreparing:

@@ -187,35 +187,6 @@ def _extract_words(result, min_word_probability: float) -> list[dict]:
     return all_words
 
 
-def _segments_to_line_objects(result) -> list[dict]:
-    """Build line objects directly from stable-ts segments (transcription mode).
-
-    Each segment becomes one subtitle line; its words are used for karaoke
-    timing. Segments with no words are skipped.
-    """
-    line_objects = []
-    for segment in result.segments:
-        if not segment.words:
-            continue
-        words = [
-            {
-                "word": w.word.strip(),
-                "start": w.start,
-                "end": w.end,
-            }
-            for w in segment.words
-        ]
-        line_objects.append(
-            {
-                "text": segment.text.strip(),
-                "words": words,
-                "start": words[0]["start"],
-                "end": words[-1]["end"],
-            }
-        )
-    return line_objects
-
-
 # ============================================================================
 # WhisperWorker — parent-side façade
 # ============================================================================
@@ -239,8 +210,6 @@ class WhisperWorker:
     transcribe_words(vocal_path, cancel_event, refine=) — transcribe →
         regroup → (optionally) refine, returns flat words (the joint
         matcher's transcribe pass; refine=False on that route)
-    transcribe_refine(vocal_path, cancel_event) — transcribe → regroup →
-        refine, returns line_objects (transcription-only mode)
     """
 
     def __init__(
@@ -376,27 +345,6 @@ class WhisperWorker:
     # Public inference methods
     # ------------------------------------------------------------------
 
-    def transcribe_refine(
-        self,
-        vocal_path: Path,
-        cancel_event: Optional[threading.Event] = None,
-    ) -> list[dict]:
-        """Run transcribe() then refine(), returning line_objects.
-
-        Sends job to subprocess, blocks for result.
-
-        Returns: list[LineObject] — JSON-serializable dicts.
-
-        Raises:
-            AlignmentCancelledError: If either phase was cancelled.
-            WorkerDiedError: If the subprocess dies during the job.
-            RuntimeError: If the subprocess reports an error.
-        """
-        return self._run_job(
-            ("transcribe_refine", str(vocal_path)),
-            cancel_event,
-        )
-
     def align_refine(
         self,
         vocal_path: Path,
@@ -435,15 +383,11 @@ class WhisperWorker:
     ) -> list[dict]:
         """Run transcribe → regroup → (optionally) refine, returning a flat word list.
 
-        Same heavy pipeline as ``transcribe_refine`` but flattened to a
-        word list rather than line_objects.
-
         The joint matcher passes ``refine=False``: its align-won lines use
         align's already-refined per-word timings, and transcribe is only
         consulted for line *placement*, so whisper's word_timestamps
         precision is enough for the lines where transcribe wins. ``refine``
-        defaults to True for the transcription-only callers that want
-        refined word timestamps.
+        defaults to True for a caller that wants refined word timestamps.
         """
         return self._run_job(
             ("transcribe_words", str(vocal_path), refine),
@@ -591,8 +535,7 @@ def _worker_main(
     """Entry point for the whisper worker subprocess.
 
     Loads the stable-ts model, then loops on job_recv. For each job,
-    it runs the requested inference (align_refine, transcribe_words, or
-    transcribe_refine) with per-encoder-pass cancellation via forward
+    it runs the requested inference (align_refine or transcribe_words) with per-encoder-pass cancellation via forward
     pre-hook.
 
     Results sent on result_send:
@@ -714,17 +657,6 @@ def _whisper_worker_main_inner(
                         refine=refine,
                     )
                     result_send.send(("ok", words))
-                elif kind == "transcribe_refine":
-                    _, vocal_path = item
-                    line_objects = _do_transcribe_refine(
-                        model,
-                        encoder_module,
-                        vocal_path,
-                        cancel_recv,
-                        config,
-                        worker_log,
-                    )
-                    result_send.send(("ok", line_objects))
                 else:
                     result_send.send(("error", f"unknown job kind: {kind}"))
             except _CancelledInsideEncoder:
@@ -918,8 +850,7 @@ def _do_transcribe_words(
     The joint matcher passes ``refine=False`` — it relies on align's
     refined per-word timings for align-won lines, so refining transcribe a
     second time is wasted whole-song decode for marginal benefit on a
-    minority of lines. ``refine=True`` (the default) serves the
-    transcription-only callers.
+    minority of lines. ``refine=True`` is the default.
     """
     result = _transcribe_pass(model, encoder_module, vocal_path, cancel_recv, config, worker_log)
     if config.regroup:
@@ -933,29 +864,6 @@ def _do_transcribe_words(
         worker_log.info("Skipping refine pass (refine=False)")
     _apply_post_process(result, config.transcribe_post_process)
     return _extract_words(result, config.transcribe_post_process.min_word_probability)
-
-
-def _do_transcribe_refine(
-    model,
-    encoder_module,
-    vocal_path: str,
-    cancel_recv: Connection,
-    config: WhisperModelConfig,
-    worker_log: logging.Logger,
-) -> list[dict]:
-    """Run transcribe → regroup → refine and return line_objects.
-
-    Transcription mode (no lyrics file) — one segment becomes one line.
-    """
-    result = _transcribe_pass(model, encoder_module, vocal_path, cancel_recv, config, worker_log)
-    if config.regroup:
-        worker_log.info(f"Regrouping transcription segments: {config.regroup}")
-        result.regroup(config.regroup)
-    refined = _refine_pass(
-        model, encoder_module, vocal_path, result, cancel_recv, config, worker_log
-    )
-    _apply_post_process(refined, config.transcribe_post_process)
-    return _segments_to_line_objects(refined)
 
 
 # ============================================================================

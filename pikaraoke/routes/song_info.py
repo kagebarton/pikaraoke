@@ -16,11 +16,6 @@ from pikaraoke.lib import lrc_auto_pick, lrc_auto_timing
 from pikaraoke.lib.current_app import get_karaoke_instance, get_site_name, is_admin
 from pikaraoke.lib.genius import GeniusUnavailable
 from pikaraoke.lib.library_regen import (
-    CUSTOM_ORIGIN,
-    LRC_AUTO_ORIGIN,
-    LRC_ORIGIN,
-    LRC_ORIGINS,
-    MOVIE_ORIGIN,
     SHEETS,
     RegenError,
     is_edited_kind,
@@ -42,6 +37,13 @@ from pikaraoke.lib.lrclib import (
     read_song_lrc,
     record_meta,
     without_id_tags,
+)
+from pikaraoke.lib.lyric_origins import (
+    CUSTOM_ORIGIN,
+    LRC_AUTO_ORIGIN,
+    LRC_ORIGIN,
+    LRC_ORIGINS,
+    MOVIE_ORIGIN,
 )
 from pikaraoke.lib.metadata_parser import extract_video_id
 from pikaraoke.lib.source_names import origin_names, qualified_name
@@ -628,9 +630,7 @@ def _current_source(status: SongStatus) -> str | None:
         return repair_source(status.sheet_kind)
     if status.origin == "srt":
         return "caption"
-    if status.origin == "genius":
-        return "genius"
-    return "transcribe" if status.category == "no_lyrics" else None
+    return "genius" if status.origin == "genius" else None
 
 
 def _current_label(status: SongStatus) -> str:

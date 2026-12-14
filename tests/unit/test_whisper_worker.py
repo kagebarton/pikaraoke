@@ -22,7 +22,6 @@ from pikaraoke.pipeline.workers.whisper_worker import (
     _AlignmentFailed,
     _do_align_refine,
     _extract_words,
-    _segments_to_line_objects,
 )
 
 # ---------------------------------------------------------------------------
@@ -496,32 +495,6 @@ class TestExtractWords:
         result.segments = [seg]
         words = _extract_words(result, min_word_probability=0.0001)
         assert [w["word"] for w in words] == ["real"]
-
-
-class TestSegmentsToLineObjects:
-    @pytest.fixture
-    def mock_result(self):
-        result = MagicMock()
-        word1 = MagicMock(word=" Hello", start=0.0, end=0.5)
-        word2 = MagicMock(word=" world", start=0.5, end=1.0)
-        seg = MagicMock()
-        seg.text = " Hello world "
-        seg.words = [word1, word2]
-        result.segments = [seg]
-        return result
-
-    def test_builds_line_objects(self, mock_result):
-        result = _segments_to_line_objects(mock_result)
-        assert len(result) == 1
-        assert result[0]["text"] == "Hello world"
-        assert len(result[0]["words"]) == 2
-
-    def test_skips_empty_segments(self):
-        result = MagicMock()
-        seg = MagicMock()
-        seg.words = []
-        result.segments = [seg]
-        assert _segments_to_line_objects(result) == []
 
 
 # ---------------------------------------------------------------------------

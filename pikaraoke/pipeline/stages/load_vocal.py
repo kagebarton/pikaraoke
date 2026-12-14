@@ -1,6 +1,6 @@
 """Decode an existing vocal stem .m4a back to WAV for whisper input.
 
-Used by the backfill CLI when the vocal/nonvocal m4a stems already
+Used by regen when the vocal/nonvocal m4a stems already
 exist on disk but the karaoke .ass or subtitles .srt do not — skips the
 expensive separator pass and feeds the cached vocal stem straight to
 LyricAlignStage.

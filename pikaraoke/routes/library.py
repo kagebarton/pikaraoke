@@ -8,6 +8,7 @@ import flask_babel
 from flask import flash, jsonify, redirect, render_template, request, url_for
 from flask_smorest import Blueprint
 
+from pikaraoke.lib.chinese_text import HAN_CHARS
 from pikaraoke.lib.current_app import get_karaoke_instance, get_site_name, is_admin
 from pikaraoke.lib.library_regen import RegenError
 from pikaraoke.lib.library_status import SONG_LISTS, SongStatus
@@ -358,6 +359,7 @@ def picks_page():
         site_title=get_site_name(),
         title=_("Pick lyrics"),
         list_mode=True,
+        han_chars=HAN_CHARS,
         run=_needs_pick_json(view),
     )
 
