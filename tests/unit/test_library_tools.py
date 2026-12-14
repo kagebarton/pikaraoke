@@ -4428,7 +4428,7 @@ class TestNeedsPickView:
 
     def test_a_chinese_song_is_flagged_with_its_current_language(self, download):
         download.tools._song_manager.get_language.return_value = "yue"
-        download.tools._events.emit("chinese_pick_needed", download.song)
+        download.tools._events.emit("pick_needed", download.song, "chinese")
 
         [song] = download.tools.needs_pick_view()["songs"]
 
@@ -5082,17 +5082,26 @@ class TestChineseListing:
         download.tools._list_for_pick(download.song, "no_caption", "playlist")
         download.events.clear()
 
-        download.tools._events.emit("chinese_pick_needed", download.song)
+        download.tools._events.emit("pick_needed", download.song, "chinese")
 
         [row] = listed(download.tools)
         assert (row["reason"], row["source"]) == ("chinese", "playlist")
         assert download.events == [download.song]
 
     def test_a_song_with_no_listing_comes_from_a_download(self, download):
-        download.tools._events.emit("chinese_pick_needed", download.song)
+        download.tools._events.emit("pick_needed", download.song, "chinese")
 
         [row] = listed(download.tools)
         assert (row["reason"], row["source"]) == ("chinese", "download")
+
+    def test_a_job_with_no_lyrics_and_no_caption_lists_its_song_with_that_reason(self, download):
+        download.events.clear()
+
+        download.tools._events.emit("pick_needed", download.song, "no_caption")
+
+        [row] = listed(download.tools)
+        assert (row["reason"], row["source"]) == ("no_caption", "download")
+        assert download.events == [download.song]
 
     @pytest.mark.parametrize("state", ["ready", "skipped"])
     def test_a_processed_song_a_regen_stopped_comes_from_the_library(self, download, state):
@@ -5100,13 +5109,13 @@ class TestChineseListing:
         download.tools._song_manager.get_pipeline_state.return_value = state
         genius_bundle(download.folder, STEM)
 
-        download.tools._events.emit("chinese_pick_needed", download.song)
+        download.tools._events.emit("pick_needed", download.song, "chinese")
 
         [row] = listed(download.tools)
         assert row["source"] == "library"
 
     def test_the_listing_survives_a_restart(self, download):
-        download.tools._events.emit("chinese_pick_needed", download.song)
+        download.tools._events.emit("pick_needed", download.song, "chinese")
 
         restarted, _ = make_tools(download.folder, [download.song])
 
@@ -5184,7 +5193,7 @@ class TestChinesePick:
         languages = {}
         manager.get_language.side_effect = languages.get
         manager.set_language.side_effect = languages.__setitem__
-        download.tools._events.emit("chinese_pick_needed", download.song)
+        download.tools._events.emit("pick_needed", download.song, "chinese")
         return languages
 
     def test_a_pick_starts_the_languages_model_download(self, download, monkeypatch):

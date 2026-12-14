@@ -7,7 +7,7 @@ expensive audio extraction.  Sets:
 - ``ctx.artifacts["lyrics_origin"]``: ``"genius"`` | ``"srt"`` | ``"none"`` | ``"override"``
 
 A song with a language set (a Chinese song) takes only branch a: with no Genius pick it raises
-:class:`ChinesePickNeeded`, as does a Genius text in Chinese when no language is set, and a
+:class:`PickNeeded`, as does a Genius text in Chinese when no language is set, and a
 Genius pick that Genius doesn't return fails the job, to be retried. All three raise before the
 choice file is deleted, so the pick the admin already made stays.
 
@@ -39,7 +39,7 @@ from pikaraoke.lib.genius_lyrics import parse_lyric_lines
 from pikaraoke.lib.metadata_parser import extract_video_id
 from pikaraoke.lib.srt_provenance import is_generated
 from pikaraoke.pipeline.config import PipelineConfig
-from pikaraoke.pipeline.context import ChinesePickNeeded, StageContext
+from pikaraoke.pipeline.context import PickNeeded, StageContext
 from pikaraoke.pipeline.stages.base import BaseStage
 
 logger = logging.getLogger(__name__)
@@ -83,7 +83,7 @@ class LyricsFetchStage(BaseStage):
                 if not language and is_chinese_text(
                     "\n".join(item["text"] for item in parse_lyric_lines(song.text))
                 ):
-                    raise ChinesePickNeeded("Chinese lyrics and no language picked")
+                    raise PickNeeded("chinese", "Chinese lyrics and no language picked")
                 lyrics_path = ctx.tmp_dir / "lyrics.txt"
                 lyrics_path.write_text(song.text, encoding="utf-8")
                 ctx.artifacts["lyrics_path"] = lyrics_path
@@ -119,7 +119,7 @@ class LyricsFetchStage(BaseStage):
                 # Fall through.
 
         if language:
-            raise ChinesePickNeeded(f"Language {language} picked but no Genius lyrics to time")
+            raise PickNeeded("chinese", f"Language {language} picked but no Genius lyrics to time")
 
         # Branch b: explicit raw selection
         if choice and choice.get("mode") == "raw":

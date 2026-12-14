@@ -43,7 +43,7 @@ from pikaraoke.lib.song_manager import SongManager
 from pikaraoke.pipeline.config import PipelineConfig
 from pikaraoke.pipeline.context import (
     CancelToken,
-    ChinesePickNeeded,
+    PickNeeded,
     PipelineCancelled,
     StageContext,
 )
@@ -701,7 +701,7 @@ class ProcessingManager:
         preparing) raises; :meth:`_run_job` reports it as a processing error
         and the song's ``pipeline_state`` is left alone either way.
 
-        Anything but a successful run (an error, a stop for a Chinese pick, or a
+        Anything but a successful run (an error, a stop for a lyrics pick, or a
         cancel during setup or during the run) puts the song's ``lyrics/<stem>.lrc``
         and custom sheet back as they were, and for a reset the files its wipe
         deleted: the old bundle stays, so the LRCLIB choice, the lyrics it was timed
@@ -757,9 +757,9 @@ class ProcessingManager:
         """Launch a pipeline run, wait for it, and report how it ended.
 
         Returns True when the run succeeded and False when it was cancelled or
-        stopped for a pick (a Chinese song with no language or Genius lyrics: not
-        an error, so ``chinese_pick_needed`` is emitted and ``pipeline_state`` is
-        left alone). Any other error raises, and :meth:`_run_job` reports it.
+        stopped for a pick (a Chinese song with no language or Genius lyrics, or a
+        song with no lyrics and no caption: not an error, so ``pick_needed`` is emitted
+        with the reason and ``pipeline_state`` is left alone). Any other error raises, and :meth:`_run_job` reports it.
         ``regen`` is None for a download.
         """
         # Launch and register the active job under one lock hold: a cancel_active()
@@ -787,9 +787,9 @@ class ProcessingManager:
         except PipelineCancelled:
             self._report_cancelled(song_path)
             return False
-        except ChinesePickNeeded as e:
-            logging.info(f"Needs a Chinese pick: {Path(song_path).name} ({e})")
-            self._events.emit("chinese_pick_needed", song_path)
+        except PickNeeded as e:
+            logging.info(f"Needs a lyrics pick ({e.reason}): {Path(song_path).name} ({e})")
+            self._events.emit("pick_needed", song_path, e.reason)
             return False
 
         if self._song_manager is not None:

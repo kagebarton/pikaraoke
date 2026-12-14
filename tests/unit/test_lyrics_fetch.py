@@ -16,7 +16,7 @@ from pikaraoke.lib.genius import (
 )
 from pikaraoke.lib.srt_provenance import mark_generated
 from pikaraoke.pipeline.config import PipelineConfig
-from pikaraoke.pipeline.context import ChinesePickNeeded, StageContext
+from pikaraoke.pipeline.context import PickNeeded, StageContext
 from pikaraoke.pipeline.stages.lyrics_fetch import LyricsFetchStage
 
 # ---------------------------------------------------------------------------
@@ -731,7 +731,7 @@ class TestChineseSongs:
     )
     @patch("pikaraoke.lib.genius.get_temp_directory")
     def test_a_language_without_a_genius_pick_needs_a_pick(self, mock_gtd, tmp_path, choice):
-        with pytest.raises(ChinesePickNeeded):
+        with pytest.raises(PickNeeded):
             self._run(tmp_path, mock_gtd, choice=choice, language="yue")
         if choice is not None:
             assert read_choice("dQw4w9WgXcQ") is not None
@@ -745,14 +745,14 @@ class TestChineseSongs:
         genius.fetch_song.side_effect = GeniusUnavailable("down")
         with pytest.raises(RuntimeError, match="Retry when Genius answers") as raised:
             self._run(tmp_path, mock_gtd, choice={"genius_id": 1}, language="zh", genius=genius)
-        assert not isinstance(raised.value, ChinesePickNeeded)
+        assert not isinstance(raised.value, PickNeeded)
         assert read_choice("dQw4w9WgXcQ") == {"genius_id": 1, "yt_id": "dQw4w9WgXcQ"}
 
     @patch("pikaraoke.lib.genius.get_temp_directory")
     def test_chinese_genius_lyrics_without_a_language_need_a_pick_and_keep_the_choice(
         self, mock_gtd, tmp_path
     ):
-        with pytest.raises(ChinesePickNeeded):
+        with pytest.raises(PickNeeded):
             self._run(tmp_path, mock_gtd, choice={"genius_id": 1}, language=None)
         assert read_choice("dQw4w9WgXcQ") is not None
 

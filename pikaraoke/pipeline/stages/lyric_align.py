@@ -85,8 +85,8 @@ from pikaraoke.lib.windowed_realign import (
 )
 from pikaraoke.pipeline.config import PipelineConfig
 from pikaraoke.pipeline.context import (
-    ChinesePickNeeded,
     Phase,
+    PickNeeded,
     PipelineCancelled,
     SetEvent,
     StageContext,
@@ -465,9 +465,10 @@ class LyricAlignStage(BaseStage):
             ctx.cancel.event.wait(1.0)
         state, message = chinese_models.status(language)
         if state != chinese_models.READY:
-            raise ChinesePickNeeded(
+            raise PickNeeded(
+                "chinese",
                 f"The {language} timing model is not downloaded ({state}"
-                + (f": {message})" if message else ")")
+                + (f": {message})" if message else ")"),
             )
 
     def _room_for_whisper(self, ctx: StageContext) -> None:
@@ -778,7 +779,7 @@ class LyricAlignStage(BaseStage):
         return display_lines, align_lines, None
 
     def _check_language(self, language: str | None, lyrics_lines: list[str] | None) -> bool:
-        """The last guard for a Chinese song: raise :class:`ChinesePickNeeded` unless it can go on.
+        """The last guard for a Chinese song: raise :class:`PickNeeded` unless it can go on.
 
         A song needs both a language and Chinese lyric lines (``None``: there are no lyrics,
         the song would be transcribed). Lyrics that are not Chinese text under a picked
@@ -787,11 +788,11 @@ class LyricAlignStage(BaseStage):
         """
         if lyrics_lines is None:
             if language:
-                raise ChinesePickNeeded(f"Language {language} picked but no lyrics to time")
+                raise PickNeeded("chinese", f"Language {language} picked but no lyrics to time")
             return False
         chinese = is_chinese_text("\n".join(lyrics_lines))
         if chinese and not language:
-            raise ChinesePickNeeded("Chinese lyrics and no language picked")
+            raise PickNeeded("chinese", "Chinese lyrics and no language picked")
         if language and not chinese:
             logger.info(
                 f"[{self.name}] Language {language} picked but the lyrics are not Chinese text; "
