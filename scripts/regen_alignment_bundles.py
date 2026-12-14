@@ -80,7 +80,6 @@ from pikaraoke.lib.library_regen import (  # noqa: E402
     clear_output_folders,
     fetch_caption,
     find_local_srt,
-    finish_regen_job,
     is_genius_reuse,
     list_videos,
     media_duration,
@@ -166,8 +165,8 @@ def _prompt_one(song: Path, genius: GeniusClient) -> Plan:
             return Plan(
                 kind="seed", lyrics_path=srt, seed={"lyrics_origin": "srt"}, label="prompt -> srt"
             )
-        print("  no local SRT found; will transcribe")
-    return Plan(kind="transcribe", label="prompt -> transcribe")
+        print("  no local SRT found; skipping")
+    return Plan(kind="skip", label="prompt -> skip")
 
 
 # ---------------------------------------------------------------------------
@@ -351,8 +350,7 @@ def run_jobs(
                     auto_lrc_timing=job.first_download,
                 )
                 orch = PipelineOrchestrator(stages, stem_worker, whisper_worker, config)
-                ctx = orch.run_one(song, lyrics_path)
-                finish_regen_job(song, ctx.artifacts.get("lyric_method"))
+                orch.run_one(song, lyrics_path)
                 print(f"  OK: {song.name}")
                 succeeded += 1
             except Exception as e:
@@ -470,7 +468,7 @@ def resolve_and_run(jobs: list[SongJob]) -> int:
     if not genius._token:
         print(
             "WARNING: no genius_token in preferences; Genius searches will "
-            "return no hits. Use [t] (transcribe) or [s] (local SRT) only.\n"
+            "return no hits. Use [s] (local SRT) only.\n"
         )
 
     # Download captions before prompting so a fetch failure falls through to the

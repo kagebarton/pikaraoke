@@ -53,13 +53,6 @@ class TestCheckLanguage:
         with pytest.raises(PickNeeded):
             stage._check_language(None, self.CHINESE)
 
-    def test_a_language_with_no_lyrics_needs_a_pick(self, stage):
-        with pytest.raises(PickNeeded):
-            stage._check_language("yue", None)
-
-    def test_no_language_and_no_lyrics_is_a_plain_transcription(self, stage):
-        assert stage._check_language(None, None) is False
-
     def test_english_lines_go_on_with_or_without_a_language(self, stage, caplog):
         assert stage._check_language(None, ["Hello world"]) is False
         with caplog.at_level("INFO"):
@@ -68,6 +61,20 @@ class TestCheckLanguage:
 
     def test_japanese_lines_under_a_picked_language_take_the_normal_route(self, stage):
         assert stage._check_language("zh", ["夢を見ていた", "君の声が聞こえる"]) is False
+
+
+class TestNoLyrics:
+    def test_a_run_with_no_lyrics_stops_for_a_pick_and_never_transcribes(self, tmp_path):
+        stage, ctx, worker = _make_stage_and_ctx(tmp_path)
+        ctx.artifacts["lyrics_path"] = None
+
+        with pytest.raises(PickNeeded) as stopped:
+            stage.run(ctx)
+
+        assert stopped.value.reason == "no_caption"
+        worker.transcribe_words.assert_not_called()
+        worker.align_refine.assert_not_called()
+        assert "lyric_method" not in ctx.artifacts
 
 
 # ---------------------------------------------------------------------------
@@ -348,7 +355,7 @@ class TestJointRoute:
     """Alignment mode runs align_refine + transcribe(refine=False) →
     joint matcher; no escalation, no gating."""
 
-    def test_joint_calls_align_refine_and_transcribe_refine_false(self, tmp_path):
+    def test_joint_calls_align_refine_and_transcribe_words_without_refine(self, tmp_path):
         stage, ctx, worker = _make_stage_and_ctx(tmp_path)
         stage.run(ctx)
         worker.align_refine.assert_called_once()
@@ -432,26 +439,6 @@ class TestShowParensWiring:
         bare = self._ass(tmp_path / "bare", "I can't help Falling\n")
         assert "(I" in with_parens and "help)" in with_parens
         assert with_parens.replace("(I", "I").replace("help)", "help") == bare
-
-    def test_transcribe_mode_does_not_go_through_it(self, tmp_path, monkeypatch):
-        import pikaraoke.pipeline.stages.lyric_align as la_mod
-
-        stage, ctx, worker = _make_stage_and_ctx(tmp_path)
-        del ctx.artifacts["lyrics_path"]
-        worker.transcribe_refine.return_value = [
-            {
-                "text": "(hi)",
-                "words": [{"word": "hi", "start": 0.0, "end": 1.0}],
-                "start": 0.0,
-                "end": 1.0,
-            }
-        ]
-        show = MagicMock()
-        monkeypatch.setattr(la_mod, "show_parens", show)
-
-        stage.run(ctx)
-
-        show.assert_not_called()
 
 
 # ---------------------------------------------------------------------------
@@ -1314,27 +1301,6 @@ class TestEdgeSnapHeardWords:
         assert snap.call_args.kwargs["heard_words"] == worker.transcribe_words.return_value
         assert snap.call_args.kwargs["heard_timed_sources"] == frozenset({"transcribe"})
 
-    def test_transcription_mode_has_no_heard_words(self, tmp_path, monkeypatch):
-        import pikaraoke.pipeline.stages.lyric_align as la_mod
-
-        stage, ctx, worker = _make_stage_and_ctx(tmp_path)
-        del ctx.artifacts["lyrics_path"]
-        worker.transcribe_refine.return_value = [
-            {
-                "text": "hi",
-                "words": [{"word": "hi", "start": 0.0, "end": 1.0}],
-                "start": 0.0,
-                "end": 1.0,
-            }
-        ]
-        snap = _pass_through_snap()
-        monkeypatch.setattr(la_mod, "decode_env_db", MagicMock(return_value=np.full(100, -30.0)))
-        monkeypatch.setattr(la_mod, "snap_line_edges", snap)
-
-        stage.run(ctx)
-
-        assert snap.call_args.kwargs["heard_words"] is None
-
 
 class TestEvidenceVetoWiring:
     """The vocal-energy veto runs only on the joint route and shares the edge
@@ -1381,26 +1347,6 @@ class TestEvidenceVetoWiring:
         # No envelope -> veto skipped, but the bail is recorded for the GATE.
         veto.assert_not_called()
         assert _read_bundle(ctx)["joint_stats"]["evidence_veto"] == {"bailed": "decode_failed"}
-
-    def test_transcribe_mode_never_vetoes(self, tmp_path, monkeypatch):
-        import pikaraoke.pipeline.stages.lyric_align as la_mod
-
-        stage, ctx, worker = _make_stage_and_ctx(tmp_path)
-        del ctx.artifacts["lyrics_path"]  # transcription mode
-        worker.transcribe_refine.return_value = [
-            {
-                "text": "hi",
-                "words": [{"word": "hi", "start": 0.0, "end": 1.0}],
-                "start": 0.0,
-                "end": 1.0,
-            }
-        ]
-        veto = MagicMock()
-        monkeypatch.setattr(la_mod, "veto_uncorroborated_lines", veto)
-
-        stage.run(ctx)
-
-        veto.assert_not_called()
 
     def test_cue_route_never_vetoes(self, tmp_path, monkeypatch):
         import pikaraoke.pipeline.stages.lyric_align as la_mod
@@ -2195,16 +2141,6 @@ class TestWhisperRoomCalls:
             stage.run(ctx)
 
         stage._gpu_room.for_whisper.assert_not_called()
-
-    def test_transcription_mode_asks_for_whisper_too(self, tmp_path):
-        stage, ctx, whisper = _make_stage_and_ctx(tmp_path)
-        del ctx.artifacts["lyrics_path"]
-        whisper.transcribe_refine.return_value = []
-        stage._gpu_room = MagicMock()
-
-        stage.run(ctx)
-
-        stage._gpu_room.for_whisper.assert_called_once()
 
     def test_with_no_room_a_chinese_song_takes_the_normal_route(self, tmp_path):
         stage, ctx, whisper, _room, _ctc = _chinese_stage_and_ctx(tmp_path)

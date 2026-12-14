@@ -81,7 +81,7 @@ class SongJob:
     song_path: Path
     missing: set[str] = field(default_factory=set)
     # Populated during phase 2 (Genius prompt) or by --use-bundle-lyrics:
-    #   ("genius", genius_id) | ("srt",) | ("transcribe",) | ("skip",)
+    #   ("genius", genius_id) | ("srt",) | ("skip",)
     #   | ("bundle", bundle_json_path)
     choice: tuple = ()
 
@@ -239,21 +239,21 @@ def resolve_lyrics(
     ``seed`` holds what ``LyricsFetchStage`` would have recorded (the lyric
     origin, plus the Genius identity for a Genius pick), because that stage
     does not run here and the bundle would otherwise say ``unknown``.  Empty
-    when the song is transcribed.
+    when the song has no lyrics.
 
       * genius -> fetch lyrics, write ``<stem>.txt``, return it
       * srt    -> existing local SRT, return it
       * bundle -> reuse cached align_lines from alignment-debug bundle,
                   write ``<stem>.txt``, return it
-      * transcribe -> None (force transcription)
+      * anything else, or a source that can't be read -> ``None``: the song has no lyrics
     """
-    kind = job.choice[0] if job.choice else "transcribe"
+    kind = job.choice[0] if job.choice else "skip"
 
     if kind == "genius":
         try:
             song = genius.fetch_song(job.choice[1])
         except GeniusUnavailable as e:
-            print(f"  ! Genius fetch failed ({e}); transcribing instead")
+            print(f"  ! Genius fetch failed ({e}); no lyrics")
             return None, {}
         out = lyrics_dir / f"{job.song_path.stem}.txt"
         out.write_text(song.text, encoding="utf-8")
@@ -263,7 +263,7 @@ def resolve_lyrics(
     if kind == "srt":
         srt_path = _find_local_srt(job.song_path)
         if srt_path is None:
-            print("  ! no local SRT found; transcribing instead")
+            print("  ! no local SRT found; no lyrics")
             return None, {}
         return srt_path, {"lyrics_origin": "srt"}
 
@@ -274,7 +274,7 @@ def resolve_lyrics(
             lyrics = data["lyrics"]
             align_lines = lyrics["align_lines"]
         except (OSError, KeyError, json.JSONDecodeError) as e:
-            print(f"  ! bundle read failed ({e}); transcribing instead")
+            print(f"  ! bundle read failed ({e}); no lyrics")
             return None, {}
         out = lyrics_dir / f"{job.song_path.stem}.txt"
         # Blank-line separated: already-parsed lines, so a blank line stops
@@ -383,6 +383,9 @@ def run_jobs(
             lyrics_path, seed = (
                 resolve_lyrics(job, genius, lyrics_dir) if needs_lyric else (None, {})
             )
+            if needs_lyric and lyrics_path is None:
+                print(f"  SKIPPED: {job.song_path.name}: no lyrics to time")
+                continue
             if seed:
                 stages.insert(0, SeedArtifactsStage(seed))
             orch = PipelineOrchestrator(stages, stem_worker, whisper_worker, config)
@@ -498,7 +501,7 @@ def main() -> int:
     if not genius._token:
         print(
             "WARNING: no genius_token in preferences; Genius searches will "
-            "return no hits. Use [t] (transcribe) or [s] (local SRT) only.\n"
+            "return no hits. Use [s] (local SRT) only.\n"
         )
 
     if args.use_bundle_lyrics:

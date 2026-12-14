@@ -1976,7 +1976,7 @@ class TestPrepareRegenJob:
         return lr.prepare_regen_job(regen, genius or MagicMock(), PipelineConfig(), lyrics_dir)
 
     def test_reset_wipes_outputs_but_keeps_captions_and_lrc(self, tmp_path):
-        regen = self._regen(tmp_path, lr.Plan(kind="transcribe"), reset=True)
+        regen = self._regen(tmp_path, lr.Plan(kind="seed", lyrics_lines=["hello"]), reset=True)
         subs = tmp_path / "subtitles"
         subs.mkdir()
         asr = subs / f"{YT_STEM}{ASR_JSON3_SUFFIX}"
@@ -2051,7 +2051,7 @@ class TestPrepareRegenJob:
         assert stage._seed["lyrics_origin"] == origin
 
     def test_no_reset_leaves_the_outputs(self, tmp_path):
-        regen = self._regen(tmp_path, lr.Plan(kind="transcribe"))
+        regen = self._regen(tmp_path, lr.Plan(kind="seed", lyrics_lines=["hello"]))
         subs = tmp_path / "subtitles"
         subs.mkdir()
         srt = subs / f"{YT_STEM}.srt"
@@ -2136,7 +2136,9 @@ class TestPrepareRegenJob:
     def test_a_plan_of_another_kind_does_not_ask_genius(self, tmp_path):
         genius = MagicMock()
 
-        self._prepare(self._regen(tmp_path, lr.Plan(kind="transcribe")), tmp_path, genius)
+        self._prepare(
+            self._regen(tmp_path, lr.Plan(kind="seed", lyrics_lines=["hello"])), tmp_path, genius
+        )
 
         genius.fetch_song.assert_not_called()
 
@@ -2256,10 +2258,25 @@ class TestPrepareRegenJob:
 
         assert lr.lrclib.read_song_lrc(tmp_path / f"{YT_STEM}.mp4").state == "skipped"
 
-    def test_a_transcribe_plan_has_no_lyrics_and_no_stage(self, tmp_path):
-        regen = self._regen(tmp_path, lr.Plan(kind="transcribe"))
+    def test_a_plan_with_no_lyrics_is_refused(self, tmp_path):
+        regen = self._regen(tmp_path, lr.Plan(kind="skip"))
 
-        assert self._prepare(regen, tmp_path) == (None, None)
+        with pytest.raises(lr.RegenError, match="No lyrics to time"):
+            self._prepare(regen, tmp_path)
+
+    def test_a_pick_without_a_video_id_that_genius_does_not_return_fails_for_a_retry(
+        self, tmp_path
+    ):
+        """The sidecar needs a video id; without one the lyrics are fetched here, and a
+        miss fails the run rather than timing nothing."""
+        _touch_video(tmp_path, "No id song")
+        job = _job(tmp_path, "No id song", None)
+        job.plan = lr.Plan(kind="sidecar", genius_id=1)
+        genius = MagicMock()
+        genius.fetch_song.side_effect = lr.GeniusUnavailable("503")
+
+        with pytest.raises(RuntimeError, match="Retry when Genius answers"):
+            lr.prepare_lyrics(job, genius, tmp_path / "work", PipelineConfig())
 
 
 class TestPutBackLyricFiles:
@@ -2365,34 +2382,3 @@ class TestPutBackLyricFiles:
         lr.put_back_lyric_files(snapshot)
 
         assert sheet.read_text(encoding="utf-8") == "my own words\n"
-
-
-class TestFinishRegenJob:
-    """The run says whether it transcribed (``lyric_method``); only then is the
-    old bundle stale, because a transcribe run writes no bundle."""
-
-    def _song_with_bundle(self, tmp_path):
-        song = _touch_video(tmp_path, YT_STEM)
-        _write_bundle(tmp_path, YT_STEM, {"schema_version": 10})
-        return song, tmp_path / "alignment_debug" / f"{YT_STEM}.json"
-
-    def test_a_run_that_transcribed_removes_the_old_bundle(self, tmp_path):
-        song, bundle = self._song_with_bundle(tmp_path)
-
-        lr.finish_regen_job(song, "transcribe")
-
-        assert not bundle.exists()
-
-    def test_a_run_that_transcribed_without_a_bundle_is_fine(self, tmp_path):
-        song, bundle = self._song_with_bundle(tmp_path)
-        bundle.unlink()
-
-        lr.finish_regen_job(song, "transcribe")  # does not raise
-
-    def test_a_run_with_lyrics_or_no_report_leaves_the_bundle(self, tmp_path):
-        song, bundle = self._song_with_bundle(tmp_path)
-
-        for method in ("genius+joint", "srt+cue_align", None):
-            lr.finish_regen_job(song, method)
-
-            assert bundle.exists()

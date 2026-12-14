@@ -1,7 +1,7 @@
 """Characterization tests for whisper/lyric-align conversion helpers.
 
 These tests capture the current behaviour of _extract_words,
-_match_words_to_lines, and _segments_to_line_objects so that we have a
+and _match_words_to_lines so that we have a
 regression baseline when these functions move from LyricAlignStage into
 the whisper worker subprocess.
 
@@ -14,10 +14,7 @@ from unittest.mock import MagicMock
 
 import pytest
 
-from pikaraoke.pipeline.workers.whisper_worker import (
-    _extract_words,
-    _segments_to_line_objects,
-)
+from pikaraoke.pipeline.workers.whisper_worker import _extract_words
 
 # ---------------------------------------------------------------------------
 # Fixtures that mimic stable-ts WhisperResult structure
@@ -159,97 +156,6 @@ class TestExtractWords:
 
 
 # ---------------------------------------------------------------------------
-# _segments_to_line_objects tests
-# ---------------------------------------------------------------------------
-
-
-class TestSegmentsToLineObjects:
-    """Tests for _segments_to_line_objects (now in whisper_worker module)."""
-
-    def test_single_segment(self):
-        result = _make_result(
-            [
-                _make_segment(
-                    "Hello world",
-                    [
-                        _make_word(" Hello ", 0.0, 0.5),
-                        _make_word(" world", 0.5, 1.0),
-                    ],
-                )
-            ]
-        )
-        line_objects = _segments_to_line_objects(result)
-        assert len(line_objects) == 1
-        assert line_objects[0]["text"] == "Hello world"
-        assert line_objects[0]["start"] == 0.0
-        assert line_objects[0]["end"] == 1.0
-        assert len(line_objects[0]["words"]) == 2
-
-    def test_multiple_segments(self):
-        result = _make_result(
-            [
-                _make_segment(
-                    "Hello",
-                    [_make_word(" Hello ", 0.0, 0.5)],
-                ),
-                _make_segment(
-                    "World",
-                    [_make_word(" World ", 1.0, 1.5)],
-                ),
-            ]
-        )
-        line_objects = _segments_to_line_objects(result)
-        assert len(line_objects) == 2
-        assert line_objects[0]["text"] == "Hello"
-        assert line_objects[1]["text"] == "World"
-
-    def test_segment_with_no_words_skipped(self):
-        result = _make_result(
-            [
-                _make_segment("Hello", [_make_word(" Hello ", 0.0, 0.5)]),
-                _make_segment("NoWords", []),  # empty words list
-                _make_segment("World", [_make_word(" World ", 1.0, 1.5)]),
-            ]
-        )
-        line_objects = _segments_to_line_objects(result)
-        assert len(line_objects) == 2
-        assert line_objects[0]["text"] == "Hello"
-        assert line_objects[1]["text"] == "World"
-
-    def test_empty_result(self):
-        result = _make_result([])
-        line_objects = _segments_to_line_objects(result)
-        assert line_objects == []
-
-    def test_text_stripped(self):
-        result = _make_result(
-            [
-                _make_segment(
-                    " Hello world ",
-                    [
-                        _make_word(" Hello ", 0.0, 0.5),
-                        _make_word(" world ", 0.5, 1.0),
-                    ],
-                )
-            ]
-        )
-        line_objects = _segments_to_line_objects(result)
-        assert line_objects[0]["text"] == "Hello world"
-
-    def test_word_text_stripped(self):
-        result = _make_result(
-            [
-                _make_segment(
-                    "Hello",
-                    [_make_word(" Hello ", 0.0, 0.5)],
-                )
-            ]
-        )
-        line_objects = _segments_to_line_objects(result)
-        assert line_objects[0]["words"][0]["word"] == "Hello"
-
-
-# ---------------------------------------------------------------------------
 # LineObject contract: JSON-serializability check
 # ---------------------------------------------------------------------------
 
@@ -279,22 +185,3 @@ class TestLineObjectContract:
         serialized = json.dumps(words)
         deserialized = json.loads(serialized)
         assert deserialized == words
-
-    def test_segments_to_line_objects_produces_json_serializable_output(self):
-        import json
-
-        result = _make_result(
-            [
-                _make_segment(
-                    "Hello world",
-                    [
-                        _make_word(" Hello ", 0.0, 0.5),
-                        _make_word(" world", 0.5, 1.0),
-                    ],
-                )
-            ]
-        )
-        line_objects = _segments_to_line_objects(result)
-        serialized = json.dumps(line_objects)
-        deserialized = json.loads(serialized)
-        assert deserialized == line_objects

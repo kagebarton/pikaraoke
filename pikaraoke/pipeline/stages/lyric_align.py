@@ -1,25 +1,18 @@
-"""Lyric alignment/transcription stage: generate ASS (and SRT) from vocal stem.
+"""Lyric alignment stage: generate ASS (and SRT) from the vocal stem and the song's lyrics.
 
-Two modes:
-- Alignment (lyrics_path provided): aligns the given .txt or .srt lyrics to
-  the vocal stem via stable-ts model.align() + refine, transcribes the stem
-  independently, and feeds both placements into the joint matcher — which
-  scores each lyric line's align candidate against its transcribe candidates
-  and picks the max-score non-overlapping subset (see
-  pikaraoke.lib.joint_match). Every lyric line ends up in the karaoke output.
-- Transcription (no lyrics_path): runs model.transcribe() directly; stable-ts
-  determines segment/word boundaries from the audio alone.
-
-In both modes the same ASS and SRT generators are used. The difference is
-how line objects are built: alignment maps words onto predefined lyric lines
-via the joint matcher; transcription uses stable-ts segments directly as lines.
+Aligns the given .txt or .srt lyrics to the vocal stem via stable-ts model.align() + refine,
+transcribes the stem independently, and feeds both placements into the joint matcher, which
+scores each lyric line's align candidate against its transcribe candidates and picks the
+max-score non-overlapping subset (see pikaraoke.lib.joint_match). Every lyric line ends up in
+the karaoke output. A song with no lyrics is never transcribed into lines: the stage raises
+:class:`PickNeeded` so it is listed for a lyrics pick.
 
 Each model call is wrapped in its own cancellation activity scope.
 Alignment transcribes first (Phase.TRANSCRIBE, no refine) for the de-reverb
 gate, then aligns (Phase.ALIGN, align + refine in one worker call) once on the
-gated stem. Transcription mode stays a single Phase.TRANSCRIBE call.
+gated stem.
 
-On the alignment route, a reverb-washed vocal stem (whole-stem transcribe
+A reverb-washed vocal stem (whole-stem transcribe
 yield below ``dereverb_yield_wpm``) triggers a de-reverb retry: the stem
 worker swaps to the de-reverb roformer and re-transcribes on the dry stem,
 which is then adopted for the single align pass. Any retry failure keeps the
@@ -173,6 +166,9 @@ class LyricAlignStage(BaseStage):
 
         if vocal_wav is None:
             raise RuntimeError(f"[{self.name}] No vocal_wav in artifacts")
+        if lyrics_path is None:
+            # An override or a regen plan that brought no lyrics: never transcribed for them.
+            raise PickNeeded("no_caption", "no lyrics to time")
 
         # Debug-capture scratchpad: populated as the stage progresses,
         # written at the end only on the alignment-mode happy paths.
@@ -185,107 +181,86 @@ class LyricAlignStage(BaseStage):
         capture_lrclib_auto: dict | None = None
         auto_entry: Entry | None = None
 
-        if lyrics_path is not None:
-            # --- Alignment mode ---
-            lyrics_lines, align_lines, cue_spans = self._load_lyrics(lyrics_path)
-            chinese = self._check_language(ctx.artifacts.get("language"), lyrics_lines)
-            if chinese and self._gpu_room is not None:
-                self._run_chinese(ctx, Path(lyrics_path), lyrics_lines, align_lines, vocal_wav)
-                return
-            if chinese:
-                logger.warning(
-                    f"[{self.name}] No Chinese timing model in this run; timing the lyrics "
-                    "the normal way"
-                )
-            self._room_for_whisper(ctx)
-            logger.info(f"[{self.name}] Aligning lyrics to vocal stem: {Path(vocal_wav).name}")
-
-            gate = self._dereverb_gate(ctx, vocal_wav)
-            auto = None if cue_spans else self._check_lrclib(ctx, gate.words)
-            if auto is not None:
-                capture_lrclib_auto = auto.record()
-                auto_entry = auto.entry
-            if auto_entry is not None:
-                # A record passed the bar: its own lines are the sheet from here on, kept in
-                # tmp_dir until the outputs are promoted.
-                lyrics_path = ctx.tmp_dir / lrc_auto_timing.sheet_path(ctx.song_path).name
-                lyrics_path.write_text(auto_entry.fit.srt, encoding="utf-8")
-                lyrics_lines, align_lines, cue_spans = self._load_lyrics(lyrics_path)
-                ctx.artifacts["lyrics_origin"] = lrc_auto_timing.ORIGIN
-                # The YouTube auto-caption was stashed for the joint matcher, which no longer
-                # runs; left set, the bundle would say the cue route used it.
-                ctx.artifacts.pop("ytasr", None)
-
-            if cue_spans:
-                # SRT: cue-anchored windowed align driven by the uploader cues.
-                # With a kept backing vocal the song's lines are the sheet's plus it, and the
-                # parentheses and the bundle below go by those.
-                (
-                    line_objects,
-                    capture_transcribe_words,
-                    capture_joint_stats,
-                    env,
-                    capture_cue_inputs,
-                    (lyrics_lines, align_lines),
-                ) = self._run_cue_align(
-                    ctx,
-                    gate,
-                    lyrics_lines,
-                    align_lines,
-                    cue_spans,
-                    self._sheet_parens(lyrics_path, ctx.artifacts.get("lyrics_origin")),
-                )
-                capture_method_used = "cue_align"
-            else:
-                # txt/genius: joint DP matcher (align + transcribe + optional ytasr).
-                (
-                    line_objects,
-                    capture_words,
-                    capture_transcribe_words,
-                    capture_joint_stats,
-                ) = self._run_joint(
-                    ctx,
-                    gate,
-                    "\n".join(align_lines),
-                    lyrics_lines,
-                    align_lines,
-                )
-                capture_words_source = "refine"
-                capture_method_used = "joint"
-
-            write_srt = self._should_write_srt(ctx.song_path)
-        else:
-            # --- Transcription mode ---
-            self._check_language(ctx.artifacts.get("language"), None)
-            self._room_for_whisper(ctx)
-            logger.info(f"[{self.name}] Transcribing vocal stem: {Path(vocal_wav).name}")
-            line_objects = _model_call(
-                ctx,
-                Phase.TRANSCRIBE,
-                lambda: self._worker.transcribe_refine(
-                    vocal_path=vocal_wav,
-                    cancel_event=ctx.cancel.event if ctx.cancel else None,
-                ),
+        lyrics_lines, align_lines, cue_spans = self._load_lyrics(lyrics_path)
+        chinese = self._check_language(ctx.artifacts.get("language"), lyrics_lines)
+        if chinese and self._gpu_room is not None:
+            self._run_chinese(ctx, Path(lyrics_path), lyrics_lines, align_lines, vocal_wav)
+            return
+        if chinese:
+            logger.warning(
+                f"[{self.name}] No Chinese timing model in this run; timing the lyrics "
+                "the normal way"
             )
-            write_srt = self._should_write_srt(ctx.song_path)
-            capture_method_used = "transcribe"
+        self._room_for_whisper(ctx)
+        logger.info(f"[{self.name}] Aligning lyrics to vocal stem: {Path(vocal_wav).name}")
 
+        gate = self._dereverb_gate(ctx, vocal_wav)
+        auto = None if cue_spans else self._check_lrclib(ctx, gate.words)
+        if auto is not None:
+            capture_lrclib_auto = auto.record()
+            auto_entry = auto.entry
+        if auto_entry is not None:
+            # A record passed the bar: its own lines are the sheet from here on, kept in
+            # tmp_dir until the outputs are promoted.
+            lyrics_path = ctx.tmp_dir / lrc_auto_timing.sheet_path(ctx.song_path).name
+            lyrics_path.write_text(auto_entry.fit.srt, encoding="utf-8")
+            lyrics_lines, align_lines, cue_spans = self._load_lyrics(lyrics_path)
+            ctx.artifacts["lyrics_origin"] = lrc_auto_timing.ORIGIN
+            # The YouTube auto-caption was stashed for the joint matcher, which no longer
+            # runs; left set, the bundle would say the cue route used it.
+            ctx.artifacts.pop("ytasr", None)
+
+        if cue_spans:
+            # SRT: cue-anchored windowed align driven by the uploader cues.
+            # With a kept backing vocal the song's lines are the sheet's plus it, and the
+            # parentheses and the bundle below go by those.
+            (
+                line_objects,
+                capture_transcribe_words,
+                capture_joint_stats,
+                env,
+                capture_cue_inputs,
+                (lyrics_lines, align_lines),
+            ) = self._run_cue_align(
+                ctx,
+                gate,
+                lyrics_lines,
+                align_lines,
+                cue_spans,
+                self._sheet_parens(lyrics_path, ctx.artifacts.get("lyrics_origin")),
+            )
+            capture_method_used = "cue_align"
+        else:
+            # txt/genius: joint DP matcher (align + transcribe + optional ytasr).
+            (
+                line_objects,
+                capture_words,
+                capture_transcribe_words,
+                capture_joint_stats,
+            ) = self._run_joint(
+                ctx,
+                gate,
+                "\n".join(align_lines),
+                lyrics_lines,
+                align_lines,
+            )
+            capture_words_source = "refine"
+            capture_method_used = "joint"
+
+        write_srt = self._should_write_srt(ctx.song_path)
         # Surface the lyric source + matcher combination on the context so
         # the processing-page row can render it (e.g. "genius+joint" shows
         # the lyric source at a glance). Independent of the debug capture
         # flag below — the UI label must work even with capture off.
         lyrics_origin = ctx.artifacts.get("lyrics_origin", "none")
-        if lyrics_path is None:
-            ctx.artifacts["lyric_method"] = "transcribe"
-        else:
-            ctx.artifacts["lyric_method"] = f"{lyrics_origin}+{capture_method_used}"
+        ctx.artifacts["lyric_method"] = f"{lyrics_origin}+{capture_method_used}"
 
         # Line-edge word timings are whisper's least reliable: onsets smear
         # back into the preceding gap, and held line-final words get clipped
         # once their phonetic content stops. Snap both edges to the stem's
         # energy envelope (one decode, onsets then ends). Snap against the
         # stem alignment used — the de-reverb gate may have adopted a dry
-        # stem; transcribe mode never gates, so it falls back to vocal_wav.
+        # stem, and without one it is vocal_wav.
         snap_stem = ctx.artifacts.get("aligned_stem", vocal_wav)
         if capture_method_used != "cue_align":
             # The cue route already decoded this stem to place its windows.
@@ -381,18 +356,16 @@ class LyricAlignStage(BaseStage):
         if fills:
             line_objects = lrclib_fill.apply_fills(line_objects, fills)
 
-        if lyrics_path is not None:
-            # The aligner and the matchers saw the lines without parentheses; the karaoke
-            # shows the ones a line's display text carries. Transcribe mode's words are the
-            # transcriber's own, with no lyric line to take them from.
-            line_objects = show_parens(line_objects, lyrics_lines, align_lines)
+        # The aligner and the matchers saw the lines without parentheses; the karaoke
+        # shows the ones a line's display text carries.
+        line_objects = show_parens(line_objects, lyrics_lines, align_lines)
 
         self._write_outputs(ctx, line_objects, write_srt)
 
         if auto_entry is not None:
             lyrics_path = self._promote_auto_sheet(ctx, lyrics_path, auto_entry.record)
 
-        if self._config.capture_alignment_debug and lyrics_path is not None:
+        if self._config.capture_alignment_debug:
             self._write_debug_capture(
                 ctx,
                 lyrics_path=lyrics_path,
@@ -778,18 +751,13 @@ class LyricAlignStage(BaseStage):
         align_lines = [item["align_text"] for item in parsed]
         return display_lines, align_lines, None
 
-    def _check_language(self, language: str | None, lyrics_lines: list[str] | None) -> bool:
+    def _check_language(self, language: str | None, lyrics_lines: list[str]) -> bool:
         """The last guard for a Chinese song: raise :class:`PickNeeded` unless it can go on.
 
-        A song needs both a language and Chinese lyric lines (``None``: there are no lyrics,
-        the song would be transcribed). Lyrics that are not Chinese text under a picked
+        Chinese lyric lines need a language. Lyrics that are not Chinese text under a picked
         language, a Japanese song with an all-kanji title, take the normal route. Returns
         whether the song is timed as Chinese: a language is picked and the lyrics are Chinese.
         """
-        if lyrics_lines is None:
-            if language:
-                raise PickNeeded("chinese", f"Language {language} picked but no lyrics to time")
-            return False
         chinese = is_chinese_text("\n".join(lyrics_lines))
         if chinese and not language:
             raise PickNeeded("chinese", "Chinese lyrics and no language picked")
@@ -806,8 +774,7 @@ class LyricAlignStage(BaseStage):
     def _generate_srt(self, line_objects: list[dict]) -> str:
         """Build .srt from line objects so SRT inherits the same segmentation as ASS.
 
-        In alignment mode this preserves the lyric file's curated line breaks;
-        in transcription mode line_objects mirror stable-ts segments.
+        This preserves the lyric file's curated line breaks.
         """
         subtitles = [
             srt.Subtitle(

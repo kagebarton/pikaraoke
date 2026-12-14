@@ -23,7 +23,12 @@ import srt
 from pikaraoke.lib import lrc_auto_timing, lrclib, ytasr
 from pikaraoke.lib.alignment_capture import SCHEMA_VERSION
 from pikaraoke.lib.ffmpeg import probe_duration
-from pikaraoke.lib.genius import GeniusClient, GeniusUnavailable, write_choice
+from pikaraoke.lib.genius import (
+    PICKED_LYRICS_UNAVAILABLE,
+    GeniusClient,
+    GeniusUnavailable,
+    write_choice,
+)
 from pikaraoke.lib.genius_lyrics import parse_lyric_lines
 from pikaraoke.lib.genius_query import start_query
 from pikaraoke.lib.get_platform import get_temp_directory
@@ -106,7 +111,6 @@ class Plan:
       * ``fetch``      -> placeholder for a song whose video caption may be
         downloadable: the run phase tries yt-dlp and, on success + length gate,
         becomes a seed-srt plan, else reverts to :attr:`fallback`.
-      * ``transcribe`` -> no lyrics; transcription mode (writes no bundle).
       * ``skip``       -> drop the song.
       * ``prompt``     -> placeholder until the interactive pass resolves it.
 
@@ -261,7 +265,7 @@ class SheetKind(NamedTuple):
 # SRT with clip times (``.custom.srt``), or an LRCLIB match's lines fitted to the
 # clip as an SRT (``.lrclib.srt``); the last two are timed on the cue route. The
 # file is the one record that the song uses them: a bundle's provenance is ignored
-# by a reset and a transcribe run deletes the bundle. A song keeps one sheet,
+# by a reset. A song keeps one sheet,
 # whichever kind. The first three kinds are also the repair sources that save one.
 #
 # Three more kinds hold a cue sheet after the admin fixed its words line by line: a
@@ -410,7 +414,7 @@ def reuse_plan(job: SongJob) -> Plan | None:
     The on-disk SRT is never trusted for a non-srt origin:
     ``ground_truth_refs.youtube_srt_present`` is unreliable — the pipeline
     writes its own generated SRT to ``subtitles/<stem>.srt`` and a
-    genius/transcribe run with no real caption flags the field off its own
+    genius run with no real caption flags the field off its own
     output.
     """
     custom = custom_plan(job)
@@ -915,8 +919,8 @@ def prepare_lyrics(job: SongJob, genius: GeniusClient, lyrics_dir: Path, config:
         try:
             gsong = genius.fetch_song(plan.genius_id)
         except GeniusUnavailable as e:
-            logger.warning("Genius fetch failed (%s); transcribing instead", e)
-            return None, None
+            logger.warning("Genius fetch failed (%s); the pick can't be timed", e)
+            raise RuntimeError(PICKED_LYRICS_UNAVAILABLE) from e
         lyrics_path = lyrics_dir / f"{song.stem}.txt"
         lyrics_path.write_text(gsong.text, encoding="utf-8")
         logger.warning("No video ID for %s; YTASR 3rd source unavailable", song.name)
@@ -934,8 +938,7 @@ def prepare_lyrics(job: SongJob, genius: GeniusClient, lyrics_dir: Path, config:
         }
         return lyrics_path, SeedArtifactsStage(seed)
 
-    # transcribe: no lyrics, no lyric stage.
-    return None, None
+    raise RegenError(f"No lyrics to time for a {plan.kind} plan.")
 
 
 # ---------------------------------------------------------------------------
@@ -1218,7 +1221,7 @@ def prepare_regen_job(
 
     A Genius pick is fetched first, before anything is changed: when Genius
     doesn't answer, the pipeline's fetch would fall back to a caption or
-    transcribe, and the run would replace the song's lyrics with that.
+    fail the run, and the run would replace the song's lyrics with the caption.
     """
     job = replace(regen.song)
     song = job.song_path
@@ -1254,18 +1257,3 @@ def prepare_regen_job(
         backfill_lrc(job, config)
 
     return prepare_lyrics(job, genius, lyrics_dir, config)
-
-
-def finish_regen_job(song: Path, lyric_method: str | None) -> None:
-    """After a successful run: one that transcribed removes the song's old bundle.
-
-    ``lyric_method`` is the run's ``ctx.artifacts["lyric_method"]``.
-    ``LyricAlignStage`` sets it to ``transcribe`` exactly when it had no lyrics,
-    which is exactly when it writes no bundle. A transcribe *plan* is not the
-    test: a Genius pick also ends up transcribing when Genius is unavailable.
-    The old bundle would otherwise stay: Song Info would show the old lyrics,
-    and the next reuse run would bring them back. The backup holds the removed
-    bundle.
-    """
-    if lyric_method == "transcribe":
-        bundle_path(song.parent, song.stem).unlink(missing_ok=True)
