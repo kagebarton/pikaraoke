@@ -542,6 +542,8 @@ def song_info():
     tools = k.library_tools
     status = tools.status(song)
     video = tools.is_video(song)
+    language = k.song_manager.get_language(song)
+    can_regenerate = video and tools.can_regenerate(song)
     history = _versions(tools.history(song)) if video else []
     # Built from the path's bytes, as Processing's links are; a name that isn't UTF-8
     # still doesn't read back from a link (open issues).
@@ -564,10 +566,15 @@ def song_info():
         alignment=_alignment(status),
         history=history,
         has_backups=any(not v.current for v in history),
-        can_regenerate=video and tools.can_regenerate(song),
+        can_regenerate=can_regenerate,
+        regen_language=bool(
+            can_regenerate
+            and (language or status.chinese_lyrics)
+            and tools.can_retime_language(song)
+        ),
         can_edit_words=video and tools.can_edit_words(song),
         busy=video and tools.is_busy(song),
-        language=k.song_manager.get_language(song),
+        language=language,
         rename_refusal=song_change_refusal(k, song),
         delete_refusal=song_change_refusal(k, song, deleting=True),
         busy_refusal=busy_text(),
