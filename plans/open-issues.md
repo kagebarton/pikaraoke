@@ -28,6 +28,23 @@ Sources gathered on 2026-10-26:
   bundle; its own feature after Phase 4 of `movie_subtitles`. Record:
   `plans/movie-subtitle-slice.md` on tag `archive/movie_subtitles`, decision 7 and
   row 27.
+- **Close transcribe everywhere** (next after `bilibili_download` lands). The pick page's
+  Transcribe button goes on `bilibili_download` (Phase 4); Song Repair's "No lyrics
+  (transcribe)", the pipeline's own fall-back, and a bulk regenerate re-transcribing go on a
+  small branch of their own. Transcribed library songs join the pick pass instead (Ken expects
+  none). Record: `plans/bilibili-download.md`, rulings 9-11.
+- **LRCLIB as a lyric pick when Genius has nothing** (after the transcribe closing above, Ken
+  2026-12-14). 陳小春 - 獻世 (`BV1Jj411c7zG`, Cantonese) has no Genius page; LRCLIB has
+  about 30 records, Traditional, phrase lines, no credits, found by searching the Chinese
+  title. NetEase has it too (Simplified, half-lines, credit lines; new unofficial client),
+  so not that. The two differ at 力歇/力竭 and 俗/浊. List LRCLIB hits in the pick list
+  through the existing `lib/lrclib.py`; the user picks, since the LRCLIB auto-pick fits
+  whisper's words and Chinese songs skip whisper. This is ruling 17's way back
+  (`plans/chinese-character-timing.md` on `archive/chinese_karaoke`). Open for its plan:
+  only when Genius is empty or always beside it; Chinese only or every song (with transcribe
+  closed, a captionless English song with no Genius page has only custom lyrics); the pick
+  page only or the search dialog too; one row per distinct text. Until then: paste the
+  LRCLIB text as custom lyrics.
 
 ## Out of scope by design (web plan D9)
 
