@@ -205,9 +205,8 @@ class TestBranchAGeniusSelection:
         # Choice file should be deleted
         assert read_choice("dQw4w9WgXcQ") is None
 
-    @patch("pikaraoke.lib.genius.get_temp_directory")
-    def test_genius_failure_falls_through_to_srt(self, mock_gtd, tmp_path):
-        """Genius fetch failure → falls through to SRT fallback, preserves choice."""
+    def _run_genius_down_with_caption(self, mock_gtd, tmp_path, caption_words: int):
+        """Genius is down for a picked song with a one-cue caption, over a 60 s song."""
         mock_gtd.return_value = str(tmp_path / "temp")
         (tmp_path / "temp" / "lyric_choices").mkdir(parents=True, exist_ok=True)
 
@@ -216,23 +215,44 @@ class TestBranchAGeniusSelection:
 
         song_path = tmp_path / "Song---dQw4w9WgXcQ.mp4"
         song_path.touch()
-        # Create an SRT file
         subs = tmp_path / "subtitles"
         subs.mkdir()
-        (subs / "Song---dQw4w9WgXcQ.en.srt").write_text("1\n00:00:01,000 --> 00:00:02,000\nHello\n")
+        caption = subs / "Song---dQw4w9WgXcQ.en.srt"
+        words = " ".join(["la"] * caption_words)
+        caption.write_text(f"1\n00:00:01,000 --> 00:00:30,000\n{words}\n")
 
         job_tmp = tmp_path / "job_tmp"
         job_tmp.mkdir()
 
         write_choice("dQw4w9WgXcQ", {"yt_id": "dQw4w9WgXcQ", "genius_id": 456})
 
-        ctx = _make_ctx(song_path, job_tmp)
-        stage = LyricsFetchStage(genius, PipelineConfig())
+        ctx = _make_ctx(song_path, job_tmp, artifacts={"media_duration_s": 60.0})
+        return ctx, LyricsFetchStage(genius, PipelineConfig()), caption
+
+    @patch("pikaraoke.lib.genius.get_temp_directory")
+    def test_genius_failure_falls_through_to_srt(self, mock_gtd, tmp_path):
+        """Genius fetch failure → falls through to a caption long enough to be lyrics, keeps
+        the choice."""
+        ctx, stage, caption = self._run_genius_down_with_caption(mock_gtd, tmp_path, 20)
+
         stage.run(ctx)
 
         assert ctx.artifacts["lyrics_origin"] == "srt"
+        assert ctx.artifacts["lyrics_path"] == caption
         # Choice file preserved for retry
         assert read_choice("dQw4w9WgXcQ") is not None
+
+    @patch("pikaraoke.lib.genius.get_temp_directory")
+    def test_genius_failure_with_a_sparse_srt_fails_for_a_retry(self, mock_gtd, tmp_path):
+        """A caption too sparse to be lyrics is not timed in place of the Genius pick."""
+        ctx, stage, caption = self._run_genius_down_with_caption(mock_gtd, tmp_path, 1)
+
+        with pytest.raises(RuntimeError, match="Retry when Genius answers"):
+            stage.run(ctx)
+
+        assert "lyrics_path" not in ctx.artifacts
+        assert read_choice("dQw4w9WgXcQ") is not None
+        assert caption.is_file()
 
     @patch("pikaraoke.lib.genius.get_temp_directory")
     def test_genius_failure_with_no_srt_fails_for_a_retry_and_keeps_the_pick(
