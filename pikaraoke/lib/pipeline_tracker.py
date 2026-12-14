@@ -465,7 +465,9 @@ class PipelineTracker:
         """A library tool queued a regen job: it takes over every row the song has.
 
         ``enqueue_regen`` refuses a song any job has, so a row still unfinished here is one waiting
-        for a pick, and its job is this one.
+        for a pick, and its job is this one. The regen of a download's pick, or its retry, stays
+        that download's row: its requester, and cancel or Remove deleting the song, as a Genius
+        pick's row does.
         """
         song_path = data["song_path"]
         item = PipelineItem(
@@ -479,6 +481,18 @@ class PipelineTracker:
         item.download_status = "complete"
         item.regen_job = data["job"]
         with self._lock:
+            download = next(
+                (
+                    i
+                    for i in self._items
+                    if i.song_path == song_path
+                    and i.kind == "download"
+                    and (not i.is_terminal or i.regen_job is not None)
+                ),
+                None,
+            )
+            if download is not None:
+                item.kind, item.url, item.user = "download", download.url, download.user
             self._items = [i for i in self._items if i.song_path != song_path]
             self._items.append(item)
         self._notify_change()
