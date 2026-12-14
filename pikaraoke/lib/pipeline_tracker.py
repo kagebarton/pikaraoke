@@ -462,7 +462,11 @@ class PipelineTracker:
         self._notify_change()
 
     def _on_regen_queued(self, data: dict[str, Any]) -> None:
-        """A library tool queued a regen job: show it as a ``regen`` row."""
+        """A library tool queued a regen job: it takes over every row the song has.
+
+        ``enqueue_regen`` refuses a song any job has, so a row still unfinished here is one waiting
+        for a pick, and its job is this one.
+        """
         song_path = data["song_path"]
         item = PipelineItem(
             title=SongManager.filename_from_path(song_path),
@@ -475,7 +479,7 @@ class PipelineTracker:
         item.download_status = "complete"
         item.regen_job = data["job"]
         with self._lock:
-            self._drop_terminal_items(song_path)
+            self._items = [i for i in self._items if i.song_path != song_path]
             self._items.append(item)
         self._notify_change()
 

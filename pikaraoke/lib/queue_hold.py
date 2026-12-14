@@ -40,6 +40,7 @@ class QueueHold:
         events.on("song_downloaded", self._on_song_downloaded)
         events.on("needs_pick", self._on_needs_pick)
         events.on("processing_queued", self._on_processing_queued)
+        events.on("regen_queued", self._on_regen_queued)
         events.on("processing_complete", self._on_processing_complete)
         events.on("processing_skipped", self._release)
         events.on("processing_error", self._on_processing_error)
@@ -159,6 +160,10 @@ class QueueHold:
 
     def _on_processing_queued(self, song_path: str) -> None:
         self._set_waiting(song_path, "processing")
+
+    def _on_regen_queued(self, data: dict[str, Any]) -> None:
+        """A pick queued as a repair: the held slot stops waiting for a pick."""
+        self._set_waiting(data["song_path"], "processing")
 
     def _on_processing_complete(self, data: dict[str, Any]) -> None:
         self._release(data["song_path"])

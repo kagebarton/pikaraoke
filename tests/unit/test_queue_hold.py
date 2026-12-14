@@ -248,6 +248,22 @@ class TestProcessingEvents:
         events.emit("processing_queued", SONG)
         assert item["waiting"] == "processing"
 
+    def test_a_regen_queued_by_the_pick_turns_the_slot_to_processing(
+        self, hold, queue_manager, events
+    ):
+        item = hold_item(queue_manager, "pick")
+
+        events.emit("regen_queued", {"song_path": SONG, "label": "Process", "job": MagicMock()})
+
+        assert item["waiting"] == "processing"
+
+    def test_a_regen_of_a_song_with_no_held_slot_changes_nothing(self, hold, queue_manager, events):
+        item = hold_item(queue_manager, "pick", file="/songs/Other---zzzzzzzzzzz.mp4")
+
+        events.emit("regen_queued", {"song_path": SONG, "label": "Repair", "job": MagicMock()})
+
+        assert item["waiting"] == "pick"
+
     def test_processing_complete_releases_the_item(self, hold, queue_manager, events, queue_events):
         hold_item(queue_manager, "processing")
         del queue_events[:]

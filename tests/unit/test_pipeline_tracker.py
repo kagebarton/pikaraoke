@@ -51,3 +51,20 @@ def test_a_youtube_download_still_matches(tracker, events):
     events.emit("song_downloaded", "/songs/T---dQw4w9WgXcQ.mp4")
 
     assert item_for(tracker, url).download_status == "complete"
+
+
+def test_a_regen_takes_over_the_row_of_a_download_waiting_for_a_pick(tracker, events):
+    path = "/songs/T---BV1Jj411c7zG.mp4"
+    other = "/songs/Done---dQw4w9WgXcQ.mp4"
+    queue_download(events, f"{BILIBILI}1")
+    events.emit("song_downloaded", path)
+    events.emit("needs_pick", path)
+    events.emit("regen_queued", {"song_path": other, "label": "Repair", "job": MagicMock()})
+    events.emit("processing_complete", {"song_path": other})
+
+    events.emit("regen_queued", {"song_path": path, "label": "Process", "job": MagicMock()})
+    events.emit("processing_complete", {"song_path": path})
+
+    [row] = [i for i in tracker._items if i.song_path == path]
+    assert (row.kind, row.label, row.processing_status) == ("regen", "Process", "complete")
+    assert [i.song_path for i in tracker._items].count(other) == 1

@@ -4843,11 +4843,18 @@ class TestNeedsPickRoute:
         env.k.song_manager.set_language.assert_called_once_with(song, "yue")
         env.processing.enqueue.assert_called_once_with(song)
 
-    def test_transcribe_is_a_pick_too(self, env, listed_song):
-        response = post_pick(env, song=listed_song, pick={"kind": "transcribe"})
+    def test_a_custom_pick_queues_a_regen(self, env, listed_song):
+        response = post_pick(env, song=listed_song, pick={"kind": "custom", "text": "Line one\n"})
 
         assert response.status_code == 200
-        assert read_choice("aaaaaaaaaaa") == {"mode": "raw", "yt_id": "aaaaaaaaaaa"}
+        env.processing.enqueue_regen.assert_called_once()
+        assert read_choice("aaaaaaaaaaa") is None
+
+    def test_transcribe_is_no_longer_a_pick(self, env, listed_song):
+        response = post_pick(env, song=listed_song, pick={"kind": "transcribe"})
+
+        assert response.status_code == 400
+        assert "Unknown pick" in response.get_json()["error"]
 
     @pytest.mark.parametrize("song", [None, 5, ["x"]])
     def test_a_request_without_a_song_is_refused(self, env, listed_song, song):
@@ -4864,7 +4871,7 @@ class TestNeedsPickRoute:
     def test_a_song_that_is_not_listed_is_refused_with_the_reason(self, env, listed_song):
         other = env.add_song("Other---bbbbbbbbbbb.mp4")
 
-        response = post_pick(env, song=other, pick={"kind": "transcribe"})
+        response = post_pick(env, song=other, pick={"kind": "genius", "genius_id": 9})
 
         assert response.status_code == 400
         assert "isn't waiting for a pick" in response.get_json()["error"]
