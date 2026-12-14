@@ -3,7 +3,7 @@
 Model: Claude Sonnet 5.5 executes every phase. (Explored and specified 2026-12-13 by Opus 5.5,
 with Ken's rulings from the same conversation.)
 
-**Status: Phases 1-3 built and walked; code commits `317f5f78`, `7dc50078`, `2452192d`, `d97bac34`. Review fixes `fe928fbc`. Phase 4 (custom lyrics on the pick page, rulings 8 and 11) specified 2026-12-14, not built; landing waits for it.**
+**Status: Phases 1-4 built and walked; code commits `317f5f78`, `7dc50078`, `2452192d`, `d97bac34`, review fixes `fe928fbc`, Phase 4 `68f277b4` and `375f78a0`. Phase 4 review not run; landing waits for Ken.**
 
 Branch `bilibili_download` (off local `dev` `91be5747`, which is one docs-only commit ahead of
 `origin/dev`). Phases 1-3 ran in the worktree `.claude/worktrees/bilibili_download`; since
@@ -759,3 +759,47 @@ lines with a language by the Chinese route whatever their origin
 language). The ui-check `run_app.py` fakes `_process_song` only, and `chinese_models.request_download`
 fetches from Hugging Face. Not run: anything.
 
+### 2026-12-14: Phase 4 built, ui-check walk run (Sonnet 5.5)
+
+Commits `68f277b4` `feat(pick): custom lyrics on the pick page; its Transcribe button goes` and
+`375f78a0` `i18n: regenerate translation catalogs for custom lyrics on the pick page`, pushed (the
+code commit; the catalog commit not yet). Suite after the code commit: 6264 passed (6246 before
+the phase). Pre-commit on the changed files: pass (Black reformatted two test files on the first
+run). Catalog diff: 1 new msgid, "Use lyrics"; `pybabel update` matched it to "Now Playing" as
+`#, fuzzy` in 10 locales, which the compile script leaves out. The other new page strings reuse
+Song Repair's msgids (gain a location only).
+
+Built as specified, with these differences from the spec's wording:
+
+- The page's textarea `change` event re-renders only when the language row would appear or go,
+  not on every change. A render on every blur rebuilds "Use lyrics" under the finger that blurred
+  the box and loses the tap. The `input` event sets the button's disabled state directly.
+- `pick_lyrics` validates Chinese custom text before the lock and refuses it without a language
+  under the lock (S18), with a Chinese row's own message first.
+- Existing tests that used `{"kind": "transcribe"}` only as a generic pick (about a dozen in
+  `test_library_tools.py`, two in `test_library_routes.py`) now use a Genius pick; the route test
+  `test_transcribe_is_a_pick_too` became `test_transcribe_is_no_longer_a_pick` (400, "Unknown
+  pick").
+- `_drop_terminal_items` kept: `_on_processing_queued` still calls it.
+
+ui-check walk (4.5): `run_app.py` (untracked, local) edited to fake `_process_regen` and stub
+`chinese_models.request_download`, both logging `FAKE ...`; the private-name guard lists
+`_process_regen`. `FAKE_JOB_S=20 launch.sh 5643 <scratchpad> /home/ken/pikaraoke`, Ken's
+`genius_token` copied into the fake HOME's config; Playwright at 390 px, joined through
+`POST /singer`. Scripts `scratchpad/scripts/walk4.py` (steps 1-3) and `walk4b.py` (step 4); log
+`scratchpad/app5643.log`; screenshots `shot4_genius.png`, `shot4_custom.png`,
+`shot4_custom_chinese.png`, `shot4_p2_genius.png`, `shot4_processing.png`.
+
+| Step | Result |
+| --- | --- |
+| 1. `POST /download` the example, `queue: true` | `needs_pick` row "Bili p1", `no_caption`; queue slot `waiting: pick` |
+| 2. pick page, Genius mode | buttons `Close, Genius, Custom lyrics, Mandarin, Cantonese, (search), Use pick`; no Transcribe; the auto-filled query (the long title) gave 0 hits, "No Genius results." |
+| 2. Custom mode | buttons `..., Open file, Use lyrics`; "Use lyrics" disabled with an empty box |
+| 3. four Chinese lines typed, box blurred | language row present; "Use lyrics" disabled until Cantonese pressed, enabled after |
+| 3. Use lyrics | log `FAKE chinese_models.request_download yue`, `FAKE regen Process seed custom_text_lines=4`; one row for the song: `regen`, `Process`, `active`; queue slot `processing`; after 20 s row `complete`, slot `waiting: None`; pick list 0 rows; Song Info page text names `yue` |
+| 4. `?p=2` download, Genius mode, search typed `Jacky Cheung` | 8 hits; hit 1 + Mandarin + Use pick: log `request_download zh`; `lyric_choices/BV1Jj411c7zG_p2.json` = `{"genius_id": 1010591, "yt_id": "BV1Jj411c7zG_p2"}`; row `download`, `pending` then `complete` (the `_process_song` fake) |
+
+Console errors on the page: none in steps 1-3 or 4. Instance stopped by its port. Not run: a real
+stem or lyric job (the fake), a Japanese or non-Chinese-row custom pick through the page (unit
+tests only, S18), Open file through a real file chooser, the bulk pick pass page (unchanged in
+list-mode-off paths, not opened). Ken's app, `~/.pikaraoke/` and the library were not touched.
