@@ -891,6 +891,7 @@ class LibraryTools:
         text: object = None,
         lyrics_lrclib_id: object = None,
         edited: bool = False,
+        language: object = None,
     ) -> None:
         """Queue a regen that replaces the song's lyric pick.
 
@@ -908,7 +909,8 @@ class LibraryTools:
         id); with neither, the automatic rule applies. A ``custom`` sheet picked from an
         LRCLIB record's text says so with ``lyrics_lrclib_id`` (not the timing match
         above), and ``edited`` once the admin has changed that text; both are recorded in
-        the bundle and kept by every replay of the sheet. The song's files are
+        the bundle and kept by every replay of the sheet. A Chinese ``language`` is stored
+        on the song with the repair, and put back if the repair can't be queued. The song's files are
         backed up first, and the run wipes its old outputs. Raises
         :class:`RegenError`, with a message for the admin, when the song can't
         be queued; nothing has changed on disk by then. The Processing row reads
@@ -918,6 +920,8 @@ class LibraryTools:
             raise RegenError("Lyrics tools work on video songs only.")
         if self.is_busy(song_path):
             raise RegenError(BUSY_MESSAGE)
+        if language is not None and language not in LANGUAGES:
+            raise RegenError("Pick Mandarin or Cantonese.")
         job = self._song_job(song_path)
         if source == "caption":
             job.plan = self._caption_plan(job)
@@ -934,7 +938,18 @@ class LibraryTools:
         else:
             raise RegenError("Unknown lyric source.")
         job.replaces_custom = source not in SHEETS
-        self._queue(job, reset=True, label="Repair" if self._is_processed(song_path) else "Process")
+        label = "Repair" if self._is_processed(song_path) else "Process"
+        previous = self._song_manager.get_language(song_path)
+        if language is None or language == previous:
+            self._queue(job, reset=True, label=label)
+            return
+        self._song_manager.set_language(song_path, language)
+        chinese_models.request_download(language)
+        try:
+            self._queue(job, reset=True, label=label)
+        except RegenError:
+            self._song_manager.set_language(song_path, previous)
+            raise
 
     def can_edit_words(self, song_path: str) -> bool:
         """Whether the song's next regenerate replays a cue sheet, so its words can be edited.

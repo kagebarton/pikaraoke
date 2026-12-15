@@ -143,3 +143,28 @@ used in the other mode; each mode keeps its own box. (5) Search results that arr
 admin types in a box are held until the next render. (6) OpenCC is missing from the VM `pik` env
 (the route 500s without it); the live check ran with it installed in the scratchpad only.
 
+### Commit 4: Song Repair Chinese view
+
+`repair_page` passes `chinese` (a language is set, or `title_triggers` on the file title),
+`language`, `lyrics_lrclib` and the search start. A Chinese page lists Language (Mandarin /
+Cantonese), Genius, "LRCLIB lyrics" and Custom; it drops YouTube caption, Movie subtitles, LRCLIB
+timing, "Step 1 of 2" and the second step. "LRCLIB lyrics" has a search (started on choosing),
+the merged rows, a preview of the chosen record's text, and an editable box that sends
+`{source: custom, text, lyrics_lrclib_id, edited, language}`. `repair` (library and route) takes
+`language`, stores it with the repair and puts it back if the repair can't be queued; Regenerate
+stays off until a language is set. Checked in headless Chromium against the live LRCLIB: the
+page's cards, merged rows, box, and the posted body (edited flag true after 歇 -> 竭). Full suite
+6368 passed.
+
+**Guessed:** (1) Genius and Custom on a Chinese page send straight away (no LRCLIB timing step),
+with the language; no `lrclib_skip` is sent, so the automatic rule stands, which a Chinese song's
+timing never reads. (2) A song whose custom sheet came from LRCLIB opens on the "LRCLIB lyrics"
+card with its sheet in the box and its recorded id; with no row picked, `edited` is the recorded
+flag or "box differs from the sheet it opened with". (3) The "current" tag on that card reads
+"current" (not the qualified name). (4) The language is chosen on this page and applied with the
+regenerate, not by the separate language route, so changing it alone does not retime the song.
+(5) The search start comes from the file name (as the pick page's), not from the bundle's Genius
+title and artist. (6) `phone-rows.css` is now loaded on the Repair page for the toggle's look.
+(7) The cards stay in the markup order Genius, LRCLIB lyrics, Custom. (8) The server does not
+require a language on a repair; only the page does (ruling 12 reads as a page rule).
+

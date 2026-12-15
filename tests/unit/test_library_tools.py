@@ -1096,6 +1096,52 @@ class TestRepair:
 
         processing.enqueue_regen.assert_not_called()
 
+    def test_a_repair_with_a_language_stores_it_and_starts_its_model_download(
+        self, tmp_path, song, monkeypatch
+    ):
+        requested = []
+        monkeypatch.setattr(chinese_models, "request_download", requested.append)
+        tools, processing = make_tools(tmp_path, [str(song)])
+
+        tools.repair(str(song), "custom", text="Line one\n", language="yue")
+
+        tools._song_manager.set_language.assert_called_once_with(str(song), "yue")
+        assert requested == ["yue"]
+        processing.enqueue_regen.assert_called_once()
+
+    def test_the_language_is_put_back_when_the_repair_cannot_be_queued(
+        self, tmp_path, song, monkeypatch
+    ):
+        monkeypatch.setattr(chinese_models, "request_download", lambda language: None)
+        tools, processing = make_tools(tmp_path, [str(song)])
+        tools._song_manager.get_language.return_value = "zh"
+        processing.enqueue_regen.return_value = False
+
+        with pytest.raises(RegenError):
+            tools.repair(str(song), "custom", text="Line one\n", language="yue")
+
+        assert [c.args for c in tools._song_manager.set_language.call_args_list] == [
+            (str(song), "yue"),
+            (str(song), "zh"),
+        ]
+
+    def test_a_repair_with_the_songs_own_language_changes_nothing_stored(self, tmp_path, song):
+        tools, _ = make_tools(tmp_path, [str(song)])
+        tools._song_manager.get_language.return_value = "zh"
+
+        tools.repair(str(song), "custom", text="Line one\n", language="zh")
+
+        tools._song_manager.set_language.assert_not_called()
+
+    def test_an_unknown_language_refuses_the_repair_before_anything_changes(self, tmp_path, song):
+        tools, processing = make_tools(tmp_path, [str(song)])
+
+        with pytest.raises(RegenError, match="Mandarin or Cantonese"):
+            tools.repair(str(song), "custom", text="Line one\n", language="fr")
+
+        processing.enqueue_regen.assert_not_called()
+        tools._song_manager.set_language.assert_not_called()
+
     def test_a_custom_repair_writes_nothing_until_the_run(self, tmp_path, song):
         self.repaired(tmp_path, song, "custom", text="Line one\n")
 

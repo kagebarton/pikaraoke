@@ -13,6 +13,7 @@ from flask import abort, flash, jsonify, redirect, render_template, request, url
 from flask_smorest import Blueprint
 
 from pikaraoke.lib import lrc_auto_pick, lrc_auto_timing
+from pikaraoke.lib.chinese_text import title_triggers
 from pikaraoke.lib.current_app import get_karaoke_instance, get_site_name, is_admin
 from pikaraoke.lib.genius import GeniusUnavailable
 from pikaraoke.lib.library_regen import (
@@ -23,6 +24,7 @@ from pikaraoke.lib.library_regen import (
     MOVIE_ORIGIN,
     SHEETS,
     RegenError,
+    file_title,
     is_edited_kind,
     repair_source,
 )
@@ -35,6 +37,7 @@ from pikaraoke.lib.library_tools import (
     MovieSliceRefused,
     custom_sheet_lines,
     is_whole_number,
+    lrclib_lyrics_start,
     pick_text,
 )
 from pikaraoke.lib.lrclib import (
@@ -629,6 +632,8 @@ def language():
 
 def _current_source(status: SongStatus) -> str | None:
     """Which repair source the song's next regenerate uses, for the page's "current" tag."""
+    if status.sheet_kind == "custom" and status.lyrics_lrclib:
+        return "lrclib_lyrics"  # the Chinese view's own card for custom lyrics from LRCLIB
     if status.sheet_kind is not None:
         return repair_source(status.sheet_kind)
     if status.origin == "srt":
@@ -681,6 +686,7 @@ def repair_page():
     status = tools.status(song)
     start = tools.custom_start(song)
     source = request.args.get("source")
+    language = k.song_manager.get_language(song)
     return render_template(
         "song_repair.html",
         site_title=get_site_name(),
@@ -697,6 +703,12 @@ def repair_page():
         genius_start=start["genius"],
         movie_prefill=start["movie"],
         lrc_match=_lrc_match(status, song),
+        # A Chinese song's page offers its own sources (ruling 12): the song has a language
+        # or a Chinese title, as the pick page decides.
+        chinese=language is not None or title_triggers(file_title(Path(song)), None),
+        language=language,
+        lyrics_lrclib=status.lyrics_lrclib,
+        lrclib_start=lrclib_lyrics_start(Path(song)),
     )
 
 
@@ -1286,7 +1298,11 @@ def lrc_search():
 
 @song_info_bp.route("/song_info/repair", methods=["POST"])
 def repair():
-    """Queue a regeneration with a new lyric source, and for Genius or custom the LRCLIB match."""
+    """Queue a regeneration with a new lyric source, and for Genius or custom the LRCLIB match.
+
+    A Chinese song's page also sends its ``language``, and custom lyrics taken from an LRCLIB
+    record send ``lyrics_lrclib_id`` and whether they were ``edited`` since.
+    """
     if not is_admin():
         return _error(_("Admin only"), 403)
     k = get_karaoke_instance()
@@ -1294,7 +1310,7 @@ def repair():
     if song is None:
         return _error(_("Not a song in the library"), 400)
     body = request.get_json(silent=True)
-    if (bad := _non_number(body, "genius_id", "lrclib_id")) is not None:
+    if (bad := _non_number(body, "genius_id", "lrclib_id", "lyrics_lrclib_id")) is not None:
         return _error(_("%(key)s must be a number") % {"key": bad}, 400)
     skip = body.get("lrclib_skip", False)
     if not isinstance(skip, bool):
@@ -1307,6 +1323,9 @@ def repair():
             lrclib_id=body.get("lrclib_id"),
             lrclib_skip=skip,
             text=body.get("text"),
+            lyrics_lrclib_id=body.get("lyrics_lrclib_id"),
+            edited=body.get("edited") is True,
+            language=body.get("language"),
         )
     except MovieSliceRefused as e:
         return _error(_card_text(_slice_card(e.check)), 400)

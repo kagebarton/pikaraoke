@@ -48,6 +48,7 @@
 {%- endmacro %}
 
 {% block styles %}
+<link rel="stylesheet" href="{{ url_for('static', filename='phone-rows.css') }}">
 <link rel="stylesheet" href="{{ url_for('static', filename='library-pages.css') }}">
 <style>
   .rp-sec span + span { text-transform: none; letter-spacing: 0; font-weight: 400; }
@@ -121,11 +122,18 @@
     var GENIUS_START = {{ genius_start | tojson }};  // {file_title, query}: where the Genius box starts
     var LRC_MATCH = {{ lrc_match | tojson }};  // the song's LRCLIB match on disk, as a list row, or null
     var HAS_YOUTUBE_ID = {{ has_youtube_id | tojson }};
+    // A Chinese song's page: its own sources, and a language picked before Regenerate.
+    var CHINESE = {{ chinese | tojson }};
+    var LANGUAGE = {{ language | tojson }};
+    var RECORDED = {{ lyrics_lrclib | tojson }};  // {id, edited} when the custom sheet came from an LRCLIB record
+    var LRCLIB_START = {{ lrclib_start | tojson }};  // {query, title}: where the LRCLIB lyrics search starts
+    var CUSTOM_PREFILL = {{ custom_prefill | tojson }};
     var URLS = {
       captionCheck: {{ url_for('song_info.caption_check') | tojson }},
       geniusSearch: {{ url_for('search.lyrics_search') | tojson }},
       geniusLyrics: {{ url_for('song_info.genius_lyrics') | tojson }},
       lrclibSearch: {{ url_for('song_info.lrclib_search') | tojson }},
+      lrclibLyrics: {{ url_for('song_info.lrclib_lyrics') | tojson }},
       lrcSearch: {{ url_for('song_info.lrc_search') | tojson }},
       lrcFit: {{ url_for('song_info.lrc_fit') | tojson }},
       repair: {{ url_for('song_info.repair') | tojson }},
@@ -142,6 +150,7 @@
       current: {{ _('current') | tojson }},
       bestFit: {{ _('best fit') | tojson }},
       noGenius: {{ _('No Genius results.') | tojson }},
+      noLyrics: {{ _('No LRCLIB lyrics.') | tojson }},
       searchFailed: {{ _('Search failed. Try again.') | tojson }},
       searching: {{ _('Searching…') | tojson }},
       previewLyrics: {{ _('Preview these lyrics') | tojson }},
@@ -174,6 +183,9 @@
       lrcFailed: {{ _('Could not check the match.') | tojson }}
     };
 
+    // A Chinese page lists fewer sources: one it doesn't list can't be the card chosen on load.
+    if (START_SOURCE && !sourceCard(START_SOURCE).length) START_SOURCE = null;
+
     var state = {
       source: null,      // 'caption' | 'genius' | 'custom' | 'movie' | 'lrclib'
       genius: null,      // the picked Genius result {id, title, artist}
@@ -194,6 +206,10 @@
       lrcSearchSeq: 0,
       geniusSeq: 0,
       lrclibSeq: 0,
+      language: LANGUAGE,  // 'zh' | 'yue' | null: a Chinese song's, picked before Regenerate
+      lyricsRows: null,    // LRCLIB lyric rows for the typed search; null until searched
+      lyricsRow: null,     // the chosen row
+      lyricsSeq: 0,
       sending: false
     };
 
@@ -235,8 +251,9 @@
     }
 
     // Genius and custom lyrics go on to step 2, the LRCLIB match; the other sources queue at once.
+    // A Chinese song has none: its timing never consults an LRCLIB match.
     function hasLrclibStep() {
-      return state.source === 'genius' || state.source === 'custom';
+      return !CHINESE && (state.source === 'genius' || state.source === 'custom');
     }
 
     function customText() {
@@ -251,10 +268,13 @@
       sourceCard(source).addClass('is-selected').find('input').prop('checked', true);
       $('#genius-section').toggleClass('is-hidden', source !== 'genius');
       $('#custom-section').toggleClass('is-hidden', source !== 'custom');
+      $('#lyrics-section').toggleClass('is-hidden', source !== 'lrclib_lyrics');
       $('#movie-section').toggleClass('is-hidden', source !== 'movie');
       $('#lrclib-section').toggleClass('is-hidden', source !== 'lrclib');
       $('#step1-note').toggleClass('is-hidden', hasLrclibStep());
       $('#go').text(hasLrclibStep() ? T.nextLrclib : T.regenerate);
+      // Searched only once chosen; the song's own LRCLIB lyrics stay in the box until a row replaces them.
+      if (source === 'lrclib_lyrics' && state.lyricsRows === null) searchLyrics();
       refreshStep1();
     }
 
@@ -262,9 +282,10 @@
       var complete = state.source === 'caption' ||
         (state.source === 'genius' && state.genius !== null) ||
         (state.source === 'custom' && $.trim(customText()) !== '') ||  // the server checks the lyrics
+        (state.source === 'lrclib_lyrics' && $.trim(lyricsText()) !== '') ||
         (state.source === 'movie' && state.movieCard !== null && state.movieCard.status === 'fits') ||
         (state.source === 'lrclib' && state.lrcCard !== null && state.lrcCard.status === 'fits');
-      $('#go').prop('disabled', !complete || state.sending);
+      $('#go').prop('disabled', !complete || state.sending || (CHINESE && state.language === null));
       $('#genius-preview-toggle').prop('disabled', state.genius === null);
     }
 
@@ -630,7 +651,7 @@
 
     function closePreview(which) {
       $('#' + which + '-preview').addClass('is-hidden').empty();
-      $('#' + which + '-preview-toggle').text(which === 'genius' ? T.previewLyrics : T.previewTiming);
+      $('#' + which + '-preview-toggle').text(which === 'lrclib' || which === 'lt' ? T.previewTiming : T.previewLyrics);
     }
 
     $('#genius-preview-toggle').on('click', function () {
@@ -653,9 +674,100 @@
         send({ source: 'movie', text: movieText() });  // the server checks the fit again
       } else if (state.source === 'lrclib') {
         send({ source: 'lrclib', lrclib_id: lrcId() });  // the server fits the match again
+      } else if (state.source === 'lrclib_lyrics') {
+        send(lyricsBody());
+      } else if (state.source === 'genius') {
+        send({ source: 'genius', genius_id: state.genius.id });
+      } else if (state.source === 'custom') {
+        send({ source: 'custom', text: customText() });
       } else {
         send({ source: state.source });
       }
+    });
+
+    /* ------------------------------------------------- LRCLIB lyrics (Chinese) */
+
+    function lyricsText() {
+      return $('#lyrics-text').val();
+    }
+
+    // The rows are the distinct texts LRCLIB has. The box holds the lyrics to use, a chosen
+    // row's or the song's own LRCLIB lyrics, and the pick says whether it was changed.
+    function lyricsBody() {
+      var text = lyricsText();
+      var body = { source: 'custom', text: text };
+      if (state.lyricsRow !== null) {
+        body.lyrics_lrclib_id = state.lyricsRow.id;
+        body.edited = text !== state.lyricsRow.text;
+      } else if (RECORDED) {
+        body.lyrics_lrclib_id = RECORDED.id;
+        body.edited = RECORDED.edited || text !== CUSTOM_PREFILL;
+      }
+      return body;
+    }
+
+    function searchLyrics() {
+      var query = $.trim($('#lyrics-q').val());
+      if (!query) return;
+      var seq = ++state.lyricsSeq;
+      state.lyricsRows = null;
+      var list = $('#lyrics-results').empty().removeClass('is-hidden');
+      list.append(el('div', 'rp-empty', T.searching));
+      $.getJSON(URLS.lrclibLyrics, { q: query, title: LRCLIB_START.title, song: SONG }).done(function (found) {
+        if (seq !== state.lyricsSeq) return;
+        state.lyricsRows = found.rows;
+        renderLyricsRows();
+      }).fail(function (xhr) {
+        if (seq !== state.lyricsSeq) return;
+        list.empty().append(el('div', 'rp-empty', errorOf(xhr, T.searchFailed)));
+      });
+    }
+
+    function renderLyricsRows() {
+      var list = $('#lyrics-results').empty();
+      if (!state.lyricsRows.length) list.append(el('div', 'rp-empty', T.noLyrics));
+      $.each(state.lyricsRows, function (i, row) {
+        var picked = state.lyricsRow !== null && state.lyricsRow.id === row.id;
+        var label = el('label', 'rp-opt' + (picked ? ' is-selected' : ''));
+        var input = $('<input type="radio" name="lyrics">').val(row.id).prop('checked', picked);
+        var preview = row.text.split('\n').slice(0, 2).join(' / ');
+        label.append(input, el('span', 'rp-opt-body').append(
+          el('span', 'rp-opt-head', row.label), el('span', 'rp-muted', preview)));
+        input.on('change', function () {
+          state.lyricsRow = row;
+          $('#lyrics-text').val(row.text);
+          showLyricsBox();
+          renderLyricsRows();
+          closePreview('lyrics');
+          refreshStep1();
+        });
+        list.append(label);
+      });
+    }
+
+    // The box shows once there is something in it: a chosen row, or the song's own LRCLIB lyrics.
+    function showLyricsBox() {
+      $('#lyrics-edit').removeClass('is-hidden');
+      $('#lyrics-preview-toggle').prop('disabled', state.lyricsRow === null);
+    }
+
+    $('#lyrics-search').on('click', searchLyrics);
+    $('#lyrics-q').on('keydown', function (e) {
+      if (e.which === 13) { e.preventDefault(); searchLyrics(); }
+    });
+    $('#lyrics-text').on('input', refreshStep1);
+    // The preview is the record's own text, to compare with the box once it has been fixed.
+    $('#lyrics-preview-toggle').on('click', function () {
+      var box = $('#lyrics-preview');
+      if (!box.hasClass('is-hidden')) { closePreview('lyrics'); return; }
+      box.removeClass('is-hidden').text(state.lyricsRow.text);
+      $(this).text(T.hidePreview);
+    });
+
+    $('#lang-row button').on('click', function () {
+      state.language = $(this).data('language');
+      $('#lang-row button').each(function () { $(this).attr('aria-pressed', $(this).data('language') === state.language); });
+      refreshStep1();
     });
 
     /* ------------------------------------------------------------ step 2 */
@@ -832,6 +944,7 @@
     /* ---------------------------------------------------------- queueing */
 
     function send(body) {
+      if (CHINESE) body.language = state.language;
       state.sending = true;
       refreshStep1();
       refreshStep2();
@@ -853,7 +966,9 @@
     /* -------------------------------------------------------------- start */
 
     if (!$('#genius-q').val()) $('#genius-q').val(GENIUS_START.query);  // searched only when asked
-    startCaptionCheck();
+    if (!$('#lyrics-q').val()) $('#lyrics-q').val(LRCLIB_START.query);  // searched only when its source is chosen
+    if (RECORDED) showLyricsBox();
+    if (!CHINESE) startCaptionCheck();
     if (START_SOURCE && START_SOURCE !== 'caption') chooseSource(START_SOURCE);  // the caption waits for its check
     renderMovie();
     startLrcSearch();
@@ -873,23 +988,40 @@
 
 {% block content %}
 <section id="step-1">
-  <span class="rp-muted" style="display: block">{% trans %}Step 1 of 2{% endtrans %}</span>
+  {% if not chinese %}<span class="rp-muted" style="display: block">{% trans %}Step 1 of 2{% endtrans %}</span>{% endif %}
   <div class="rp-name">{{ name }}</div>
 
+  {% if chinese %}
+  <div class="rp-sec">{% trans %}Language{% endtrans %}</div>
+  <div id="lang-row" class="sr-toggle" role="group" aria-label="{% trans %}Language{% endtrans %}">
+    <button type="button" data-language="zh" aria-pressed="{{ 'true' if language == 'zh' else 'false' }}">{% trans %}Mandarin{% endtrans %}</button>
+    <button type="button" data-language="yue" aria-pressed="{{ 'true' if language == 'yue' else 'false' }}">{% trans %}Cantonese{% endtrans %}</button>
+  </div>
+
+  {% endif %}
   <div class="rp-sec">{% trans %}Lyric source{% endtrans %}</div>
   <div class="rp-sources" role="radiogroup" aria-label="{% trans %}Lyric source{% endtrans %}">
+    {% if not chinese %}
     <label class="rp-src is-off" data-source="caption">
       <input type="radio" name="source" disabled>
       <span><b>{% trans %}YouTube caption{% endtrans %}</b>{{ current_tag('caption') }}<span class="rp-muted rp-src-note rp-src-desc"></span></span>
     </label>
+    {% endif %}
     <label class="rp-src" data-source="genius">
       <input type="radio" name="source">
-      <span><b>{% trans %}Genius lyrics{% endtrans %}</b>{{ current_tag('genius') }}<span class="rp-muted rp-src-desc">{% trans %}Search and pick, then choose an LRCLIB match.{% endtrans %}</span></span>
+      <span><b>{% trans %}Genius lyrics{% endtrans %}</b>{{ current_tag('genius') }}<span class="rp-muted rp-src-desc">{% if chinese %}{% trans %}Search and pick.{% endtrans %}{% else %}{% trans %}Search and pick, then choose an LRCLIB match.{% endtrans %}{% endif %}</span></span>
     </label>
+    {% if chinese %}
+    <label class="rp-src" data-source="lrclib_lyrics">
+      <input type="radio" name="source">
+      <span><b>{% trans %}LRCLIB lyrics{% endtrans %}</b>{{ current_tag('lrclib_lyrics') }}<span class="rp-muted rp-src-desc">{% trans %}Take the text of a lyric LRCLIB has, and fix it if needed.{% endtrans %}</span></span>
+    </label>
+    {% endif %}
     <label class="rp-src" data-source="custom">
       <input type="radio" name="source">
       <span><b>{% trans %}Custom lyrics{% endtrans %}</b>{{ current_tag('custom') }}<span class="rp-muted rp-src-desc">{% trans %}Type or paste the lyrics, or open a .txt file.{% endtrans %}</span></span>
     </label>
+    {% if not chinese %}
     <label class="rp-src" data-source="movie">
       <input type="radio" name="source">
       <span><b>{% trans %}Movie subtitles{% endtrans %}</b>{{ current_tag('movie') }}<span class="rp-muted rp-src-desc">{% trans %}Time the song from the movie's own subtitles.{% endtrans %}</span></span>
@@ -898,6 +1030,7 @@
       <input type="radio" name="source">
       <span><b>{% trans %}LRCLIB timing{% endtrans %}</b>{{ current_tag('lrclib') }}<span class="rp-muted rp-src-desc">{% trans %}Time the song from an LRCLIB match's own line times.{% endtrans %}</span></span>
     </label>
+    {% endif %}
   </div>
 
   <div id="genius-section" class="is-hidden">
@@ -922,6 +1055,25 @@
     <input type="file" id="custom-file" class="is-hidden" accept=".txt,text/plain">
   </div>
 
+  {% if chinese %}
+  <div id="lyrics-section" class="is-hidden">
+    <div class="rp-sec">{% trans %}LRCLIB lyrics{% endtrans %}</div>
+    <label for="lyrics-q" class="rp-muted">{% trans %}Type the song title and artist{% endtrans %}</label>
+    <div class="rp-search">
+      <input id="lyrics-q" class="input" type="search" autocomplete="off">
+      <button type="button" id="lyrics-search" class="button is-primary" aria-label="{% trans %}Search LRCLIB{% endtrans %}">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><circle cx="11" cy="11" r="7"></circle><path d="M20 20l-4-4"></path></svg>
+      </button>
+    </div>
+    <div id="lyrics-results" class="rp-list is-hidden"></div>
+    <button type="button" id="lyrics-preview-toggle" class="rp-link" disabled>{% trans %}Preview these lyrics{% endtrans %}</button>
+    <div id="lyrics-preview" class="rp-preview is-hidden"></div>
+    <div id="lyrics-edit" class="is-hidden">
+      <label for="lyrics-text" class="rp-muted">{% trans %}Fix the lyrics below if needed. Credit lines such as 作词 and 作曲 are left in.{% endtrans %}</label>
+      <textarea id="lyrics-text" class="rp-text" spellcheck="false" autocomplete="off">{{ custom_prefill if lyrics_lrclib }}</textarea>
+    </div>
+  </div>
+  {% else %}
   <div id="lrclib-section" class="is-hidden">
     <div class="rp-sec has-tip"><span>{% trans %}LRCLIB timing{% endtrans %}</span>{% call info_tip() %}{% trans %}The match's own line times become the song's timing. Check fit finds where its lines sit in the clip, using the words already heard in it, and shows any that sit far from their time.{% endtrans %}{% endcall %}</div>
     <div id="lt-search" class="is-hidden">
@@ -950,6 +1102,7 @@
     <button type="button" id="movie-check" class="rp-check" disabled>{% trans %}Check fit{% endtrans %}</button>
     {{ answer_area('movie', _('Finding where these subtitles sit in the clip…')) }}
   </div>
+  {% endif %}
 
   <div class="go-row rp-buttons">
     <a class="button no-spa" href="{{ url_for('song_info.song_info', song=song) }}">{% trans %}Cancel{% endtrans %}</a>
@@ -984,5 +1137,5 @@
   </div>
 </section>
 
-<template id="movie-tip">{% call info_tip() %}{% endcall %}</template>
+{% if not chinese %}<template id="movie-tip">{% call info_tip() %}{% endcall %}</template>{% endif %}
 {% endblock %}
