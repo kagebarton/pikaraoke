@@ -49,7 +49,7 @@ parked, "Ken's decision", "Ken's chore", or "Small only if Ken waives the pipeli
 1. **Done 2026-12-15** (the `admin=` entry stayed: no fix touched `home.py`'s route).
    phone-ui.md: every `Small, wave 1` entry (BRB and timed-out Pause are one fix: the pause
    route sets paused or playing). The `admin=` entry rides along if `home.py` is touched.
-2. search.md: "A video asked for again" with "A lyric choice can be left", then the m:ss clock.
+2. **Done 2026-12-15.** search.md: "A video asked for again" with "A lyric choice can be left", then the m:ss clock.
 3. library.md wave 1, failed-regen `.lrc` first; the `youtu.be` entry reuses run 2's check.
 4. library.md wave 2.
 5. tv.md: the AFTER THAT list (wave 1), then the overlay send retry (wave 2).

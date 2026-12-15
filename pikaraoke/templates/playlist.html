@@ -160,11 +160,7 @@
 
     function clock(seconds) {
       if (typeof seconds === 'string') return seconds; // an upload's length arrives as the search's M:SS
-      if (seconds == null) return '';
-      var two = function (n) { return (n < 10 ? '0' : '') + n; };
-      var h = Math.floor(seconds / 3600);
-      var m = Math.floor(seconds % 3600 / 60);
-      return (h ? h + ':' + two(m) : m) + ':' + two(seconds % 60);
+      return seconds == null ? '' : formatClock(seconds);
     }
 
     function takenNew() {

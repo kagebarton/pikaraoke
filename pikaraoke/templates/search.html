@@ -1354,18 +1354,11 @@ function setPreviewState(state) {
   $("#card-toggle").attr("aria-label", state === "playing" ? TEXT.pause : TEXT.play);
 }
 
-// m:ss, as home.html's.
-function clock(s) {
-  var m = Math.floor(s / 60);
-  var sec = Math.floor(s % 60);
-  return m + ":" + (sec < 10 ? "0" : "") + sec;
-}
-
 // The time and the seek bar from the video; the knob stays where the guest's finger has it.
 function renderBar() {
   var length = cardVideo.duration;
   var finite = isFinite(length);
-  $("#card-time").text(clock(cardVideo.currentTime) + (finite ? " / " + clock(length) : ""));
+  $("#card-time").text(formatClock(cardVideo.currentTime) + (finite ? " / " + formatClock(length) : ""));
   if (!seekDragging) cardSeek.value = cardVideo.currentTime;
   paintSeek();
 }

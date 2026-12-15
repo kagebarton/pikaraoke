@@ -172,14 +172,6 @@ measurements: `plans/search-official-captions.md` on the tag.
   actively stopped on leave (a timer polling the server, a playing preview). Build it then, after
   the phone branches land, with the JavaScript test setup above; it touches every page's script.
   Triage 2026-12-15: parked, per the 2026-11-24 note above.
-- **The m:ss clock is on its third copy.** `home.html` (`fmtTime`), `playlist.html`
-  (`clock`, with hours) and Search's card bar (`clock`, `search_official_captions` commit
-  11) each format a time. One shared formatter (the one with hours) needs a script all
-  three load; `home.html` loads none of the shared ones. It was mid-change on
-  `now_playing_remote`, which landed 2026-11-23, and `search_official_captions` landed
-  2026-11-24, so all three copies are on `dev` and nothing blocks it. Part 2b's "Not doing"
-  already left it out. Found in the same review (finding 6). Not ruled.
-  Triage 2026-12-15: Small, wave 2 (cleanup).
 - **Similar-song flag: titles it still cannot match** (on `dev`, measured 2026-11-30; branch
   retired as `archive/similar_song_cleanup`). The flag now cleans titles the way Genius matching
   does; six kinds stay out of its reach. None blocks anything, since the flag only adds a note.

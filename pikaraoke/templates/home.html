@@ -157,14 +157,6 @@ function setSubMode(mode) {
   $("#subtitle-delay-section").toggle(mode === "srt");
 }
 
-// Format seconds as m:ss
-function fmtTime(s) {
-  if (!s || s <= 0) return "0:00";
-  var m = Math.floor(s / 60);
-  var sec = Math.floor(s % 60);
-  return m + ":" + (sec < 10 ? "0" : "") + sec;
-}
-
 // The song's length, which the seek bar's 0-100 is a share of
 var _seekDuration = 0;
 
@@ -250,11 +242,11 @@ function handleNowPlaying(np) {
   var timeElapsed = document.getElementById("time-elapsed");
   var seekBar = document.getElementById("seek-bar");
   if (timeTotal && timeElapsed && seekBar) {
-    timeTotal.innerHTML = fmtTime(_seekDuration);
+    timeTotal.innerHTML = formatClock(_seekDuration);
     if (!isBusy("seek-bar") && _seekDuration > 0) {
       seekBar.value = ((np.now_playing_position || 0) / _seekDuration) * 100;
     }
-    timeElapsed.innerHTML = fmtTime(np.now_playing_position || 0);
+    timeElapsed.innerHTML = formatClock(np.now_playing_position || 0);
   }
 
   // With nothing playing there is nothing paused, so no Paused tag
@@ -272,7 +264,7 @@ window.socket.on("playback_position", function (pos) {
   if (!isBusy("seek-bar") && _seekDuration > 0) {
     seekBar.value = (pos / _seekDuration) * 100;
   }
-  elapsed.innerHTML = fmtTime(pos);
+  elapsed.innerHTML = formatClock(pos);
 });
 
 $(function () {
