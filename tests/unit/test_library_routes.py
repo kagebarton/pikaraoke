@@ -517,6 +517,32 @@ class TestSongInfoPage:
         assert "Genius lyrics" not in html
         assert "YouTube captions" in html  # only the Alignment tab's segment label
 
+    @pytest.mark.parametrize(
+        ("recorded", "label"),
+        [
+            ({"id": 812, "edited": False}, "Custom lyrics · LRCLIB #812"),
+            ({"id": 812, "edited": True}, "Custom lyrics · LRCLIB #812 (edited)"),
+        ],
+    )
+    def test_custom_lyrics_from_an_lrclib_record_name_it_on_the_source_row(
+        self, env, recorded, label
+    ):
+        bundle = custom_bundle()
+        bundle["lyrics"]["lrclib_lyrics"] = recorded
+        html = text(env.page(env.add_song("A---aaaaaaaaaaa.mp4", bundle)))
+
+        picks = html.split('id="tab-picks"')[1].split('id="tab-alignment"')[0]
+        assert f'<span class="si-val">{label}</span>' in picks
+
+    def test_a_history_version_names_the_lrclib_record_its_custom_lyrics_came_from(self, env):
+        bundle = custom_bundle()
+        bundle["lyrics"]["lrclib_lyrics"] = {"id": 812, "edited": True}
+        history = text(env.page(env.add_song("A---aaaaaaaaaaa.mp4", bundle))).split(
+            'id="tab-history"'
+        )[1]
+
+        assert "Custom lyrics · LRCLIB #812 (edited)" in history
+
     def test_a_custom_song_without_auto_captions_says_so_in_its_route(self, env):
         bundle = custom_bundle()
         del bundle["lyrics"]["ytasr"]

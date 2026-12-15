@@ -104,3 +104,22 @@ tests stub it; the real converter was not run here. (3) Route takes `q`, `title`
 (no song), so one route serves the pick page, Song Repair and the dialog; it lives in
 `song_info.py`. (4) Records with a non-integer id are dropped. (5) No cap on row count (LRCLIB
 returns at most ~20 records); the dialog's limit of 5 is applied in commit 5.
+
+### Commit 2: custom pick carries an LRCLIB id
+
+`repair(..., "custom", lyrics_lrclib_id=, edited=)` and `pick_lyrics` (custom pick keys
+`lyrics_lrclib_id`, `edited`) put `{"id", "edited"}` in the plan's seed as `lrclib_lyrics`. The
+lyric stage writes it to the bundle as `lyrics.lrclib_lyrics`; `custom_plan` copies it from the
+previous bundle onto a replayed custom sheet, so a regen and a language retime keep it. Song Info
+(source row) and History read "Custom lyrics · LRCLIB #id" and "(edited)" through
+`qualified_name`. Full suite 6351 passed.
+
+**Guessed:** (1) The spec's `lrclib_id` is already `repair`'s timing-match argument, so the new
+one is `lyrics_lrclib_id` everywhere (repair, pick dict, later the POST body). (2) "A new key
+beside the custom sheet" read as a key in the bundle's `lyrics` dict, not a sidecar file: no new
+file for snapshot, backup, delete and reset to know about, and History reads it from old backups.
+Cost: a custom sheet whose bundle is gone loses the id. (3) `edited` is stored only with an id,
+and sent by the page; the server does not compare text with the record. (4) `SongStatus` and
+`HistoryEntry` got `lyrics_lrclib` as a defaulted last field; `status.edited` keeps meaning a cue
+sheet's word edit. (5) Repair's "current" tag and the Processing page still say plain custom.
+
