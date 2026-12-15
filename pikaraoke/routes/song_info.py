@@ -721,7 +721,7 @@ def repair_page():
         chinese=language is not None or title_triggers(file_title(Path(song)), None),
         language=language,
         lyrics_lrclib=status.lyrics_lrclib,
-        lrclib_start=lrclib_lyrics_start(Path(song)),
+        lrclib_start=lrclib_lyrics_start(file_title(Path(song))),
     )
 
 
@@ -858,15 +858,18 @@ def _lyric_row_label(row: dict) -> str:
 def lrclib_lyrics():
     """LRCLIB's lyric texts for a Chinese song, one row per distinct text.
 
-    ``q`` is the search and ``title`` the title alone, for the retry when ``q`` finds nothing.
-    The video's length orders the rows: ``duration`` in seconds (the download dialog, whose
+    ``q`` is the search and ``title`` the title alone, for the retry when ``q`` finds nothing;
+    the download dialog sends only the video's ``video_title``, which gives both. The video's length orders the rows: ``duration`` in seconds (the download dialog, whose
     video is not in the library), else the length of the library ``song``. Each row carries
     its ``label`` in words.
     """
     if not is_admin():
         return _error(_("Admin only"), 403)
     k = get_karaoke_instance()
-    query = pick_text(request.args.get("q"))
+    query, title = pick_text(request.args.get("q")), pick_text(request.args.get("title"))
+    if not query and (video_title := pick_text(request.args.get("video_title"))):
+        start = lrclib_lyrics_start(video_title)
+        query, title = start["query"], start["title"]
     if not query:
         return _error(_("Type a search"), 400)
     try:
@@ -876,7 +879,7 @@ def lrclib_lyrics():
     if video_s is None and (song := library_song(k, request.args.get("song"))) is not None:
         video_s = k.library_tools.video_duration(song)
     try:
-        rows = search_lyric_rows(query, pick_text(request.args.get("title")), video_s)
+        rows = search_lyric_rows(query, title, video_s)
     except LrclibUnavailable as e:
         logger.warning("LRCLIB lyric search for %r: %s", query, e)
         return _error(_("LRCLIB can't be reached right now. Try again."), 502)

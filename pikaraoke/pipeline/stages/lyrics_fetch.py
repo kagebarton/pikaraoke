@@ -16,10 +16,15 @@ A song with no lyrics source at all is never transcribed: it raises :class:`Pick
 caption to fall back to or one that fails the length gate, fails the job instead, as the pick
 was already made.
 
-Three branches:
+Four branches:
 
 a) Explicit Genius selection → fetch from Genius → write ``lyrics.txt``
    to ``ctx.tmp_dir``, set ``lyrics_path``, delete the choice file.
+a2) Explicit LRCLIB lyrics selection (a Chinese song with no Genius page) → fetch the record
+   → write its text as the song's custom sheet, with the record's id; the choice file stays
+   until a finished run drops it.
+   It needs a language like branch a: without one it raises :class:`PickNeeded`, and a record
+   LRCLIB doesn't return fails the job, to be retried; both keep the choice file.
 b) Explicit YouTube SRT selection → that caption, or a pick when it is gone.
 c) No choice file → look for existing SRT, or a pick.
 """
@@ -49,6 +54,10 @@ from pikaraoke.pipeline.context import PickNeeded, StageContext
 from pikaraoke.pipeline.stages.base import BaseStage
 
 logger = logging.getLogger(__name__)
+
+PICKED_LRCLIB_UNAVAILABLE = (
+    "LRCLIB didn't return the lyrics picked for this song. Retry when LRCLIB answers."
+)
 
 
 class LyricsFetchStage(BaseStage):
@@ -122,6 +131,13 @@ class LyricsFetchStage(BaseStage):
                 genius_down = e
                 # Fall through to a caption, if the song has one.
 
+        # Branch a2: explicit LRCLIB lyrics selection
+        if choice and "lrclib_id" in choice:
+            if not language:
+                raise PickNeeded("chinese", "LRCLIB lyrics picked but no language picked")
+            self._use_lrclib_lyrics(ctx, yt_id, choice["lrclib_id"])
+            return
+
         if language:
             raise PickNeeded("chinese", f"Language {language} picked but no Genius lyrics to time")
 
@@ -154,6 +170,28 @@ class LyricsFetchStage(BaseStage):
     # ------------------------------------------------------------------
     # Helpers
     # ------------------------------------------------------------------
+
+    def _use_lrclib_lyrics(self, ctx: StageContext, yt_id: str, record_id: int) -> None:
+        """Save an LRCLIB record's text as the song's custom lyric sheet and time from it.
+
+        The sheet is what every later regen replays, so the record's id goes in the bundle
+        with it. A record LRCLIB doesn't return, or one with no text, fails the job (the choice
+        stays, so a retry asks again).
+        """
+        # Imported here: library_regen imports this stage.
+        from pikaraoke.lib.library_regen import CUSTOM_ORIGIN, custom_sheet_file
+
+        record = lrclib.get_record(record_id)
+        text = lrclib.record_lyric_text(record) if record else ""
+        if not text:
+            raise RuntimeError(PICKED_LRCLIB_UNAVAILABLE)
+        sheet = custom_sheet_file(ctx.song_path, "custom")
+        lrclib.write_text_atomic(sheet, text + "\n")
+        ctx.artifacts["lyrics_path"] = sheet
+        ctx.artifacts["lyrics_origin"] = CUSTOM_ORIGIN
+        ctx.artifacts["lrclib_lyrics"] = {"id": record_id, "edited": False}
+        logger.info("Lyrics: LRCLIB lyrics, record #%s (custom sheet %s)", record_id, sheet.name)
+        self._resolve_ytasr(ctx)
 
     def _resolve_ytasr(self, ctx: StageContext) -> None:
         """Adopt an on-disk YouTube ASR caption as the joint matcher's 3rd source.

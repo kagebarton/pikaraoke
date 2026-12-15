@@ -5682,6 +5682,15 @@ class TestLrclibLyricsRoute:
 
         assert served["label"] == "獻世 · Simplified · ×1"
 
+    def test_a_video_title_alone_gives_the_search_and_its_title_retry(self, env, searched):
+        self.get(env, video_title="陳小春 - 獻世 (Karaoke)", duration="266")
+
+        assert searched == [("獻世 陳小春", "獻世", 266.0)]
+
+    def test_a_search_with_neither_text_nor_video_title_is_rejected(self, env, searched):
+        assert self.get(env, duration="266").status_code == 400
+        assert searched == []
+
     def test_a_missing_or_bad_length_is_no_length(self, env, searched):
         self.get(env, q="a b", duration="soon")
 

@@ -37,6 +37,7 @@ _STUB_ENDPOINTS = (
     "info.info",
     "processing.processing",
     "queue.enqueue",
+    "song_info.lrclib_lyrics",
 )
 
 
@@ -989,6 +990,7 @@ def test_the_dialog_has_its_info_notes_and_the_library_pages_script(mock_get, _s
         "title-hits",
         "title-none",
         "typed-hits",
+        "lrclib",
         "chinese",
         "empty",
     }
@@ -1049,6 +1051,22 @@ def test_the_dialogs_queue_button_takes_its_colour_from_the_box_not_the_markup(m
 
     button = re.search(r'<button id="lyrics-queue-btn"[^>]*>', body).group(0)
     assert not re.search(r"is-(primary|success|info|link|warning|danger)", button)
+
+
+@patch("pikaraoke.routes.search.get_karaoke_instance")
+def test_the_dialog_offers_lrclib_lyrics_only_for_a_chinese_video_genius_has_nothing_for(
+    mock_get, client
+):
+    """The list gets an LRCLIB group (up to five rows) once Genius answers with no hits for a
+    Chinese video; Queue sends its record id, with the language."""
+    body = _search_body(client, mock_get, _RESULTS, _karaoke_with_library([]))
+
+    assert "if (!found.hits.length && d.chinese) askLrclibLyrics(d);" in body
+    assert "d.lrclib.slice(0, LRCLIB_ROWS_SHOWN)" in body and "var LRCLIB_ROWS_SHOWN = 5;" in body
+    assert "choice = { lrclib_id: parseInt(picked.slice(7), 10) };" in body
+    # Hits the guest typed replace the group: LRCLIB is for a Genius answer of none.
+    assert "d.lrclib = [];" in body
+    assert 'data-note="lrclib"' in body
 
 
 @patch("pikaraoke.routes.search.get_karaoke_instance")
