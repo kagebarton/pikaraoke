@@ -36,6 +36,7 @@ from pikaraoke.lib.lrclib import (
     LrclibUnavailable,
     read_song_lrc,
     record_meta,
+    search_lyric_rows,
     without_id_tags,
 )
 from pikaraoke.lib.lyric_origins import (
@@ -821,6 +822,31 @@ def lrclib_search_custom():
     except RegenError as e:
         return _error(str(e), 400)
     return _lrclib_results(song, sheet, pick_text(body.get("q")))
+
+
+@song_info_bp.route("/song_info/lrclib_lyrics")
+def lrclib_lyrics():
+    """LRCLIB's lyric texts for a Chinese song, one row per distinct text.
+
+    ``q`` is the search, ``title`` the title alone for the retry when ``q`` finds nothing, and
+    ``duration`` the video's length in seconds, which orders the rows. Used by the pick page,
+    Song Repair and the download dialog, so it takes no song.
+    """
+    if not is_admin():
+        return _error(_("Admin only"), 403)
+    query = pick_text(request.args.get("q"))
+    if not query:
+        return _error(_("Type a search"), 400)
+    try:
+        video_s = float(request.args.get("duration", ""))
+    except ValueError:
+        video_s = None
+    try:
+        rows = search_lyric_rows(query, pick_text(request.args.get("title")), video_s)
+    except LrclibUnavailable as e:
+        logger.warning("LRCLIB lyric search for %r: %s", query, e)
+        return _error(_("LRCLIB can't be reached right now. Try again."), 502)
+    return jsonify({"rows": rows})
 
 
 def _hms(seconds: float) -> str:
