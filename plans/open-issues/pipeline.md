@@ -6,41 +6,8 @@ Part of `plans/open-issues.md`; the rules for entries are there.
 
 From the `library_tools` real-world run, 2026-10-20. Record: `library-tools.md`.
 
-- **Library songs may lack their word-timed caption because of the bug above.**
-  2026-10-26 count in `d:/shared/pikaraoke-songs`: 34 of 48 video songs have no
-  `subtitles/<stem>.en.asr.json3`. The cause per song is not known: no ASR on
-  YouTube, downloaded before the fetch existed (`0c5de67`, 2026-07-03), or lost
-  to the 429. `dev` has no tool to re-fetch it; a fetched caption only takes
-  effect at the song's next regen. Not ruled.
-  Probed 2026-10-26 with the fixed request (`en,en-orig`, json3, 5 s apart; output in
-  the session scratchpad, not the library), plus `--list-subs` on the empty ones:
-  - 2 have a word-timed ASR track now: `TZ0pXUb5jVU` (#OutOfOz For Good, file
-    date 2026-06-23, before the fetch existed; 280 words, frac 0.773) and
-    `6q0JnftlH-I` (Standing Next to You, 2026-09-28; 223 words, 0.805). Only the
-    second one could have been lost to the bug. Both bundles are `origin: srt`
-    (caption route), and `_resolve_ytasr` runs on the Genius route only, so a
-    regen with the track on disk would not use it; not copied in, not regenerated.
-    The bug has cost the library nothing that the pipeline uses today.
-  - 17 have no `en`/`en-orig` auto track (several list only machine
-    translations of the manual caption into other languages).
-  - 13 list an `en` auto track that is vtt-only and is the manual caption
-    mirrored back (line-level, `♪` marks; checked on `WVe80iZtlYU`), so nothing
-    json3 arrives: `WVe80iZtlYU 1OwfYjemrYw iWZmdoY1aTE 450p7goxZqg FQ3slUz7Jo8
-    uuZE_IRwLNI TSVHoHyErBQ je0roKRn3nY zABLecsR5UE Eo-KmOd3i7s fJ9rUzIMcZQ
-    3JWTaaS7LdU RPWDeLqsN0g`.
-  - `8NJVNkzhJM4` (Eason Chan): YouTube's only original auto track is `th-orig`
-    (Thai, misdetected); its `en` is a translation of that and drew HTTP 429.
-  - `NSYNC - Paradise` has no video id in its name.
 - A manual English caption that is a translation (Jay Chou, 龍捲風) passes the
   caption gate: no language check, and no way to send it to Genius instead.
-- Mandarin on the joint route breaks (晴天: 24 of 42 lines absent, transcribe
-  adds nothing, the LRCLIB fill finds no mapping). GATE L (`archive/edge_snap_refine`) closed
-  2026-12-09; fixed by the Chinese character timing build (`archive/chinese_build`,
-  `plans/chinese-timing-build.md`, landed on `dev` 2026-12-12): a song with a picked
-  Chinese language is timed character by character by CTC, not by whisper. See "Chinese
-  timing" below.
-- The default Genius query strips all CJK characters (`EMOJI_PATTERN`'s range
-  `U+24C2-U+1F251`).
 - `stable_whisper.align` raises on its own failed-alignment `None`; the stage
   recovers but logs a traceback.
 - **The end snap can stretch a song's last line into the outro.** NSYNC -

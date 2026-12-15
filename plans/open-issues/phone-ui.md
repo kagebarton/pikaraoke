@@ -18,7 +18,8 @@ Record: `plans/queue-hold.md` on tag `archive/queue_hold`, the manual checks row
   the first message and later ones are not even sent. `queue_hold` relies on
   these messages for every case where it drops a held slot. Recommended: own
   small branch off `dev` after `queue_hold` lands (pages listen and toast); not
-  ruled.
+  ruled. When pages start listening, the refusal from `queue_hold.py:151` must
+  reach only the guest who asked, in neutral wording: it names a hidden random pick.
 - **One route still passes `admin=` that the context processor now supplies.**
   `inject_admin` (`routes/admin.py`, on `dev` as `5079f020`) gives
   every page `admin`. `home.py` still passes the same value. Nothing is wrong today: both

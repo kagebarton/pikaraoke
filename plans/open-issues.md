@@ -19,7 +19,7 @@ Sources gathered on 2026-10-26:
 
 Entries live in one file per area under `plans/open-issues/`. Read only the files for the code you touch; add a new entry under its area's heading, or a new heading in the area file that fits.
 
-- [`library.md`](open-issues/library.md) — Library tools, files, renames and downloads: Library tools: small, unruled; Library tools: rare races and timing windows; Song rename; Batch renamer suggestions; Batch rename: review findings; Display tidy; Movie splits; Random well-known songs; Bilibili downloads; Downloads: extra YouTube calls
+- [`library.md`](open-issues/library.md) — Library tools, files, renames and downloads: Library tools: small, unruled; Library tools: rare races and timing windows; Song rename; Batch renamer suggestions; Batch rename: review findings; Display tidy; Movie splits; Bilibili downloads; Downloads: extra YouTube calls
 - [`search.md`](open-issues/search.md) — Search: Search results
 - [`pipeline.md`](open-issues/pipeline.md) — Pipeline, lyric sources and loudness: Pipeline and Chinese lyrics; Chinese timing; LRCLIB timing picked at download; Backing loudness
 - [`alignment.md`](open-issues/alignment.md) — Lyric alignment and timing: Edit words; Cue align windows; Cue rescue by the heard words; Backing vocal lines
@@ -56,6 +56,7 @@ that queued them is already closed; 7.1f).
 - `defer_timing` (`9e7f6da`): plan only, parked behind `lrclib_fit_pick`, which has landed.
 - `whisper_input_fresh_vs_regen`: an experiment; its code commits are onset-loud-start's,
   already on `dev`. Nothing to land; retire when done.
+- `lrclib_lyrics` (`fd938a49`): Medium, built and reviewed; waits on Ken's done check (`plans/lrclib-lyrics.md`), then landing.
 
 ## Test suite (Windows box)
 

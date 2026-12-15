@@ -5,8 +5,7 @@ Part of `plans/open-issues.md`; the rules for entries are there.
 ## Library tools: small, unruled
 
 - **A service outage reads as "no results."** `/lyrics_search` returns `[]` on
-  any Genius failure or a missing token ("No Genius results."), and
-  `lrclib.search` returns `[]` on a 503 or timeout. `routes/search.py` is shared
+  any Genius failure or a missing token ("No Genius results."). `routes/search.py` is shared
   with the search page. Record: web plan, 6.1e and the Phase 6 row. Since
   `genius_search_accuracy` it also costs time: a failed call reads as "found
   nothing", so the title search asks its next query, and a Genius that times
@@ -39,9 +38,6 @@ Part of `plans/open-issues.md`; the rules for entries are there.
   network-bound, so more threads would risk YouTube rate limits, not help. The one core
   was chosen so a sweep does not slow a song playing; keep the worker count small. Not
   ruled. Record: `archive/auto_crop_bars` conversation, 2026-12-13.
-- **A Reset removes a captioned song's `subtitles/<song>.en.vtt` and writes no
-  new one.** The run uses the `.srt`, which stays; nothing found in the app
-  reads the `.vtt` later. Not ruled. Record: web plan, Phase 7 checks row.
 - **A link pasted into the direct box in another form** (`youtu.be/...`,
   `&t=...`) is not matched as already downloading by the playlist check or add,
   which compare the exact `watch?v=` string. Record: web plan, 8.1f and the
@@ -202,20 +198,6 @@ script's rules and workflow are in `scripts/movie_split.md`, and this entry is t
 - **`plan` spends about a minute of pure Python on a 20-song show.** The spoken-caption test
   runs a regex per cue for every candidate moment, and the quiet threshold is recomputed for
   every moment.
-
-## Random well-known songs (on `dev`)
-
-- **A held download that lands on a hidden random pick tells every phone, by title.**
-  `QueueHold._on_song_downloaded` (`queue_hold.py:150`) drops the held slot and emits the
-  refusal as a `notification`, which every phone and the TV's notification bar get. The text
-  "Can't add this song right now: <title>" is only sent for a hidden pick, so the room learns
-  the pick. It takes a guest pasting the URL of exactly that song (a library match found on
-  the search page goes through `/enqueue` and gets the neutral answer), and the download's own
-  "Download starting" and "Downloaded" notices already show the title to everyone. Fix shape:
-  a refusal only the asking guest sees; there are no per-guest notifications today. Item 14 of
-  "Phone pages: one look" (owner `queue_phone`) replaces this notice with a "failed" row on
-  that guest's Queue page; the hidden-pick case should get that row too, with the neutral
-  wording. Record: `/code-review` of `7d491fb7..71c6eeda`, finding 2.
 
 ## Bilibili downloads (on `dev`)
 
