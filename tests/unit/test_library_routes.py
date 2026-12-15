@@ -2262,6 +2262,55 @@ class TestRepairPage:
         assert response.status_code == 302
         assert response.headers["Location"].startswith("/song_info?song=")
 
+    def test_an_english_song_keeps_its_sources_and_has_no_language_row(self, env):
+        html = text(self.page(env, env.add_song("A---aaaaaaaaaaa.mp4", poor_genius_bundle())))
+
+        for source in ("caption", "genius", "custom", "movie", "lrclib"):
+            assert f'data-source="{source}"' in html
+        assert 'data-source="lrclib_lyrics"' not in html
+        assert 'id="lang-row"' not in html and "var CHINESE = false" in html
+
+    @pytest.mark.parametrize(
+        ("name", "language"), [("獻世---aaaaaaaaaaa.mp4", None), ("A---aaaaaaaaaaa.mp4", "yue")]
+    )
+    def test_a_chinese_song_lists_only_its_own_sources_and_a_language(self, env, name, language):
+        env.k.song_manager.get_language.return_value = language
+        html = text(self.page(env, env.add_song(name, poor_genius_bundle())))
+
+        assert "var CHINESE = true" in html
+        assert "Step 1 of 2" not in html  # nothing follows: no LRCLIB timing step
+        assert "phone-rows.css" in html  # the language toggle's look
+        assert 'data-source="genius"' in html and 'data-source="custom"' in html
+        assert 'data-source="lrclib_lyrics"' in html
+        for hidden in ("caption", "movie", "lrclib"):
+            assert f'data-source="{hidden}"' not in html
+        assert 'id="movie-section"' not in html and 'id="lrclib-section"' not in html
+        row = html.split('id="lang-row"')[1].split("</div>")[0]
+        assert row.count('aria-pressed="true"') == (1 if language else 0)
+
+    def test_the_lrclib_lyrics_card_is_current_for_custom_lyrics_taken_from_a_record(self, env):
+        bundle = custom_bundle()
+        bundle["lyrics"]["lrclib_lyrics"] = {"id": 812, "edited": True}
+        env.k.song_manager.get_language.return_value = "zh"
+        song = env.add_song("A---aaaaaaaaaaa.mp4", bundle)
+        write_sheet(env.folder, "A---aaaaaaaaaaa", text="力歇\n世界\n")
+
+        html = text(self.page(env, song))
+
+        assert 'var CURRENT_SOURCE = "lrclib_lyrics"' in html
+        assert "rp-tag" in card(html, "lrclib_lyrics") and "rp-tag" not in card(html, "custom")
+        assert 'var RECORDED = {"edited": true, "id": 812}' in html
+        assert "力歇\n世界" in html.split('id="lyrics-text"')[1].split("</textarea>")[0]
+
+    def test_a_chinese_page_has_no_second_step_and_sends_its_language(self, env):
+        env.k.song_manager.get_language.return_value = "zh"
+        code = script(text(self.page(env, env.add_song("獻世---aaaaaaaaaaa.mp4", caption_bundle()))))
+
+        assert "if (CHINESE) body.language = state.language;" in code
+        assert "(CHINESE && state.language === null)" in code
+        assert "send(lyricsBody());" in code
+        assert "body.edited = text !== state.lyricsRow.text;" in code
+
     def test_a_genius_song_is_current_on_the_genius_card(self, env):
         html = text(self.page(env, env.add_song("A---aaaaaaaaaaa.mp4", poor_genius_bundle())))
 
@@ -2831,7 +2880,9 @@ class TestRepairPage:
         assert "state.source === 'movie' && state.movieCard !== null" in step1
         assert "state.movieCard.status === 'fits'" in step1
         assert "send({ source: 'movie', text: movieText() })" in go
-        assert "return state.source === 'genius' || state.source === 'custom';" in code  # no step 2
+        assert (
+            "return !CHINESE && (state.source === 'genius' || state.source === 'custom');" in code
+        )
 
     def test_an_opened_subtitle_file_is_decoded_as_utf16_utf8_or_windows_1252_not_uploaded(
         self, env
@@ -4227,6 +4278,37 @@ class TestRepairRoute:
     def queued(self, env):
         env.processing.enqueue_regen.assert_called_once()
         return env.processing.enqueue_regen.call_args.args[0]
+
+    def test_the_lyrics_record_edited_flag_and_language_ride_on_a_custom_repair(self, env, song):
+        response = self.repair(
+            env,
+            song,
+            source="custom",
+            text="Line one\n",
+            lyrics_lrclib_id=812,
+            edited=True,
+            language="yue",
+        )
+
+        assert response.status_code == 200
+        plan = self.queued(env).song.plan
+        assert plan.seed["lrclib_lyrics"] == {"id": 812, "edited": True}
+        env.k.song_manager.set_language.assert_called_once_with(song, "yue")
+
+    def test_an_lrclib_lyrics_id_that_is_not_a_number_is_rejected(self, env, song):
+        response = self.repair(
+            env, song, source="custom", text="Line one\n", lyrics_lrclib_id="812"
+        )
+
+        assert response.status_code == 400
+        assert "lyrics_lrclib_id must be a number" in response.get_json()["error"]
+        env.processing.enqueue_regen.assert_not_called()
+
+    def test_an_unknown_language_is_rejected(self, env, song):
+        response = self.repair(env, song, source="caption", language="fr")
+
+        assert response.status_code == 400
+        env.processing.enqueue_regen.assert_not_called()
 
     def test_a_guest_cannot(self, env, song):
         env.admin = False
