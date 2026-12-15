@@ -45,30 +45,6 @@ Record: `plans/queue-hold.md` on tag `archive/queue_hold`, the manual checks row
   `ui_tweaks` review (`1507d29f..474a80d4`, on tag `archive/ui_tweaks`); pre-existing. Not ruled.
   Triage 2026-12-15: parked (cosmetic, and the fix reorders script loading).
 
-## Processing page: review findings (on `dev`)
-
-From `/code-review high 1da370a9..46469ee9` (2026-11-28); the rest were fixed in `526d37f0`
-(on `dev` as `beb4898f`). The range and the Results log are in `plans/processing-phone.md` on
-tag `archive/processing_phone`.
-
-- **Song Info and Delete for a file name that isn't UTF-8 reach a path no file has.**
-  `_page_rows` (`routes/processing.py`) builds `info_url` and `delete_url` from the path's
-  bytes, so the page no longer throws in `encodeURIComponent` and the list no longer freezes.
-  But Flask's query decoding hands the route a byte that isn't valid UTF-8 as a literal `%E9`
-  (checked 2026-11-28 with the test client), not the byte, so Song Info gets a path that is not
-  in the library and sends the admin to Browse with "Song file not found" (a notice since
-  `song_info_fold`), and `/files/delete` refuses it with "Song file
-  not found" (since `song_info_fold`; before, it flashed "Song deleted" and deleted nothing).
-  Since `song_info_fold` Browse's gear opens Song Info, so such a song can't be renamed or
-  deleted from the phone at all. `TestSongLinks` only
-  checks the link is built, not that a route reads it back. The Library tools lists
-  (`songs` in `routes/library.py`) build their Song Info links the same way. Fix shape:
-  one helper that turns the query's `%XX` back into bytes with `surrogateescape`, used by
-  `library_song` and `delete_file`. It changes how three routes read `song`, and such names
-  only come from files put in the library by hand, so not done. Found 2026-11-28 reading
-  `beb4898f` after the landing, not by the `/code-review`. Not ruled.
-  Triage 2026-12-15: Small, wave 1 (low: hand-placed files only).
-
 ## Now Playing remote: review findings (on `dev`)
 
 Landed 2026-11-23 as `997e3dfb`..`c9c3b010`. Found by the `/code-review` of the first five of

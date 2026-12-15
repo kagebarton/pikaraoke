@@ -27,7 +27,7 @@ from pikaraoke.lib.queue_hold import QueueHold
 from pikaraoke.lib.queue_manager import QueueManager
 from pikaraoke.lib.song_manager import SongManager
 from pikaraoke.routes.admin import admin_bp
-from pikaraoke.routes.files import files_bp
+from pikaraoke.routes.files import files_bp, library_song
 
 SONGS = [
     "/songs/Artist - Song One---abc123def45.mp4",
@@ -638,8 +638,7 @@ def test_delete_acts_on_a_song_waiting_for_a_lyrics_pick(mock_get, _admin, clien
 @patch("pikaraoke.routes.files.is_admin", return_value=True)
 @patch("pikaraoke.routes.files.get_karaoke_instance")
 def test_delete_of_a_path_outside_the_library_says_not_found(mock_get, _admin, client):
-    """A link that names no library song (a file name that isn't UTF-8 reads back as
-    ``%E9``) deletes nothing and says so, rather than "Song deleted"."""
+    """A link that names no library song deletes nothing and says so, rather than "Song deleted"."""
     mock_get.return_value = k = _admin_karaoke()
     missing = "/songs/Caf%E9---dQw4w9WgXcQ.mp4"
 
@@ -649,6 +648,20 @@ def test_delete_of_a_path_outside_the_library_says_not_found(mock_get, _admin, c
     ((category, message),) = _flashes(client)
     assert category == "is-danger"
     assert missing in message
+
+
+@patch("pikaraoke.routes.files.is_admin", return_value=True)
+@patch("pikaraoke.routes.files.get_karaoke_instance")
+def test_delete_reads_back_the_link_of_a_file_name_that_is_not_utf8(mock_get, _admin, client):
+    """The link is built from the path's bytes; Flask hands the route ``%E9`` for one of them."""
+    k = _admin_karaoke()
+    odd = "/songs/Caf\udce9---dQw4w9WgXcQ.mp4"
+    k.song_manager.songs = [*SONGS, odd]
+    mock_get.return_value = k
+
+    client.get("/files/delete?song=/songs/Caf%E9---dQw4w9WgXcQ.mp4")
+
+    k.song_manager.delete.assert_called_once_with(odd)
 
 
 @pytest.mark.parametrize(
@@ -670,3 +683,15 @@ def test_delete_returns_only_to_a_page_of_this_app(mock_get, _admin, client, ref
     response = client.get("/files/delete", query_string=query)
 
     assert response.headers["Location"] == lands
+
+
+def test_library_song_reads_a_non_utf8_link_back_and_keeps_names_that_spell_it_out():
+    """A name that really contains ``%E9`` must not be taken for the byte it resembles."""
+    literal, odd = "/songs/100%E9.mp4", "/songs/Caf\udce9.mp4"
+    k = MagicMock()
+    k.song_manager.songs = [literal, odd]
+
+    assert library_song(k, "/songs/100%E9.mp4") == literal
+    assert library_song(k, "/songs/Caf%E9.mp4") == odd
+    assert library_song(k, "/songs/Caf%E8.mp4") is None
+    assert library_song(k, None) is None

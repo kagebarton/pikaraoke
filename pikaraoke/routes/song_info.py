@@ -60,7 +60,7 @@ from pikaraoke.lib.srt_slice_fit import (
     unheard_runs,
 )
 from pikaraoke.lib.word_edit import EDIT_LINE_MAX_CHARS, WordsCleaned, WordSheet
-from pikaraoke.routes.files import busy_text, song_change_refusal
+from pikaraoke.routes.files import busy_text, library_song, song_change_refusal
 
 logger = logging.getLogger(__name__)
 
@@ -123,11 +123,6 @@ class Version:
     timed: str
     schema: str
     folder: str | None
-
-
-def library_song(k, song: object) -> str | None:
-    """``song`` when it is a path in the library, else None: the routes' guard on client input."""
-    return song if isinstance(song, str) and song in k.song_manager.songs else None
 
 
 def posted_song(k) -> str | None:
@@ -545,8 +540,7 @@ def song_info():
     language = k.song_manager.get_language(song)
     can_regenerate = video and tools.can_regenerate(song)
     history = _versions(tools.history(song)) if video else []
-    # Built from the path's bytes, as Processing's links are; a name that isn't UTF-8
-    # still doesn't read back from a link (open issues).
+    # Built from the path's bytes, as Processing's links are; library_song reads them back.
     raw = song.encode("utf-8", "surrogateescape")
     return render_template(
         "song_info.html",

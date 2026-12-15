@@ -6,6 +6,7 @@ import logging
 import string
 from collections.abc import Iterator
 from contextlib import contextmanager
+from urllib.parse import unquote
 
 import flask_babel
 from flask import flash, make_response, redirect, render_template, request, url_for
@@ -25,6 +26,20 @@ files_bp = Blueprint("files", __name__)
 class SongReferrerQuery(Schema):
     song = fields.String(required=True, metadata={"description": "Path to the song file"})
     referrer = fields.String(metadata={"description": "URL to redirect back to"})
+
+
+def library_song(k, song: object) -> str | None:
+    """``song`` when it is a path in the library, else None: the routes' guard on client input.
+
+    Flask hands a query byte that isn't UTF-8 over as a literal ``%E9``, so a name no library
+    path spells that way is read again as the bytes it names (the links are built from bytes).
+    """
+    if not isinstance(song, str):
+        return None
+    if song in k.song_manager.songs:
+        return song
+    raw = unquote(song, errors="surrogateescape")
+    return raw if raw in k.song_manager.songs else None
 
 
 def song_change_refusal(k, song_path: str, deleting: bool = False) -> str | None:
@@ -183,13 +198,14 @@ def browse():
 def delete_file(query):
     """Delete a song file."""
     k = get_karaoke_instance()
-    song_path = query["song"]
+    requested = query["song"]
     referrer = _local_url(query.get("referrer"))
     if not is_admin():
         flash(_("You don't have permission to delete songs"), "is-danger")
         return redirect(referrer)
-    if song_path not in k.song_manager.songs:
-        flash(_("Song file not found: %s") % song_path, "is-danger")
+    song_path = library_song(k, requested)
+    if song_path is None:
+        flash(_("Song file not found: %s") % requested, "is-danger")
         return redirect(referrer)
     with song_held_for_change(k, song_path, deleting=True) as refusal:
         error = refusal or delete_song(k, song_path)

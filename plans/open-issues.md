@@ -46,7 +46,8 @@ Each run is one Sonnet session on `dev`, one commit per fix (entries tagged "one
 tick a run here when it is done. Not in any run: entries tagged Medium, Large, a cluster,
 parked, "Ken's decision", "Ken's chore", or "Small only if Ken waives the pipeline rule".
 
-1. phone-ui.md: every `Small, wave 1` entry (BRB and timed-out Pause are one fix: the pause
+1. **Done 2026-12-15** (the `admin=` entry stayed: no fix touched `home.py`'s route).
+   phone-ui.md: every `Small, wave 1` entry (BRB and timed-out Pause are one fix: the pause
    route sets paused or playing). The `admin=` entry rides along if `home.py` is touched.
 2. search.md: "A video asked for again" with "A lyric choice can be left", then the m:ss clock.
 3. library.md wave 1, failed-regen `.lrc` first; the `youtu.be` entry reuses run 2's check.
@@ -63,7 +64,7 @@ Entries live in one file per area under `plans/open-issues/`. Read only the file
 - [`search.md`](open-issues/search.md) — Search: Search results
 - [`pipeline.md`](open-issues/pipeline.md) — Pipeline and lyric sources: Pipeline and Chinese lyrics; Chinese timing; LRCLIB timing picked at download
 - [`alignment.md`](open-issues/alignment.md) — Lyric alignment and timing: Edit words; Cue align windows; Cue rescue by the heard words; Backing vocal lines
-- [`phone-ui.md`](open-issues/phone-ui.md) — Phone and admin web pages: Web pages; Processing page: review findings; Now Playing remote: review findings
+- [`phone-ui.md`](open-issues/phone-ui.md) — Phone and admin web pages: Web pages; Now Playing remote: review findings
 - [`tv.md`](open-issues/tv.md) — TV screens: TV screens
 - [`future.md`](open-issues/future.md) — Future features: Future features
 
