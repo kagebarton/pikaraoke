@@ -96,7 +96,8 @@ class BarSweep:
                 again = path in self._rescan
                 self._rescan.discard(path)
                 if again:
-                    self._songs.append(path)  # still pending, so nothing else queues it
+                    # Still pending, so nothing else queues it; a download goes first
+                    self._songs.appendleft(path)
                     self._work.notify()
                 else:
                     self._pending.discard(path)

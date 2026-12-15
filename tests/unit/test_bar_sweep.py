@@ -149,6 +149,20 @@ def test_a_download_during_its_scan_scans_it_again(db, events):
     assert db.get_video_crop(SONG_A) == PILLARBOX.to_db()
 
 
+def test_a_download_during_its_scan_rescans_it_ahead_of_the_backlog(db, events):
+    db.insert_songs([_song(SONG_A), _song(SONG_B), _song(SONG_C)])
+    detect = FakeDetect({})
+    detect.gate = threading.Event()
+    sweep = BarSweep(db, events, detect)
+    sweep.start()
+    assert detect.started.wait(5.0)
+    in_flight = detect.calls[0]
+    events.emit("song_downloaded", in_flight)
+    detect.gate.set()
+    _wait_for(lambda: _idle(sweep) and len(detect.calls) == 4)
+    assert detect.calls[:2] == [in_flight, in_flight]
+
+
 def test_a_new_download_is_scanned_ahead_of_the_backlog(db, events):
     db.insert_songs([_song(SONG_A), _song(SONG_B), _song(SONG_C)])
     detect = FakeDetect({})
