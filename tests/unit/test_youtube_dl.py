@@ -10,6 +10,7 @@ import pytest
 
 from pikaraoke.lib.youtube_dl import (
     _MANUAL_EN_SUB_ARGS,
+    VIEW_COUNT_MARKER,
     CaptionDownloadFailed,
     SearchResult,
     VideoLookup,
@@ -23,6 +24,7 @@ from pikaraoke.lib.youtube_dl import (
     get_search_results,
     get_youtubedl_version,
     lookup_video,
+    parse_view_count,
     upgrade_youtubedl,
     video_id_from_url,
 )
@@ -177,6 +179,22 @@ class TestBuildYtdlDownloadCommand:
         assert "--write-subs" not in cmd
         assert cmd[-1] == canonical
         assert cmd.count(canonical) == 1
+
+    def test_a_youtube_command_prints_the_view_count_after_the_move(self):
+        patches = _default_patches()
+        with patches[0], patches[1]:
+            cmd = build_ytdl_download_command("https://www.youtube.com/watch?v=dQw4w9WgXcQ", "/s")
+
+        assert "--no-simulate" in cmd
+        assert cmd[cmd.index("--print") + 1] == f"after_move:{VIEW_COUNT_MARKER} %(view_count)s"
+
+    def test_a_bilibili_command_prints_nothing(self):
+        patches = _default_patches()
+        with patches[0], patches[1]:
+            cmd = build_ytdl_download_command("https://www.bilibili.com/video/BV1Jj411c7zG", "/s")
+
+        assert "--print" not in cmd
+        assert "--no-simulate" not in cmd
 
     def test_a_youtube_command_has_no_playlist_flag_and_asks_for_subs(self):
         patches = _default_patches()
@@ -1022,3 +1040,13 @@ class TestDownloadAutoEnSubs:
         ):
             result = download_auto_en_subs("https://yt/watch?v=x", str(dest), "Song")
         assert result is None
+
+
+class TestParseViewCount:
+    def test_reads_the_marker_line_among_other_output(self):
+        output = f"[info] x\n{VIEW_COUNT_MARKER} 1234567\nWARNING: y\n"
+        assert parse_view_count(output) == 1234567
+
+    @pytest.mark.parametrize("output", ["", "no marker here\n", f"{VIEW_COUNT_MARKER} NA\n"])
+    def test_none_for_no_line_or_na(self, output):
+        assert parse_view_count(output) is None

@@ -149,6 +149,36 @@ def test_a_download_during_its_scan_scans_it_again(db, events):
     assert db.get_video_crop(SONG_A) == PILLARBOX.to_db()
 
 
+def test_a_new_download_is_scanned_ahead_of_the_backlog(db, events):
+    db.insert_songs([_song(SONG_A), _song(SONG_B), _song(SONG_C)])
+    detect = FakeDetect({})
+    detect.gate = threading.Event()
+    sweep = BarSweep(db, events, detect)
+    sweep.start()
+    assert detect.started.wait(5.0)
+    downloaded = "/songs/Delta---ddddddddddd.mp4"
+    db.insert_songs([_song(downloaded)])
+    events.emit("song_downloaded", downloaded)
+    detect.gate.set()
+    _wait_for(lambda: _idle(sweep) and len(detect.calls) == 4)
+    assert detect.calls[1] == downloaded
+
+
+def test_a_download_of_a_queued_backlog_song_moves_it_up_without_a_second_scan(db, events):
+    db.insert_songs([_song(SONG_A), _song(SONG_B), _song(SONG_C)])
+    detect = FakeDetect({})
+    detect.gate = threading.Event()
+    sweep = BarSweep(db, events, detect)
+    sweep.start()
+    assert detect.started.wait(5.0)
+    last = sweep._songs[-1]
+    events.emit("song_downloaded", last)
+    detect.gate.set()
+    _wait_for(lambda: _idle(sweep) and len(detect.calls) == 3)
+    assert detect.calls[1] == last
+    assert sorted(detect.calls) == sorted([SONG_A, SONG_B, SONG_C])
+
+
 def test_a_second_enqueue_during_a_scan_does_not_scan_it_twice(db, events):
     db.insert_songs([_song(SONG_A)])
     detect = FakeDetect({SONG_A: LETTERBOX})

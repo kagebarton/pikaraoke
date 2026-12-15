@@ -20,6 +20,7 @@ from pikaraoke.lib.srt_provenance import clear_generated_marker
 from pikaraoke.lib.youtube_dl import (
     build_ytdl_download_command,
     download_auto_en_subs,
+    parse_view_count,
     video_id_from_url,
 )
 
@@ -256,6 +257,9 @@ class DownloadManager:
                 self._move_downloaded_subtitle(song_path)
                 if bilibili.parse_link(video_url) is None:  # the ASR caption is YouTube's
                     self._fetch_asr_caption(video_url, song_path)
+                # The row comes before the event so each handler finds it; "NA" or no line
+                # stores no count and leaves the popularity filler to look it up.
+                self._song_manager.register_download(song_path, parse_view_count(output))
                 self._events.emit("song_downloaded", song_path)
             else:
                 logging.warning(

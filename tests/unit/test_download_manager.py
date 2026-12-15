@@ -180,6 +180,57 @@ class TestDownloadManagerExecuteDownload:
         assert any("Downloaded" in n for n in notifications)
         assert not any("Error downloading" in n for n in notifications)
 
+    @pytest.mark.parametrize(
+        "output, expected",
+        [
+            ("[info] done\nPIKARAOKE_VIEW_COUNT 1234567\n", 1234567),
+            ("PIKARAOKE_VIEW_COUNT NA\n", None),
+            ("Starting download...", None),
+        ],
+    )
+    @patch("flask_babel._", side_effect=lambda x: x)
+    @patch("subprocess.Popen")
+    @patch("pikaraoke.lib.download_manager.build_ytdl_download_command")
+    def test_the_printed_view_count_is_stored_before_song_downloaded(
+        self,
+        mock_build_cmd,
+        mock_popen,
+        mock_gettext,
+        download_manager,
+        song_manager,
+        events,
+        output,
+        expected,
+    ):
+        order = []
+        song_manager.register_download.side_effect = lambda *a: order.append(("register", a))
+        events.on("song_downloaded", lambda path: order.append(("event", path)))
+        mock_build_cmd.return_value = ["yt-dlp", "url"]
+        mock_popen.return_value.communicate.return_value = (output, None)
+        mock_popen.return_value.returncode = 0
+        path = "/songs/Artist - Song---abc12345678.mp4"
+        song_manager.songs.find_by_id.return_value = path
+
+        with patch("pathlib.Path.mkdir"):
+            download_manager._execute_download("https://youtube.com/watch?v=abc12345678", "T")
+
+        assert order == [("register", (path, expected)), ("event", path)]
+
+    @patch("flask_babel._", side_effect=lambda x: x)
+    @patch("subprocess.Popen")
+    @patch("pikaraoke.lib.download_manager.build_ytdl_download_command")
+    def test_a_failed_download_registers_nothing_and_logs_the_output(
+        self, mock_build_cmd, mock_popen, mock_gettext, download_manager, song_manager, caplog
+    ):
+        mock_build_cmd.return_value = ["yt-dlp", "url"]
+        mock_popen.return_value.communicate.return_value = ("ERROR: video unavailable", None)
+        mock_popen.return_value.returncode = 1
+
+        download_manager._execute_download("https://youtube.com/watch?v=abc12345678", "T")
+
+        song_manager.register_download.assert_not_called()
+        assert "ERROR: video unavailable" in caplog.text
+
     @patch("flask_babel._", side_effect=lambda x: x)
     @patch("subprocess.Popen")
     @patch("pikaraoke.lib.download_manager.build_ytdl_download_command")

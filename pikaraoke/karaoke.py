@@ -251,7 +251,6 @@ class Karaoke:
         self.events.on("playback_started", self.update_now_playing_socket)
         self.events.on("song_ended", self.update_now_playing_socket)
         self.events.on("skip_requested", lambda: self.playback_controller.skip(False))
-        self.events.on("song_downloaded", self.song_manager.register_download)
         self.events.on(
             "sync_started",
             lambda: self.socketio.emit("sync_started", namespace="/") if self.socketio else None,

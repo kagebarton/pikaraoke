@@ -151,6 +151,17 @@ def upgrade_youtubedl() -> str:
     return youtubedl_version
 
 
+# Starts the output line that carries a downloaded video's view count
+VIEW_COUNT_MARKER = "PIKARAOKE_VIEW_COUNT"
+_VIEW_COUNT_LINE = re.compile(rf"^{VIEW_COUNT_MARKER} (\d+)\s*$", re.MULTILINE)
+
+
+def parse_view_count(output: str) -> int | None:
+    """The view count a download printed; None when there is no such line or it says ``NA``."""
+    match = _VIEW_COUNT_LINE.search(output)
+    return int(match.group(1)) if match else None
+
+
 def build_ytdl_download_command(
     video_url: str,
     download_path: str,
@@ -171,7 +182,8 @@ def build_ytdl_download_command(
 
     A Bilibili link is downloaded as one part, under the link's canonical form and file ID
     (the filename carries the BV ID, not yt-dlp's ``%(id)s``), and without YouTube's caption
-    arguments.
+    arguments. A YouTube download also prints its view count, which :func:`parse_view_count`
+    reads back from the output.
 
     Returns:
         List of command-line arguments for subprocess execution.
@@ -201,6 +213,10 @@ def build_ytdl_download_command(
         *(["--no-playlist"] if link else _MANUAL_EN_SUB_ARGS),
     ]
     cmd = yt_dlp_cmd + args + _js_runtime_args() + _impersonate_args()
+    if not link:
+        # --print makes yt-dlp quiet (no progress lines) and, for some print stages, a dry run;
+        # --no-simulate keeps the download real. Errors still reach the captured output.
+        cmd += ["--no-simulate", "--print", f"after_move:{VIEW_COUNT_MARKER} %(view_count)s"]
     if youtubedl_proxy:
         cmd += ["--proxy", youtubedl_proxy]
     if temp_dir:

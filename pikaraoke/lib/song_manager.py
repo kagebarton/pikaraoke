@@ -188,10 +188,17 @@ class SongManager:
                     logging.exception(f"Rename rollback failed: could not restore {src}")
             raise
 
-    def register_download(self, song_path: str) -> None:
-        """Register a newly downloaded song in SongList and DB."""
+    def register_download(self, song_path: str, view_count: int | None = None) -> None:
+        """Register a newly downloaded song in SongList and DB.
+
+        Called by the download manager before it announces ``song_downloaded``, so every handler
+        finds the row. A view count the download itself printed is stored with it, which spares
+        the popularity filler a lookup.
+        """
         self.songs.add_if_valid(song_path)
         self._db.insert_songs([build_song_record(song_path, pipeline_state="pending")])
+        if view_count is not None:
+            self._db.set_popularity(song_path, view_count)
 
     # ------------------------------------------------------------------
     # Pipeline state forwarders
