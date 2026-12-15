@@ -106,20 +106,6 @@ tag `archive/now_playing_remote`, "Review 1"; its "Landing" section maps the bra
   own plan. Not ruled.
   Triage 2026-12-15: parked; one JavaScript test setup plan with the search dialog's entry in `search.md`.
 
-Found by the `/code-review high` of `26192b06..c9c3b010` (Review 2), 2026-11-23. Findings 1, 4, 5
-and 7 are fixed in `335d19d1`; finding 3 was dropped; the iPhone
-pointer-cancel finding was dropped in triage 2026-12-15 (no iPhone to check it on); this one is
-left open.
-
-- **A Key tap just before a song ends can shift the next song.** The tap goes out after a
-  300 ms debounce, and `transpose_current` applies to whatever is playing when the request
-  arrives, so a tap in a song's last moments transposes the next singer's song. The knob then
-  agrees, because the reload shows the server's new value. Fix: the request names its song
-  (`/transpose/<semitones>?song=...`) and the server drops it when that song is no longer
-  playing, plus route and `Karaoke.transpose_current` tests. Whether Original vocals carries
-  to the next song the same way was not checked. Not ruled.
-  Triage 2026-12-15: Small, wave 1.
-
 Found by the `/code-review high` of `442269f6..5c9888bd` (Review 4), 2026-11-23. Findings 2, 3
 and 7 are fixed in `9ccdc8b5`, checked in Chromium by `np_review4.py` (all 19 pass; 8 fail on
 `5c9888bd`; Reviews 2-3 and Phase 1's scripts still pass). Finding 6 (a touch that never

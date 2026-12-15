@@ -124,8 +124,9 @@ function sendStepper(selector, event, url, delay) {
   $(selector).on(event, function () {
     var id = this.id;
     var value = this.value;
+    var song = _npSong; // the song the finger was on, not the one playing when the request goes
     _sending[id] = {}; // busy through the debounce; a request still out no longer counts
-    debounceStep(() => sendControl(id, url(value)), id, delay);
+    debounceStep(() => sendControl(id, url(value, song)), id, delay);
   });
 }
 
@@ -167,6 +168,13 @@ function fmtTime(s) {
 // The song's length, which the seek bar's 0-100 is a share of
 var _seekDuration = 0;
 
+// The song on screen, which a Key or vocal change names so the server drops it if that song has
+// ended by the time it arrives
+var _npSong = "";
+function forSong(url, song) {
+  return url + "?song=" + encodeURIComponent(song);
+}
+
 // Ensure global socket exists
 if (typeof window.socket === 'undefined') {
   window.socket = io();
@@ -181,6 +189,7 @@ function loadNowPlaying() {
 
 function handleNowPlaying(np) {
   console.log(np);
+  _npSong = np.now_playing || "";
   if (np.now_playing) {
     var nowPlayingHtml = `<p style="margin-bottom: 5px">${escapeHtml(np.now_playing)}<span class="has-text-success" style="margin-left: 12px"><i class="icon icon-mic-1" title="{{ _('Current singer') }}"></i>${escapeHtml(np.now_playing_user)}</span></p>`;
     $("#now-playing").html(nowPlayingHtml);
@@ -278,9 +287,9 @@ $(function () {
   $(document).off(".npHeld")
     .on("pointerup.npHeld pointercancel.npHeld", (e) => letGo(e.pointerId))
     .on("visibilitychange.npHeld", () => letGo());
-  sendStepper("#transpose", "change", (v) => "/transpose/" + v);
+  sendStepper("#transpose", "change", (v, song) => forSong("/transpose/" + v, song));
   sendStepper("#subtitle-delay-slider", "change", (v) => "/subtitle_delay/" + v);
-  sendStepper("#vocal-volume-slider", "change", (v) => "/vocal_volume/" + v / 100);
+  sendStepper("#vocal-volume-slider", "change", (v, song) => forSong("/vocal_volume/" + v / 100, song));
 
   // The seek bar (the admin's: no one else's page has it). Held, not "dragged": a drag that ends
   // where it began fires no change, so nothing would let go of a lock taken on input. A

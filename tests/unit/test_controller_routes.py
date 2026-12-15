@@ -41,3 +41,38 @@ class TestPause:
 
         karaoke.playback_controller.set_paused.assert_called_once_with(False)
         client.application.broadcast.assert_called_once_with("play")
+
+
+class TestKeyAndVocalTapsNameTheirSong:
+    """A tap sent in a song's last moments must not change the next singer's song."""
+
+    @pytest.fixture(autouse=True)
+    def playing(self, karaoke):
+        karaoke.playback_controller.now_playing = "Artist - Song"
+
+    def test_a_key_change_for_the_playing_song_applies(self, client, karaoke):
+        client.get("/transpose/2?song=Artist%20-%20Song")
+
+        karaoke.transpose_current.assert_called_once_with(2)
+
+    def test_a_key_change_for_a_song_that_has_ended_is_dropped(self, client, karaoke):
+        client.get("/transpose/2?song=Last%20Song")
+
+        karaoke.transpose_current.assert_not_called()
+
+    def test_a_key_change_naming_no_song_is_dropped(self, client, karaoke):
+        client.get("/transpose/2")
+
+        karaoke.transpose_current.assert_not_called()
+
+    def test_a_vocal_change_for_the_playing_song_applies(self, client, karaoke):
+        client.get("/vocal_volume/0.5?song=Artist%20-%20Song")
+
+        karaoke.set_vocal_volume.assert_called_once_with(0.5)
+        client.application.broadcast.assert_called_once_with("vocal_volume", "0.5")
+
+    def test_a_vocal_change_for_a_song_that_has_ended_is_dropped(self, client, karaoke):
+        client.get("/vocal_volume/0.5?song=Last%20Song")
+
+        karaoke.set_vocal_volume.assert_not_called()
+        client.application.broadcast.assert_not_called()
