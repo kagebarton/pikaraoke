@@ -29,17 +29,6 @@ Entries live in one file per area under `plans/open-issues/`. Read only the file
 
 ## Ruled: own branch or plan
 
-- **Heard words only live in the alignment bundle.** Whisper hears every
-  song's words, but only the lyric routes keep them (the bundle's
-  `transcribe_words`), and only while `capture_alignment_debug` is on. A
-  transcribe run deletes the bundle, since the bundle is also the record of the
-  lyric source. So movie subtitles can never be checked on a song that was only
-  ever transcribed: the check has nothing to compare them with, and a
-  Regenerate transcribes again. Ken, 2026-10-29: move the heard words into a
-  file of their own that every route writes, every song, separate from the
-  bundle; its own feature after Phase 4 of `movie_subtitles`. Record:
-  `plans/movie-subtitle-slice.md` on tag `archive/movie_subtitles`, decision 7 and
-  row 27.
 - **LRCLIB as a lyric pick when Genius has nothing** (Ken
   2026-12-14). 陳小春 - 獻世 (`BV1Jj411c7zG`, Cantonese) has no Genius page; LRCLIB has
   about 30 records, Traditional, phrase lines, no credits, found by searching the Chinese
