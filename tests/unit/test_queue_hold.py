@@ -119,7 +119,7 @@ class TestAddOutcome:
         "state,waiting_for_pick,busy,expected",
         [
             ("failed", False, False, "refused"),
-            ("failed", False, True, "refused"),
+            ("failed", False, True, "processing"),
             ("pending", True, False, "pick"),
             ("pending", False, True, "processing"),
             ("pending", False, False, "refused"),
@@ -420,16 +420,29 @@ class TestSettle:
         song_manager.get_pipeline_state.assert_called_once_with(SONG)
 
     def test_a_song_that_failed_meanwhile_leaves_a_failed_row_and_a_danger_toast(
-        self, hold, queue_manager, song_manager, toasts
+        self, hold, queue_manager, song_manager, library_tools, toasts
     ):
         item = hold_item(queue_manager, "processing")
         song_manager.get_pipeline_state.return_value = "failed"
+        library_tools.is_busy.return_value = False
 
         hold.settle(SONG)
 
         assert queue_manager.queue == [item]
         assert item["waiting"] == "failed"
         assert toasts == [("New Song couldn't be processed", "danger")]
+
+    def test_a_failed_song_with_a_retry_running_stays_held(
+        self, hold, queue_manager, song_manager, toasts
+    ):
+        """A failed song keeps its state until the retry ends, which is still processing."""
+        item = hold_item(queue_manager, "processing")
+        song_manager.get_pipeline_state.return_value = "failed"
+
+        hold.settle(SONG)
+
+        assert item["waiting"] == "processing"
+        assert toasts == []
 
     def test_a_failure_the_event_already_reported_is_not_reported_twice(
         self, hold, queue_manager, events, song_manager, toasts

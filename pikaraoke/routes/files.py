@@ -93,7 +93,8 @@ def _song_states(k) -> dict[str, str]:
     """Browse's state for each library song that isn't ready, by path.
 
     "processing": a Queue tap holds the song's slot until it is ready. "fix": the queue
-    refuses it (failed, or never finished with nothing working on it). Any other song is ready.
+    refuses it (failed or never finished, and nothing working on it; a retry under way counts
+    as processing). Any other song is ready.
     """
     states = {}
     for pipeline_state in ("failed", "pending"):

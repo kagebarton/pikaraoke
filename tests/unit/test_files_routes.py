@@ -409,6 +409,17 @@ def test_an_admin_sees_ready_processing_and_needs_fix(browse):
     }
 
 
+def test_a_failed_song_with_a_retry_running_is_processing_and_guests_see_it(browse):
+    """Its state stays failed until the retry ends; the row says what is happening to it."""
+    retrying = _song("Retry - Failed Song", 7)
+    library = {"songs": [retrying], "states": {retrying: "failed"}, "busy": {retrying}}
+
+    admin_page = browse(**library, admin=True, query="?letter=r")
+    guest_page = browse(**library, query="?letter=r")
+
+    assert admin_page.rows == guest_page.rows == [("Retry", "Failed Song", "Queue processing")]
+
+
 def test_a_needs_fix_row_has_no_queue_link_and_the_others_do(browse):
     page = browse(**_states_library(), admin=True, query="?letter=s")
 

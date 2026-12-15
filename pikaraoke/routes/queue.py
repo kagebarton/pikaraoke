@@ -228,9 +228,8 @@ def queue_edit(query):
 
 def _do_enqueue(song: str, user: str) -> str:
     k = get_karaoke_instance()
-    # Gate: a 'failed' song is refused. A 'pending' one takes a held slot while
-    # processing or a lyrics pick is going to finish it, and is refused when
-    # nothing will.
+    # Gate: a 'failed' or 'pending' song takes a held slot while processing (a retry of a failed
+    # one included) or a lyrics pick is going to finish it, and is refused when nothing will.
     state = k.song_manager.get_pipeline_state(song)
     outcome = k.queue_hold.add_outcome(song, state)
     if outcome == "refused":

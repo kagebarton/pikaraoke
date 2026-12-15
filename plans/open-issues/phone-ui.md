@@ -45,16 +45,6 @@ Record: `plans/queue-hold.md` on tag `archive/queue_hold`, the manual checks row
   `ui_tweaks` review (`1507d29f..474a80d4`, on tag `archive/ui_tweaks`); pre-existing. Not ruled.
   Triage 2026-12-15: parked (cosmetic, and the fix reorders script loading).
 
-- **A failed song stays "needs fix" while its retry runs.** Its state stays `failed` until the
-  retry ends, and `_do_enqueue` (`routes/queue.py`) refuses a failed song whatever is running,
-  so for the whole retry Queue refuses it and Browse shows the admin "needs
-  fix" and hides it from guests; the old Browse showed "processing". Taking a failed song whose
-  retry is running as processing (`library_tools.is_busy`) would change both, through
-  `QueueHold.add_outcome`. Found by Opus speccing `browse_phone` Phase 1 and again in its
-  `/code-review` (finding 4), 2026-11-24; record: `plans/browse-phone.md` "Checked against the
-  code" on tag `archive/browse_phone`. Not ruled.
-  Triage 2026-12-15: Small, wave 1.
-
 ## Processing page: review findings (on `dev`)
 
 From `/code-review high 1da370a9..46469ee9` (2026-11-28); the rest were fixed in `526d37f0`
