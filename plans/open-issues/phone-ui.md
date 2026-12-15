@@ -20,6 +20,7 @@ Record: `plans/queue-hold.md` on tag `archive/queue_hold`, the manual checks row
   small branch off `dev` after `queue_hold` lands (pages listen and toast); not
   ruled. When pages start listening, the refusal from `queue_hold.py:151` must
   reach only the guest who asked, in neutral wording: it names a hidden random pick.
+  Triage 2026-12-15: Medium, wave 1 (own short branch).
 - **One route still passes `admin=` that the context processor now supplies.**
   `inject_admin` (`routes/admin.py`, on `dev` as `5079f020`) gives
   every page `admin`. `home.py` still passes the same value. Nothing is wrong today: both
@@ -32,6 +33,7 @@ Record: `plans/queue-hold.md` on tag `archive/queue_hold`, the manual checks row
   `81df2907`; from `archive/browse_phone`), and `processing.py` on `dev` 2026-11-28
   (`b29f83e2`, with `test_processing_page.py`'s `get()` changed to match; from
   `archive/processing_phone`).
+  Triage 2026-12-15: Small; fold into the next commit that touches `home.py`.
 
 - **On an SPA move the new page shows before its own styles arrive.** `navigateTo`
   (`static/spa-navigation.js`) swaps in the new page's markup first, then waits for
@@ -41,6 +43,7 @@ Record: `plans/queue-hold.md` on tag `archive/queue_hold`, the manual checks row
   style steps ahead of the swap is not two lines: `loadExternalResources` also loads the
   page's scripts, which must not run before the new markup is in. Found 2026-11-30 in the
   `ui_tweaks` review (`1507d29f..474a80d4`, on tag `archive/ui_tweaks`); pre-existing. Not ruled.
+  Triage 2026-12-15: parked (cosmetic, and the fix reorders script loading).
 
 - **A failed song stays "needs fix" while its retry runs.** Its state stays `failed` until the
   retry ends, and `_do_enqueue` (`routes/queue.py`) refuses a failed song whatever is running,
@@ -50,6 +53,7 @@ Record: `plans/queue-hold.md` on tag `archive/queue_hold`, the manual checks row
   `QueueHold.add_outcome`. Found by Opus speccing `browse_phone` Phase 1 and again in its
   `/code-review` (finding 4), 2026-11-24; record: `plans/browse-phone.md` "Checked against the
   code" on tag `archive/browse_phone`. Not ruled.
+  Triage 2026-12-15: Small, wave 1.
 
 ## Processing page: review findings (on `dev`)
 
@@ -57,13 +61,6 @@ From `/code-review high 1da370a9..46469ee9` (2026-11-28); the rest were fixed in
 (on `dev` as `beb4898f`). The range and the Results log are in `plans/processing-phone.md` on
 tag `archive/processing_phone`.
 
-- **Opening a job row by keyboard drops focus to the top of the page.** The open flag is part
-  of a row's state key, so `syncList` replaces the whole row element, chevron included, and the
-  Now card's `$now.html(...)` does the same. A keyboard or screen-reader user who presses Enter
-  on a chevron lands on the document body, and the next Tab starts from the top. Fix shape:
-  toggle `is-open`, `aria-expanded` and the detail in place, or put focus back on the new
-  row's chevron after the rebuild. It touches how the list redraws, so not done in the review
-  fixes. Not ruled.
 - **Song Info and Delete for a file name that isn't UTF-8 reach a path no file has.**
   `_page_rows` (`routes/processing.py`) builds `info_url` and `delete_url` from the path's
   bytes, so the page no longer throws in `encodeURIComponent` and the list no longer freezes.
@@ -80,27 +77,26 @@ tag `archive/processing_phone`.
   `library_song` and `delete_file`. It changes how three routes read `song`, and such names
   only come from files put in the library by hand, so not done. Found 2026-11-28 reading
   `beb4898f` after the landing, not by the `/code-review`. Not ruled.
+  Triage 2026-12-15: Small, wave 1 (low: hand-placed files only).
 
 ## Queue page: review findings (on `dev`)
 
 From `/code-review high 08556079^..de80acd9` (2026-11-21); the rest were fixed in `c00a2821`
 (landed on `dev` 2026-11-23 as `d3903850`).
 
-- **"Up next · N songs" has two plural forms only.** The page picks the singular or plural
-  string with `place === 1`, because it counts the rows itself. Languages with more forms
-  (Polish, Russian) get the wrong one. Matters only once such a catalog ships; the fix is a
-  plural rule on the page (or the count from the server through `ngettext`).
 - **BRB ignores a tap until its own refresh is on screen.** Since `c00a2821` the button stays
   locked until a queue fetched after the tap has drawn, so the label is always true; a tap in
   that gap (about one round trip after the colour changes) does nothing. A route that sets
   paused or unpaused, rather than toggling, would need no lock at all: two taps on the same
   label would ask for the same state. Changes the pause route's ruling, so not done.
+  Triage 2026-12-15: Small, wave 1, one fix with the timed-out Pause entry: the pause route sets paused or playing instead of toggling (Ken approved reversing the toggle ruling).
 
 ## Now Playing remote: review findings (on `dev`)
 
 Landed 2026-11-23 as `997e3dfb`..`c9c3b010`. Found by the `/code-review` of the first five of
 those (`997e3dfb`..`26192b06`), 2026-11-21 (findings 3 and 8). Their fixes and the other six
-findings are in `9f1ce8d3`; these two were left open. Record: `plans/now-playing-remote.md` on
+findings are in `9f1ce8d3`; these two were left open (the iPhone pointer-cancel one dropped in
+triage 2026-12-15: no iPhone to check it on). Record: `plans/now-playing-remote.md` on
 tag `archive/now_playing_remote`, "Review 1"; its "Landing" section maps the branch's hashes to
 `dev`'s.
 
@@ -120,26 +116,13 @@ tag `archive/now_playing_remote`, "Review 1"; its "Landing" section maps the bra
   lost with its session scratchpad, and Ken let it go. Same gap as the search dialog's entry
   under "Search results (on `dev`)"; closing it needs a JavaScript test setup in the repo, its
   own plan. Not ruled.
+  Triage 2026-12-15: parked; one JavaScript test setup plan with the search dialog's entry in `search.md`.
 
 Found by the `/code-review high` of `26192b06..c9c3b010` (Review 2), 2026-11-23. Findings 1, 4, 5
-and 7 are fixed in `335d19d1`; finding 3 was dropped (below); these two were left open.
+and 7 are fixed in `335d19d1`; finding 3 was dropped; the iPhone
+pointer-cancel finding was dropped in triage 2026-12-15 (no iPhone to check it on); this one is
+left open.
 
-- **An early pointer cancel may let go of a control mid-drag (iPhone, not checked).** Was "A
-  release anywhere lets go of every stepper". Its second-finger half is fixed in `5c9888bd` (Review 3, below):
-  a control is held by the pointer that pressed it, and only that pointer's `pointerup` or
-  `pointercancel` lets go. Left: if iPhone Safari cancels the pointer early in every slider
-  drag, Key, Subtitle delay, Original vocals and (since `335d19d1`) the seek bar are let go at
-  that cancel and unprotected for the rest of every iPhone drag. The first three send only on
-  `change`, so the held mark is all that protects them; the seek bar used to lock on `input`,
-  which a cancel did not undo. Not checked (no iPhone on hand); the first step is logging the
-  pointer events of one Key drag on an iPhone. Marking the controls busy from their first
-  `input` covers it, but needs another way to let go when a drag ends where it began, since no
-  `change` fires then (the seek bar's old bug). Dropped with it (Review 2 finding 3): a push
-  landing between letting go and `change`. Browsers fire both from the same input event, so no
-  push fits between them; recheck if the iPhone log shows otherwise. The same log answers the
-  opposite case (Review 4 finding 6): a touch that ends with no `pointerup` or `pointercancel`
-  leaves its control held, ignoring pushes, until a fresh tap on that same control (which takes
-  over the hold since `9ccdc8b5`) or the page hiding. No browser is known to do this. Not ruled.
 - **A Key tap just before a song ends can shift the next song.** The tap goes out after a
   300 ms debounce, and `transpose_current` applies to whatever is playing when the request
   arrives, so a tap in a song's last moments transposes the next singer's song. The knob then
@@ -147,31 +130,24 @@ and 7 are fixed in `335d19d1`; finding 3 was dropped (below); these two were lef
   (`/transpose/<semitones>?song=...`) and the server drops it when that song is no longer
   playing, plus route and `Karaoke.transpose_current` tests. Whether Original vocals carries
   to the next song the same way was not checked. Not ruled.
+  Triage 2026-12-15: Small, wave 1.
 
 Found by the `/code-review high` of `4d23ac25..335d19d1` (Review 3), 2026-11-23. Findings 1, 3,
 4, 5, 7 and 8 are fixed in `5c9888bd`, checked in Chromium by `np_review3.py` (all
-22 pass; 13 fail on `335d19d1`); these two were left open.
+22 pass; 13 fail on `335d19d1`); the reload-order finding was dropped in triage 2026-12-15
+(it needs two answers out of order within a second); this one is left open.
 
-- **A reload's answer can land after a newer state.** The page reloads the state when a
-  control's request settles or a held control is let go, and applies the answer whenever it
-  arrives, even if a newer push or reload got there first. Reloads and pushes travel on separate
-  connections, so their order is not guaranteed. Example: two Pause taps, and the first tap's
-  reload answers after the second's: the button sticks on Resume while the song plays, until
-  the next push, and a tap then pauses it. Rare on a LAN (the older reload must outlast a whole
-  later request and its reload). A page-only guard (number the reloads, drop an answer older
-  than one already applied) covers reload against reload, not push against reload; that needs
-  the server to number each state it sends, reload and push alike, so the page drops anything
-  older than what it shows. Not ruled.
 - **A timed-out Pause can be tapped twice.** `/pause` toggles. When its request times out
   (5 s), the page lets go and reloads, but the server may still be handling it, so the button
   shows the old state until the late push. A second tap in that window toggles again, leaving
   playback where it started. Needs a server too slow to handle a pause in 5 s. The route that
   sets paused or playing rather than toggling, raised under "Queue page: review findings"
   (BRB), closes this too. Not ruled.
+  Triage 2026-12-15: Small, wave 1, fixed with the BRB entry above.
 
 Found by the `/code-review high` of `442269f6..5c9888bd` (Review 4), 2026-11-23. Findings 2, 3
 and 7 are fixed in `9ccdc8b5`, checked in Chromium by `np_review4.py` (all 19 pass; 8 fail on
-`5c9888bd`; Reviews 2-3 and Phase 1's scripts still pass). Finding 6 is noted under the iPhone
-entry above. Dropped: 1 (the seek's reload snapping the bar back: real mpv reports the new
+`5c9888bd`; Reviews 2-3 and Phase 1's scripts still pass). Finding 6 (a touch that never
+ends) went with the iPhone entry, dropped in triage 2026-12-15. Dropped: 1 (the seek's reload snapping the bar back: real mpv reports the new
 position within a few ms of the seek, measured on a library song), 4 (a spare reload on most
 releases, its answer discarded) and 5 (a zero-delay timer on every send).
