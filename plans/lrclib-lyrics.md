@@ -1,0 +1,90 @@
+# LRCLIB as a lyric pick for Chinese songs
+
+Model: Claude Sonnet 5.5 builds; Claude Opus 5.5 reviews. Size: Medium. Branch `lrclib_lyrics` off
+`dev` (`b0c6fa20`).
+
+**Goal.** A Chinese song with no usable Genius page can take an LRCLIB record's text as its
+lyrics without the paste-as-custom workaround. This is the way back that ruling 17 of
+`plans/chinese-character-timing.md` (`archive/chinese_karaoke`) left open, and it carries out
+ruling 3 of `regen_language` (`archive/regen_language`). Trigger: 陳小春 - 獻世 (`BV1Jj411c7zG`).
+
+## Rulings (Ken, 2026-12-15)
+
+1. **Chinese songs only.** English songs keep Song Repair's LRCLIB timing.
+2. **Where:** pick page, Song Repair, and the download dialog. The dialog offers LRCLIB only
+   when Genius returns no results.
+3. **Always its own mode** on the pick page and in Song Repair (Genius / LRCLIB / Custom). It
+   searches only when chosen.
+4. **Recorded as a custom sheet plus the LRCLIB id.** It is saved and replayed like custom
+   lyrics, so language retime and Edit words work unchanged. Song Info and History read
+   "Custom lyrics · LRCLIB #id".
+5. **Song Repair's Chinese view hides YouTube caption, Movie subtitles and LRCLIB timing.** It
+   shows Genius, LRCLIB lyrics, Custom and the language toggle.
+6. **A picked row fills the editable custom box** on the pick page and in Song Repair. In the
+   download dialog it goes straight through.
+7. **Credit lines are left in** (作词/作曲, tags). They are fixed by hand in the box.
+8. **One row per distinct text.** Merge on `lrclib.normalize_line` over the whole text. Each
+   row shows the record count and a Traditional/Simplified tag. Order by closeness of record
+   length to video length, then by count. No script preference.
+9. **The download dialog accepts credit lines.** A song that comes out with them is fixed
+   afterwards in Song Repair.
+10. **Done check:** three screens and one listen (below).
+11. **Search auto-runs** on artist and title. If that finds nothing, it retries with the title
+    alone. The box stays editable.
+12. **Song Repair's Chinese view is for a song with a language set or a Chinese title**
+    (`title_triggers`, the pick page's own test). With no language set, a language must be
+    picked before Regenerate.
+13. **Dialog rows:** an "LRCLIB" group of up to 5 merged rows, labelled
+    `artist – title · length · script · ×count`. Nothing preselected.
+14. **Any change to the box text marks it edited:** "Custom lyrics · LRCLIB #id (edited)",
+    through `qualified_name`.
+
+**Assumptions (Ken can overrule):** text is `plainLyrics`, or else `syncedLyrics` with its
+stamps stripped; instrumental and empty records are dropped. The script tag compares the text
+with its OpenCC t2s conversion (already a dependency): unchanged reads Simplified, changed
+reads Traditional. When LRCLIB is unreachable, show the existing "LRCLIB can't be reached"
+message. The LRCLIB id goes in a new key beside the custom sheet. The bundle's `lrclib` key
+keeps meaning the timing match.
+
+## Commits
+
+1. **Row builder and search route.** A pure function in `lib/lrclib.py`: records and video
+   length go in, merged rows come out. It carries text, ids, count, script and length gap.
+   Add an admin JSON route with the title-alone retry. Tests: merge, order, script tag,
+   synced-only record, instrumental dropped.
+2. **Custom pick carries an LRCLIB id.** `pick_lyrics` and `repair(..., "custom")` accept an
+   optional `lrclib_id` and `edited`. They store both with the sheet, keep them through a
+   regen, and label Song Info and History (rulings 4 and 14). Tests: label, id kept through
+   language retime.
+3. **Pick page LRCLIB mode.** Third mode in `pick_pass.html`. A chosen row fills the custom
+   box and sends the custom pick with its id.
+4. **Song Repair Chinese view.** Rulings 5 and 12 in `song_repair.html` and `repair_page`. The
+   new source "LRCLIB lyrics" has a search, the merged list, a preview, and the custom box.
+5. **Download dialog.** For a Chinese video with no Genius hits, `search.html` lists the
+   LRCLIB group (ruling 13). Its choice file is `{"lrclib_id": id}`. `lyrics_fetch` gets a
+   branch that fetches the record, writes its text as the song's custom sheet with the id, and
+   still raises `PickNeeded("chinese")` without a language. Tests: the branch, the record
+   gone, LRCLIB down.
+
+Landing removes the "LRCLIB as a lyric pick when Genius has nothing" entry from
+`plans/open-issues.md`.
+
+## Done check (Ken, before landing)
+
+1. 獻世 in Song Repair. Only Chinese sources show. LRCLIB rows are merged. Fix 力歇/力竭 in
+   the box and regenerate. Song Info reads "Custom lyrics · LRCLIB #id (edited)".
+2. The same song from the pick page.
+3. A Chinese video with no Genius page through the download dialog. Choose an LRCLIB row, and
+   it processes.
+4. Sing or listen to 獻世 once for timing.
+
+Any "no" is a finding to fix or log. Four yeses, and landing is Ken's go.
+
+## Review
+
+One `/code-review medium dev..lrclib_lyrics` by Opus in a fresh session, with the production
+profile from CLAUDE.md.
+
+## Log
+
+(Builder appends per commit, ending with a **Guessed** line.)
