@@ -18,6 +18,7 @@ six open-issues commits as `17af9173`..`5fe32977`; 5243 passed). Retired as
   `_last_sent = desired`). Fix shape: the mpv calls return success and the manager records a
   send only when it worked. Not seen. Record: `/code-review` of `5cbd22d8..e25398ee`,
   finding 2.
+  Triage 2026-12-15: Small, wave 2.
 - **Every overlay frame re-reads `config.ini` six times.** `build_overlay_state` calls
   `get_or_default` / `get_number` for `hide_url`, `hide_now_playing_overlay`, `hide_clock`,
   `overlay_scale`, `overlay_margin` and `song_countdown`, and since `96e1dec0` each read holds
@@ -37,13 +38,7 @@ six open-issues commits as `17af9173`..`5fe32977`; 5243 passed). Retired as
   `_count_down` that ends the run loop (`run()` catches only `KeyboardInterrupt`). The cache
   would keep the last good parse. Record: `/code-review` of `7d491fb7..71c6eeda`, findings 5
   and 6.
-- **The full card's time can run into the setting tags on videos of 100 minutes or more.**
-  `mmss` writes minutes with no hours, so a 2 h movie shows `1:23 / 120:00`, two digits wider
-  than the `59:59` the settings row's fit was checked at. With `Key -12` and `Original Vocals
-  100%` that passes the 624 px the row has, and the right-aligned time, which has no clip,
-  draws over the vocal tag. Only full movies with an extreme key and a vocal level reach it.
-  Fix shape: fit or shrink the tags against the time's real width (`_settings_row` in
-  `during_song.py`). Not seen. Record: `/code-review` of `96e1dec0^..976ee290`, finding 10.
+  Triage 2026-12-15: Medium, wave 2 (own branch: the cache touches every preference read; also stops a hand-broken `config.ini` ending the run loop).
 - **The AFTER THAT list stops at five rows and leaves the panel part empty; it should fill
   the screen by itself.** `queue_view.ROWS_SHOWN = 5` fixes the row count, but the panel is
   drawn full height (from the top margin down to y 930) however many rows it holds. At the
@@ -59,3 +54,4 @@ six open-issues commits as `17af9173`..`5fe32977`; 5243 passed). Retired as
   the rest. It reverses the plan's "up to 5 rows" (build spec, The screens, and Decisions
   2026-11-25 on the inter-song screen), its tests, and the canvas boards, which draw five.
   Asked for by Ken 2026-11-29 at the start of Phase 6. Not ruled; not seen on the TV.
+  Triage 2026-12-15: Small, wave 1 (Ken asked for it; reverses the plan's five rows).
