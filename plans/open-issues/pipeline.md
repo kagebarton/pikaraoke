@@ -1,4 +1,4 @@
-# Open issues: Pipeline, lyric sources and loudness
+# Open issues: Pipeline and lyric sources
 
 Part of `plans/open-issues.md`; the rules for entries are there.
 
@@ -6,40 +6,16 @@ Part of `plans/open-issues.md`; the rules for entries are there.
 
 From the `library_tools` real-world run, 2026-10-20. Record: `library-tools.md`.
 
-- A manual English caption that is a translation (Jay Chou, 龍捲風) passes the
-  caption gate: no language check, and no way to send it to Genius instead.
 - `stable_whisper.align` raises on its own failed-alignment `None`; the stage
   recovers but logs a traceback.
+  Triage 2026-12-15: pipeline, Small-shaped: Small only if Ken waives the pipeline rule; one fix with alignment.md's "A failed re-align cannot be told from a refused one".
 - **The end snap can stretch a song's last line into the outro.** NSYNC -
   Paradise on its LRCLIB sheet (2026-10-30): a one-word last line with a 1.77 s
   cue is extended 18.59 s, to 1 s before the video ends (Ken: "slow crawl on
   the last line"). Nothing after the last line bounds the extension. Likely
   the end-side blind spot (extension onto another voice) recorded on
   `archive/edge_snap_refine`. Record: `lyric-source-lists.md` Results row 21.
-- **Whisper's refine pass may not earn its cost.** Settled; nothing to change.
-  Refine is about 80% of every align+refine call: 78-157 s per cue song and
-  36-59 s per joint song in a 14-song probe (2026-11-11). On the joint route it
-  barely moves the output
-  (most lines take transcribe timings, and edge snap owns line starts). On the
-  cue route it moves many words about 0.4 s later, the direction of whisper's
-  early-onset bias, but no reference on hand can say whether that is right.
-  Ruled (Ken): cue refine stays on after the blind listen (2026-11-14, on
-  tighter on 3 of 4 songs); joint refine-off closed no-go, untested
-  (2026-11-16). A coarser `precision` was tested on 14 songs (2026-11-28) and
-  closed no-go by the rule Ken set: 0.2 and 0.4 cut refine time 23% and 40%, but
-  the median word keeps none of refine's correction, because the search stops
-  before it reaches a move of about 0.4 s. Record: `plans/refine-ablation.md` on
-  `archive/refine_ablation` (probe, report script and raw results under
-  `scripts/`).
-- **A caption that can't be read is still handed on as lyrics.** If
-  `subtitles/<stem>.srt` isn't UTF-8 or has a broken timestamp, `lyrics_fetch`'s
-  caption branch logs "Cannot read SRT", the length gate passes it as unmeasurable,
-  and the job fails later in align (`read_text(encoding="utf-8")`), after
-  extraction and stem separation. This happens on the plain caption path and on the
-  Genius-down fallback (`d2579d75`, review 2026-12-14). The fix belongs in the
-  branch, for both paths: reject an unreadable caption up front. Still open: what
-  the admin is told. Only a hand-placed caption can hit this, since yt-dlp writes
-  UTF-8. Not ruled.
+  Triage 2026-12-15: timing cluster (with edge snap).
 
 ## Chinese timing (on `dev`; plan on `archive/chinese_build`)
 
@@ -53,6 +29,7 @@ unbuilt on purpose. Record: `plans/chinese-timing-build.md` on `archive/chinese_
   base worker handle in `_ipc`, each worker keeping only its job messages.
   Touches the whisper and stem workers, whose tests have three known failures
   on the Windows box (Test suite, below); its own commit.
+  Triage 2026-12-15: Large (concurrency), with the late-cancel hang below.
 - **A late cancel can hang the queue (CTC and whisper workers).** After a job
   the parent (the `finally` of `CtcAlignWorker.align` and
   `WhisperWorker._run_job`) and the child (its `_serve` loop's `finally`) both
@@ -61,47 +38,47 @@ unbuilt on purpose. Record: `plans/chinese-timing-build.md` on `archive/chinese_
   returns. Needs a cancel landing after the child's last window check. Fix:
   drop the parent's post-job drain (its pre-job drain is safe: the child is
   idle then). With the lifecycle refactor above, or alone in both workers.
+  Triage 2026-12-15: Large by rule (concurrency), Small-shaped: Ken may waive. First among the Large ones: a hang stops the whole queue.
 - **The English-caption hole.** A Chinese song the language trigger misses that has a
   manual English caption is timed as English, with the translation as its lyrics (龍捲風
   was the case; the probe's GATE ZS read). The caption gate has no language check (the
-  Jay Chou bullet under "Pipeline and Chinese lyrics" is the same hole). Ruling 25.
+  Jay Chou case, 龍捲風, from the 2026-10-20 run, is the same hole). Ruling 25.
+  Triage 2026-12-15: parked (Ruling 25).
 - **No "Other" or Hokkien choice.** The language pick is Mandarin or Cantonese, two
   choices; a song in another Chinese language, Hokkien for one, has no honest answer.
   Ruling 14.
+  Triage 2026-12-15: parked (Ruling 14).
 - **Lyric-fit routing as the Chinese set grows.** Ken: revisit the miss rate (Chinese
   songs the trigger misses, which then wait for a pick) once the Chinese library is
   larger. Nothing built. Ruling 11.
+  Triage 2026-12-15: parked (Ruling 11).
 - **Share of song time in long sweeps, as a failure flag.** The flag today is a held line
   (a long sweep) plus the CTC confidence score. The share of a song's time spent in long
   sweeps is not built; revisit it when more failures appear. Ruling 29.
+  Triage 2026-12-15: parked (Ruling 29).
 - **The end snap can run a short shout over a held backing voice on to the next line.**
   The snap reads the held voice as a held note and extends the end to the next line's
   bound. 22 of 24 calls were better with it on; the two worse are #3 (Jay Chou) lines
   53-54. Not a per-character problem (哼 is only the case heard), so no character list.
   Revisit with more Chinese songs. Ruling 36.
+  Triage 2026-12-15: parked (Ruling 36).
 
 ## LRCLIB timing picked at download
 
-- **A pick does not look at what is already in `lyrics/`.** The align stage
-  moves the picked sheet in and writes the record's `.lrc` without checking for
-  another sheet or for the admin's choice. A download over a song already in the
-  library (same file name) would leave the auto sheet beside an older custom,
-  movie or LRCLIB sheet, and the next regen replays the older one, which comes
-  first in `SHEETS`; a skip marker or a hand-placed `.lrc`, which the joint fill
-  treats as the admin's choice, is overwritten. Needs a re-download over a
-  library song; not seen. Record: review of `2fd9c4f9~1..313384ea`, finding 5.
 - **Song Info's download-check note can sit under an LRCLIB match the joint fill
   used.** The note goes by the download's check alone (`_download_check_note`): a
   Genius song whose check returned no pick, while the joint fill used the `.lrc`
   on disk, shows the match on its LRCLIB row and "Checked at download: no LRCLIB
   record passed the timing check." right under it. A wording question; not ruled.
   Record: review of `bac42182~1..0bde9554`, finding 7.
+  Triage 2026-12-15: Small, wave 2 (wording in `song_info`; say what the joint fill used, then what the check found).
 - **History names a version by its Genius identity before its origin.**
   `song_info._versions` tests `entry.genius` ahead of the custom, movie and
   caption origins (both LRCLIB origins now come first, `17c0a6bc`). A later origin
   whose bundle also keeps `lyrics.genius` would read "Genius · <artist>". Going by
   origin first changes what a custom version that keeps a Genius identity reads,
   so not done blind. Record: review of `bac42182~1..0bde9554`, finding 10.
+  Triage 2026-12-15: Small, wave 2 (read which library bundles keep a Genius identity under another origin first).
 - **SexyBack's repeated lines come out early and overlapping in three places.** Ken
   listened (2026-11-18): at 1:25, 2:31 and 3:20 "all the lines are there, just overlapping
   and early", the same repeated lines each time; he ruled "ship and log". The bundle marks
@@ -113,6 +90,7 @@ unbuilt on purpose. Record: `plans/chinese-timing-build.md` on `archive/chinese_
   was line 78. Why these blocks were re-paced instead of placed from the singing is not shown;
   same family as "A re-paced line can start before the previous line's end". Not ruled beyond
   shipping. Record: `plans/lrclib-fit-pick.md` on tag `archive/lrclib_fit_pick`, Results rows 21-24.
+  Triage 2026-12-15: timing cluster.
 - **A line the record stamps late stays late (Who You Are 1:49, Here We Go 0:03).** Ken (2026-11-18): "1:48
   late line, otherwise good". Line 21 ("'Cause everything inside me screams") is shown at
   109.6 s, the record's own stamp (01:49.54); the transcriber hears its first word at 106.1 s
@@ -128,6 +106,7 @@ unbuilt on purpose. Record: `plans/chinese-timing-build.md` on `archive/chinese_
   line, so both are lit at once. No rescue step touched it (it is in none of the bundle's repace
   id lists). Record: `plans/regen-lrclib-auto.md` on tag `archive/regen_lrclib_auto`, Results rows
   7 and 9.
+  Triage 2026-12-15: timing cluster.
 - **Echo lines beside the lead overlap it on screen (Rolling in the Deep).** Ken
   (2026-11-18): the echoes overlap the main lines and are "more or less correct"; he asks
   whether the aligner handles overlapping lines badly. Its bundle: 45 backing groups, 32 kept,
@@ -138,17 +117,5 @@ unbuilt on purpose. Record: `plans/chinese-timing-build.md` on `archive/chinese_
   the automatic pick. A pair that overlaps on screen is also listed under "Backing vocal lines"
   ("An echo on its cue can show over the next line's early first word"). Not ruled; no echo
   seen placed wrong. Record: Results row 24 and row 23's disk read.
+  Triage 2026-12-15: backing cluster.
 
-## Backing loudness (on `dev`)
-
-Landed on `dev` 2026-11-30 (`37b6ce8f`..`88cf0176`); retired as `archive/backing_loudness`.
-
-- **A loudness-target change as a song starts can leave the old level playing.**
-  `PlaybackController.refresh_normalization` reads the playing song and calls
-  `set_normalization` outside `_playback_lock`, while `play_file` works out the gain before
-  taking the lock and `mpv.play` stores it later. A change that lands in between is
-  overwritten by the old gain until the setting is touched again; one that lands before
-  `now_playing_filename` moves applies the previous song's gain. Fix shape: compute and
-  apply under `_playback_lock`, or have `play_file` read the target under it. Found in the
-  `/code-review` of `e5bbe368^..66ffb706`, 2026-11-30 (finding 7); record: Results log in
-  `plans/backing-loudness.md` on the branch. Not ruled.

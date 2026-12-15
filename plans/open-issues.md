@@ -34,6 +34,26 @@ Agreed with Ken 2026-12-15.
    never entry by entry; `future.md`, ruled items and the Windows test notes stay parked.
 5. **Entries waiting on Ken's decision** (marked "Ken waits on ...") are batched and put
    to him together, not built around.
+6. **Sequence (Ken 2026-12-15):** triage every area file first; each triage ends with a
+   ready Sonnet prompt for that area's Small entries. Then run all the Small prompts, wave 1
+   before wave 2 within an area. Then the entries tagged "Ken's decision", put to him
+   together. Medium and Large entries come after, each through `feature-process`.
+
+### Small runs (triage done 2026-12-15)
+
+Each run is one Sonnet session on `dev`, one commit per fix (entries tagged "one fix with" or
+"folded into" share a commit), each commit deleting the entries it fixes. Run them in order;
+tick a run here when it is done. Not in any run: entries tagged Medium, Large, a cluster,
+parked, "Ken's decision", "Ken's chore", or "Small only if Ken waives the pipeline rule".
+
+1. phone-ui.md: every `Small, wave 1` entry (BRB and timed-out Pause are one fix: the pause
+   route sets paused or playing). The `admin=` entry rides along if `home.py` is touched.
+2. search.md: "A video asked for again" with "A lyric choice can be left", then the m:ss clock.
+3. library.md wave 1, failed-regen `.lrc` first; the `youtu.be` entry reuses run 2's check.
+4. library.md wave 2.
+5. tv.md: the AFTER THAT list (wave 1), then the overlay send retry (wave 2).
+6. Small, wave 2 in pipeline.md, alignment.md and future.md: Song Info's download-check note,
+   History's version names, Song Info's added-line count, Repair's step 2 LRCLIB order.
 
 ## Area files
 
@@ -41,7 +61,7 @@ Entries live in one file per area under `plans/open-issues/`. Read only the file
 
 - [`library.md`](open-issues/library.md) — Library tools, files, renames and downloads: Library tools: small, unruled; Library tools: rare races and timing windows; Batch rename: review findings; Display tidy; Movie splits; Bilibili downloads; Downloads: extra YouTube calls
 - [`search.md`](open-issues/search.md) — Search: Search results
-- [`pipeline.md`](open-issues/pipeline.md) — Pipeline, lyric sources and loudness: Pipeline and Chinese lyrics; Chinese timing; LRCLIB timing picked at download; Backing loudness
+- [`pipeline.md`](open-issues/pipeline.md) — Pipeline and lyric sources: Pipeline and Chinese lyrics; Chinese timing; LRCLIB timing picked at download
 - [`alignment.md`](open-issues/alignment.md) — Lyric alignment and timing: Edit words; Cue align windows; Cue rescue by the heard words; Backing vocal lines
 - [`phone-ui.md`](open-issues/phone-ui.md) — Phone and admin web pages: Web pages; Processing page: review findings; Queue page: review findings; Now Playing remote: review findings
 - [`tv.md`](open-issues/tv.md) — TV screens: TV screens

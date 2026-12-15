@@ -16,6 +16,7 @@ Part of `plans/open-issues.md`; the rules for entries are there.
   weighed and ruled out (Ken, 2026-12-04): its track search returns no year,
   lists features inconsistently, and cannot strip junk words, which the
   suggester already does. Raised 2026-12-04 scoping `song_info_fold`; not ruled.
+  Triage 2026-12-15: parked (feature; Ken rules the name form first).
 - **Flag finished-karaoke lines that are shifted, for an eyeball and a repair.**
   Raised by Ken 2026-11-12 after the Decision 30 listen (record:
   `plans/lrclib-shift-check.md` Results row 9 on tag `archive/lrclib_fit_pick`): on
@@ -47,6 +48,7 @@ Part of `plans/open-issues.md`; the rules for entries are there.
   A1 and B); Quit Playing Games 0:52 and 2:32 and Reflection 3:11 are not. The
   flag itself is still unbuilt. Not ruled; ask the CLAUDE.md design questions
   before any plan.
+  Triage 2026-12-15: parked (feature; timing cluster's first step if it opens).
 - **Repair's LRCLIB list in the bar's order (step 2 only).** Step 2's list still marks its
   `best` by the old text rule (`lrclib.select_candidate`, used in
   `LibraryTools.lrclib_candidates`), which Ken says lands on compilation records;
@@ -54,25 +56,22 @@ Part of `plans/open-issues.md`; the rules for entries are there.
   gap and the backing-line count were fixed on `repair_lrc_fit_list` (landed on `dev`
   2026-11-26). Raised 2026-11-12. Record: `plans/lrclib-fit-pick.md` on tag
   `archive/lrclib_fit_pick`, "How the open points were settled".
+  Triage 2026-12-15: Small, wave 2 (point step 2's `best` at `lrc_auto_pick.evaluate`).
 - **Repair's LRCLIB timing: the match on disk gets no verdict when the search doesn't list
   it.** Belle's disk match is refused (`unclaimed`) and sits first with no label above
   row 1's `best fit`; only the card the page loads for a `?source=lrclib` link says so.
   Fitting it with the rest raises whether the disk record joins the pick order and can take
   `best`. Not a regression. Raised 2026-11-26 (R4, `plans/repair-lrc-fit-list.md` on the branch).
-- **Prefer the record with fewer shifted lines in the pick order.** Raised by
-  I'm A Slave 4 U at GATE Q of `plans/lrclib-shift-check.md`. Sized 2026-11-12 on the
-  saved tables of both shift-check runs: it swaps 23 of 133 picks, and judged by the
-  uploader captions it helps about as often as it hurts (of the 23: 5 better, 7 the
-  same, 4 worse, 7 with no caption). The replacement records were not heard. Not
-  done: Ken kept the measured order (Decision 32). Record: `plans/lrclib-fit-pick.md`
-  on tag `archive/lrclib_fit_pick`, "Sizing for Decision 32".
+  Triage 2026-12-15: parked.
 - **Rename PiKaraoke to gpukaraoke.** Ken, 2026-11-23, "to better reflect what the
   project is now". Not decided, and the scope (package, repo, UI strings) not
   discussed. Moved out of `tv_screens` 2026-11-25: that branch only puts the new
   `gpukaraoke` wordmark logo on the inter-song screen. Record: `plans/tv-screens.md`
   on tag `archive/tv_screens`, Decisions 2026-11-23 item 1.
+  Triage 2026-12-15: Ken's decision (whether, and the scope).
 - **Translate the TV screens.** The phone pages go through gettext; the TV overlays
   (`overlay_manager.py`) never have, so their text is English whatever the language
   setting. Ken, 2026-11-25: the new inter-song and during-song screens stay English
   for now. Record: `plans/tv-screens.md` on branch `tv_screens`, Decisions 2026-11-25
   (inter-song screen).
+  Triage 2026-12-15: parked (Ken: English for now).
