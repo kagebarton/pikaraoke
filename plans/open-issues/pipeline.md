@@ -31,13 +31,6 @@ From the `library_tools` real-world run, 2026-10-20. Record: `library-tools.md`.
   - `8NJVNkzhJM4` (Eason Chan): YouTube's only original auto track is `th-orig`
     (Thai, misdetected); its `en` is a translation of that and drew HTTP 429.
   - `NSYNC - Paradise` has no video id in its name.
-- **The auto-caption fetch leaves a stray `<stem>.en.vtt` in `subtitles/`** when
-  the `en` auto entry is vtt-only (yt-dlp falls back from json3 to vtt;
-  `_select_asr_track` only looks at `.json3`). Reproduced with the fixed
-  request on `WVe80iZtlYU`. All five `.en.vtt` files in
-  `d:/shared/pikaraoke-songs/subtitles` belong to songs in the 13 above, so this
-  is likely where they come from (the Reset `.vtt` entry above may be the same
-  file). Not ruled.
 - A manual English caption that is a translation (Jay Chou, 龍捲風) passes the
   caption gate: no language check, and no way to send it to Genius instead.
 - Mandarin on the joint route breaks (晴天: 24 of 42 lines absent, transcribe

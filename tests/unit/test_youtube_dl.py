@@ -180,6 +180,16 @@ class TestBuildYtdlDownloadCommand:
         assert cmd[-1] == canonical
         assert cmd.count(canonical) == 1
 
+    def test_a_youtube_command_saves_the_info_json(self):
+        patches = _default_patches()
+        with patches[0], patches[1]:
+            cmd = build_ytdl_download_command("https://www.youtube.com/watch?v=dQw4w9WgXcQ", "/s")
+            bilibili = build_ytdl_download_command(
+                "https://www.bilibili.com/video/BV1Jj411c7zG", "/s"
+            )
+        assert "--write-info-json" in cmd
+        assert "--write-info-json" not in bilibili
+
     def test_a_youtube_command_prints_the_view_count_after_the_move(self):
         patches = _default_patches()
         with patches[0], patches[1]:
@@ -968,6 +978,22 @@ class TestSelectAsrTrack:
     def test_none_when_no_tracks(self, tmp_path):
         assert _select_asr_track(str(tmp_path), "Song") is None
 
+    def test_deletes_the_vtt_yt_dlp_falls_back_to(self, tmp_path):
+        # An auto track with no json3 comes back as VTT: the manual caption, not ASR.
+        (tmp_path / "Song.en.vtt").write_text("WEBVTT\n", encoding="utf-8")
+        (tmp_path / "Song.en-orig.json3").write_text(_ASR_WORD_JSON3, encoding="utf-8")
+        (tmp_path / "Other.en.vtt").write_text("WEBVTT\n", encoding="utf-8")
+
+        assert _select_asr_track(str(tmp_path), "Song") == str(tmp_path / "Song.en.asr.json3")
+        assert not (tmp_path / "Song.en.vtt").exists()
+        assert (tmp_path / "Other.en.vtt").exists()
+
+    def test_deletes_the_vtt_when_no_track_is_asr(self, tmp_path):
+        (tmp_path / "Song.en.vtt").write_text("WEBVTT\n", encoding="utf-8")
+
+        assert _select_asr_track(str(tmp_path), "Song") is None
+        assert not (tmp_path / "Song.en.vtt").exists()
+
 
 class TestDownloadAutoEnSubs:
     """Tests for downloading the auto-generated (ASR) caption via yt-dlp."""
@@ -995,6 +1021,27 @@ class TestDownloadAutoEnSubs:
         assert cmd[cmd.index("--sub-format") + 1] == "json3"
         # Never convert: that would collapse the per-word timing.
         assert "--convert-subs" not in cmd
+
+    @pytest.mark.parametrize("exists", [True, False], ids=["file there", "file missing"])
+    def test_reads_the_info_json_when_it_exists_else_the_url(self, tmp_path, exists):
+        info_json = tmp_path / "Song.info.json"
+        if exists:
+            info_json.write_text("{}", encoding="utf-8")
+
+        with _default_patches()[0], _default_patches()[1], patch(
+            "subprocess.run", return_value=MagicMock(returncode=0, stdout=b"", stderr=b"")
+        ) as mock_run:
+            download_auto_en_subs(
+                "https://yt/watch?v=x", str(tmp_path / "subtitles"), "Song", str(info_json)
+            )
+
+        cmd = mock_run.call_args[0][0]
+        if exists:
+            assert cmd[cmd.index("--load-info-json") + 1] == str(info_json)
+            assert "https://yt/watch?v=x" not in cmd
+        else:
+            assert "--load-info-json" not in cmd
+            assert cmd[-1] == "https://yt/watch?v=x"
 
     def test_line_level_caption_returns_none(self, tmp_path):
         dest = tmp_path / "subtitles"

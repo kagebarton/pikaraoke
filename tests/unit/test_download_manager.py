@@ -402,10 +402,27 @@ class TestDownloadManagerSpecialCharacters:
             download_manager._execute_download("https://youtube.com/watch?v=abc12345678", "Title")
 
         _mock_asr_fetch.assert_called_once()
-        url, subs_dir, stem = _mock_asr_fetch.call_args.args
+        url, subs_dir, stem, info_json = _mock_asr_fetch.call_args.args
         assert url == "https://youtube.com/watch?v=abc12345678"
         assert subs_dir.endswith("subtitles")
         assert stem == "Song---abc12345678"
+        assert info_json == "/songs/Song---abc12345678.info.json"
+
+    def test_info_json_is_deleted_after_the_fetch(
+        self, _mock_asr_fetch, download_manager, tmp_path
+    ):
+        """The download's info JSON is a scratch file: gone whether the fetch worked or not."""
+        song = tmp_path / "Song---abc12345678.mp4"
+        info_json = tmp_path / "Song---abc12345678.info.json"
+
+        info_json.write_text("{}", encoding="utf-8")
+        download_manager._fetch_asr_caption("https://youtube.com/watch?v=abc12345678", song)
+        assert not info_json.exists()
+
+        info_json.write_text("{}", encoding="utf-8")
+        _mock_asr_fetch.side_effect = RuntimeError("yt-dlp exploded")
+        download_manager._fetch_asr_caption("https://youtube.com/watch?v=abc12345678", song)
+        assert not info_json.exists()
 
     def test_asr_caption_fetch_failure_is_swallowed(
         self, _mock_asr_fetch, download_manager, tmp_path

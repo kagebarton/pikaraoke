@@ -237,14 +237,10 @@ ruling 3.
 
 ## Downloads: extra YouTube calls
 
-- **Every YouTube download makes a second yt-dlp call for the auto-caption.**
-  `DownloadManager._fetch_asr_caption` runs `download_auto_en_subs` after the download, so
-  YouTube serves the video page twice, and `song_downloaded` (so processing) waits for it.
-  Folding it into the download call is not clean: the download's `--convert-subs srt` would
-  flatten the json3 per-word timing, and its `en.*` would also match the `en-<src>`
-  translations YouTube answers with 429. Doing it means fetching both tracks raw and
-  converting the manual one ourselves, which changes the alignment's inputs (Large). A
-  cheaper partial fix: skip the call when the dialog picked caption mode, which never reads
-  the auto-caption; regen never fetches it, so a later Genius regen of that song would align
-  without it. Leave unless YouTube rate limits bite. Not ruled. Record: 2026-12-15
-  conversation (popularity folded into the download in the same review).
+- **The auto-caption fetch is still a second yt-dlp process per YouTube download.** It no
+  longer asks YouTube for the video page again: the download saves its info JSON and the
+  fetch reads it (`--load-info-json`; the file is deleted after). Folding the two into one
+  call is still not clean: the download's `--convert-subs srt` would flatten the json3
+  per-word timing, and its `en.*` would also match the `en-<src>` translations YouTube
+  answers with 429. A failed non-cancelled download leaves its `.info.json` in the library
+  folder, as it leaves its `.part`. Leave. Not ruled. Record: 2026-12-15 conversation.

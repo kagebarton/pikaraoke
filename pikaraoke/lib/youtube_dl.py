@@ -183,7 +183,8 @@ def build_ytdl_download_command(
     A Bilibili link is downloaded as one part, under the link's canonical form and file ID
     (the filename carries the BV ID, not yt-dlp's ``%(id)s``), and without YouTube's caption
     arguments. A YouTube download also prints its view count, which :func:`parse_view_count`
-    reads back from the output.
+    reads back from the output, and saves its info JSON beside the video so the auto-caption
+    fetch (:func:`download_auto_en_subs`) need not ask YouTube for the video page again.
 
     Returns:
         List of command-line arguments for subprocess execution.
@@ -217,6 +218,8 @@ def build_ytdl_download_command(
         # --print makes yt-dlp quiet (no progress lines) and, for some print stages, a dry run;
         # --no-simulate keeps the download real. Errors still reach the captured output.
         cmd += ["--no-simulate", "--print", f"after_move:{VIEW_COUNT_MARKER} %(view_count)s"]
+        # The auto-caption fetch reads this instead of asking YouTube for the page again.
+        cmd += ["--write-info-json"]
     if youtubedl_proxy:
         cmd += ["--proxy", youtubedl_proxy]
     if temp_dir:
@@ -534,6 +537,9 @@ def _select_asr_track(dest_dir: str, stem: str) -> str | None:
     ``<stem>.en.asr.json3`` and the rest dropped. Returns the canonical path, or
     ``None`` (after dropping every track) when none clears
     :data:`ytasr.WORD_SEG_MIN_FRAC`.
+
+    An auto track with no json3 makes yt-dlp fall back to VTT, which is the manual
+    caption mirrored back; those ``<stem>.<lang>.vtt`` files are deleted too.
     """
     prefix = f"{stem}."
     canonical = Path(dest_dir) / f"{stem}{ASR_JSON3_SUFFIX}"
@@ -542,7 +548,9 @@ def _select_asr_track(dest_dir: str, stem: str) -> str | None:
         if not entry.is_file() or entry == canonical or not entry.name.startswith(prefix):
             continue
         lang_ext = entry.name[len(prefix) :]  # e.g. "en.json3", "en-orig.json3"
-        if lang_ext.endswith(".json3") and len(lang_ext) > len(".json3"):
+        if lang_ext.endswith(".vtt"):
+            entry.unlink(missing_ok=True)
+        elif lang_ext.endswith(".json3") and len(lang_ext) > len(".json3"):
             candidates.append(entry)
 
     best: Path | None = None
@@ -568,7 +576,9 @@ def _select_asr_track(dest_dir: str, stem: str) -> str | None:
     return str(canonical)
 
 
-def download_auto_en_subs(video_url: str, dest_dir: str, stem: str) -> str | None:
+def download_auto_en_subs(
+    video_url: str, dest_dir: str, stem: str, info_json: str | None = None
+) -> str | None:
     """Download YouTube's *auto-generated* (ASR) English caption as json3.
 
     Fetches the ``en`` and ``en-orig`` auto-caption tracks in word-level ``json3``
@@ -580,6 +590,9 @@ def download_auto_en_subs(video_url: str, dest_dir: str, stem: str) -> str | Non
     keeps any track that arrived before the failure. No media and no manual
     captions are fetched; json3 is kept un-converted because ``--convert-subs
     srt`` collapses the per-word timing this prior depends on.
+
+    ``info_json`` is the video's info JSON from its download. When the file exists, yt-dlp
+    reads it instead of fetching the video page again; otherwise the URL is used.
     """
     os.makedirs(dest_dir, exist_ok=True)
     cmd = (
@@ -596,7 +609,11 @@ def download_auto_en_subs(video_url: str, dest_dir: str, stem: str) -> str | Non
         ]
         + _js_runtime_args()
         + _impersonate_args()
-        + [video_url]
+        + (
+            ["--load-info-json", info_json]
+            if info_json and os.path.isfile(info_json)
+            else [video_url]
+        )
     )
     logging.debug(f"yt-dlp auto-sub download command: {' '.join(cmd)}")
     try:

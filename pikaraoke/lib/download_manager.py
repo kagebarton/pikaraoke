@@ -390,15 +390,20 @@ class DownloadManager:
         Persisted at ``subtitles/<stem>.en.asr.json3`` for the alignment stage's
         YTASR third source (consumed by ``lyrics_fetch._resolve_ytasr`` on Genius
         songs). No auto-caption or any failure is non-fatal — the song just
-        aligns without the third source. Runs a second, media-free yt-dlp pass.
+        aligns without the third source. Runs a second, media-free yt-dlp pass that reads
+        the info JSON the download saved (deleted here) rather than asking YouTube for the
+        video page again.
         """
         song = Path(song_path)
         subtitles_dir = song.parent / "subtitles"
+        info_json = song.parent / f"{song.stem}.info.json"
         try:
-            result = download_auto_en_subs(video_url, str(subtitles_dir), song.stem)
+            result = download_auto_en_subs(video_url, str(subtitles_dir), song.stem, str(info_json))
         except Exception:
             logging.exception("Failed to fetch ASR caption for %s", video_url)
             return
+        finally:
+            info_json.unlink(missing_ok=True)
         if result:
             logging.debug("Fetched ASR caption: %s", result)
 
