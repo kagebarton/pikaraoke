@@ -180,21 +180,6 @@ measurements: `plans/search-official-captions.md` on the tag.
   2026-11-24, so all three copies are on `dev` and nothing blocks it. Part 2b's "Not doing"
   already left it out. Found in the same review (finding 6). Not ruled.
   Triage 2026-12-15: Small, wave 2 (cleanup).
-- **A video asked for again while it waits or downloads.** `/download`'s library check sees
-  only files already in the library. A second tap on the same video inside the download window
-  (a stale page, two phones, a pasted link) still queues a second download, and its lyric
-  choice overwrites the first one's. Closing it needs `DownloadManager.queue_download` to
-  check and add under one lock; it is also called from `library_tools.py`. Left out of
-  `search_phone` (Part 3) on purpose. Found in the Phase 2 `/code-review` (finding 5), Results
-  log and "Not doing" in `plans/search-phone.md` on tag `archive/search_phone`. Not ruled.
-  Triage 2026-12-15: Small, wave 1 (Ken: the lock counts as Small), with the next entry.
-- **A lyric choice can be left for a song the library has.** `/lyrics_select` and `/download`
-  each check the library; a download of the same video that lands between the two calls lets
-  the first write the choice and the second answer `in_library`, so that song's next lyrics
-  run reads it. Fix: `/download` deletes the choice when it answers `in_library`, or one route
-  checks once. Narrow window; not ruled. Found in the Phase 2 `/code-review` (finding 3),
-  Results log in `plans/search-phone.md` on tag `archive/search_phone`.
-  Triage 2026-12-15: Small, wave 1, folded into the entry above.
 - **Similar-song flag: titles it still cannot match** (on `dev`, measured 2026-11-30; branch
   retired as `archive/similar_song_cleanup`). The flag now cleans titles the way Genius matching
   does; six kinds stay out of its reach. None blocks anything, since the flag only adds a note.

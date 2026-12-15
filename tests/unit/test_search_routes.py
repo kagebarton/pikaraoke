@@ -41,6 +41,7 @@ def app(tmp_path):
     mock_karaoke.song_manager = MagicMock()
     mock_karaoke.song_manager.songs = [OTHER_SONG]
     mock_karaoke.download_path = "/fake/path"
+    mock_karaoke.download_manager.is_waiting.return_value = False
 
     test_app.config["KARAOKE_INSTANCE"] = mock_karaoke
     test_app.config["SITE_NAME"] = "TestKaraoke"
@@ -457,6 +458,25 @@ class TestLyricsSelect:
 
     @patch("pikaraoke.routes.search.write_choice")
     @patch("pikaraoke.routes.search.get_karaoke_instance")
+    def test_video_already_waiting_keeps_its_first_choice(self, mock_get_k, mock_write, client):
+        """A second tap on a video that is queued or downloading must not overwrite the choice
+        the first tap made."""
+        k = _get_karaoke(client.application)
+        mock_get_k.return_value = k
+        k.download_manager.is_waiting.return_value = True
+
+        resp = client.post(
+            "/lyrics_select",
+            data=json.dumps({"yt_id": "dQw4w9WgXcQ", "genius_id": 4848515}),
+            content_type="application/json",
+        )
+
+        assert resp.status_code == 204
+        k.download_manager.is_waiting.assert_called_once_with("dQw4w9WgXcQ")
+        mock_write.assert_not_called()
+
+    @patch("pikaraoke.routes.search.write_choice")
+    @patch("pikaraoke.routes.search.get_karaoke_instance")
     def test_owned_video_answers_in_library_and_writes_nothing(
         self, mock_get_k, mock_write, client
     ):
@@ -522,6 +542,26 @@ class TestDownload:
         with patch("pikaraoke.routes.search.get_karaoke_instance") as mock_get_k:
             mock_get_k.return_value = _get_karaoke(client.application)
             yield
+
+    @pytest.fixture(autouse=True)
+    def delete_choice(self):
+        with patch("pikaraoke.routes.search.delete_choice") as deleted:
+            yield deleted
+
+    def test_owned_video_drops_the_lyric_choice_left_by_the_race(self, client, delete_choice):
+        """A download landing between /lyrics_select and /download leaves a choice that the
+        song's next lyrics run would read."""
+        k = _get_karaoke(client.application)
+        k.song_manager.songs = [f"/fake/path/Title---{OWNED_ID}.mp4"]
+
+        _post_download(client)
+
+        delete_choice.assert_called_once_with(OWNED_ID)
+
+    def test_unowned_video_keeps_its_lyric_choice(self, client, delete_choice):
+        _post_download(client)
+
+        delete_choice.assert_not_called()
 
     @pytest.mark.parametrize("queue", [True, False])
     @pytest.mark.parametrize(

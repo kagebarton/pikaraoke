@@ -10,7 +10,7 @@ import re
 import subprocess
 from pathlib import Path
 from queue import Queue
-from threading import Thread
+from threading import Lock, Thread
 
 from pikaraoke.lib import bilibili
 from pikaraoke.lib.events import EventSystem
@@ -72,6 +72,9 @@ class DownloadManager:
         # still-queued cancel is handled by the rebuild alone and never recorded
         # here, or a later re-queue of the same URL would be silently skipped.
         self._cancelled_urls: set[str] = set()
+        # Held to check-and-add in queue_download and to move a request from the shadow list
+        # to active_url, so a video is never in neither place or in both.
+        self._lock = Lock()
         self._cancelling: bool = False  # Suppress the error toast for a user-killed download
         self._worker_thread: Thread | None = None
         self._is_downloading: bool = False  # Track if a download is currently in progress
@@ -82,22 +85,40 @@ class DownloadManager:
         self._worker_thread.start()
         logging.debug("Download queue worker started")
 
+    def is_waiting(self, video_id: str | None) -> bool:
+        """Whether a video is queued to download or downloading now."""
+        with self._lock:
+            return self._has_video(video_id)
+
+    def _has_video(self, video_id: str | None) -> bool:
+        """``is_waiting`` for a caller already holding ``_lock``."""
+        if video_id is None:
+            return False
+        urls = [job["video_url"] for job in self.pending_downloads]
+        if self.active_url:
+            urls.append(self.active_url)
+        return any(video_id_from_url(url) == video_id for url in urls)
+
     def queue_download(
         self,
         video_url: str,
         enqueue: bool = False,
         user: str = "Pikaraoke",
         title: str | None = None,
-    ) -> None:
-        """Queue a video for download.
+    ) -> bool:
+        """Queue a video for download, unless it is already waiting or downloading.
 
-        Downloads are processed serially to prevent rate limiting and CPU overload.
+        Downloads are processed serially to prevent rate limiting and CPU overload. The wait
+        check and the add share one lock, so two taps on the same video queue it once.
 
         Args:
             video_url: YouTube or canonical Bilibili video link.
             enqueue: Whether to hold a playback-queue slot for the song.
             user: Username to attribute the download to.
             title: Display title (defaults to URL if not provided).
+
+        Returns:
+            True when the video was queued, False when it was already waiting.
         """
         from flask_babel import _
 
@@ -107,8 +128,21 @@ class DownloadManager:
 
         displayed_title = title if title else video_url
 
-        # Check how many items are ahead (in queue + currently downloading)
-        pending_count = self.download_queue.qsize() + (1 if self._is_downloading else 0)
+        download_data = {
+            "video_url": video_url,
+            "enqueue": enqueue,
+            "user": user,
+            "title": title,
+        }
+
+        with self._lock:
+            if self._has_video(video_id_from_url(video_url)):
+                logging.info("Download already waiting, not queued again: %s", video_url)
+                return False
+            # Items ahead: in the queue plus the one downloading now
+            pending_count = self.download_queue.qsize() + (1 if self._is_downloading else 0)
+            self.download_queue.put(download_data)
+            self.pending_downloads.append(download_data)
 
         if pending_count > 0:
             # MSG: Message shown when download is added to queue (not first in line)
@@ -120,17 +154,6 @@ class DownloadManager:
             # MSG: Message shown when download is added and will start immediately
             self._events.emit("notification", _("Download starting: %s") % displayed_title)
 
-        download_data = {
-            "video_url": video_url,
-            "enqueue": enqueue,
-            "user": user,
-            "title": title,
-        }
-
-        # Add to the download queue and shadow list
-        self.download_queue.put(download_data)
-        self.pending_downloads.append(download_data)
-
         # Emit download_queued event for pipeline tracker
         self._events.emit(
             "download_queued",
@@ -141,6 +164,7 @@ class DownloadManager:
                 "title": displayed_title,
             },
         )
+        return True
 
     def _process_queue(self) -> None:
         """Worker thread that processes downloads from the queue serially.
@@ -162,15 +186,13 @@ class DownloadManager:
                 q.task_done()
                 continue
 
-            # Remove from shadow queue
-            # Note: Since this is a single worker thread and append happens on main thread,
-            # we simply pop the first item as it corresponds to FIFO queue.
-            # In a multi-worker scenario, this would need a lock.
-            if self.pending_downloads:
-                self.pending_downloads.pop(0)
-
-            self._is_downloading = True
-            self.active_url = video_url
+            # Move from the shadow queue to active in one step, so the video is always waiting.
+            # With a single worker the first shadow item is the one just dequeued (FIFO).
+            with self._lock:
+                if self.pending_downloads:
+                    self.pending_downloads.pop(0)
+                self._is_downloading = True
+                self.active_url = video_url
 
             try:
                 self._execute_download(download_request["video_url"], download_request["title"])
@@ -339,19 +361,22 @@ class DownloadManager:
         recorded; otherwise a later re-queue of the same URL would be silently
         skipped.
         """
-        # Remove from shadow queue
-        self.pending_downloads = [d for d in self.pending_downloads if d["video_url"] != video_url]
-        # Drain from the Queue (there's no public remove, so we rebuild)
-        new_queue: Queue = Queue()
-        removed = False
-        while not self.download_queue.empty():
-            item = self.download_queue.get_nowait()
-            if item["video_url"] == video_url and not removed:
-                removed = True
-                self.download_queue.task_done()
-            else:
-                new_queue.put(item)
-        self.download_queue = new_queue
+        with self._lock:
+            # Remove from shadow queue
+            self.pending_downloads = [
+                d for d in self.pending_downloads if d["video_url"] != video_url
+            ]
+            # Drain from the Queue (there's no public remove, so we rebuild)
+            new_queue: Queue = Queue()
+            removed = False
+            while not self.download_queue.empty():
+                item = self.download_queue.get_nowait()
+                if item["video_url"] == video_url and not removed:
+                    removed = True
+                    self.download_queue.task_done()
+                else:
+                    new_queue.put(item)
+            self.download_queue = new_queue
         if not removed:
             if video_url == self.active_url:
                 self.cancel_active_download(video_url)

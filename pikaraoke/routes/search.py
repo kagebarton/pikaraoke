@@ -23,7 +23,7 @@ from pikaraoke.lib import chinese_models
 from pikaraoke.lib.bilibili import BilibiliLinkError, link_from_text
 from pikaraoke.lib.chinese_text import LANGUAGES, title_triggers
 from pikaraoke.lib.current_app import get_karaoke_instance, get_site_name
-from pikaraoke.lib.genius import HITS_PER_QUERY, GeniusHit, write_choice
+from pikaraoke.lib.genius import HITS_PER_QUERY, GeniusHit, delete_choice, write_choice
 from pikaraoke.lib.genius_query import LIBRARY_CALLS, SEARCH_PAGE_CALLS, find_song
 from pikaraoke.lib.library_regen import check_video_caption
 from pikaraoke.lib.metadata_parser import extract_video_id, extract_youtube_id
@@ -245,9 +245,10 @@ def download(form):
     """Download a video from YouTube or Bilibili, unless the library already has it.
 
     A stale page or a pasted link must not store a song twice, so a video the library carries
-    is answered ``{"status": "in_library", "song_path"}`` and nothing is queued. A Bilibili link
-    is made canonical first (found in the pasted text, a b23.tv link resolved), so the library
-    check, the Processing row and the queue hold all see one form of it.
+    is answered ``{"status": "in_library", "song_path"}``, nothing is queued, and a lyric choice
+    saved for it is deleted. A Bilibili link is made canonical first (found in the pasted text,
+    a b23.tv link resolved), so the library check, the Processing row and the queue hold all see
+    one form of it.
     """
     k = get_karaoke_instance()
     text = form["song_url"]
@@ -262,10 +263,15 @@ def download(form):
         return jsonify({"error": _BILIBILI_REFUSALS[e.reason]()}), 400
     song = link.url if link else text
 
-    if (owned := _in_library_reply(video_id_from_url(song))) is not None:
+    video_id = video_id_from_url(song)
+    if (owned := _in_library_reply(video_id)) is not None:
+        # A download that landed between this page's /lyrics_select and now left its choice behind.
+        if video_id:
+            delete_choice(video_id)
         return owned
 
-    # Queue the download (processed serially by the download worker)
+    # Queue the download (processed serially by the download worker); a video already waiting
+    # is left as the first tap queued it.
     k.download_manager.queue_download(song, queue, user, title)
 
     return jsonify({"status": "ok"})
@@ -337,7 +343,8 @@ def lyrics_select():
     ``{genius_id, mode}`` must be present, and ``mode`` can only be ``srt``
     (the video's own caption).  Writes the sidecar; does not fetch lyrics yet.
     A video the library already has is answered ``{"status": "in_library", "song_path"}``
-    instead, and nothing is written.
+    instead, and nothing is written. A video already waiting to download keeps its first
+    choice: a second tap answers 204 and writes nothing.
 
     ``language`` (``zh`` or ``yue``) rides the choice for a Chinese song and goes with a Genius
     pick only: the download handler copies it to the song's row.
@@ -386,6 +393,9 @@ def lyrics_select():
     # A choice written for a video the library has would be read by that song's next lyrics run.
     if (owned := _in_library_reply(yt_id)) is not None:
         return owned
+
+    if get_karaoke_instance().download_manager.is_waiting(yt_id):
+        return "", 204
 
     write_choice(yt_id, payload)
     if language is not None:

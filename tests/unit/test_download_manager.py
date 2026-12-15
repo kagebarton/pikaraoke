@@ -144,6 +144,42 @@ class TestDownloadManagerQueueDownload:
         item = download_manager.download_queue.get_nowait()
         assert item["video_url"] == "https://youtube.com/watch?v=test123"
 
+    @patch("flask_babel._", side_effect=lambda x: x)
+    def test_second_request_for_a_waiting_video_is_not_queued(
+        self, mock_gettext, download_manager, events
+    ):
+        """A stale page or a second phone must not queue the same video twice, in any link form."""
+        queued = []
+        events.on("download_queued", queued.append)
+
+        first = download_manager.queue_download("https://www.youtube.com/watch?v=dQw4w9WgXcQ")
+        again = download_manager.queue_download("https://youtu.be/dQw4w9WgXcQ")
+
+        assert (first, again) == (True, False)
+        assert download_manager.download_queue.qsize() == 1
+        assert len(download_manager.pending_downloads) == 1
+        assert len(queued) == 1
+
+    @patch("flask_babel._", side_effect=lambda x: x)
+    def test_request_for_the_video_downloading_now_is_not_queued(
+        self, mock_gettext, download_manager
+    ):
+        download_manager.active_url = "https://www.youtube.com/watch?v=dQw4w9WgXcQ"
+
+        queued = download_manager.queue_download("https://www.youtube.com/watch?v=dQw4w9WgXcQ")
+
+        assert queued is False
+        assert download_manager.download_queue.qsize() == 0
+
+    @patch("flask_babel._", side_effect=lambda x: x)
+    def test_a_cancelled_video_can_be_queued_again(self, mock_gettext, download_manager):
+        url = "https://www.youtube.com/watch?v=dQw4w9WgXcQ"
+        download_manager.queue_download(url)
+        download_manager.cancel_pending_download(url)
+
+        assert download_manager.is_waiting("dQw4w9WgXcQ") is False
+        assert download_manager.queue_download(url) is True
+
 
 class TestDownloadManagerExecuteDownload:
     """Tests for DownloadManager._execute_download method."""
