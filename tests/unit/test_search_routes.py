@@ -301,6 +301,46 @@ class TestLyricsSelect:
 
     @patch("pikaraoke.routes.search.write_choice")
     @patch("pikaraoke.routes.search.get_karaoke_instance")
+    def test_an_lrclib_lyrics_pick_writes_its_id_and_language_and_starts_the_model(
+        self, mock_get_k, mock_write, client
+    ):
+        mock_get_k.return_value = _get_karaoke(client.application)
+        with patch("pikaraoke.routes.search.chinese_models.request_download") as request:
+            resp = client.post(
+                "/lyrics_select",
+                json={"yt_id": "dQw4w9WgXcQ", "lrclib_id": 812, "language": "yue", "yt_title": "T"},
+            )
+
+        assert resp.status_code == 204
+        mock_write.assert_called_once_with(
+            "dQw4w9WgXcQ",
+            {"yt_id": "dQw4w9WgXcQ", "lrclib_id": 812, "yt_title": "T", "language": "yue"},
+        )
+        request.assert_called_once_with("yue")
+
+    @pytest.mark.parametrize(
+        "body",
+        [
+            {"lrclib_id": 812},
+            {"lrclib_id": "812", "language": "zh"},
+            {"lrclib_id": True, "language": "zh"},
+            {"lrclib_id": 812, "genius_id": 5, "language": "zh"},
+        ],
+    )
+    @patch("pikaraoke.routes.search.write_choice")
+    @patch("pikaraoke.routes.search.get_karaoke_instance")
+    def test_an_lrclib_pick_without_a_language_or_with_a_bad_id_is_turned_away(
+        self, mock_get_k, mock_write, client, body
+    ):
+        mock_get_k.return_value = _get_karaoke(client.application)
+
+        resp = client.post("/lyrics_select", json={"yt_id": "dQw4w9WgXcQ", **body})
+
+        assert resp.status_code == 400
+        mock_write.assert_not_called()
+
+    @patch("pikaraoke.routes.search.write_choice")
+    @patch("pikaraoke.routes.search.get_karaoke_instance")
     def test_no_language_writes_none(self, mock_get_k, mock_write, client):
         mock_get_k.return_value = _get_karaoke(client.application)
 

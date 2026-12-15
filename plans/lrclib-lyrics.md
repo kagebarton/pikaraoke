@@ -168,3 +168,31 @@ title and artist. (6) `phone-rows.css` is now loaded on the Repair page for the 
 (7) The cards stay in the markup order Genius, LRCLIB lyrics, Custom. (8) The server does not
 require a language on a repair; only the page does (ruling 12 reads as a page rule).
 
+### Commit 5: download dialog
+
+For a Chinese video (the card's flag) whose Genius title search returns no hits, `search.html`
+asks `/song_info/lrclib_lyrics?video_title=&duration=` and lists an "LRCLIB" group of up to 5
+rows (`artist – title · length · script · ×count`), nothing preselected, under "Choose the
+lyrics". A typed search that finds Genius hits drops the group. Queue sends `{lrclib_id,
+language}` to `/lyrics_select`, which writes it to the choice file (language required).
+`lyrics_fetch` has a new branch: with a language it fetches the record, writes its text as
+`lyrics/<stem>.custom.txt`, sets origin `custom` and the `{id, edited: false}` artifact (the
+bundle's `lyrics.lrclib_lyrics`), and deletes the choice; without a language it raises
+`PickNeeded("chinese")` before asking LRCLIB; a record LRCLIB doesn't return, or one with no
+text, fails the job with "Retry when LRCLIB answers" and keeps the choice. The needs-a-pick check
+counts an `lrclib_id` choice as a pick. Checked in headless Chromium against the live LRCLIB with
+a faked YouTube search: group shown, language asked, Queue posted `lrclib_id` + `language`, then
+the download. The real pipeline branch is unit-tested only (no GPU here). Also: the third copy of
+"store a language, put it back on failure" (`pick_lyrics`, `set_language`, `repair`) is now one
+helper, `_language_stored`. Full suite 6382 passed.
+
+**Guessed:** (1) The route is admin-only (plan), so a guest's dialog gets a 403 and shows no
+LRCLIB group. (2) The dialog sends the video title and `/song_info/lrclib_lyrics` derives the
+search from it (`video_title`), instead of the page splitting artist and title in JS. (3) LRCLIB
+rows are asked for only when the card's `chinese` flag is set, not when a typed Genius search
+finds nothing. (4) A record gone and LRCLIB down read the same (`get_record` gives None), so both
+fail the job to be retried. (5) An instrumental or text-less record fails the same way. (6) A
+sheet written by the fetch ends with a newline. (7) `_resolve_ytasr` runs for this branch as for
+a Genius pick, so a custom sheet still gets the auto-caption as a third source. (8) The language
+helper now stores the language even when it equals the song's own, as `pick_lyrics` always did.
+

@@ -14,7 +14,8 @@ import os
 import subprocess
 import threading
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
 from dataclasses import asdict, dataclass, field, replace
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
@@ -192,10 +193,11 @@ FIND_UNSEARCHABLE = "Couldn't search YouTube."
 PLAYLIST_USER = "Playlist"
 
 
-def lrclib_lyrics_start(song: Path) -> dict[str, str]:
-    """What the LRCLIB lyric search starts with: ``query``, the file name's artist and title,
-    and ``title`` alone, which the search retries with when the pair finds nothing."""
-    artist, name = split_title(file_title(song))
+def lrclib_lyrics_start(video_title: str) -> dict[str, str]:
+    """What the LRCLIB lyric search starts with, from a video's or file's title: ``query``, its
+    artist and song, and ``title`` alone, which the search retries with when the pair finds
+    nothing."""
+    artist, name = split_title(video_title)
     return {"query": lrclib.query_text(name, artist), "title": lrclib.clean_key(name, "")[0]}
 
 
@@ -629,16 +631,11 @@ class LibraryTools:
         if previous == language:
             raise RegenError("That is already this song's language.")
         job = self._regen_job(song_path)
-        self._song_manager.set_language(song_path, language)
-        chinese_models.request_download(language)
-        if not _replays_pick(job):
-            self._list_for_pick(song_path, "chinese", "library")
-            return False
-        try:
+        with self._language_stored(song_path, language):
+            if not _replays_pick(job):
+                self._list_for_pick(song_path, "chinese", "library")
+                return False
             self._queue(job, reset=False, label="Regenerate")
-        except RegenError:
-            self._song_manager.set_language(song_path, previous)
-            raise
         self._forget_needs_pick(song_path)  # the regen is its pick
         return True
 
@@ -938,16 +935,25 @@ class LibraryTools:
         else:
             raise RegenError("Unknown lyric source.")
         job.replaces_custom = source not in SHEETS
-        label = "Repair" if self._is_processed(song_path) else "Process"
-        previous = self._song_manager.get_language(song_path)
-        if language is None or language == previous:
-            self._queue(job, reset=True, label=label)
+        with self._language_stored(song_path, language):
+            self._queue(
+                job, reset=True, label="Repair" if self._is_processed(song_path) else "Process"
+            )
+
+    @contextmanager
+    def _language_stored(self, song_path: str, language: str | None) -> Iterator[None]:
+        """Store a picked Chinese ``language`` on the song, and start its model's download,
+        for a block that queues the song; the song's previous language is put back if the
+        block fails. None stores nothing."""
+        if language is None:
+            yield
             return
+        previous = self._song_manager.get_language(song_path)
         self._song_manager.set_language(song_path, language)
         chinese_models.request_download(language)
         try:
-            self._queue(job, reset=True, label=label)
-        except RegenError:
+            yield
+        except (RegenError, OSError):
             self._song_manager.set_language(song_path, previous)
             raise
 
@@ -1323,17 +1329,10 @@ class LibraryTools:
             elif kind == "custom" and not (chinese_entry or chinese_text):
                 language = None
             entry.picking = True
-        previous = self._song_manager.get_language(song_path)
         try:
-            if language is not None:
-                self._song_manager.set_language(song_path, language)
-                chinese_models.request_download(language)
-            self._queue_pick(song_path, pick)
-        except (RegenError, OSError) as e:
-            if language is not None:
-                self._song_manager.set_language(song_path, previous)
-            if isinstance(e, RegenError):
-                raise
+            with self._language_stored(song_path, language):
+                self._queue_pick(song_path, pick)
+        except OSError as e:
             logger.error("Could not save the lyrics pick for %s: %s", Path(song_path).name, e)
             raise RegenError("Could not save that pick.") from e
         finally:
@@ -1402,7 +1401,7 @@ class LibraryTools:
                     "chinese": self._is_chinese_entry(entry),
                     "language": self._song_manager.get_language(entry.song),
                     **genius_start(Path(entry.song)),
-                    "lrclib": lrclib_lyrics_start(Path(entry.song)),
+                    "lrclib": lrclib_lyrics_start(file_title(Path(entry.song))),
                     "poor": False,
                     "genius_id": None,  # no current pick to keep
                     "caption": None,
@@ -1623,7 +1622,9 @@ class LibraryTools:
         choice = read_choice(video_id)
         if self._song_manager.get_language(song_path):
             # A Chinese song is timed from Genius lyrics only, whatever its caption says.
-            return None if choice and "genius_id" in choice else "chinese"
+            return (
+                None if choice and ("genius_id" in choice or "lrclib_id" in choice) else "chinese"
+            )
         if choice is not None and "genius_id" in choice:
             return None
         job = SongJob(Path(song_path), bundle=None, stale_reason="downloaded")

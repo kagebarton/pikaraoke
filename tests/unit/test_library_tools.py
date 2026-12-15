@@ -1125,14 +1125,6 @@ class TestRepair:
             (str(song), "zh"),
         ]
 
-    def test_a_repair_with_the_songs_own_language_changes_nothing_stored(self, tmp_path, song):
-        tools, _ = make_tools(tmp_path, [str(song)])
-        tools._song_manager.get_language.return_value = "zh"
-
-        tools.repair(str(song), "custom", text="Line one\n", language="zh")
-
-        tools._song_manager.set_language.assert_not_called()
-
     def test_an_unknown_language_refuses_the_repair_before_anything_changes(self, tmp_path, song):
         tools, processing = make_tools(tmp_path, [str(song)])
 
@@ -5245,6 +5237,15 @@ class TestChineseListing:
 
         [row] = listed(download.tools)
         assert row["reason"] == "chinese"
+
+    def test_a_language_with_an_lrclib_lyrics_pick_is_queued(self, download):
+        self.set_language(download, "yue")
+        write_choice(VIDEO_ID, {"lrclib_id": 812, "language": "yue"})
+
+        download.tools.on_song_downloaded(download.song)
+
+        download.processing.enqueue.assert_called_once_with(download.song)
+        assert listed(download.tools) == []
 
     def test_a_language_with_a_genius_pick_is_queued(self, download):
         self.set_language(download, "yue")
