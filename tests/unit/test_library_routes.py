@@ -5691,10 +5691,19 @@ class TestLrclibLyricsRoute:
         assert self.get(env, duration="266").status_code == 400
         assert searched == []
 
-    def test_a_missing_or_bad_length_is_no_length(self, env, searched):
-        self.get(env, q="a b", duration="soon")
+    @pytest.mark.parametrize("duration", ["soon", "nan", "inf", "-inf", "0", "-5"])
+    def test_a_missing_or_bad_length_is_no_length(self, env, searched, duration):
+        self.get(env, q="a b", duration=duration)
 
         assert searched == [("a b", "", None)]
+
+    def test_a_row_with_no_script_leaves_it_out_of_its_label(self, env, monkeypatch):
+        row = {**ROW, "script": None, "artist": "A", "title": "T"}
+        monkeypatch.setattr(song_info, "search_lyric_rows", lambda *args: [row])
+
+        [served] = self.get(env, q="a b").get_json()["rows"]
+
+        assert served["label"] == "A – T · ×1"
 
     def test_an_outage_answers_the_cant_be_reached_message(self, env, monkeypatch):
         def down(*args):

@@ -127,7 +127,7 @@
     var LANGUAGE = {{ language | tojson }};
     var RECORDED = {{ lyrics_lrclib | tojson }};  // {id, edited} when the custom sheet came from an LRCLIB record
     var LRCLIB_START = {{ lrclib_start | tojson }};  // {query, title}: where the LRCLIB lyrics search starts
-    var CUSTOM_PREFILL = {{ custom_prefill | tojson }};
+    var LYRICS_LOADED = $('#lyrics-text').val();  // the box as the browser loaded it (it normalizes line ends)
     var URLS = {
       captionCheck: {{ url_for('song_info.caption_check') | tojson }},
       geniusSearch: {{ url_for('search.lyrics_search') | tojson }},
@@ -701,7 +701,7 @@
         body.edited = text !== state.lyricsRow.text;
       } else if (RECORDED) {
         body.lyrics_lrclib_id = RECORDED.id;
-        body.edited = RECORDED.edited || text !== CUSTOM_PREFILL;
+        body.edited = RECORDED.edited || text !== LYRICS_LOADED;
       }
       return body;
     }
@@ -713,7 +713,10 @@
       state.lyricsRows = null;
       var list = $('#lyrics-results').empty().removeClass('is-hidden');
       list.append(el('div', 'rp-empty', T.searching));
-      $.getJSON(URLS.lrclibLyrics, { q: query, title: LRCLIB_START.title, song: SONG }).done(function (found) {
+      // The title-alone retry belongs to the starting query only; a typed search is searched as typed.
+      var params = { q: query, song: SONG };
+      if (query === LRCLIB_START.query) params.title = LRCLIB_START.title;
+      $.getJSON(URLS.lrclibLyrics, params).done(function (found) {
         if (seq !== state.lyricsSeq) return;
         state.lyricsRows = found.rows;
         renderLyricsRows();

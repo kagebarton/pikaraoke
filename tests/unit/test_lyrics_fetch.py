@@ -888,3 +888,21 @@ class TestBranchALrclibLyrics:
         assert not isinstance(raised.value, PickNeeded)
         assert read_choice("dQw4w9WgXcQ")["lrclib_id"] == 812
         assert not (tmp_path / "lyrics").exists()
+
+    @pytest.mark.parametrize(
+        "text",
+        ["[Chorus]\n[Verse 1]\n", "字" * 100_001],
+        ids=["only-section-headers", "over-the-length-cap"],
+    )
+    @patch("pikaraoke.lib.genius.get_temp_directory")
+    def test_a_record_the_custom_sheet_rule_refuses_fails_like_a_missing_one(
+        self, mock_gtd, tmp_path, monkeypatch, text
+    ):
+        record = {"id": 812, "plainLyrics": text}
+
+        with pytest.raises(RuntimeError, match="Retry when LRCLIB answers") as raised:
+            self._run(tmp_path, mock_gtd, monkeypatch, record=record)
+
+        assert not isinstance(raised.value, PickNeeded)
+        assert read_choice("dQw4w9WgXcQ")["lrclib_id"] == 812
+        assert not (tmp_path / "lyrics").exists()

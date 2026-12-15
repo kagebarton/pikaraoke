@@ -510,6 +510,9 @@ class _FakeOpenCC:
 @pytest.fixture
 def fake_opencc(monkeypatch):
     monkeypatch.setitem(sys.modules, "opencc", types.SimpleNamespace(OpenCC=_FakeOpenCC))
+    lrclib._t2s.cache_clear()
+    yield
+    lrclib._t2s.cache_clear()
 
 
 def _lyric_record(rid, plain=None, synced=None, duration=200.0, **extra):
@@ -572,6 +575,25 @@ class TestLyricRows:
         )
 
         assert {r["id"]: r["script"] for r in rows} == {1: "traditional", 2: "simplified"}
+
+    def test_text_with_no_han_characters_has_no_script(self):
+        [row] = lrclib.lyric_rows([_lyric_record(1, "la la la\nyeah")], 200.0)
+
+        assert row["script"] is None
+
+    def test_the_converter_is_built_once_for_all_rows(self, monkeypatch):
+        built = []
+
+        class Counting(_FakeOpenCC):
+            def __init__(self, config):
+                built.append(config)
+                super().__init__(config)
+
+        monkeypatch.setitem(sys.modules, "opencc", types.SimpleNamespace(OpenCC=Counting))
+
+        lrclib.lyric_rows([_lyric_record(1, "獻世"), _lyric_record(2, "力歇")], 200.0)
+
+        assert built == ["t2s"]
 
     def test_a_synced_only_record_gives_its_text_without_stamps(self):
         rows = lrclib.lyric_rows(

@@ -25,11 +25,13 @@ import difflib
 import logging
 import re
 import time
+from functools import lru_cache
 from pathlib import Path
 from typing import NamedTuple
 
 import requests
 
+from pikaraoke.lib.chinese_text import has_han
 from pikaraoke.lib.token_align import fold_to_ascii
 
 logger = logging.getLogger(__name__)
@@ -320,11 +322,20 @@ def _text_key(text: str) -> str:
     return "".join(ch for ch in text.casefold() if ch.isalnum())
 
 
-def _is_simplified(text: str) -> bool:
-    """Whether ``text`` reads as Simplified: unchanged by OpenCC's Traditional-to-Simplified."""
+@lru_cache(maxsize=1)
+def _t2s():
+    """OpenCC's Traditional-to-Simplified converter, built once (loading its tables is slow)."""
     from opencc import OpenCC  # Imported here: only the Chinese lyric search needs it.
 
-    return OpenCC("t2s").convert(text) == text
+    return OpenCC("t2s")
+
+
+def _script(text: str) -> str | None:
+    """The text's script, "simplified" or "traditional"; None without Han characters, where
+    there is no script to tell (a Latin-only record)."""
+    if not has_han(text):
+        return None
+    return "simplified" if _t2s().convert(text) == text else "traditional"
 
 
 def _record_duration(record: dict) -> float | None:
@@ -340,9 +351,9 @@ def lyric_rows(records: list[dict], video_s: float | None) -> list[dict]:
 
     Records whose text matches by :func:`_text_key` merge into one row carrying ``text``
     (the closest-length record's), ``ids`` of every record, ``count``, ``script``
-    ("traditional" or "simplified"), and the closest record's ``id``, ``title``,
-    ``artist``, ``duration`` and ``duration_diff_s`` (None without both lengths). Rows run
-    by how near their closest record's length is to ``video_s``, then by ``count``; a row
+    ("traditional", "simplified", or None for text with no Han characters), and the closest
+    record's ``id``, ``title``, ``artist``, ``duration`` and ``duration_diff_s`` (None without
+    both lengths). Rows run by how near their closest record's length is to ``video_s``, then by ``count``; a row
     with no length comparison comes last. Instrumental and empty records are dropped.
     """
     groups: dict[str, list[tuple[dict, str, float | None]]] = {}
@@ -365,7 +376,7 @@ def lyric_rows(records: list[dict], video_s: float | None) -> list[dict]:
                 "ids": [m[0]["id"] for m in members],
                 "count": len(members),
                 "text": text,
-                "script": "simplified" if _is_simplified(text) else "traditional",
+                "script": _script(text),
                 "title": record.get("trackName") or "",
                 "artist": record.get("artistName") or "",
                 "duration": duration,
