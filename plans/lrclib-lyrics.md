@@ -196,3 +196,30 @@ sheet written by the fetch ends with a newline. (7) `_resolve_ytasr` runs for th
 a Genius pick, so a custom sheet still gets the auto-caption as a third source. (8) The language
 helper now stores the language even when it equals the song's own, as `pick_lyrics` always did.
 
+
+### Commit 6: review fixes
+
+Fixes from the `/code-review medium dev..lrclib_lyrics` triage. (1) The Repair page and the
+pick page send `title` (the title-alone retry) only while the search box still holds the
+starting query; a typed search is searched as typed. (2) `_use_lrclib_lyrics` runs
+`custom_sheet_lines` (which carries the length cap) on the record's text before writing; a
+refusal logs the reason and fails the job as `PICKED_LRCLIB_UNAVAILABLE`, choice kept, no sheet
+written. (3) `lrclib._script`: one cached OpenCC `t2s` after the lazy import; a row's `script` is
+None when its text has no Han characters, and the label then leaves the script out. (4) The
+Repair page's `edited` compares the box against its own `.val()` captured at load
+(`LYRICS_LOADED`); `CUSTOM_PREFILL` had no other reader and is gone. (5) The lyrics route counts
+`duration` only when finite and above 0, else None. (6) Long docstrings in `song_info.py`
+`lrclib_lyrics` and `library_tools.py` `repair` rewrapped to 100 columns. (7) Two entries in
+`plans/open-issues/library.md` (the retry entry gains the LRCLIB download pick's missing id; the
+custom-sheet leftovers note the download's LRCLIB branch as a fourth `custom_sheet_lines` path).
+Tests: refused record (headers only, over the cap) in `test_lyrics_fetch.py`; no-Han script, one
+converter build, label without script, and bad durations (nan, inf, 0, negative) in
+`test_lrclib.py` and `test_library_routes.py`. The two page changes are not browser-tested.
+Full suite 6392 passed.
+
+**Guessed:** (1) The "starting query" test compares the trimmed typed query with the start's
+query exactly. (2) A refused record logs a warning but the job's message is the same "Retry when
+LRCLIB answers" text as a missing record, as asked, though a retry will refuse again. (3) The
+cached converter is cleared by the test fixture, not exposed otherwise. (4) A row with no script
+shows no script word, rather than a default. (5) The open-issues edits ride on this branch's
+copy of `library.md`, not `dev`'s.

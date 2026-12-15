@@ -906,12 +906,12 @@ class LibraryTools:
         id); with neither, the automatic rule applies. A ``custom`` sheet picked from an
         LRCLIB record's text says so with ``lyrics_lrclib_id`` (not the timing match
         above), and ``edited`` once the admin has changed that text; both are recorded in
-        the bundle and kept by every replay of the sheet. A Chinese ``language`` is stored
-        on the song with the repair, and put back if the repair can't be queued. The song's files are
-        backed up first, and the run wipes its old outputs. Raises
-        :class:`RegenError`, with a message for the admin, when the song can't
-        be queued; nothing has changed on disk by then. The Processing row reads
-        "Process" for a song with no karaoke yet (a pick on a fresh download).
+        the bundle and kept by every replay of the sheet. A Chinese ``language`` is stored on
+        the song with the repair, and put back if the repair can't be queued. The song's files
+        are backed up first, and the run wipes its old outputs. Raises :class:`RegenError`,
+        with a message for the admin, when the song can't be queued; nothing has changed on disk
+        by then. The Processing row reads "Process" for a song with no karaoke yet (a pick on a
+        fresh download).
         """
         if not self.is_video(song_path):
             raise RegenError("Lyrics tools work on video songs only.")

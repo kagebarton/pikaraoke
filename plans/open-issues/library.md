@@ -49,6 +49,9 @@ Part of `plans/open-issues.md`; the rules for entries are there.
 - **Retry on a failed needs-a-pick song runs without its pick** (the lyrics
   stage deletes the choice file when it reads it). Retry is the admin's choice;
   the pick page offers the pick beside it. Record: web plan, 8.1f.
+  An LRCLIB download pick does the same and also leaves `lyrics/<stem>.custom.txt`
+  without its record id (the bundle is not written yet), so a regen replays the sheet as
+  plain Custom. Record: review of `dev..lrclib_lyrics`, finding 2.
 - **A failed regen restores the old `.lrc` even after a successful run** when
   the error comes after it (the `ready` state write or an event handler). Record: web plan, Phase 3.1 row.
 - **Custom-sheet review leftovers**: `_custom_repair_plan`
@@ -57,6 +60,7 @@ Part of `plans/open-issues.md`; the rules for entries are there.
   `custom_sheet_lines` for its Chinese test before `repair` re-checks the sheet, so the refusal
   rules sit on two paths. Fix shape: one check whose lines `pick_lyrics` hands on. Record:
   `/code-review` of `68f277b4`, finding 5, in `plans/bilibili-download.md` on tag `archive/bilibili_download`.
+  The download's LRCLIB branch (`_use_lrclib_lyrics`) is a fourth `custom_sheet_lines` path.
 - **`add_songs --folder` defaults to `~\pikaraoke-songs`** (`get_default_dl_dir`)
   instead of `config.ini`'s `download_path`; `regen_alignment_bundles.py` on
   `dev` has the same default. The status report has no title column. Record:

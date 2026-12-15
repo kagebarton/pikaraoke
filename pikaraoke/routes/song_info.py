@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+import math
 from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import datetime
@@ -836,7 +837,8 @@ def _lyric_row_label(row: dict) -> str:
     parts = [" – ".join(part for part in (row["artist"], row["title"]) if part)]
     if row["duration"] is not None:
         parts.append(_mmss(row["duration"]))
-    parts.append(_("Traditional") if row["script"] == "traditional" else _("Simplified"))
+    if row["script"] is not None:
+        parts.append(_("Traditional") if row["script"] == "traditional" else _("Simplified"))
     parts.append(f"×{row['count']}")
     return " · ".join(part for part in parts if part)
 
@@ -846,9 +848,10 @@ def lrclib_lyrics():
     """LRCLIB's lyric texts for a Chinese song, one row per distinct text.
 
     ``q`` is the search and ``title`` the title alone, for the retry when ``q`` finds nothing;
-    the download dialog sends only the video's ``video_title``, which gives both. The video's length orders the rows: ``duration`` in seconds (the download dialog, whose
-    video is not in the library), else the length of the library ``song``. Each row carries
-    its ``label`` in words.
+    the download dialog sends only the video's ``video_title``, which gives both. The video's
+    length orders the rows: ``duration`` in seconds (the download dialog, whose video is not in
+    the library), else the length of the library ``song``. Each row carries its ``label`` in
+    words.
     """
     if not is_admin():
         return _error(_("Admin only"), 403)
@@ -862,6 +865,8 @@ def lrclib_lyrics():
     try:
         video_s = float(request.args.get("duration", ""))
     except ValueError:
+        video_s = None
+    if video_s is not None and not (math.isfinite(video_s) and video_s > 0):
         video_s = None
     if video_s is None and (song := library_song(k, request.args.get("song"))) is not None:
         video_s = k.library_tools.video_duration(song)

@@ -499,7 +499,10 @@
       picker.lrclibText = '';
       picker.lrclibMessage = T.searching;
       render();
-      $.getJSON(URLS.lrclibLyrics, { q: query, title: song.lrclib.title, song: song.song }).done(function (found) {
+      // The title-alone retry belongs to the starting query only; a typed search is searched as typed.
+      var params = { q: query, song: song.song };
+      if (query === song.lrclib.query) params.title = song.lrclib.title;
+      $.getJSON(URLS.lrclibLyrics, params).done(function (found) {
         if (seq !== state.lseq || state.open !== song.song) return;
         picker.lrclibRows = found.rows;
         picker.lrclibMessage = found.rows.length ? null : T.noLrclib;

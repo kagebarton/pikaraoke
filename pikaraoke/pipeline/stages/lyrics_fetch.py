@@ -175,16 +175,25 @@ class LyricsFetchStage(BaseStage):
         """Save an LRCLIB record's text as the song's custom lyric sheet and time from it.
 
         The sheet is what every later regen replays, so the record's id goes in the bundle
-        with it. A record LRCLIB doesn't return, or one with no text, fails the job (the choice
-        stays, so a retry asks again).
+        with it. A record LRCLIB doesn't return, one with no text, and one the custom-sheet rule
+        refuses (too long, or no lyric lines) all fail the job (the choice stays, so a retry
+        asks again).
         """
         # Imported here: library_regen imports this stage.
-        from pikaraoke.lib.library_regen import CUSTOM_ORIGIN, custom_sheet_file
+        from pikaraoke.lib.library_regen import (
+            CUSTOM_ORIGIN,
+            RegenError,
+            custom_sheet_file,
+        )
+        from pikaraoke.lib.library_tools import custom_sheet_lines
 
         record = lrclib.get_record(record_id)
         text = lrclib.record_lyric_text(record) if record else ""
-        if not text:
-            raise RuntimeError(PICKED_LRCLIB_UNAVAILABLE)
+        try:
+            custom_sheet_lines(text)
+        except RegenError as e:
+            logger.warning("LRCLIB record #%s can't be a custom sheet: %s", record_id, e)
+            raise RuntimeError(PICKED_LRCLIB_UNAVAILABLE) from e
         sheet = custom_sheet_file(ctx.song_path, "custom")
         lrclib.write_text_atomic(sheet, text + "\n")
         ctx.artifacts["lyrics_path"] = sheet
