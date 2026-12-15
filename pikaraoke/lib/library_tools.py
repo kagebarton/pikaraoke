@@ -907,6 +907,8 @@ class LibraryTools:
         lrclib_id: int | None = None,
         lrclib_skip: bool = False,
         text: object = None,
+        lyrics_lrclib_id: object = None,
+        edited: bool = False,
     ) -> None:
         """Queue a regen that replaces the song's lyric pick.
 
@@ -921,7 +923,10 @@ class LibraryTools:
         given by id becomes the song's ``.lrc``). For
         Genius and custom the LRCLIB match is the record
         ``lrclib_id``, or none at all with ``lrclib_skip`` (which wins over an
-        id); with neither, the automatic rule applies. The song's files are
+        id); with neither, the automatic rule applies. A ``custom`` sheet picked from an
+        LRCLIB record's text says so with ``lyrics_lrclib_id`` (not the timing match
+        above), and ``edited`` once the admin has changed that text; both are recorded in
+        the bundle and kept by every replay of the sheet. The song's files are
         backed up first, and the run wipes its old outputs. Raises
         :class:`RegenError`, with a message for the admin, when the song can't
         be queued; nothing has changed on disk by then. The Processing row reads
@@ -937,7 +942,9 @@ class LibraryTools:
         elif source == "genius":
             job.plan = self._genius_plan(genius_id, lrclib_id, lrclib_skip)
         elif source == "custom":
-            job.plan = self._custom_repair_plan(job.song_path, text, lrclib_id, lrclib_skip)
+            job.plan = self._custom_repair_plan(
+                job.song_path, text, lrclib_id, lrclib_skip, lyrics_lrclib_id, edited
+            )
         elif source == "movie":
             job.plan = self._movie_repair_plan(job, text)
         elif source == "lrclib":
@@ -1274,7 +1281,9 @@ class LibraryTools:
         """Record the admin's lyrics pick for a listed song and queue it.
 
         ``pick`` is ``{"kind": "genius", "genius_id": id}`` or ``{"kind":
-        "custom", "text": lyrics}``, each with an optional ``"language"``. A Genius
+        "custom", "text": lyrics}``, each with an optional ``"language"``; custom lyrics
+        taken from an LRCLIB record add ``"lyrics_lrclib_id"`` and ``"edited"`` (see
+        :meth:`repair`). A Genius
         pick is written as the choice file the search page's picker writes, so the
         pipeline's lyrics stage does the rest (LRCLIB included). A custom pick is
         queued as a custom repair, processed song or fresh download alike, so the
@@ -1338,7 +1347,13 @@ class LibraryTools:
         """Queue a validated pick: a custom one as a repair, a Genius one by song state."""
         video_id = extract_video_id(song_path)
         if pick["kind"] == "custom":
-            self.repair(song_path, "custom", text=pick["text"])
+            self.repair(
+                song_path,
+                "custom",
+                text=pick["text"],
+                lyrics_lrclib_id=pick.get("lyrics_lrclib_id"),
+                edited=pick.get("edited") is True,
+            )
             # A failed Genius pick leaves its choice, which a later download would read. Dropped
             # only once queued, so a refused pick keeps it; the custom run never reads it.
             if video_id is not None:
@@ -1682,10 +1697,20 @@ class LibraryTools:
         return plan
 
     def _custom_repair_plan(
-        self, song: Path, text: object, lrclib_id: int | None, lrclib_skip: bool
+        self,
+        song: Path,
+        text: object,
+        lrclib_id: int | None,
+        lrclib_skip: bool,
+        lyrics_lrclib_id: object,
+        edited: bool,
     ) -> Plan:
         sheet, _lines = checked_custom_sheet(text)  # refuses an unusable sheet before any fetch
         plan = sheet_plan(song, "custom", sheet)
+        if lyrics_lrclib_id is not None:
+            if not is_whole_number(lyrics_lrclib_id):
+                raise RegenError("The LRCLIB record must be a number.")
+            plan.seed["lrclib_lyrics"] = {"id": lyrics_lrclib_id, "edited": bool(edited)}
         self._apply_lrclib_pick(plan, lrclib_id, lrclib_skip)
         return plan
 

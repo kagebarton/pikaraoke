@@ -655,6 +655,11 @@ class LyricAlignStage(BaseStage):
             genius_ref = ctx.artifacts.get("genius")
             if genius_ref is not None:
                 lyrics["genius"] = genius_ref
+            # The LRCLIB record a custom sheet's text came from, and whether the admin has
+            # edited it since; the sheet itself is just the text.
+            lyrics_lrclib = ctx.artifacts.get("lrclib_lyrics")
+            if lyrics_lrclib is not None:
+                lyrics["lrclib_lyrics"] = lyrics_lrclib
             # The LRCLIB variant read for the E1 gated-fill path, when a
             # lyrics/<stem>.lrc existed on disk for this run.
             if lrclib_ref is not None:

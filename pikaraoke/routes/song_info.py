@@ -47,7 +47,7 @@ from pikaraoke.lib.lyric_origins import (
     MOVIE_ORIGIN,
 )
 from pikaraoke.lib.metadata_parser import extract_video_id
-from pikaraoke.lib.source_names import origin_names, qualified_name
+from pikaraoke.lib.source_names import custom_lyrics_name, origin_names, qualified_name
 from pikaraoke.lib.srt_slice_fit import (
     DISAGREE,
     FITS,
@@ -212,7 +212,11 @@ def _source(status: SongStatus) -> tuple[str | None, bool]:
 
 def _source_name(status: SongStatus) -> str:
     origin, edited = _source(status)
-    return qualified_name(_origin_name(status, origin), origin=origin, edited=edited)
+    name = _origin_name(status, origin)
+    if origin == CUSTOM_ORIGIN:
+        name = custom_lyrics_name(status.lyrics_lrclib)
+        edited = edited or bool((status.lyrics_lrclib or {}).get("edited"))
+    return qualified_name(name, origin=origin, edited=edited)
 
 
 def _sheet_source_name(sheet: WordSheet) -> str:
@@ -490,7 +494,7 @@ def _lrclib_label(match: dict | None) -> str:
 def _pick(entry: HistoryEntry) -> tuple:
     """What a version's lyric pick is: its source, and the Genius song or the sheet's words."""
     if entry.origin in {sheet.origin for sheet in SHEETS.values()}:
-        return (entry.origin, entry.edited, entry.lines)
+        return (entry.origin, entry.edited, entry.lines, entry.lyrics_lrclib)
     return (entry.origin, (entry.genius or {}).get("id"))
 
 
@@ -505,7 +509,8 @@ def _versions(history: list[HistoryEntry]) -> list[Version]:
         if entry.origin in LRC_ORIGINS:
             genius_text, lrclib_text = _("LRCLIB timing"), None
         elif entry.origin == CUSTOM_ORIGIN:
-            genius_text, lrclib_text = _("Custom lyrics"), _lrclib_label(entry.lrclib)
+            genius_text = custom_lyrics_name(entry.lyrics_lrclib)
+            lrclib_text = _lrclib_label(entry.lrclib)
         elif entry.origin == MOVIE_ORIGIN:
             genius_text, lrclib_text = _("Movie subtitles"), None
         elif entry.genius:
@@ -513,7 +518,10 @@ def _versions(history: list[HistoryEntry]) -> list[Version]:
             lrclib_text = _lrclib_label(entry.lrclib)
         else:
             genius_text, lrclib_text = _("YouTube captions"), None
-        genius_text = qualified_name(genius_text, origin=entry.origin, edited=entry.edited)
+        edited = entry.edited or (
+            entry.origin == CUSTOM_ORIGIN and bool((entry.lyrics_lrclib or {}).get("edited"))
+        )
+        genius_text = qualified_name(genius_text, origin=entry.origin, edited=edited)
         older_lrclib = (older.lrclib or {}).get("id") if older else lrclib_id
         lrclib_changed = lrclib_text is not None and lrclib_id != older_lrclib
         if lrclib_changed and lrclib_id is not None:

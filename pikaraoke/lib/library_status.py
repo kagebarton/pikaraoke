@@ -76,6 +76,9 @@ class SongStatus:
     # Chinese lines with a long sweep or that the model is unsure of: shown, but may not match
     # the song.
     unsure_lines: int = 0
+    lyrics_lrclib: dict | None = (
+        None  # lyrics.lrclib_lyrics: the record a custom sheet's text came from: {id, edited}
+    )
 
     @property
     def guessed(self) -> int | None:
@@ -150,6 +153,7 @@ def song_status(song: Path) -> SongStatus:
         edited=is_edited(lyrics.get("source_path")),
         sheet_kind=kind,
         genius=lyrics.get("genius") or None,
+        lyrics_lrclib=lyrics.get("lrclib_lyrics") or None,
         lrclib=_lrclib_match(lyrics)
         or (_lrc_match_on_disk(lrc) if origin in LRC_ORIGINS else None),
         lrclib_state=state,
@@ -353,6 +357,7 @@ class HistoryEntry:
     line_count: int | None
     lines_timed: int | None
     backup: str | None  # backup folder name; None for the current bundle
+    lyrics_lrclib: dict | None = None  # lyrics.lrclib_lyrics, as on SongStatus
 
 
 def song_history(song: Path) -> list[HistoryEntry]:
@@ -388,6 +393,7 @@ def song_history(song: Path) -> list[HistoryEntry]:
                 origin=lyrics.get("origin"),
                 edited=is_edited(lyrics.get("source_path")),
                 genius=lyrics.get("genius") or None,
+                lyrics_lrclib=lyrics.get("lrclib_lyrics") or None,
                 lines=tuple(lyrics.get("lines") or ()),
                 lrclib=_lrclib_match(lyrics),
                 line_count=summary.get("line_count"),

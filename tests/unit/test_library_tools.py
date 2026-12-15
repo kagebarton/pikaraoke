@@ -446,6 +446,28 @@ class TestRegenerate:
             {"lyrics_origin": "custom"},
         )
 
+    def test_a_custom_sheets_lrclib_record_is_kept_through_a_replay(self, tmp_path):
+        [video] = make_videos(tmp_path, "A---aaaaaaaaaaa")
+        write_bundle(
+            tmp_path,
+            video.stem,
+            lyrics={
+                "origin": "custom",
+                "lines": ["one", "two"],
+                "lrclib_lyrics": {"id": 812, "edited": True},
+            },
+        )
+        write_sheet(tmp_path, video.stem)
+        tools, processing = make_tools(tmp_path, [str(video)])
+
+        tools.regenerate(str(video))
+
+        plan = processing.enqueue_regen.call_args.args[0].song.plan
+        assert plan.seed == {
+            "lyrics_origin": "custom",
+            "lrclib_lyrics": {"id": 812, "edited": True},
+        }
+
     def test_a_movie_sheet_is_replayed_over_the_recorded_pick(self, tmp_path):
         [video] = make_videos(tmp_path, "A---aaaaaaaaaaa")
         genius_bundle(tmp_path, video.stem)
@@ -1046,6 +1068,35 @@ class TestRepair:
         assert plan.lyrics_path == tmp_path / "lyrics" / f"{song.stem}.custom.txt"
         assert plan.custom_text == "[Verse]\nLine one\nLine two\n"
         assert (plan.lrclib_record, plan.lrclib_skip) == (None, False)
+
+    def test_a_custom_repair_from_an_lrclib_record_seeds_its_id_and_edited_flag(
+        self, tmp_path, song
+    ):
+        regen = self.repaired(
+            tmp_path, song, "custom", text="Line one\n", lyrics_lrclib_id=812, edited=True
+        )
+
+        assert regen.song.plan.seed == {
+            "lyrics_origin": "custom",
+            "lrclib_lyrics": {"id": 812, "edited": True},
+        }
+        # Not the timing match, which stays the automatic rule's.
+        assert (regen.song.plan.lrclib_record, regen.song.plan.lrclib_skip) == (None, False)
+
+    def test_a_custom_repair_without_a_record_id_records_none_even_when_edited(
+        self, tmp_path, song
+    ):
+        regen = self.repaired(tmp_path, song, "custom", text="Line one\n", edited=True)
+
+        assert regen.song.plan.seed == {"lyrics_origin": "custom"}
+
+    def test_an_lrclib_record_id_that_is_not_a_number_is_refused(self, tmp_path, song):
+        tools, processing = make_tools(tmp_path, [str(song)])
+
+        with pytest.raises(RegenError, match="must be a number"):
+            tools.repair(str(song), "custom", text="Line one\n", lyrics_lrclib_id="812")
+
+        processing.enqueue_regen.assert_not_called()
 
     def test_a_custom_repair_writes_nothing_until_the_run(self, tmp_path, song):
         self.repaired(tmp_path, song, "custom", text="Line one\n")
@@ -4215,6 +4266,17 @@ class TestPickLyrics:
         assert read_choice(VIDEO_ID) is None
         download.processing.enqueue.assert_not_called()
 
+    def test_a_custom_pick_from_an_lrclib_record_carries_its_id_and_edited_flag(self, download):
+        download.tools.on_song_downloaded(download.song)
+
+        download.tools.pick_lyrics(
+            download.song,
+            {"kind": "custom", "text": "Line one\n", "lyrics_lrclib_id": 812, "edited": True},
+        )
+
+        regen = download.processing.enqueue_regen.call_args.args[0]
+        assert regen.song.plan.seed["lrclib_lyrics"] == {"id": 812, "edited": True}
+
     def test_a_custom_pick_on_a_processed_song_queues_a_repair(self, download):
         download.tools.on_song_downloaded(download.song)
         genius_bundle(download.folder, STEM)
@@ -5562,6 +5624,24 @@ class TestSetLanguage:
         [call] = song.processing.enqueue_regen.call_args_list
         assert (call.args[0].label, call.args[0].reset) == ("Regenerate", False)
         assert listed(song.tools) == []
+
+    def test_a_custom_sheet_from_an_lrclib_record_keeps_its_record_through_a_retime(self, song):
+        stem = "Song---aaaaaaaaaaa"
+        write_bundle(
+            song.folder,
+            stem,
+            lyrics={
+                "origin": "custom",
+                "lines": ["one"],
+                "lrclib_lyrics": {"id": 812, "edited": True},
+            },
+        )
+        write_sheet(song.folder, stem)
+
+        assert song.tools.set_language(song.path, "yue") is True
+
+        plan = song.processing.enqueue_regen.call_args.args[0].song.plan
+        assert plan.seed["lrclib_lyrics"] == {"id": 812, "edited": True}
 
     def test_queueing_the_retime_drops_the_song_from_the_pick_list(self, song):
         genius_bundle(song.folder, "Song---aaaaaaaaaaa")

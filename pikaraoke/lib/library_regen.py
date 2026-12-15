@@ -365,7 +365,14 @@ def custom_plan(job: SongJob) -> Plan | None:
     wins until a repair to another source removes it.
     """
     kind = sheet_kind(custom_sheet_path(job.song_path))
-    return sheet_plan(job.song_path, kind) if kind else None
+    if not kind:
+        return None
+    plan = sheet_plan(job.song_path, kind)
+    # The sheet is only text: where it came from lives in the bundle, and a replay keeps it.
+    recorded = ((job.bundle or {}).get("lyrics") or {}).get("lrclib_lyrics")
+    if kind == "custom" and recorded:
+        plan.seed["lrclib_lyrics"] = recorded
+    return plan
 
 
 def resolve_plan(job: SongJob, *, reset: bool) -> Plan:
