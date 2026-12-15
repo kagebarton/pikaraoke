@@ -298,6 +298,99 @@ def get_record(record_id: int, *, timeout: float = _REQUEST_TIMEOUT_S) -> dict |
     return record if isinstance(record, dict) else None
 
 
+def record_lyric_text(record: dict) -> str:
+    """A record's lyrics as plain lines: ``plainLyrics``, else ``syncedLyrics`` without its
+    stamps. Empty for an instrumental or a record with no text."""
+    if record.get("instrumental"):
+        return ""
+    plain = record.get("plainLyrics")
+    if isinstance(plain, str) and plain.strip():
+        return "\n".join(line.strip() for line in plain.strip().splitlines())
+    synced = record.get("syncedLyrics")
+    if isinstance(synced, str):
+        return "\n".join(parse_lrc_lines(synced)[0])
+    return ""
+
+
+def _text_key(text: str) -> str:
+    """What two records' texts must share to be one row: their letters and Han characters
+    only, so punctuation, spacing and case don't split a row. Unlike :func:`normalize_line`,
+    which ASCII-folds and so deletes every Han character, Traditional and Simplified stay
+    apart (they are separate rows, each with its script tag)."""
+    return "".join(ch for ch in text.casefold() if ch.isalnum())
+
+
+def _is_simplified(text: str) -> bool:
+    """Whether ``text`` reads as Simplified: unchanged by OpenCC's Traditional-to-Simplified."""
+    from opencc import OpenCC  # Imported here: only the Chinese lyric search needs it.
+
+    return OpenCC("t2s").convert(text) == text
+
+
+def _record_duration(record: dict) -> float | None:
+    try:
+        duration = float(record.get("duration") or 0.0)
+    except (TypeError, ValueError):
+        return None
+    return duration if duration > 0 else None
+
+
+def lyric_rows(records: list[dict], video_s: float | None) -> list[dict]:
+    """Distinct lyric texts among LRCLIB ``records``, one row each, to pick lyrics from.
+
+    Records whose text matches by :func:`_text_key` merge into one row carrying ``text``
+    (the closest-length record's), ``ids`` of every record, ``count``, ``script``
+    ("traditional" or "simplified"), and the closest record's ``id``, ``title``,
+    ``artist``, ``duration`` and ``duration_diff_s`` (None without both lengths). Rows run
+    by how near their closest record's length is to ``video_s``, then by ``count``; a row
+    with no length comparison comes last. Instrumental and empty records are dropped.
+    """
+    groups: dict[str, list[tuple[dict, str, float | None]]] = {}
+    for record in records:
+        text = record_lyric_text(record)
+        key = _text_key(text)
+        if not key or not isinstance(record.get("id"), int):
+            continue
+        duration = _record_duration(record)
+        gap = abs(duration - video_s) if duration is not None and video_s else None
+        groups.setdefault(key, []).append((record, text, gap))
+
+    rows = []
+    for members in groups.values():
+        record, text, gap = min(members, key=lambda m: float("inf") if m[2] is None else m[2])
+        duration = _record_duration(record)
+        rows.append(
+            {
+                "id": record["id"],
+                "ids": [m[0]["id"] for m in members],
+                "count": len(members),
+                "text": text,
+                "script": "simplified" if _is_simplified(text) else "traditional",
+                "title": record.get("trackName") or "",
+                "artist": record.get("artistName") or "",
+                "duration": duration,
+                "duration_diff_s": round(duration - video_s) if gap is not None else None,
+            }
+        )
+    rows.sort(
+        key=lambda r: (
+            r["duration_diff_s"] is None,
+            abs(r["duration_diff_s"] or 0),
+            -r["count"],
+        )
+    )
+    return rows
+
+
+def search_lyric_rows(query: str, title: str, video_s: float | None) -> list[dict]:
+    """:func:`lyric_rows` of LRCLIB's search for ``query``, retried with ``title`` alone when
+    that finds no usable text. Raises :class:`LrclibUnavailable` when LRCLIB can't be reached."""
+    rows = lyric_rows(search_query(query), video_s)
+    if not rows and title and title != query:
+        rows = lyric_rows(search_query(title), video_s)
+    return rows
+
+
 def select_candidate(records: list[dict], sheet: list[str], media_dur: float | None) -> dict | None:
     """Reference-free pick: the synced candidate whose text best maps to our
     lyric ``sheet``, ties broken toward the media's duration.

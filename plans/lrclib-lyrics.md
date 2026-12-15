@@ -88,3 +88,19 @@ profile from CLAUDE.md.
 ## Log
 
 (Builder appends per commit, ending with a **Guessed** line.)
+
+### Commit 1: row builder and search route
+
+`lrclib.lyric_rows` / `search_lyric_rows` (title-alone retry) in `lib/lrclib.py`; admin route
+`GET /song_info/lrclib_lyrics?q=&title=&duration=` returns `{"rows": [...]}`. A row carries `id`
+(closest-length record), `ids`, `count`, `text`, `script`, `title`, `artist`, `duration`,
+`duration_diff_s`. Full suite 6340 passed.
+
+**Guessed:** (1) Ruling 8 says merge on `normalize_line`, but that ASCII-folds and deletes every
+Han character, so every Chinese text would share one key. Merged on a Han-aware key instead
+(letters and Han only, case-folded; Traditional and Simplified stay separate rows). (2) OpenCC is
+a declared dependency but not installed in the VM `pik` env, so it is imported lazily and the
+tests stub it; the real converter was not run here. (3) Route takes `q`, `title`, `duration`
+(no song), so one route serves the pick page, Song Repair and the dialog; it lives in
+`song_info.py`. (4) Records with a non-integer id are dropped. (5) No cap on row count (LRCLIB
+returns at most ~20 records); the dialog's limit of 5 is applied in commit 5.

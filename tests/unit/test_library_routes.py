@@ -47,6 +47,7 @@ from pikaraoke.lib.srt_slice_fit import (
     SliceFit,
 )
 from pikaraoke.lib.word_edit import EDIT_LINE_MAX_CHARS, STALE_MESSAGE
+from pikaraoke.routes import song_info
 from pikaraoke.routes.library import library_bp
 from pikaraoke.routes.song_info import _card_text, _lrc_card, _slice_card, song_info_bp
 from tests.unit.movie_slices import (
@@ -5399,3 +5400,51 @@ class TestPlaylistAddRoute:
         response = env.client.post("/library/playlist/add", data="nope")
 
         assert response.status_code == 400
+
+
+class TestLrclibLyricsRoute:
+    @pytest.fixture
+    def searched(self, monkeypatch):
+        calls = []
+
+        def fake_rows(query, title, video_s):
+            calls.append((query, title, video_s))
+            return [{"id": 3, "text": "力歇"}]
+
+        monkeypatch.setattr(song_info, "search_lyric_rows", fake_rows)
+        return calls
+
+    def get(self, env, **params):
+        return env.client.get("/song_info/lrclib_lyrics", query_string=params)
+
+    def test_a_guest_gets_403_json(self, env, searched):
+        env.admin = False
+
+        assert self.get(env, q="a b").status_code == 403
+        assert searched == []
+
+    def test_an_empty_search_is_rejected(self, env, searched):
+        assert self.get(env, q="  ").status_code == 400
+        assert searched == []
+
+    def test_passes_the_query_title_and_video_length_through(self, env, searched):
+        response = self.get(env, q=" 陳小春 獻世 ", title="獻世", duration="257.5")
+
+        assert response.get_json() == {"rows": [{"id": 3, "text": "力歇"}]}
+        assert searched == [("陳小春 獻世", "獻世", 257.5)]
+
+    def test_a_missing_or_bad_length_is_no_length(self, env, searched):
+        self.get(env, q="a b", duration="soon")
+
+        assert searched == [("a b", "", None)]
+
+    def test_an_outage_answers_the_cant_be_reached_message(self, env, monkeypatch):
+        def down(*args):
+            raise lrclib.LrclibUnavailable("down")
+
+        monkeypatch.setattr(song_info, "search_lyric_rows", down)
+
+        response = self.get(env, q="a b")
+
+        assert response.status_code == 502
+        assert "LRCLIB can't be reached" in response.get_json()["error"]
