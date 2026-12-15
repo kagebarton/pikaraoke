@@ -832,16 +832,28 @@ def lrclib_search_custom():
     return _lrclib_results(song, sheet, pick_text(body.get("q")))
 
 
+def _lyric_row_label(row: dict) -> str:
+    """A lyric row in one line: "artist – title · length · script · ×count"."""
+    parts = [" – ".join(part for part in (row["artist"], row["title"]) if part)]
+    if row["duration"] is not None:
+        parts.append(_mmss(row["duration"]))
+    parts.append(_("Traditional") if row["script"] == "traditional" else _("Simplified"))
+    parts.append(f"×{row['count']}")
+    return " · ".join(part for part in parts if part)
+
+
 @song_info_bp.route("/song_info/lrclib_lyrics")
 def lrclib_lyrics():
     """LRCLIB's lyric texts for a Chinese song, one row per distinct text.
 
-    ``q`` is the search, ``title`` the title alone for the retry when ``q`` finds nothing, and
-    ``duration`` the video's length in seconds, which orders the rows. Used by the pick page,
-    Song Repair and the download dialog, so it takes no song.
+    ``q`` is the search and ``title`` the title alone, for the retry when ``q`` finds nothing.
+    The video's length orders the rows: ``duration`` in seconds (the download dialog, whose
+    video is not in the library), else the length of the library ``song``. Each row carries
+    its ``label`` in words.
     """
     if not is_admin():
         return _error(_("Admin only"), 403)
+    k = get_karaoke_instance()
     query = pick_text(request.args.get("q"))
     if not query:
         return _error(_("Type a search"), 400)
@@ -849,11 +861,15 @@ def lrclib_lyrics():
         video_s = float(request.args.get("duration", ""))
     except ValueError:
         video_s = None
+    if video_s is None and (song := library_song(k, request.args.get("song"))) is not None:
+        video_s = k.library_tools.video_duration(song)
     try:
         rows = search_lyric_rows(query, pick_text(request.args.get("title")), video_s)
     except LrclibUnavailable as e:
         logger.warning("LRCLIB lyric search for %r: %s", query, e)
         return _error(_("LRCLIB can't be reached right now. Try again."), 502)
+    for row in rows:
+        row["label"] = _lyric_row_label(row)
     return jsonify({"rows": rows})
 
 

@@ -4944,6 +4944,24 @@ class TestPicksPage:
         assert 'data-filter="topick"' in html and 'data-filter="picked"' in html
         assert "/library/needs_pick/pick" in html
 
+    def test_lrclib_lyrics_are_a_mode_of_a_listed_chinese_song_searched_only_once_chosen(
+        self, env, listed_song
+    ):
+        html = text(env.client.get("/library/picks"))
+        code = page_script(html)
+
+        assert "/song_info/lrclib_lyrics" in html
+        assert "if (song.chinese === true) modes.push(['lrclib', T.lrclib]);" in code
+        # The search runs from the mode button, not from opening the song.
+        assert (
+            "picker.lrclibRows === null && picker.lrclibMessage === null) searchLrclib(song)"
+            in code
+        )
+        opening = code.split("function toggle(song, search)")[1].split("function searchGenius")[0]
+        assert "searchLrclib" not in opening
+        assert "lyrics_lrclib_id: picker.lrclibSelected.id" in code
+        assert "edited: picker.lrclibText !== picker.lrclibSelected.text" in code
+
     def test_a_runs_pick_pass_keeps_its_controls(self, env, run):
         html = text(env.client.get("/library/run/picks"))
 
@@ -5498,6 +5516,17 @@ class TestPlaylistAddRoute:
         assert response.status_code == 400
 
 
+ROW = {
+    "id": 3,
+    "text": "力歇",
+    "count": 1,
+    "script": "traditional",
+    "artist": "",
+    "title": "獻世",
+    "duration": None,
+}
+
+
 class TestLrclibLyricsRoute:
     @pytest.fixture
     def searched(self, monkeypatch):
@@ -5505,7 +5534,7 @@ class TestLrclibLyricsRoute:
 
         def fake_rows(query, title, video_s):
             calls.append((query, title, video_s))
-            return [{"id": 3, "text": "力歇"}]
+            return [ROW.copy()]
 
         monkeypatch.setattr(song_info, "search_lyric_rows", fake_rows)
         return calls
@@ -5526,8 +5555,50 @@ class TestLrclibLyricsRoute:
     def test_passes_the_query_title_and_video_length_through(self, env, searched):
         response = self.get(env, q=" 陳小春 獻世 ", title="獻世", duration="257.5")
 
-        assert response.get_json() == {"rows": [{"id": 3, "text": "力歇"}]}
+        assert response.get_json()["rows"][0]["id"] == 3
         assert searched == [("陳小春 獻世", "獻世", 257.5)]
+
+    def test_a_library_songs_length_orders_the_rows_when_no_length_is_sent(
+        self, env, searched, monkeypatch
+    ):
+        song = env.add_song("A---aaaaaaaaaaa.mp4")
+        monkeypatch.setattr(env.k.library_tools, "video_duration", lambda path: 241.0)
+
+        self.get(env, q="a b", song=song)
+
+        assert searched == [("a b", "", 241.0)]
+
+    def test_each_row_is_labelled_artist_title_length_script_and_count(self, env, monkeypatch):
+        row = {
+            "id": 3,
+            "text": "力歇",
+            "count": 4,
+            "script": "traditional",
+            "artist": "陳小春",
+            "title": "獻世",
+            "duration": 257.4,
+        }
+        monkeypatch.setattr(song_info, "search_lyric_rows", lambda *args: [row])
+
+        [served] = self.get(env, q="a b").get_json()["rows"]
+
+        assert served["label"] == "陳小春 – 獻世 · 4:17 · Traditional · ×4"
+
+    def test_a_row_with_no_length_or_artist_leaves_them_out_of_its_label(self, env, monkeypatch):
+        row = {
+            "id": 3,
+            "text": "x",
+            "count": 1,
+            "script": "simplified",
+            "artist": "",
+            "title": "獻世",
+            "duration": None,
+        }
+        monkeypatch.setattr(song_info, "search_lyric_rows", lambda *args: [row])
+
+        [served] = self.get(env, q="a b").get_json()["rows"]
+
+        assert served["label"] == "獻世 · Simplified · ×1"
 
     def test_a_missing_or_bad_length_is_no_length(self, env, searched):
         self.get(env, q="a b", duration="soon")

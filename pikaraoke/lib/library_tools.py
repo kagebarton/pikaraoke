@@ -57,6 +57,7 @@ from pikaraoke.lib.library_regen import (
     default_query,
     edited_kind,
     fetch_or_prompt_plan,
+    file_title,
     find_local_srt,
     gate_on_disk_caption,
     genius_start,
@@ -92,7 +93,7 @@ from pikaraoke.lib.official_rank import (
     song_query,
 )
 from pikaraoke.lib.processing_manager import ProcessingManager
-from pikaraoke.lib.song_manager import SongManager
+from pikaraoke.lib.song_manager import SongManager, split_title
 from pikaraoke.lib.song_match import SongIndex, similar_groups
 from pikaraoke.lib.srt_cues import cue_spans_from_srt
 from pikaraoke.lib.srt_slice_fit import (
@@ -193,6 +194,13 @@ FIND_UNSEARCHABLE = "Couldn't search YouTube."
 
 # Who a playlist's downloads are attributed to on the Processing page.
 PLAYLIST_USER = "Playlist"
+
+
+def lrclib_lyrics_start(song: Path) -> dict[str, str]:
+    """What the LRCLIB lyric search starts with: ``query``, the file name's artist and title,
+    and ``title`` alone, which the search retries with when the pair finds nothing."""
+    artist, name = split_title(file_title(song))
+    return {"query": lrclib.query_text(name, artist), "title": lrclib.clean_key(name, "")[0]}
 
 
 def pick_text(value: object) -> str:
@@ -797,6 +805,10 @@ class LibraryTools:
         return the song.
         """
         return [item["text"] for item in parse_lyric_lines(self.genius_song(genius_id).text)]
+
+    def video_duration(self, song_path: str) -> float | None:
+        """The song's length in seconds, from its bundle or else a probe; None when unreadable."""
+        return media_duration(self._song_job(song_path))
 
     def lrclib_candidates(self, song_path: str, sheet: list[str], query: str) -> dict:
         """LRCLIB's synced matches for the admin's search, scored against ``sheet``.
@@ -1405,6 +1417,7 @@ class LibraryTools:
                     "chinese": self._is_chinese_entry(entry),
                     "language": self._song_manager.get_language(entry.song),
                     **genius_start(Path(entry.song)),
+                    "lrclib": lrclib_lyrics_start(Path(entry.song)),
                     "poor": False,
                     "genius_id": None,  # no current pick to keep
                     "caption": None,

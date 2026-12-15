@@ -4318,6 +4318,17 @@ class TestPickLyrics:
         assert read_choice(VIDEO_ID) == {"genius_id": 5, "yt_id": VIDEO_ID}
         assert download.tools.needs_pick_view()["picked"] == 0
 
+    def test_a_listed_song_carries_the_start_of_its_lrclib_lyric_search(self, tmp_path):
+        folder = tmp_path / "library"
+        folder.mkdir()
+        video = make_video(folder, "陳小春 - 獻世 (Karaoke)---aaaaaaaaaaa")
+        tools, _ = make_tools(folder, [str(video)])
+        tools.on_song_downloaded(str(video))
+
+        [song] = tools.needs_pick_view()["songs"]
+
+        assert song["lrclib"] == {"query": "獻世 陳小春", "title": "獻世"}
+
     def test_a_picked_song_stays_listed_as_picked(self, download):
         download.tools.on_song_downloaded(download.song)
 
@@ -4653,6 +4664,7 @@ class TestNeedsPickView:
                 "now": {"source": "download", "reason": "no_caption"},
                 "file_title": "Song",
                 "query": "Song",
+                "lrclib": {"query": "Song", "title": "Song"},
                 "chinese": False,
                 "language": None,
                 "poor": False,
