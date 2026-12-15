@@ -63,7 +63,7 @@ Entries live in one file per area under `plans/open-issues/`. Read only the file
 - [`search.md`](open-issues/search.md) — Search: Search results
 - [`pipeline.md`](open-issues/pipeline.md) — Pipeline and lyric sources: Pipeline and Chinese lyrics; Chinese timing; LRCLIB timing picked at download
 - [`alignment.md`](open-issues/alignment.md) — Lyric alignment and timing: Edit words; Cue align windows; Cue rescue by the heard words; Backing vocal lines
-- [`phone-ui.md`](open-issues/phone-ui.md) — Phone and admin web pages: Web pages; Processing page: review findings; Queue page: review findings; Now Playing remote: review findings
+- [`phone-ui.md`](open-issues/phone-ui.md) — Phone and admin web pages: Web pages; Processing page: review findings; Now Playing remote: review findings
 - [`tv.md`](open-issues/tv.md) — TV screens: TV screens
 - [`future.md`](open-issues/future.md) — Future features: Future features
 

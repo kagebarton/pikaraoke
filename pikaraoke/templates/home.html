@@ -293,8 +293,9 @@ $(function () {
 
   // The button flips at once, and a push leaves it alone until its request settles
   $("#pause-resume").click(function () {
-    sendControl(this.id, "/pause");
-    showPaused(!_paused);
+    var paused = !_paused;
+    sendControl(this.id, "/pause/" + (paused ? 1 : 0));
+    showPaused(paused);
   });
 
   $("#restart").click(function () {

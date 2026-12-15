@@ -539,11 +539,18 @@ class MpvController:
         self._player.command("seek", position, "absolute")
 
     @_safe
-    def toggle_pause(self) -> None:
-        """Toggle pause state, reading the result back from mpv."""
+    def set_paused(self, paused: bool) -> bool:
+        """Set the pause state; returns whether it changed.
+
+        Set, not cycled: two requests for the same state (a phone's retry) must not undo each
+        other.
+        """
         with self._lock:
-            self._player.cycle("pause")
-            self.is_paused = bool(self._player.pause)
+            if bool(self._player.pause) == paused:
+                return False
+            self._player.pause = paused
+            self.is_paused = paused
+            return True
 
     @_safe
     def set_pitch(self, semitones: int) -> None:

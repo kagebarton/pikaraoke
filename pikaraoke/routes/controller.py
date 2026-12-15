@@ -22,15 +22,12 @@ def skip():
     return redirect(url_for("home.home"))
 
 
-@controller_bp.route("/pause")
-def pause():
-    """Toggle pause/resume playback."""
+@controller_bp.route("/pause/<int:paused>")
+def pause(paused):
+    """Pause (1) or resume (0) playback. A state, not a toggle, so a retried tap is harmless."""
     k = get_karaoke_instance()
-    if k.playback_controller.is_paused:
-        broadcast_event("play")
-    else:
-        broadcast_event("pause")
-    k.playback_controller.pause()
+    broadcast_event("pause" if paused else "play")
+    k.playback_controller.set_paused(bool(paused))
     return redirect(url_for("home.home"))
 
 

@@ -361,19 +361,33 @@ class TestUserQueueEndpoints:
 
     @patch("pikaraoke.routes.queue.get_karaoke_instance")
     def test_user_pause_own_song_succeeds(self, mock_get_instance, client_with_session, queue_env):
-        """Pausing takes the singer only, no song: it toggles all of that user's songs."""
+        """Pausing takes the singer and the state, no song: it sets all of that user's songs."""
         qm, mock_karaoke = queue_env
         qm.enqueue("/songs/song1---abc.mp4", "User1")
         mock_get_instance.return_value = mock_karaoke
 
         response = client_with_session.post(
             "/queue/user/pause",
-            data={"user": "User1"},
+            data={"user": "User1", "paused": "true"},
         )
 
         assert response.status_code == 200
         data = json.loads(response.data)
         assert data["success"] is True
+        assert qm.queue[0]["paused"] is True
+
+    @patch("pikaraoke.routes.queue.get_karaoke_instance")
+    def test_a_second_pause_tap_keeps_the_songs_paused(
+        self, mock_get_instance, client_with_session, queue_env
+    ):
+        """Two taps on the same label ask for the same state, so the second undoes nothing."""
+        qm, mock_karaoke = queue_env
+        qm.enqueue("/songs/song1---abc.mp4", "User1")
+        mock_get_instance.return_value = mock_karaoke
+
+        for _ in range(2):
+            client_with_session.post("/queue/user/pause", data={"user": "User1", "paused": "true"})
+
         assert qm.queue[0]["paused"] is True
 
     @patch("pikaraoke.routes.queue.get_karaoke_instance")
@@ -388,7 +402,7 @@ class TestUserQueueEndpoints:
         # User2 has no songs — returns success=False but does not touch User1's songs
         response = client_with_session.post(
             "/queue/user/pause",
-            data={"user": "User2"},
+            data={"user": "User2", "paused": "true"},
         )
 
         assert response.status_code == 200
@@ -408,7 +422,7 @@ class TestUserQueueEndpoints:
 
         response = client_with_session.post(
             "/queue/user/pause",
-            data={"user": "User1"},
+            data={"user": "User1", "paused": "false"},
         )
 
         assert response.status_code == 200

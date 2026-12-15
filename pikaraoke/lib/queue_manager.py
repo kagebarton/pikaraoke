@@ -466,12 +466,12 @@ class QueueManager:
         self._events.emit("now_playing_update")
         return True
 
-    def toggle_pause_user(self, user: str) -> bool:
-        """Toggle pause on all queued songs for a user (step-away mode).
+    def set_paused_user(self, user: str, paused: bool) -> bool:
+        """Pause or unpause all queued songs for a user (step-away mode).
 
-        Pauses all if any are unpaused; unpauses all if all are paused. A failed
-        song is left out of that check, since it cannot play either way, but is
-        flipped with the rest, so a retry while its singer is away stays paused.
+        A set, not a toggle, so two taps on the same button ask for the same state. A failed
+        song is left out of the check for a song that can play, since it cannot play either
+        way, but is set with the rest, so a retry while its singer is away stays paused.
         Returns False if the user has no song that can play in the queue. A random pick whose
         singer is hidden is left alone: its guest was not told it exists, so their pause must
         not carry it. Only the admin pauses it.
@@ -486,13 +486,12 @@ class QueueManager:
             if not counted:
                 logging.error(f"No queued songs found for user: {user}")
                 return False
-            new_state = not all(item.get("paused", False) for item in counted)
             for item in user_items:
-                item["paused"] = new_state
+                item["paused"] = paused
                 item.pop("held_random", None)
-            logging.info(f"All songs for {user} {'paused' if new_state else 'unpaused'}")
+            logging.info(f"All songs for {user} {'paused' if paused else 'unpaused'}")
             # MSG: Shown when a user pauses/unpauses all their queued songs
-            msg = _("%s paused their songs") % user if new_state else _("%s is back") % user
+            msg = _("%s paused their songs") % user if paused else _("%s is back") % user
             self._events.emit("notification", msg, "info")
             self._events.emit("queue_update")
             self._events.emit("now_playing_update")

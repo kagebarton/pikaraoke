@@ -235,7 +235,7 @@ class TestResetNowPlaying:
 
 
 class TestPause:
-    """Tests for the pause method."""
+    """Tests for the set_paused method."""
 
     def test_pause_when_playing(self, mock_karaoke):
         """Test pausing when a song is playing."""
@@ -244,7 +244,7 @@ class TestPause:
         pc.is_paused = False
         pc.now_playing = "Test Song"
 
-        result = pc.pause()
+        result = pc.set_paused(True)
 
         assert result is True
         assert pc.is_paused is True
@@ -256,7 +256,7 @@ class TestPause:
         pc.is_paused = True
         pc.now_playing = "Test Song"
 
-        result = pc.pause()
+        result = pc.set_paused(False)
 
         assert result is True
         assert pc.is_paused is False
@@ -265,7 +265,7 @@ class TestPause:
         """Test pause returns False when nothing is playing."""
         mock_karaoke.playback_controller.is_playing = False
 
-        result = mock_karaoke.playback_controller.pause()
+        result = mock_karaoke.playback_controller.set_paused(True)
 
         assert result is False
 

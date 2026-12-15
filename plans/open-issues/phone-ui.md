@@ -79,18 +79,6 @@ tag `archive/processing_phone`.
   `beb4898f` after the landing, not by the `/code-review`. Not ruled.
   Triage 2026-12-15: Small, wave 1 (low: hand-placed files only).
 
-## Queue page: review findings (on `dev`)
-
-From `/code-review high 08556079^..de80acd9` (2026-11-21); the rest were fixed in `c00a2821`
-(landed on `dev` 2026-11-23 as `d3903850`).
-
-- **BRB ignores a tap until its own refresh is on screen.** Since `c00a2821` the button stays
-  locked until a queue fetched after the tap has drawn, so the label is always true; a tap in
-  that gap (about one round trip after the colour changes) does nothing. A route that sets
-  paused or unpaused, rather than toggling, would need no lock at all: two taps on the same
-  label would ask for the same state. Changes the pause route's ruling, so not done.
-  Triage 2026-12-15: Small, wave 1, one fix with the timed-out Pause entry: the pause route sets paused or playing instead of toggling (Ken approved reversing the toggle ruling).
-
 ## Now Playing remote: review findings (on `dev`)
 
 Landed 2026-11-23 as `997e3dfb`..`c9c3b010`. Found by the `/code-review` of the first five of
@@ -131,19 +119,6 @@ left open.
   playing, plus route and `Karaoke.transpose_current` tests. Whether Original vocals carries
   to the next song the same way was not checked. Not ruled.
   Triage 2026-12-15: Small, wave 1.
-
-Found by the `/code-review high` of `4d23ac25..335d19d1` (Review 3), 2026-11-23. Findings 1, 3,
-4, 5, 7 and 8 are fixed in `5c9888bd`, checked in Chromium by `np_review3.py` (all
-22 pass; 13 fail on `335d19d1`); the reload-order finding was dropped in triage 2026-12-15
-(it needs two answers out of order within a second); this one is left open.
-
-- **A timed-out Pause can be tapped twice.** `/pause` toggles. When its request times out
-  (5 s), the page lets go and reloads, but the server may still be handling it, so the button
-  shows the old state until the late push. A second tap in that window toggles again, leaving
-  playback where it started. Needs a server too slow to handle a pause in 5 s. The route that
-  sets paused or playing rather than toggling, raised under "Queue page: review findings"
-  (BRB), closes this too. Not ruled.
-  Triage 2026-12-15: Small, wave 1, fixed with the BRB entry above.
 
 Found by the `/code-review high` of `442269f6..5c9888bd` (Review 4), 2026-11-23. Findings 2, 3
 and 7 are fixed in `9ccdc8b5`, checked in Chromium by `np_review4.py` (all 19 pass; 8 fail on

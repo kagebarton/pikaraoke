@@ -275,6 +275,10 @@ class UserForm(Schema):
     user = fields.String(required=True)
 
 
+class UserPauseForm(UserForm):
+    paused = fields.Boolean(required=True)
+
+
 class UserQueueActionForm(UserForm):
     song = fields.String(required=True)
 
@@ -301,9 +305,9 @@ def user_delete(form):
 
 
 @queue_bp.route("/queue/user/pause", methods=["POST"])
-@queue_bp.arguments(UserForm, location="form")
+@queue_bp.arguments(UserPauseForm, location="form")
 def user_pause(form):
-    """Toggle pause on all of a user's queued songs (step-away mode)."""
+    """Pause or unpause all of a user's queued songs (step-away mode)."""
     k = get_karaoke_instance()
-    success = k.queue_manager.toggle_pause_user(form["user"])
+    success = k.queue_manager.set_paused_user(form["user"], form["paused"])
     return json.dumps({"success": success})

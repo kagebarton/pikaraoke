@@ -636,7 +636,7 @@ class TestQueueManagerHasPlayableSong:
 
 
 class TestQueueManagerTogglePause:
-    """Test toggle_pause_song (admin per-song) and toggle_pause_user (step-away) functionality."""
+    """Test toggle_pause_song (admin per-song) and set_paused_user (step-away) functionality."""
 
     def test_toggle_pause_sets_song_to_paused(self, queue_manager):
         """Toggling pause on an unpaused song should set paused to True."""
@@ -683,94 +683,94 @@ class TestQueueManagerTogglePause:
 
         assert len(captured) == 1
 
-    # toggle_pause_user tests
+    # set_paused_user tests
 
-    def test_toggle_pause_user_pauses_all_songs(self, queue_manager):
-        """toggle_pause_user pauses all of a user's songs when any are unpaused."""
+    def test_set_paused_user_pauses_all_songs(self, queue_manager):
+        """set_paused_user pauses all of a user's songs when any are unpaused."""
         queue_manager.enqueue("/songs/song1---abc.mp4", "User1")
         queue_manager.enqueue("/songs/song2---def.mp4", "User1")
 
-        result = queue_manager.toggle_pause_user("User1")
+        result = queue_manager.set_paused_user("User1", True)
 
         assert result is True
         assert all(item["paused"] is True for item in queue_manager.queue)
 
-    def test_toggle_pause_user_unpauses_all_songs(self, queue_manager):
-        """toggle_pause_user unpauses all songs when all are already paused."""
+    def test_set_paused_user_unpauses_all_songs(self, queue_manager):
+        """set_paused_user unpauses all songs when all are already paused."""
         queue_manager.enqueue("/songs/song1---abc.mp4", "User1")
         queue_manager.enqueue("/songs/song2---def.mp4", "User1")
         for item in queue_manager.queue:
             item["paused"] = True
 
-        result = queue_manager.toggle_pause_user("User1")
+        result = queue_manager.set_paused_user("User1", False)
 
         assert result is True
         assert all(item["paused"] is False for item in queue_manager.queue)
 
-    def test_toggle_pause_user_only_affects_that_user(self, queue_manager):
-        """toggle_pause_user does not affect other users' songs."""
+    def test_set_paused_user_only_affects_that_user(self, queue_manager):
+        """set_paused_user does not affect other users' songs."""
         queue_manager.enqueue("/songs/song1---abc.mp4", "User1")
         queue_manager.enqueue("/songs/song2---def.mp4", "User2")
 
-        queue_manager.toggle_pause_user("User1")
+        queue_manager.set_paused_user("User1", True)
 
         assert queue_manager.queue[0]["paused"] is True
         assert queue_manager.queue[1]["paused"] is False
 
-    def test_toggle_pause_user_ignores_a_failed_song_when_unpausing(self, queue_manager):
+    def test_set_paused_user_ignores_a_failed_song_when_unpausing(self, queue_manager):
         """A failed song cannot be paused, so it must not keep the rest from unpausing."""
         queue_manager.enqueue("/songs/song1---abc.mp4", "User1", waiting="failed")
         queue_manager.enqueue("/songs/song2---def.mp4", "User1")
         queue_manager.queue[1]["paused"] = True
 
-        result = queue_manager.toggle_pause_user("User1")
+        result = queue_manager.set_paused_user("User1", False)
 
         assert result is True
         assert [item["paused"] for item in queue_manager.queue] == [False, False]
 
-    def test_toggle_pause_user_pauses_a_failed_song_with_the_rest(self, queue_manager):
+    def test_set_paused_user_pauses_a_failed_song_with_the_rest(self, queue_manager):
         """A failed song retried while its singer is away must come back paused."""
         queue_manager.enqueue("/songs/song1---abc.mp4", "User1", waiting="failed")
         queue_manager.enqueue("/songs/song2---def.mp4", "User1")
 
-        queue_manager.toggle_pause_user("User1")
+        queue_manager.set_paused_user("User1", True)
         assert [item["paused"] for item in queue_manager.queue] == [True, True]
 
         # The retry works: QueueHold clears `waiting` and nothing else
         queue_manager.queue[0]["waiting"] = None
         assert queue_manager.pop_next() is None
 
-    def test_toggle_pause_user_with_only_failed_songs_does_nothing(self, queue_manager):
+    def test_set_paused_user_with_only_failed_songs_does_nothing(self, queue_manager):
         queue_manager.enqueue("/songs/song1---abc.mp4", "User1", waiting="failed")
 
-        assert queue_manager.toggle_pause_user("User1") is False
+        assert queue_manager.set_paused_user("User1", True) is False
         assert queue_manager.queue[0]["paused"] is False
 
-    def test_toggle_pause_user_returns_false_for_unknown_user(self, queue_manager):
-        """toggle_pause_user returns False when the user has no queued songs."""
-        result = queue_manager.toggle_pause_user("Ghost")
+    def test_set_paused_user_returns_false_for_unknown_user(self, queue_manager):
+        """set_paused_user returns False when the user has no queued songs."""
+        result = queue_manager.set_paused_user("Ghost", True)
 
         assert result is False
 
-    def test_toggle_pause_user_emits_notification(self, queue_manager):
-        """toggle_pause_user emits a notification when pausing."""
+    def test_set_paused_user_emits_notification(self, queue_manager):
+        """set_paused_user emits a notification when pausing."""
         queue_manager.enqueue("/songs/song1---abc.mp4", "User1")
         captured = []
         queue_manager._events.on("notification", lambda msg, cat: captured.append((msg, cat)))
 
-        queue_manager.toggle_pause_user("User1")
+        queue_manager.set_paused_user("User1", True)
 
         assert len(captured) == 1
         assert "paused" in captured[0][0].lower()
 
-    def test_toggle_pause_user_unpause_notification(self, queue_manager):
-        """toggle_pause_user emits a notification when unpausing."""
+    def test_set_paused_user_unpause_notification(self, queue_manager):
+        """set_paused_user emits a notification when unpausing."""
         queue_manager.enqueue("/songs/song1---abc.mp4", "User1")
         queue_manager.queue[0]["paused"] = True
         captured = []
         queue_manager._events.on("notification", lambda msg, cat: captured.append((msg, cat)))
 
-        queue_manager.toggle_pause_user("User1")
+        queue_manager.set_paused_user("User1", False)
 
         assert len(captured) == 1
         assert "back" in captured[0][0].lower()
@@ -1208,8 +1208,8 @@ class TestQueueManagerRandomReveal:
     def test_a_guest_stepping_away_takes_their_pick_back(self, preferences, events):
         qm = random_queue(preferences, events, songs=2, guests=["Alice", "Bob"])
         qm.queue_add_random(2)
-        qm.toggle_pause_user("Alice")  # all paused already: unpauses
-        qm.toggle_pause_user("Alice")  # steps away
+        qm.set_paused_user("Alice", False)  # a held pick starts paused: unpauses
+        qm.set_paused_user("Alice", True)  # steps away
 
         assert qm.start_random() == 1
 
@@ -1264,7 +1264,7 @@ class TestQueueManagerRandomPick:
 
         qm.start_random()
         qm.toggle_pause_song(song)
-        qm.toggle_pause_user(qm.queue[1]["user"])
+        qm.set_paused_user(qm.queue[1]["user"], True)
 
         assert all(item["random_pick"] is True for item in qm.queue)
 
@@ -1350,17 +1350,17 @@ class TestToggleUserLeavesHiddenPicksAlone:
         qm = self.party(preferences, events, "song_and_singer")
         own, pick = qm.queue
 
-        assert qm.toggle_pause_user("Alice") is True
+        assert qm.set_paused_user("Alice", True) is True
         assert (own["paused"], pick["paused"], pick["held_random"]) == (True, True, True)
 
-        assert qm.toggle_pause_user("Alice") is True
+        assert qm.set_paused_user("Alice", False) is True
         assert (own["paused"], pick["paused"], pick["held_random"]) == (False, True, True)
 
     def test_a_guest_with_only_a_hidden_pick_has_nothing_to_pause(self, preferences, events):
         qm = self.party(preferences, events, "song_and_singer")
         qm.queue_edit("/songs/own---own.mp4", "delete")
 
-        assert qm.toggle_pause_user("Alice") is False
+        assert qm.set_paused_user("Alice", True) is False
         assert qm.queue[0]["held_random"] is True
 
     @pytest.mark.parametrize("hide", ["song", "show"])
@@ -1368,7 +1368,7 @@ class TestToggleUserLeavesHiddenPicksAlone:
         qm = self.party(preferences, events, hide)
         qm.start_random()
 
-        assert qm.toggle_pause_user("Alice") is True
+        assert qm.set_paused_user("Alice", True) is True
 
         assert [item["paused"] for item in qm.queue] == [True, True]
 
@@ -1585,8 +1585,8 @@ class TestQueueManagerRenameUser:
         queue_manager.enqueue("/songs/song1---abc.mp4", "Mike")
         queue_manager.rename_user("Mike", "Michael")
 
-        assert queue_manager.toggle_pause_user("Mike") is False
-        assert queue_manager.toggle_pause_user("Michael") is True
+        assert queue_manager.set_paused_user("Mike", True) is False
+        assert queue_manager.set_paused_user("Michael", True) is True
         assert queue_manager.queue[0]["paused"] is True
 
     def test_it_reports_whether_any_song_moved(self, queue_manager):

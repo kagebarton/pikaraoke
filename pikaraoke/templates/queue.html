@@ -79,8 +79,7 @@ window.queuePageState = {
   nowPlaying: null,
   fetchSeq: 0,
   latestFetch: null,
-  forceDraw: false,
-  brbBusy: false
+  forceDraw: false
 };
 
 // Ensure global socket exists
@@ -170,7 +169,8 @@ function renderBrb(queue, me) {
   var allPaused = own.length > 0 && own.every(function(e) { return e.paused; });
   $('#queue-brb').toggleClass('is-hidden', own.length === 0);
   $('#queue-page').toggleClass('has-brb', own.length > 0);
-  $('#queue-brb-btn').toggleClass('is-primary', allPaused)
+  // The button asks for what its label says, so two taps before the redraw ask for the same state
+  $('#queue-brb-btn').data('pauseNext', !allPaused).toggleClass('is-primary', allPaused)
     .find('i').attr('class', allPaused ? 'icon icon-play' : 'icon icon-pause');
   $('#queue-brb-label').text(allPaused ? T.brbBack : T.brb);
 }
@@ -389,19 +389,14 @@ window.confirmRemove = function() {
 
 // The guest's BRB button
 window.toggleBrb = function() {
-  // A second tap while the first is out would put the songs back
-  if (window.queuePageState.brbBusy) return;
-  window.queuePageState.brbBusy = true;
-  $.post(URLS.userPause, { user: getUserCookie() }).done(function(resp) {
+  var paused = $('#queue-brb-btn').data('pauseNext');
+  $.post(URLS.userPause, { user: getUserCookie(), paused: paused }).done(function(resp) {
     var result = JSON.parse(resp);
     if (!result.success) console.error('User queue action failed:', result.error);
   }).fail(function(xhr) {
     console.error('User queue action request failed', xhr.status);
   }).always(function() {
-    // Hold the button until a queue fetched after the tap is on screen, so its label is true
-    window.queuePage_getQueue().always(function() {
-      window.queuePageState.brbBusy = false;
-    });
+    window.queuePage_getQueue();
   });
 };
 
@@ -432,7 +427,8 @@ window.closeNowPlayingOptions = function() {
 
 // Execute playback action and close modal
 window.executePlaybackAction = function(action) {
-  $.get('/' + action);
+  var np = window.queuePageState.nowPlaying;
+  $.get(action === 'pause' ? '/pause/' + (np && np.is_paused ? 0 : 1) : '/' + action);
   window.closeNowPlayingOptions();
 };
 

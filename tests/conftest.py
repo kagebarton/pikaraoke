@@ -36,9 +36,9 @@ class MockPlaybackController:
             return True
         return False
 
-    def pause(self) -> bool:
+    def set_paused(self, paused: bool) -> bool:
         if self.is_playing:
-            self.is_paused = not self.is_paused
+            self.is_paused = paused
             return True
         return False
 
