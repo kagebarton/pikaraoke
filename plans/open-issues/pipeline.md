@@ -119,6 +119,25 @@ unbuilt on purpose. Record: `plans/chinese-timing-build.md` on `archive/chinese_
   bound. 22 of 24 calls were better with it on; the two worse are #3 (Jay Chou) lines
   53-54. Not a per-character problem (哼 is only the case heard), so no character list.
   Revisit with more Chinese songs. Ruling 36.
+- **No LRCLIB timing route for Chinese songs.** The English route (`archive/lrclib_fit_pick`,
+  reviving `archive/lrclib_auto_timing`) fits LRCLIB records to the transcriber's heard words
+  and times the song by cue align from the passing record. It was never tried on a Chinese
+  song, and it can't run on one as built: (1) Chinese songs skip whisper, so there are no heard
+  words; (2) the fit tokenises on spaces with exact equality (`_tokenise_lines` makes a Chinese
+  line one or two whole-phrase tokens), so whisper's 1-3 character pieces never match; (3) cue
+  align times words with whisper, while Chinese lines are timed by H/Hal over 30 s windows.
+  A port needs heard text (a whisper transcribe in the picked language, or H/Hal's own greedy
+  decode), a per-character fit folded to Simplified with OpenCC, its own pass bar (GATE Q's
+  was frozen on English), and a cue-align driver that runs H/Hal inside each line window.
+  Evidence so far: Phase 0b of `plans/chinese-character-timing.md` (`archive/chinese_karaoke`)
+  found 0.84-0.91 character recall of whisper transcripts against LRCLIB records on four songs
+  (homophones; Mandarin spellings on Cantonese), enough to anchor a fit but untested for timing;
+  Phase 4 fetched LRCLIB records for all 16 probe songs (`zh_probe/` on `D:` only). What it
+  would buy: guaranteed line placement where the whole-song alignment wanders, a failure no
+  Chinese song has shown yet. A record picked as text on `lrclib_lyrics` already has its line
+  stamps, so only the clock-fit check would be needed there. First step if pursued: an offline
+  per-character fit of those LRCLIB records on the 16 songs (offset and speed found or not).
+  Large (alignment pipeline). Not ruled. Raised 2026-12-15.
 
 ## LRCLIB timing picked at download
 
