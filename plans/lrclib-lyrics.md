@@ -123,3 +123,23 @@ and sent by the page; the server does not compare text with the record. (4) `Son
 `HistoryEntry` got `lyrics_lrclib` as a defaulted last field; `status.edited` keeps meaning a cue
 sheet's word edit. (5) Repair's "current" tag and the Processing page still say plain custom.
 
+### Commit 3: pick page LRCLIB mode
+
+`pick_pass.html` (list mode) gets a middle mode "LRCLIB" (Genius / LRCLIB / Custom lyrics), shown
+for a song the list flags Chinese. Choosing the mode runs the search (the file name's artist and
+title, title-alone retry on the server); choosing a row fills an editable box; Use lyrics sends
+`{kind: custom, text, lyrics_lrclib_id, edited, language}`. `/song_info/lrclib_lyrics` now also
+takes `song` (library path) for the video length and returns each row's `label`
+(`artist – title · length · script · ×count`). `needs_pick_view` songs carry `lrclib:
+{query, title}`. Checked in headless Chromium (ui-check) against the live LRCLIB for 陳小春 -
+獻世: three modes, 9 records merged into one row, box filled, edited pick posted. Full suite 6356
+passed.
+
+**Guessed:** (1) LRCLIB mode only for a song the list flags Chinese (ruling 1), so a non-Chinese
+listed song keeps Genius / Custom. (2) The page's start query is built from the file name by
+`split_title` and `query_text`, not from Genius. (3) Choosing another row replaces the box text,
+edits included, without asking. (4) Plain Custom mode sends no id, even after an LRCLIB row was
+used in the other mode; each mode keeps its own box. (5) Search results that arrive while the
+admin types in a box are held until the next render. (6) OpenCC is missing from the VM `pik` env
+(the route 500s without it); the live check ran with it installed in the scratchpad only.
+
