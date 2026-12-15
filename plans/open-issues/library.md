@@ -234,3 +234,17 @@ ruling 3.
 - **A link to an instrumental part is processed as linked.** The part is not swapped for the
   main one, and it is not used as the backing track (rulings 2 and 3).
 - **Titles keep the part label.** Download titles are not cleaned (not in scope).
+
+## Downloads: extra YouTube calls
+
+- **Every YouTube download makes a second yt-dlp call for the auto-caption.**
+  `DownloadManager._fetch_asr_caption` runs `download_auto_en_subs` after the download, so
+  YouTube serves the video page twice, and `song_downloaded` (so processing) waits for it.
+  Folding it into the download call is not clean: the download's `--convert-subs srt` would
+  flatten the json3 per-word timing, and its `en.*` would also match the `en-<src>`
+  translations YouTube answers with 429. Doing it means fetching both tracks raw and
+  converting the manual one ourselves, which changes the alignment's inputs (Large). A
+  cheaper partial fix: skip the call when the dialog picked caption mode, which never reads
+  the auto-caption; regen never fetches it, so a later Genius regen of that song would align
+  without it. Leave unless YouTube rate limits bite. Not ruled. Record: 2026-12-15
+  conversation (popularity folded into the download in the same review).
