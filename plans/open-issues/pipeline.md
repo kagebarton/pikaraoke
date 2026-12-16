@@ -65,13 +65,6 @@ unbuilt on purpose. Record: `plans/chinese-timing-build.md` on `archive/chinese_
 
 ## LRCLIB timing picked at download
 
-- **History names a version by its Genius identity before its origin.**
-  `song_info._versions` tests `entry.genius` ahead of the custom, movie and
-  caption origins (both LRCLIB origins now come first, `17c0a6bc`). A later origin
-  whose bundle also keeps `lyrics.genius` would read "Genius · <artist>". Going by
-  origin first changes what a custom version that keeps a Genius identity reads,
-  so not done blind. Record: review of `bac42182~1..0bde9554`, finding 10.
-  Triage 2026-12-15: Small, wave 2 (read which library bundles keep a Genius identity under another origin first).
 - **SexyBack's repeated lines come out early and overlapping in three places.** Ken
   listened (2026-11-18): at 1:25, 2:31 and 3:20 "all the lines are there, just overlapping
   and early", the same repeated lines each time; he ruled "ship and log". The bundle marks

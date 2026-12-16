@@ -487,16 +487,17 @@ def _versions(history: list[HistoryEntry]) -> list[Version]:
     for i, entry in enumerate(history):
         older = history[i + 1] if i + 1 < len(history) else None
         lrclib_id = (entry.lrclib or {}).get("id")
-        # Before the Genius test: an automatic pick's bundle keeps that identity.
+        # The origin names a version before its Genius identity: an automatic pick's bundle
+        # keeps that identity, and so can any other origin's.
         if entry.origin in LRC_ORIGINS:
             genius_text, lrclib_text = _("LRCLIB timing"), None
-        elif entry.genius:
-            genius_text = _("Genius · %(artist)s") % {"artist": entry.genius.get("artist", "")}
-            lrclib_text = _lrclib_label(entry.lrclib)
         elif entry.origin == CUSTOM_ORIGIN:
             genius_text, lrclib_text = _("Custom lyrics"), _lrclib_label(entry.lrclib)
         elif entry.origin == MOVIE_ORIGIN:
             genius_text, lrclib_text = _("Movie subtitles"), None
+        elif entry.genius:
+            genius_text = _("Genius · %(artist)s") % {"artist": entry.genius.get("artist", "")}
+            lrclib_text = _lrclib_label(entry.lrclib)
         else:
             genius_text, lrclib_text = _("YouTube captions"), None
         genius_text = qualified_name(genius_text, origin=entry.origin, edited=entry.edited)

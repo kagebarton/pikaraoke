@@ -963,6 +963,20 @@ class TestSongInfoHistory:
         # Genius -> custom is a change of pick, and the LRCLIB match is the same.
         assert history.count("si-chg") == 1
 
+    @pytest.mark.parametrize(
+        ("bundle", "named"),
+        [(custom_bundle, "Custom lyrics"), (movie_bundle, "Movie subtitles")],
+    )
+    def test_a_version_keeping_a_genius_identity_is_named_by_its_origin(self, env, bundle, named):
+        fields = bundle()
+        fields["lyrics"]["genius"] = GENIUS
+        song = env.add_song("A---aaaaaaaaaaa.mp4", fields)
+
+        history = text(env.page(song)).split('id="tab-history"')[1]
+
+        assert named in history
+        assert "Genius" not in history
+
     def test_a_caption_version_before_a_custom_one_is_a_change_too(self, env):
         stem = "A---aaaaaaaaaaa"
         song = env.add_song(f"{stem}.mp4", custom_bundle())
