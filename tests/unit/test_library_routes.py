@@ -5618,12 +5618,12 @@ class TestLrclibLyricsRoute:
 
     @staticmethod
     def _by_text(monkeypatch, answers):
-        """LRCLIB stand-in: rows for the searched texts in ``answers``, none for the rest."""
+        """LRCLIB stand-in: a row titled for the searched text if it is in ``answers``, else none."""
         asked = []
 
         def fake_rows(query, title, video_s):
             asked.append((query, title))
-            return [ROW.copy()] if query in answers else []
+            return [{**ROW, "title": query}] if query in answers else []
 
         monkeypatch.setattr(song_info, "search_lyric_rows", fake_rows)
         return asked
@@ -5636,6 +5636,24 @@ class TestLrclibLyricsRoute:
         assert [row["id"] for row in rows] == [3]
         assert asked[-1] == ("無間道", "")
         assert ("劉德華", "") not in asked  # stopped at the first run with rows
+
+    def test_a_run_that_is_the_artist_gives_no_rows_and_the_next_run_is_tried(
+        self, env, monkeypatch
+    ):
+        asked = []
+
+        def fake_rows(query, title, video_s):
+            asked.append(query)
+            if query not in ("劉德華", "無間道"):
+                return []
+            return [{**ROW, "title": "另一首歌" if query == "劉德華" else query}]
+
+        monkeypatch.setattr(song_info, "search_lyric_rows", fake_rows)
+
+        rows = self.get(env, video_title="劉德華－無間道  (粵)  / 梁朝偉").get_json()["rows"]
+
+        assert [row["title"] for row in rows] == ["無間道"]
+        assert asked[-2:] == ["劉德華", "無間道"]
 
     def test_the_runs_add_at_most_three_calls(self, env, monkeypatch):
         asked = self._by_text(monkeypatch, set())

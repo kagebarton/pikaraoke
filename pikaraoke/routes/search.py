@@ -21,7 +21,7 @@ from marshmallow import Schema, fields
 
 from pikaraoke.lib import chinese_models
 from pikaraoke.lib.bilibili import BilibiliLinkError, link_from_text
-from pikaraoke.lib.chinese_text import LANGUAGES, title_triggers
+from pikaraoke.lib.chinese_text import LANGUAGES, has_han, title_triggers
 from pikaraoke.lib.current_app import get_karaoke_instance, get_site_name
 from pikaraoke.lib.genius import HITS_PER_QUERY, GeniusHit, write_choice
 from pikaraoke.lib.genius_query import (
@@ -303,8 +303,9 @@ def lyrics_search():
 
     ``title`` finds the song the video is of (``genius_query.find_song``); a ``channel``
     parameter, even an empty one, marks the search page and allows three Genius calls rather
-    than two. For a Chinese video, ``title`` keeps only the hits whose title the video's title
-    names (``title_in_video``) and clears a preselect that drops. ``q`` is what someone typed:
+    than two. When the video's title has Han characters, ``title`` keeps only the hits whose title
+    it names (``title_in_video``) and clears a preselect that drops; an English title on a
+    Chinese channel is left as ``find_song`` found it. ``q`` is what someone typed:
     one call, as typed, in Genius's order, nothing preselected, nothing filtered. ``title`` wins
     when both are sent.
 
@@ -325,7 +326,7 @@ def lyrics_search():
             max_calls=SEARCH_PAGE_CALLS if "channel" in request.args else LIBRARY_CALLS,
         )
         hits, preselect = found.hits, found.preselect
-        if title_triggers(title, channel):
+        if has_han(title):
             hits = [h for h in hits if title_in_video(h.title, title)]
             if preselect not in {h.id for h in hits}:
                 preselect = None

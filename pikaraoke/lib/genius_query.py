@@ -22,7 +22,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Literal
 
-from pikaraoke.lib.chinese_text import to_simplified
+from pikaraoke.lib.chinese_text import has_han, to_simplified
 from pikaraoke.lib.genius import HITS_LISTED, GeniusHit
 from pikaraoke.lib.metadata_parser import EMOJI_PATTERN
 from pikaraoke.lib.youtube_channel import channel_words
@@ -528,13 +528,21 @@ def _han_key(s: str) -> str:
 
 
 def title_in_video(hit_title: str, video_title: str) -> bool:
-    """Whether a Genius page's title, without its brackets, is in the video's title.
+    """Whether a Genius page's (or LRCLIB row's) title, without its brackets, is in the video's.
 
     For a Chinese video, where :func:`parse` misreads common upload titles: a page of another
-    song, or a Romanized page whose lyrics are Latin letters, is not named by the video.
+    song, or a Romanized page whose lyrics are Latin letters, is not named by the video. A Han
+    key is a substring of the squashed title; a Latin one must be whole words, so a short title
+    ("Ai") is not found inside an unrelated word ("... Live in Taipei").
     """
-    key = _han_key(_bare(hit_title))
-    return bool(key) and key in _han_key(video_title)
+    bare = _bare(unicodedata.normalize("NFKC", hit_title))
+    key = _han_key(bare)
+    if not key:
+        return False
+    if has_han(bare):
+        return key in _han_key(video_title)
+    words = re.escape(_fold(bare))
+    return re.search(rf"(?<![a-z0-9]){words}(?![a-z0-9])", _fold(video_title)) is not None
 
 
 def find_song(

@@ -17,6 +17,7 @@ from pikaraoke.lib import lrc_auto_pick, lrc_auto_timing
 from pikaraoke.lib.chinese_text import han_runs, title_triggers
 from pikaraoke.lib.current_app import get_karaoke_instance, get_site_name, is_admin
 from pikaraoke.lib.genius import GeniusUnavailable
+from pikaraoke.lib.genius_query import title_in_video
 from pikaraoke.lib.library_regen import (
     CUSTOM_ORIGIN,
     LRC_AUTO_ORIGIN,
@@ -848,14 +849,20 @@ def _title_rows(start: dict[str, str], video_title: str, video_s: float | None) 
     """The lyric rows for a video's title: its artist-and-song search and title-alone retry,
     then, when both find nothing, each run of Han characters in the title in turn (a title
     neither parser reads, such as ``無間道  (粵)－劉德華 / 梁朝偉``), skipping what was asked,
-    at most ``_CHUNK_SEARCHES`` more calls, stopping at the first that has rows."""
+    at most ``_CHUNK_SEARCHES`` more calls, stopping at the first that has rows. A run's rows
+    count only when their song title is named by the video's title: a run that is the artist's
+    name returns his other songs, and the loop goes on."""
     rows = search_lyric_rows(start["query"], start["title"], video_s)
     asked = {start["query"], start["title"]}
     chunks = [c for c in dict.fromkeys(han_runs(video_title)) if c not in asked]
     for chunk in chunks[:_CHUNK_SEARCHES]:
         if rows:
             break
-        rows = search_lyric_rows(chunk, "", video_s)
+        rows = [
+            r
+            for r in search_lyric_rows(chunk, "", video_s)
+            if title_in_video(r.get("title", ""), video_title)
+        ]
     return rows
 
 

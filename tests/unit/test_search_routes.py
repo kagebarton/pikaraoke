@@ -269,6 +269,28 @@ class TestLyricsSearch:
 
         assert set(self._ids(client, "Jay Chou - Sunny Day", "Jay")[0]) == {5, 6}
 
+    def test_an_english_title_on_a_chinese_channel_is_not_filtered(self, client, genius):
+        found = Found(hits=[GeniusHit(id=5, title="吻別", artist="張學友")], preselect=5)
+        with patch("pikaraoke.routes.search.find_song", return_value=found):
+            assert self._ids(client, "Jacky Cheung - Kiss Goodbye", "張學友") == ([5], 5)
+
+    def test_a_short_latin_hit_is_not_found_inside_another_word(self, client, genius):
+        genius.search.return_value = [
+            GeniusHit(id=1, title="Ai (Romanized)", artist="Genius Romanizations")
+        ]
+
+        assert self._ids(client, "王菲 彩虹 Live in Taipei")[0] == []
+
+    def test_a_latin_titled_hit_the_video_names_stays(self, client, genius):
+        genius.search.return_value = [GeniusHit(id=2, title="Mojito", artist="周杰倫")]
+
+        assert self._ids(client, "周杰倫 Mojito 官方MV")[0] == [2]
+
+    def test_a_hit_with_a_full_width_bracket_stays(self, client, genius):
+        genius.search.return_value = [GeniusHit(id=3, title="晴天（Sunny Day）", artist="周杰倫")]
+
+        assert self._ids(client, "周杰倫 晴天")[0] == [3]
+
     def test_a_typed_search_is_not_filtered(self, client, genius):
         genius.search.return_value = [GeniusHit(id=9, title="別的歌", artist="某人")]
 

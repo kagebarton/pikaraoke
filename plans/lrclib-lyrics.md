@@ -358,3 +358,23 @@ check; Ken's real probe had none. (3) A typed search that finds only LRCLIB rows
 `genius = {hits: [], source: "typed"}` and shows no Genius note line. (4) Typed LRCLIB errors read as
 no rows, as the title ask's do. (5) Catalogs are regenerated in their own `i18n:` commit after this
 one, as past features did, not folded in.
+
+
+### Commit 9: review fixes
+
+F8: `/lyrics_search` filters Genius hits only when the video title has Han characters
+(`has_han(title)`), so an English title on a Chinese channel keeps `find_song`'s hits and
+preselect. Findings 2-3: `title_in_video` NFKCs the hit title before removing brackets
+(`晴天（Sunny Day）` keys as `晴天`); a key with Han is still a substring of the squashed,
+Simplified-folded video title, a Latin key must be whole words in `_fold(video_title)`
+("Ai (Romanized)" no longer sits inside "Live in Taipei"; "Mojito" still stays). F9 (finding 4):
+`_title_rows` keeps a Han-run search's rows only when `title_in_video(row title, video title)`;
+the pair and title-alone searches are unfiltered. Tests: English title + Han channel unfiltered;
+"Ai (Romanized)" dropped for "... Live in Taipei"; "Mojito" kept; full-width-bracket `晴天` kept;
+`劉德華－無間道 (粵) / 梁朝偉` asks 劉德華, drops its other-song rows, and goes on to 無間道; the
+`_by_text` stand-in now titles each row for its search text.
+
+**Guessed:** (1) A Latin key's word boundary is "not next to a-z or 0-9" rather than a
+space, so "周杰倫Mojito" (no space) still names "Mojito". (2) A key mixing Han and Latin counts
+as Han (substring test). (3) A row with no title counts as unnamed and is dropped. (4) The
+response's `chinese` flag still uses `title_triggers` (channel included); only the filter changed.
