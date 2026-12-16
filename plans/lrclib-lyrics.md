@@ -294,3 +294,34 @@ makes. (4) "Already asked" is exact string equality with the query or the title-
 folded comparison. (5) A typed `q` with a `video_title` skips the runs, as it skips the title retry.
 (6) Preselect for 晴天 is faked in the test (`find_song` does not preselect a Chinese title with the
 mock's hit); the filter is what is under test.
+
+
+### Commit 8: dialog page
+
+`search.html`: after Genius answers for a Chinese video (the card's flag), LRCLIB is asked
+(`video_title` form) whenever `preselect` is null, hits or not (F2). The typed search for a Chinese
+video asks `/lyrics_search?q=` and `/song_info/lrclib_lyrics?q=` together with the text as typed;
+when both have answered, any hit or row replaces both groups and the list opens on "Choose the
+lyrics", else "found nothing" shows and the list is as it was (F3). An LRCLIB answer for an older
+search is dropped by the typed sequence number, which the title-form ask also captures. The (i) note
+reads "Genius is not sure of any lyrics for this video"; a typed search gets its own line (`lrclib-typed`).
+`askLrclibLyrics` takes its params and a callback; the guest comment is gone. Test and the render
+test's note list updated.
+
+Checked in headless Chromium (`ui-check` harness with canned YouTube and Genius answers, LRCLIB live,
+admin password set, once as admin and once with no admin cookie; the two came out identical):
+(a) 無間道 `vi0DwtOGsBA`: Genius's wrong hits gone, "Choose the lyrics" first, LRCLIB 5 rows with
+劉德華 ×10 on top; (b) 愛在深秋: the Romanized and other-song hits gone, LRCLIB 譚詠麟 ×19 first;
+(c) 吻別: only 吻別 stays, LRCLIB rows below, nothing preselected; (d) 晴天: one Genius hit preselected,
+no LRCLIB group; (e) typed 無間道: Genius 無間道 hit plus the same LRCLIB rows, a row and 粵 picked
+enabled Queue and posted `{lrclib_id, language: "yue"}` to `/lyrics_select`, then `/download`.
+The real pipeline run is not checked here (no GPU).
+
+**Guessed:** (1) LRCLIB is asked for a Chinese video when `preselect` is null, so a title with hits
+but no sure one also gets LRCLIB rows (F2); a title with a preselect never does, even if the
+preselected hit is wrong. (2) The canned Genius hits for 愛在深秋 included one-character titles
+(秋, 深秋, 愛在) that are substrings of the video title; F1's rule keeps those, so they stayed in the
+check; Ken's real probe had none. (3) A typed search that finds only LRCLIB rows sets
+`genius = {hits: [], source: "typed"}` and shows no Genius note line. (4) Typed LRCLIB errors read as
+no rows, as the title ask's do. (5) Catalogs are regenerated in their own `i18n:` commit after this
+one, as past features did, not folded in.

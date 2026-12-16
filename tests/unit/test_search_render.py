@@ -991,6 +991,7 @@ def test_the_dialog_has_its_info_notes_and_the_library_pages_script(mock_get, _s
         "title-none",
         "typed-hits",
         "lrclib",
+        "lrclib-typed",
         "chinese",
         "empty",
     }
@@ -1054,19 +1055,20 @@ def test_the_dialogs_queue_button_takes_its_colour_from_the_box_not_the_markup(m
 
 
 @patch("pikaraoke.routes.search.get_karaoke_instance")
-def test_the_dialog_offers_lrclib_lyrics_only_for_a_chinese_video_genius_has_nothing_for(
+def test_the_dialog_offers_lrclib_lyrics_to_a_chinese_video_with_no_preselected_hit(
     mock_get, client
 ):
-    """The list gets an LRCLIB group (up to five rows) once Genius answers with no hits for a
-    Chinese video; Queue sends its record id, with the language."""
+    """The list gets an LRCLIB group (up to five rows) once Genius answers with no preselect for
+    a Chinese video, hits or not; Queue sends its record id, with the language. A typed search
+    asks Genius and LRCLIB with the text as typed, and its answers replace both groups."""
     body = _search_body(client, mock_get, _RESULTS, _karaoke_with_library([]))
 
-    assert "if (!found.hits.length && d.chinese) askLrclibLyrics(d);" in body
+    assert "if (found.preselect === null && d.chinese) {" in body
     assert "d.lrclib.slice(0, LRCLIB_ROWS_SHOWN)" in body and "var LRCLIB_ROWS_SHOWN = 5;" in body
     assert "choice = { lrclib_id: parseInt(picked.slice(7), 10) };" in body
-    # Hits the guest typed replace the group: LRCLIB is for a Genius answer of none.
-    assert "d.lrclib = [];" in body
-    assert 'data-note="lrclib"' in body
+    assert "askLrclibLyrics(d, { q: query }" in body
+    assert "d.lrclib = answers.rows;" in body
+    assert 'data-note="lrclib"' in body and 'data-note="lrclib-typed"' in body
 
 
 @patch("pikaraoke.routes.search.get_karaoke_instance")
