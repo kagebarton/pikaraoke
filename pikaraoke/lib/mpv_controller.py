@@ -706,8 +706,10 @@ class MpvController:
     # ── OSD / Overlay ──────────────────────────────────────────────────────────
 
     @_safe
-    def osd_overlay(self, overlay_id: int, data: str, res_x: int = 1920, res_y: int = 1080) -> None:
-        """Send an ASS-events OSD overlay."""
+    def osd_overlay(
+        self, overlay_id: int, data: str, res_x: int = 1920, res_y: int = 1080
+    ) -> bool | None:
+        """Send an ASS-events OSD overlay. True once sent, None if the call failed."""
         self._player.command(
             "osd-overlay",
             id=overlay_id,
@@ -716,10 +718,11 @@ class MpvController:
             res_x=res_x,
             res_y=res_y,
         )
+        return True
 
     @_safe
-    def clear_osd(self, overlay_id: int, res_x: int = 1920, res_y: int = 1080) -> None:
-        """Clear an OSD overlay slot."""
+    def clear_osd(self, overlay_id: int, res_x: int = 1920, res_y: int = 1080) -> bool | None:
+        """Clear an OSD overlay slot. True once cleared, None if the call failed."""
         self._player.command(
             "osd-overlay",
             id=overlay_id,
@@ -728,6 +731,7 @@ class MpvController:
             res_x=res_x,
             res_y=res_y,
         )
+        return True
 
     @_safe
     def overlay_add(
@@ -741,8 +745,8 @@ class MpvController:
         w: int,
         h: int,
         stride: int,
-    ) -> None:
-        """Add a raw BGRA bitmap overlay."""
+    ) -> bool | None:
+        """Add a raw BGRA bitmap overlay. True once added, None if the call failed."""
         self._player.command(
             "overlay-add",
             overlay_id,
@@ -755,11 +759,13 @@ class MpvController:
             h,
             stride,
         )
+        return True
 
     @_safe
-    def overlay_remove(self, overlay_id: int) -> None:
-        """Remove a bitmap overlay slot."""
+    def overlay_remove(self, overlay_id: int) -> bool | None:
+        """Remove a bitmap overlay slot. True once removed, None if the call failed."""
         self._player.command("overlay-remove", overlay_id)
+        return True
 
     def load_placeholder(self) -> None:
         """Load the placeholder image into the running mpv instance."""
@@ -773,11 +779,14 @@ class MpvController:
             setattr(self._player, prop.replace("-", "_"), val)
 
     @_safe
-    def send_qr_bitmap(self, x: int, y: int, qr_h: int) -> None:
-        """Send the QR code BGRA bitmap (qr_h px square) to mpv overlay slot 0 at (x, y)."""
+    def send_qr_bitmap(self, x: int, y: int, qr_h: int) -> bool | None:
+        """Send the QR code BGRA bitmap (qr_h px square) to mpv overlay slot 0 at (x, y).
+
+        True once shown; False when there is no QR image yet, None if the call failed.
+        """
         qr_path = self._qr_code_path
         if not qr_path or not os.path.exists(qr_path):
-            return
+            return False
         with Image.open(qr_path) as qr_src:
             qr_img = qr_src.convert("RGBA").resize((qr_h, qr_h))
         r, g, b, a = qr_img.split()
@@ -790,12 +799,11 @@ class MpvController:
         with open(overlay_path, "wb") as f:
             f.write(bgra_bytes)
 
-        self.overlay_add(0, x, y, overlay_path, 0, "bgra", qr_h, qr_h, qr_h * 4)
+        return self.overlay_add(0, x, y, overlay_path, 0, "bgra", qr_h, qr_h, qr_h * 4)
 
-    @_safe
-    def remove_qr_bitmap(self) -> None:
-        """Remove the QR bitmap overlay from mpv (overlay slot 0)."""
-        self.overlay_remove(0)
+    def remove_qr_bitmap(self) -> bool | None:
+        """Remove the QR bitmap overlay from mpv (overlay slot 0). True once removed."""
+        return self.overlay_remove(0)
 
     # ── Filter Builder ─────────────────────────────────────────────────────────
 

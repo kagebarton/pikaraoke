@@ -319,6 +319,81 @@ class TestRenderFrame:
         mpv.clear_osd.assert_called_once_with(OSD_ID)
         mpv.remove_qr_bitmap.assert_called_once()
 
+    def test_a_failed_text_send_is_sent_again_on_the_next_frame(self):
+        manager, mpv = manager_for(state)
+        mpv.osd_overlay.return_value = None  # mpv refused it
+
+        manager.render_frame()
+        manager.render_frame()
+        assert mpv.osd_overlay.call_count == 2
+
+        mpv.osd_overlay.return_value = True
+        manager.render_frame()
+        manager.render_frame()
+        assert mpv.osd_overlay.call_count == 3  # sent once it worked, then left alone
+
+    def test_a_failed_resend_after_a_resize_is_tried_again(self):
+        clock = FakeClock()
+        manager, mpv = manager_for(state, clock)
+        for _ in range(9):
+            manager.render_frame()
+            clock.advance(0.05)
+        mpv.osd_overlay.reset_mock()
+        mpv.send_qr_bitmap.reset_mock()
+        mpv.osd_overlay.return_value = mpv.send_qr_bitmap.return_value = None
+
+        manager.invalidate()
+        manager.render_frame()
+        mpv.osd_overlay.return_value = mpv.send_qr_bitmap.return_value = True
+        manager.render_frame()
+        manager.render_frame()
+
+        assert mpv.osd_overlay.call_count == 2 and mpv.send_qr_bitmap.call_count == 2
+
+    def test_a_failed_qr_send_is_sent_again_and_a_failed_removal_too(self):
+        current = {"state": state()}
+        manager, mpv = manager_for(lambda: current["state"])
+        mpv.send_qr_bitmap.return_value = False  # no QR image yet
+
+        manager.render_frame()
+        manager.render_frame()
+        assert mpv.send_qr_bitmap.call_count == 2
+
+        mpv.send_qr_bitmap.return_value = True
+        manager.render_frame()
+        manager.render_frame()
+        assert mpv.send_qr_bitmap.call_count == 3
+
+        current["state"] = state(hide_url=True)
+        mpv.remove_qr_bitmap.return_value = None
+        manager.render_frame()
+        manager.render_frame()
+        assert mpv.remove_qr_bitmap.call_count == 2
+        mpv.remove_qr_bitmap.return_value = True
+        manager.render_frame()
+        manager.render_frame()
+        assert mpv.remove_qr_bitmap.call_count == 3
+
+    def test_a_failed_clear_is_tried_again(self):
+        clock = FakeClock()
+        current = {"state": state()}
+        manager, mpv = manager_for(lambda: current["state"], clock)
+        for _ in range(9):
+            manager.render_frame()
+            clock.advance(0.05)
+        mpv.clear_osd.return_value = None
+        current["state"] = state(hide_url=True, hide_clock=True)
+        for _ in range(9):
+            manager.render_frame()
+            clock.advance(0.05)
+        failed = mpv.clear_osd.call_count
+        assert failed > 1
+
+        mpv.clear_osd.return_value = True
+        manager.render_frame()
+        manager.render_frame()
+        assert mpv.clear_osd.call_count == failed + 1
+
     def test_the_cards_over_a_song_are_drawn_under_the_corners(self):
         clock = FakeClock()
         playing = state(

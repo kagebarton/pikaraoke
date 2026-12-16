@@ -30,6 +30,8 @@ OSD_ID = 1
 # drawn on the frame the ramp starts, so a fade answers at once and the last step lands 350 ms in.
 # A frame comes every STEP_S while something is moving, and every _IDLE_S while nothing is.
 _IDLE_S = 0.25
+# _qr_placed after a failed send: matches no placement, so the next frame sends again.
+_QR_UNSENT = (-1, -1, -1)
 # How long stop() waits for a frame in progress to finish.
 _STOP_WAIT_S = 2.0
 
@@ -136,7 +138,8 @@ class OverlayManager:
         self._wake = threading.Event()
         self._lock = threading.Lock()  # guards _invalidated, which the mpv event thread sets
         self._invalidated = False
-        self._last_sent = ""
+        # What the TV shows, as far as known: None after a failed send, so the next frame resends
+        self._last_sent: str | None = ""
         self._qr_placed: tuple[int, int, int] | None = None
         self._last_error: str | None = None
 
@@ -190,23 +193,25 @@ class OverlayManager:
 
         if text:
             if text != self._last_sent or force:
-                self._mpv.osd_overlay(OSD_ID, text)
-        elif self._last_sent:
-            self._mpv.clear_osd(OSD_ID)
-        self._last_sent = text
+                self._last_sent = text if self._mpv.osd_overlay(OSD_ID, text) else None
+        elif self._last_sent != "":
+            if self._mpv.clear_osd(OSD_ID):
+                self._last_sent = ""
 
         self._apply_qr(state, force)
         return frame.animating or fading
 
     def _apply_qr(self, state: OverlayState, force: bool) -> None:
-        """Redraw the QR bitmap only when its place, size or visibility changes."""
+        """Redraw the QR bitmap only when its place, size or visibility changes.
+
+        A send that failed is retried on the next frame.
+        """
         placement = qr_placement(state)
         if placement is None:
-            if self._qr_placed is not None:
-                self._mpv.remove_qr_bitmap()
+            if self._qr_placed is not None and self._mpv.remove_qr_bitmap():
+                self._qr_placed = None
         elif force or placement != self._qr_placed:
-            self._mpv.send_qr_bitmap(*placement)
-        self._qr_placed = placement
+            self._qr_placed = placement if self._mpv.send_qr_bitmap(*placement) else _QR_UNSENT
 
     def _run(self) -> None:
         while not self._stopping.is_set():

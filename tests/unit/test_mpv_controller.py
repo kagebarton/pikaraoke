@@ -247,6 +247,25 @@ def test_the_qr_bitmap_is_placed_at_the_given_corner(controller, tmp_path, monke
     assert args[5:] == ("bgra", 360, 360, 1440)
 
 
+def test_the_qr_bitmap_reports_whether_it_was_shown(controller, tmp_path, monkeypatch):
+    from PIL import Image
+
+    monkeypatch.setattr("pikaraoke.lib.get_platform.get_temp_directory", lambda: str(tmp_path))
+    controller._qr_code_path = str(tmp_path / "missing.png")
+    assert controller.send_qr_bitmap(32, 24, 360) is False
+
+    qr = tmp_path / "qr.png"
+    Image.new("RGBA", (50, 50), "white").save(qr)
+    controller._qr_code_path = str(qr)
+    assert controller.send_qr_bitmap(32, 24, 360) is True
+
+    controller._player.command.side_effect = RuntimeError("mpv said no")
+    assert controller.send_qr_bitmap(32, 24, 360) is None
+    assert controller.osd_overlay(1, "text") is None
+    assert controller.clear_osd(1) is None
+    assert controller.remove_qr_bitmap() is None
+
+
 def test_apply_srt_style_draws_srt_in_lato_bold(controller):
     controller.apply_srt_style()
     player = controller._player

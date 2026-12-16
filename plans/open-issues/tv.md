@@ -9,16 +9,6 @@ six open-issues commits as `17af9173`..`5fe32977`; 5243 passed). Retired as
 `archive/tv_screens`: the plan, its Results log and the design canvases are on the tag, and its
 "Landing" section maps the branch's hashes, which the entries below still cite, to `dev`'s.
 
-- **A failed overlay send is never retried.** `OverlayManager.render_frame` and `_apply_qr`
-  record the text and the QR placement as sent whether or not the mpv call worked:
-  `osd_overlay` and `send_qr_bitmap` go through `_safe`, which logs and returns None, and
-  `send_qr_bitmap` also returns early, silently, when `qrcode_mpv.png` is missing. One failed
-  send leaves the TV blank until the text next changes (up to a minute while idle, when only
-  the clock moves), or with no QR until a resize. Already so before the branch (the old
-  `_last_sent = desired`). Fix shape: the mpv calls return success and the manager records a
-  send only when it worked. Not seen. Record: `/code-review` of `5cbd22d8..e25398ee`,
-  finding 2.
-  Triage 2026-12-15: Small, wave 2.
 - **Every overlay frame re-reads `config.ini` six times.** `build_overlay_state` calls
   `get_or_default` / `get_number` for `hide_url`, `hide_now_playing_overlay`, `hide_clock`,
   `overlay_scale`, `overlay_margin` and `song_countdown`, and since `96e1dec0` each read holds
