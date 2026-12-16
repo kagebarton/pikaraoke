@@ -7,7 +7,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: PROJECT VERSION\n"
 "Report-Msgid-Bugs-To: minna.soudunsaari@gmail.com\n"
-"POT-Creation-Date: 2026-12-14 17:02-0500\n"
+"POT-Creation-Date: 2026-12-16 17:57-0500\n"
 "PO-Revision-Date: 2024-05-08 18:57-0300\n"
 "Last-Translator: FULL NAME <minna.soudunsaari@gmail.com>\n"
 "Language: fi_FI\n"
@@ -90,7 +90,7 @@ msgstr "Lataa: %s"
 msgid "Error downloading song: "
 msgstr ""
 
-#: lib/playback_controller.py:141 routes/files.py:191 routes/song_info.py:539
+#: lib/playback_controller.py:141 routes/files.py:191 routes/song_info.py:555
 #, python-format
 msgid "Song file not found: %s"
 msgstr ""
@@ -189,36 +189,41 @@ msgstr ""
 msgid "That name is already taken. Please choose another."
 msgstr ""
 
-#: lib/source_names.py:19 templates/pick_pass.html:88
+#: lib/source_names.py:19 templates/pick_pass.html:89
 msgid "Genius"
 msgstr ""
 
-#: lib/source_names.py:20 routes/song_info.py:497 templates/pick_pass.html:89
-#: templates/song_repair.html:891 templates/song_repair.html:918
-msgid "Custom lyrics"
-msgstr ""
-
-#: lib/source_names.py:21 routes/song_info.py:499
-#: templates/song_repair.html:895 templates/song_repair.html:946
-#: templates/song_repair.html:947
+#: lib/source_names.py:21 routes/song_info.py:512
+#: templates/song_repair.html:1030 templates/song_repair.html:1101
+#: templates/song_repair.html:1102
 msgid "Movie subtitles"
 msgstr ""
 
-#: lib/source_names.py:24 routes/song_info.py:324 routes/song_info.py:501
+#: lib/source_names.py:24 routes/song_info.py:336 routes/song_info.py:514
 msgid "YouTube captions"
 msgstr ""
 
-#: lib/source_names.py:34
+#: lib/source_names.py:31 templates/pick_pass.html:90
+#: templates/song_repair.html:1025 templates/song_repair.html:1054
+msgid "Custom lyrics"
+msgstr ""
+
+#: lib/source_names.py:33
+#, python-format
+msgid "%(source)s · LRCLIB #%(id)s"
+msgstr ""
+
+#: lib/source_names.py:43
 #, python-format
 msgid "%(source)s (auto, edited)"
 msgstr ""
 
-#: lib/source_names.py:36
+#: lib/source_names.py:45
 #, python-format
 msgid "%(source)s (auto)"
 msgstr ""
 
-#: lib/source_names.py:38
+#: lib/source_names.py:47
 #, python-format
 msgid "%(source)s (edited)"
 msgstr ""
@@ -442,13 +447,13 @@ msgstr ""
 msgid "Up to date"
 msgstr "Päivitykset"
 
-#: routes/library.py:63 routes/song_info.py:222 templates/processing.html:147
+#: routes/library.py:63 routes/song_info.py:234 templates/processing.html:147
 #: templates/processing.html:303
 #, fuzzy
 msgid "No lyrics"
 msgstr "Soi tällä hetkellä"
 
-#: routes/library.py:64 routes/song_info.py:224
+#: routes/library.py:64 routes/song_info.py:236
 msgid "Not processed"
 msgstr ""
 
@@ -458,10 +463,10 @@ msgstr ""
 #: routes/library.py:371 routes/library.py:401 routes/library.py:415
 #: routes/library.py:429 routes/processing.py:91 routes/processing.py:113
 #: routes/processing.py:129 routes/processing.py:145 routes/processing.py:155
-#: routes/processing.py:165 routes/song_info.py:591 routes/song_info.py:607
-#: routes/song_info.py:730 routes/song_info.py:746 routes/song_info.py:778
-#: routes/song_info.py:799 routes/song_info.py:1165 routes/song_info.py:1194
-#: routes/song_info.py:1217 routes/song_info.py:1240 routes/song_info.py:1278
+#: routes/processing.py:165 routes/song_info.py:607 routes/song_info.py:623
+#: routes/song_info.py:755 routes/song_info.py:771 routes/song_info.py:803
+#: routes/song_info.py:824 routes/song_info.py:1264 routes/song_info.py:1293
+#: routes/song_info.py:1316 routes/song_info.py:1343 routes/song_info.py:1384
 msgid "Admin only"
 msgstr ""
 
@@ -580,7 +585,7 @@ msgstr ""
 
 #. Button label for the direct download form's submit button.
 #: routes/library.py:331 templates/processing.html:287
-#: templates/search.html:1706
+#: templates/search.html:1776
 msgid "Download"
 msgstr "Lataa"
 
@@ -651,10 +656,10 @@ msgstr ""
 msgid "You don't have permission to clear preferences"
 msgstr "Haluatko varmasti käynnistää karaokelaitteen uudestaan?"
 
-#: routes/processing.py:95 routes/song_info.py:595 routes/song_info.py:611
-#: routes/song_info.py:734 routes/song_info.py:782 routes/song_info.py:803
-#: routes/song_info.py:1169 routes/song_info.py:1198 routes/song_info.py:1221
-#: routes/song_info.py:1244 routes/song_info.py:1282
+#: routes/processing.py:95 routes/song_info.py:611 routes/song_info.py:627
+#: routes/song_info.py:759 routes/song_info.py:807 routes/song_info.py:828
+#: routes/song_info.py:1268 routes/song_info.py:1297 routes/song_info.py:1320
+#: routes/song_info.py:1347 routes/song_info.py:1388
 #, fuzzy
 msgid "Not a song in the library"
 msgstr "Kappaleet saatavilla karaokelaitteen muistissa"
@@ -762,79 +767,79 @@ msgstr ""
 
 #. Shown when the Advanced box gets a Bilibili link that is not a video (an av
 #. link, a user page)
-#: routes/search.py:52
+#: routes/search.py:58
 msgid "That Bilibili link isn't a video. Copy the link that has BV in it."
 msgstr ""
 
 #. Shown when a b23.tv short link from Bilibili's Share button can't be opened
-#: routes/search.py:54
+#: routes/search.py:60
 msgid "Couldn't open that b23.tv link. Try the full Bilibili link."
 msgstr ""
 
-#: routes/song_info.py:163
+#: routes/song_info.py:170
 #, python-format
 msgid "%(n)d s longer"
 msgstr ""
 
-#: routes/song_info.py:164
+#: routes/song_info.py:171
 #, python-format
 msgid "%(n)d s shorter"
 msgstr ""
 
-#: routes/song_info.py:171
+#: routes/song_info.py:178
 #, python-format
 msgid "The match is %(match)s; this video is %(video)s."
 msgstr ""
 
-#: routes/song_info.py:172
+#: routes/song_info.py:179
 #, python-format
 msgid "The match is %(match)s; this video is %(video)s (%(gap)s)."
 msgstr ""
 
-#: routes/song_info.py:186
+#: routes/song_info.py:193
 msgid "within a few s"
 msgstr ""
 
-#: routes/song_info.py:194
+#: routes/song_info.py:201
 msgid "lines didn't line up"
 msgstr ""
 
-#: routes/song_info.py:196
+#: routes/song_info.py:203
 msgid ""
 "Not used: its line times didn't line up with this video. Usually a "
 "different recording."
 msgstr ""
 
-#: routes/song_info.py:201
+#: routes/song_info.py:208
 msgid "lyrics didn't match"
 msgstr ""
 
-#: routes/song_info.py:201
+#: routes/song_info.py:208
 msgid "Not used: its lines didn't match these lyrics."
 msgstr ""
 
-#: routes/song_info.py:203
+#: routes/song_info.py:210
 msgid "starts too early"
 msgstr ""
 
-#: routes/song_info.py:203
+#: routes/song_info.py:210
 msgid "Not used: its timing starts before this video does."
 msgstr ""
 
-#: routes/song_info.py:204
+#: routes/song_info.py:211
 msgid "not checked"
 msgstr ""
 
-#: routes/song_info.py:204
+#: routes/song_info.py:211
 msgid "Not checked on the last run."
 msgstr ""
 
-#: routes/song_info.py:232
+#: routes/song_info.py:244
 #, python-format
 msgid "behind (v%(v)d)"
 msgstr ""
 
-#: routes/song_info.py:234
+#: routes/song_info.py:246
 #, fuzzy
 msgid "up to date"
 msgstr "Päivitykset"
@@ -845,152 +850,152 @@ msgstr "Päivitykset"
 #. words on screen
 #. Name of a step in the running job's progress bar: the words are timed to the
 #. singing.
-#: routes/song_info.py:235 templates/base.html:278 templates/home.html:413
-#: templates/processing.html:291 templates/search.html:1776
+#: routes/song_info.py:247 templates/base.html:278 templates/home.html:413
+#: templates/processing.html:291 templates/search.html:1846
 msgid "Lyrics"
 msgstr ""
 
-#: routes/song_info.py:240 routes/song_info.py:248 routes/song_info.py:334
+#: routes/song_info.py:252 routes/song_info.py:260 routes/song_info.py:346
 #: templates/song_info.html:332
 msgid "Timed"
 msgstr ""
 
-#: routes/song_info.py:242
+#: routes/song_info.py:254
 #, fuzzy, python-format
 msgid "%(n)d unsure"
 msgstr ""
 
-#: routes/song_info.py:242
+#: routes/song_info.py:254
 #, python-format
 msgid "%(n)d guessed"
 msgstr ""
 
-#: routes/song_info.py:247 routes/song_info.py:402
+#: routes/song_info.py:259 routes/song_info.py:414
 #, python-format
 msgid "%(num)d word"
 msgid_plural "%(num)d words"
 msgstr[0] ""
 msgstr[1] ""
 
-#: routes/song_info.py:254
+#: routes/song_info.py:266
 #, fuzzy
 msgid "not used for Chinese songs"
 msgstr "Poista tämä kappale"
 
-#: routes/song_info.py:256
+#: routes/song_info.py:268
 msgid "Timing"
 msgstr ""
 
-#: routes/song_info.py:256
+#: routes/song_info.py:268
 #, fuzzy
 msgid "times this song"
 msgstr "Poista tämä kappale"
 
-#: routes/song_info.py:258
+#: routes/song_info.py:270
 msgid "Genius or custom lyrics only"
 msgstr ""
 
-#: routes/song_info.py:262
+#: routes/song_info.py:274
 #, fuzzy
 msgid "Used"
 msgstr "Ääni kovemmalle: %s"
 
-#: routes/song_info.py:262
+#: routes/song_info.py:274
 #, python-format
 msgid "fills %(num)d line"
 msgid_plural "fills %(num)d lines"
 msgstr[0] ""
 msgstr[1] ""
 
-#: routes/song_info.py:264
+#: routes/song_info.py:276
 msgid "skipped by you"
 msgstr ""
 
-#: routes/song_info.py:264 routes/song_info.py:283
+#: routes/song_info.py:276 routes/song_info.py:295
 #: templates/library_run.html:50
 msgid "Skipped"
 msgstr ""
 
-#: routes/song_info.py:266
+#: routes/song_info.py:278
 msgid "Unreadable"
 msgstr ""
 
-#: routes/song_info.py:266
+#: routes/song_info.py:278
 msgid "the .lrc file can't be read"
 msgstr ""
 
-#: routes/song_info.py:273
+#: routes/song_info.py:285
 msgid "Not used"
 msgstr ""
 
-#: routes/song_info.py:274
+#: routes/song_info.py:286
 msgid "no match found"
 msgstr ""
 
-#: routes/song_info.py:274 routes/song_info.py:288
-#: templates/song_repair.html:156
+#: routes/song_info.py:286 routes/song_info.py:300
+#: templates/song_repair.html:165
 msgid "None"
 msgstr ""
 
-#: routes/song_info.py:285
+#: routes/song_info.py:297
 msgid "Unreadable .lrc"
 msgstr ""
 
-#: routes/song_info.py:301
+#: routes/song_info.py:313
 msgid "Checked at download: no LRCLIB record passed the timing check."
 msgstr ""
 
-#: routes/song_info.py:304
+#: routes/song_info.py:316
 msgid ""
 "LRCLIB could not be checked at download. Repair lyrics can time this song"
 " from LRCLIB by hand."
 msgstr ""
 
-#: routes/song_info.py:322
+#: routes/song_info.py:334
 msgid "Lyric aligner"
 msgstr ""
 
-#: routes/song_info.py:323
+#: routes/song_info.py:335
 msgid "Transcription"
 msgstr ""
 
-#: routes/song_info.py:325
+#: routes/song_info.py:337
 msgid "LRCLIB fill"
 msgstr ""
 
-#: routes/song_info.py:330
+#: routes/song_info.py:342
 msgid "Aligned"
 msgstr ""
 
-#: routes/song_info.py:331
+#: routes/song_info.py:343
 msgid "Re-aligned"
 msgstr ""
 
-#: routes/song_info.py:336
+#: routes/song_info.py:348
 msgid "Spaced from caption"
 msgstr ""
 
-#: routes/song_info.py:338
+#: routes/song_info.py:350
 #, fuzzy
 msgid "Unsure"
 msgstr "Ääni kovemmalle: %s"
 
-#: routes/song_info.py:338
+#: routes/song_info.py:350
 #, fuzzy
 msgid "Guessed"
 msgstr "Ääni kovemmalle: %s"
 
-#: routes/song_info.py:369
+#: routes/song_info.py:381
 #, python-format
 msgid "Missing from the screen: %(count)s. Regenerate to show them."
 msgstr ""
 
-#: routes/song_info.py:374
+#: routes/song_info.py:386
 #, python-format
 msgid "Guessed timing: %(count)s."
 msgstr ""
 
-#: routes/song_info.py:378
+#: routes/song_info.py:390
 #, python-format
 msgid ""
 "%(num)d line is not shown: it has no Chinese character or English word to"
@@ -1001,7 +1006,7 @@ msgid_plural ""
 msgstr[0] ""
 msgstr[1] ""
 
-#: routes/song_info.py:388
+#: routes/song_info.py:400
 #, python-format
 msgid ""
 "%(num)d character is held for over 5 seconds inside its line. Check the "
@@ -1012,407 +1017,421 @@ msgid_plural ""
 msgstr[0] ""
 msgstr[1] ""
 
-#: routes/song_info.py:401
+#: routes/song_info.py:413
 #, python-format
 msgid "%(words)s in %(lines)s"
 msgstr ""
 
-#: routes/song_info.py:403
+#: routes/song_info.py:415
 #, python-format
 msgid "%(num)d line"
 msgid_plural "%(num)d lines"
 msgstr[0] ""
 msgstr[1] ""
 
-#: routes/song_info.py:417
+#: routes/song_info.py:429
 #, python-format
 msgid "Used: it filled %(num)d line."
 msgid_plural "Used: it filled %(num)d lines."
 msgstr[0] ""
 msgstr[1] ""
 
-#: routes/song_info.py:420
+#: routes/song_info.py:432
 msgid "Skipped: you chose no match."
 msgstr ""
 
-#: routes/song_info.py:423
+#: routes/song_info.py:435
 msgid "No LRCLIB match was found."
 msgstr ""
 
-#: routes/song_info.py:428
+#: routes/song_info.py:440
 msgid ""
 "Lyrics from the movie's subtitles, timed against the subtitles' own line "
 "times."
 msgstr ""
 
-#: routes/song_info.py:430
+#: routes/song_info.py:442
 msgid "Lyrics from an LRCLIB match, timed against its own line times."
 msgstr ""
 
-#: routes/song_info.py:433
+#: routes/song_info.py:445
 msgid ""
 "Lyrics from an LRCLIB match picked at download, timed against its own "
 "line times."
 msgstr ""
 
-#: routes/song_info.py:435
+#: routes/song_info.py:447
 msgid ""
 "Lyrics from the YouTube caption, timed against the caption's own line "
 "times."
 msgstr ""
 
-#: routes/song_info.py:441
+#: routes/song_info.py:453
 msgid "The words were edited here."
 msgstr ""
 
-#: routes/song_info.py:446
+#: routes/song_info.py:458
 msgid ""
 "Custom lyrics, timed by combining the lyric aligner, a transcription and "
 "YouTube's auto-captions."
 msgstr ""
 
-#: routes/song_info.py:449
+#: routes/song_info.py:461
 msgid "Custom lyrics, timed by combining the lyric aligner and a transcription."
 msgstr ""
 
-#: routes/song_info.py:452
+#: routes/song_info.py:464
 msgid ""
 "Genius lyrics, timed by combining the lyric aligner, a transcription and "
 "YouTube's auto-captions."
 msgstr ""
 
-#: routes/song_info.py:455
+#: routes/song_info.py:467
 msgid "Genius lyrics, timed by combining the lyric aligner and a transcription."
 msgstr ""
 
-#: routes/song_info.py:457
+#: routes/song_info.py:469
 msgid "Lyrics timed character by character against the vocals."
 msgstr ""
 
-#: routes/song_info.py:471
+#: routes/song_info.py:483
 msgid "no LRCLIB"
 msgstr ""
 
-#: routes/song_info.py:474
+#: routes/song_info.py:486
 #, python-format
 msgid "LRCLIB %(length)s"
 msgstr ""
 
-#: routes/song_info.py:492 templates/song_repair.html:899
-#: templates/song_repair.html:926
+#: routes/song_info.py:504 templates/song_repair.html:1034
+#: templates/song_repair.html:1081
 msgid "LRCLIB timing"
 msgstr ""
 
-#: routes/song_info.py:494
+#: routes/song_info.py:506
 #, python-format
 msgid "Genius · %(artist)s"
 msgstr ""
 
-#: routes/song_info.py:506
+#: routes/song_info.py:522
 #, fuzzy
 msgid "added"
 msgstr "Tarkemmat hakuvaihtoehdot"
 
-#: routes/song_info.py:506
+#: routes/song_info.py:522
 #, fuzzy
 msgid "changed"
 msgstr "Vaihda Sävelasteikkoa"
 
-#: routes/song_info.py:516
+#: routes/song_info.py:532
 #, python-format
 msgid "%(timed)d of %(n)d lines"
 msgstr ""
 
-#: routes/song_info.py:533
+#: routes/song_info.py:549
 #, , fuzzy
 msgid "You don't have permission to view song info"
 msgstr "Haluatko varmasti käynnistää karaokelaitteen uudestaan?"
 
-#: routes/song_info.py:554 templates/song_info.html:206
+#: routes/song_info.py:570 templates/song_info.html:206
 #, fuzzy
 msgid "Song Info"
 msgstr "Järjestelmän Tiedot"
 
-#: routes/song_info.py:562 templates/song_repair.html:887
+#: routes/song_info.py:578 templates/song_repair.html:1015
 msgid "Genius lyrics"
 msgstr ""
 
-#: routes/song_info.py:633 templates/pick_pass.html:81
-#: templates/song_repair.html:142
+#: routes/song_info.py:651 templates/pick_pass.html:82
+#: templates/song_repair.html:150
 #, fuzzy
 msgid "current"
 msgstr "Seuraava lauluja"
 
-#: routes/song_info.py:662
+#: routes/song_info.py:680
 #, , fuzzy
 msgid "You don't have permission to repair lyrics"
 msgstr "Haluatko varmasti käynnistää karaokelaitteen uudestaan?"
 
-#: routes/song_info.py:677 templates/song_edit_words.html:62
-#: templates/song_info.html:346 templates/song_repair.html:871
+#: routes/song_info.py:696 templates/song_edit_words.html:62
+#: templates/song_info.html:346 templates/song_repair.html:989
 msgid "Repair lyrics"
 msgstr ""
 
-#: routes/song_info.py:698
+#: routes/song_info.py:723
 #, , fuzzy
 msgid "You don't have permission to edit words"
 msgstr "Haluatko varmasti käynnistää karaokelaitteen uudestaan?"
 
-#: routes/song_info.py:715 templates/song_edit_words.html:261
+#: routes/song_info.py:740 templates/song_edit_words.html:261
 #: templates/song_info.html:348
 #, fuzzy
 msgid "Edit words"
 msgstr "Muokkaa kappaletta"
 
-#: routes/song_info.py:749 routes/song_info.py:785
+#: routes/song_info.py:774 routes/song_info.py:810
 msgid "Not a Genius song"
 msgstr ""
 
-#: routes/song_info.py:754 routes/song_info.py:791
+#: routes/song_info.py:779 routes/song_info.py:816
 msgid "Genius didn't return that song's lyrics. Try again."
 msgstr ""
 
-#: routes/song_info.py:764 routes/song_info.py:1226
+#: routes/song_info.py:789 routes/song_info.py:905 routes/song_info.py:1325
+#: templates/pick_pass.html:95
 msgid "LRCLIB can't be reached right now. Try again."
 msgstr ""
 
-#: routes/song_info.py:769 routes/song_info.py:1232
+#: routes/song_info.py:794 routes/song_info.py:1331
 #, python-format
 msgid "video is %(length)s"
 msgstr ""
 
-#: routes/song_info.py:861 routes/song_info.py:1071
-#: templates/song_repair.html:154
+#: routes/song_info.py:843
+msgid "Traditional"
+msgstr ""
+
+#: routes/song_info.py:843
+msgid "Simplified"
+msgstr ""
+
+#: routes/song_info.py:888
+#, fuzzy
+msgid "Type a search"
+msgstr "Etsi"
+
+#: routes/song_info.py:960 routes/song_info.py:1170
+#: templates/song_repair.html:163
 #, python-format
 msgid "matches %(n)s of %(m)s lines"
 msgstr ""
 
-#: routes/song_info.py:869
+#: routes/song_info.py:968
 #, python-format
 msgid "Speed adjusted by %(pct)s%%."
 msgstr ""
 
-#: routes/song_info.py:875
+#: routes/song_info.py:974
 #, python-format
 msgid "%(num)d line falls outside the clip and is dropped."
 msgid_plural "%(num)d lines fall outside the clip and are dropped."
 msgstr[0] ""
 msgstr[1] ""
 
-#: routes/song_info.py:889
+#: routes/song_info.py:988
 #, python-format
 msgid "Subtitle times move %(time)s earlier."
 msgstr ""
 
-#: routes/song_info.py:890
+#: routes/song_info.py:989
 #, python-format
 msgid "Subtitle times move %(time)s later."
 msgstr ""
 
-#: routes/song_info.py:892
+#: routes/song_info.py:991
 msgid ""
 "The subtitles run at a different speed than the clip. That happens when "
 "they were made for a different frame rate, or when the clip was sped up "
 "or slowed down."
 msgstr ""
 
-#: routes/song_info.py:897
+#: routes/song_info.py:996
 msgid "Fits. The timing already matches the clip."
 msgstr ""
 
-#: routes/song_info.py:899
+#: routes/song_info.py:998
 msgid "Fits. These subtitles can time this song."
 msgstr ""
 
-#: routes/song_info.py:912
+#: routes/song_info.py:1011
 msgid "Not an SRT file."
 msgstr ""
 
-#: routes/song_info.py:914
+#: routes/song_info.py:1013
 msgid ""
 "SRT subtitles are numbered cues with times, like 00:01:02,500 --> "
 "00:01:05,000."
 msgstr ""
 
-#: routes/song_info.py:921
+#: routes/song_info.py:1020
 #, python-format
 msgid "These subtitles have more than %(n)s lines."
 msgstr ""
 
-#: routes/song_info.py:922
+#: routes/song_info.py:1021
 msgid "Paste only the part of the movie with the song."
 msgstr ""
 
-#: routes/song_info.py:927
+#: routes/song_info.py:1026
 msgid ""
 "This song has no heard words to compare the subtitles with, and a song "
 "whose lyrics were transcribed doesn't keep them yet."
 msgstr ""
 
-#: routes/song_info.py:931
+#: routes/song_info.py:1030
 msgid ""
 "This song has no heard words yet, so there is nothing to compare the "
 "subtitles with."
 msgstr ""
 
-#: routes/song_info.py:933
+#: routes/song_info.py:1032
 msgid "These subtitles have no lines to check."
 msgstr ""
 
-#: routes/song_info.py:935
+#: routes/song_info.py:1034
 msgid ""
 "The clip may be cut from several scenes, or these subtitles are for a "
 "different release."
 msgstr ""
 
-#: routes/song_info.py:939
+#: routes/song_info.py:1038
 msgid ""
 "Check that these subtitles are from this movie and cover the part this "
 "clip shows."
 msgstr ""
 
-#: routes/song_info.py:968
+#: routes/song_info.py:1067
 msgid "Regenerate the song from Song info first, then come back and check."
 msgstr ""
 
-#: routes/song_info.py:978
+#: routes/song_info.py:1077
 #, python-format
 msgid "Found %(n)d of %(m)d lines, but they don't agree on one timing."
 msgstr ""
 
-#: routes/song_info.py:982
+#: routes/song_info.py:1081
 #, python-format
 msgid "Only %(n)d of %(m)d lines were found in the clip."
 msgstr ""
 
-#: routes/song_info.py:990
+#: routes/song_info.py:1089
 msgid "Doesn't fit."
 msgstr ""
 
-#: routes/song_info.py:991
+#: routes/song_info.py:1090
 msgid "Can't check yet."
 msgstr ""
 
-#: routes/song_info.py:991
+#: routes/song_info.py:1090
 msgid "Can't check."
 msgstr ""
 
-#: routes/song_info.py:1005
+#: routes/song_info.py:1104
 #, python-format
 msgid "%(first)s–%(last)s · %(num)d line"
 msgid_plural "%(first)s–%(last)s · %(num)d lines"
 msgstr[0] ""
 msgstr[1] ""
 
-#: routes/song_info.py:1025
+#: routes/song_info.py:1124
 #, python-format
 msgid "%(num)d line is heard far from its time."
 msgid_plural "%(num)d lines are heard far from their time."
 msgstr[0] ""
 msgstr[1] ""
 
-#: routes/song_info.py:1031
+#: routes/song_info.py:1130
 #, python-format
 msgid ""
 "The clip has %(num)d words in a row that no line of this match has. The "
 "video may have a section this match lacks."
 msgstr ""
 
-#: routes/song_info.py:1036
+#: routes/song_info.py:1135
 #, python-format
 msgid ""
 "%(num)d lines in a row are heard a few seconds off their time. The video "
 "may be a different cut here."
 msgstr ""
 
-#: routes/song_info.py:1050
+#: routes/song_info.py:1149
 msgid "Fits, but read the warning first."
 msgstr ""
 
-#: routes/song_info.py:1051
+#: routes/song_info.py:1150
 msgid "Fits. This match can time this song."
 msgstr ""
 
-#: routes/song_info.py:1053
+#: routes/song_info.py:1152
 #, python-format
 msgid "This match has more than %(n)s lines."
 msgstr ""
 
-#: routes/song_info.py:1061
+#: routes/song_info.py:1160
 msgid "fits"
 msgstr ""
 
-#: routes/song_info.py:1063
+#: routes/song_info.py:1162
 msgid "can't check"
 msgstr ""
 
-#: routes/song_info.py:1065
+#: routes/song_info.py:1164
 msgid "fits, check first"
 msgstr ""
 
-#: routes/song_info.py:1067
+#: routes/song_info.py:1166
 msgid "doesn't fit"
 msgstr ""
 
-#: routes/song_info.py:1087
+#: routes/song_info.py:1186
 msgid ""
 "The match runs at a different speed than the clip. That happens when it "
 "was made for a different frame rate, or when the video is sped up or "
 "slowed down."
 msgstr ""
 
-#: routes/song_info.py:1092
+#: routes/song_info.py:1191
 #, python-format
 msgid "Line times move %(time)s earlier."
 msgstr ""
 
-#: routes/song_info.py:1093
+#: routes/song_info.py:1192
 #, python-format
 msgid "Line times move %(time)s later."
 msgstr ""
 
-#: routes/song_info.py:1103
+#: routes/song_info.py:1202
 msgid "No line was heard far from its time."
 msgstr ""
 
-#: routes/song_info.py:1113
+#: routes/song_info.py:1212
 msgid "This match has no timed lines."
 msgstr ""
 
-#: routes/song_info.py:1119
+#: routes/song_info.py:1218
 msgid ""
 "This song has no heard words to compare the match with, and a song whose "
 "lyrics were transcribed doesn't keep them yet."
 msgstr ""
 
-#: routes/song_info.py:1123
+#: routes/song_info.py:1222
 msgid ""
 "This song has no heard words yet, so there is nothing to compare the "
 "match with."
 msgstr ""
 
-#: routes/song_info.py:1125
+#: routes/song_info.py:1224
 msgid "This match has no lines to check."
 msgstr ""
 
-#: routes/song_info.py:1127
+#: routes/song_info.py:1226
 msgid ""
 "The video may be a different edit of the song, with a section this match "
 "lacks or repeats."
 msgstr ""
 
-#: routes/song_info.py:1131
+#: routes/song_info.py:1230
 msgid ""
 "Check that this match is the same song as the video. A cover, a live take"
 " or another language won't match the words heard."
 msgstr ""
 
-#: routes/song_info.py:1201 routes/song_info.py:1247
+#: routes/song_info.py:1300 routes/song_info.py:1350
 #, python-format
 msgid "%(key)s must be a number"
 msgstr ""
 
-#: routes/song_info.py:1250
+#: routes/song_info.py:1353
 msgid "lrclib_skip must be true or false"
 msgstr ""
 
@@ -1455,7 +1474,7 @@ msgstr "Kotisivu"
 #. Navigation link for the queue page.
 #. Name of the group of settings about the song queue.
 #: templates/base.html:164 templates/files.html:103 templates/info.html:327
-#: templates/queue.html:492 templates/search.html:926
+#: templates/queue.html:492 templates/search.html:928
 #: templates/search_result.html:44 templates/search_result.html:60
 msgid "Queue"
 msgstr "Jono"
@@ -1463,14 +1482,14 @@ msgstr "Jono"
 #. Navigation link for the search page add songs to the queue.
 #. Title for the search page.
 #. Submit button on the search form for searching YouTube.
-#: templates/base.html:169 templates/search.html:1653
-#: templates/search.html:1670 templates/search.html:1801
+#: templates/base.html:169 templates/search.html:1723
+#: templates/search.html:1740 templates/search.html:1873
 msgid "Search"
 msgstr "Etsi"
 
 #. Navigation link for the processing pipeline monitoring page.
 #: templates/base.html:182 templates/library_run.html:251
-#: templates/pick_pass.html:466 templates/processing.html:92
+#: templates/pick_pass.html:576 templates/processing.html:92
 #: templates/processing.html:272 templates/song_edit_words.html:268
 #: templates/song_info.html:115 templates/song_info.html:368
 msgid "Processing"
@@ -1537,7 +1556,7 @@ msgstr "Tallenna"
 #: templates/library_run.html:278 templates/playlist.html:587
 #: templates/processing.html:315 templates/song_edit_words.html:295
 #: templates/song_info.html:363 templates/song_info.html:401
-#: templates/song_info.html:419 templates/song_repair.html:955
+#: templates/song_info.html:419 templates/song_repair.html:1111
 msgid "Cancel"
 msgstr ""
 
@@ -1661,8 +1680,8 @@ msgstr ""
 msgid "%(letter)s songs"
 msgstr "Poista tämä kappale"
 
-#: templates/files.html:92 templates/pick_pass.html:68
-#: templates/pick_pass.html:486 templates/processing.html:120
+#: templates/files.html:92 templates/pick_pass.html:69
+#: templates/pick_pass.html:596 templates/processing.html:120
 #: templates/processing.html:336
 #, fuzzy
 msgid "No songs in this list."
@@ -1681,7 +1700,7 @@ msgstr ""
 #. line.
 #. Title of the page where an admin replaces a song's lyric source.
 #: templates/files.html:114 templates/processing.html:314
-#: templates/song_edit_words.html:260 templates/song_repair.html:869
+#: templates/song_edit_words.html:260 templates/song_repair.html:987
 #, fuzzy
 msgid "Song info"
 msgstr "Järjestelmän Tiedot"
@@ -1744,7 +1763,7 @@ msgstr "Aloita kappale uudelleen"
 #. Button that pauses the playing song. It reads "Resume" while the song is
 #. paused (Now Playing)
 #: templates/home.html:378 templates/queue.html:61 templates/queue.html:545
-#: templates/queue.html:574 templates/search.html:939
+#: templates/queue.html:574 templates/search.html:941
 msgid "Pause"
 msgstr ""
 
@@ -1886,7 +1905,7 @@ msgstr ""
 
 #. Name of the group of settings that are rarely changed.
 #. Checkbox label which enables more options when searching.
-#: templates/info.html:329 templates/search.html:1679
+#: templates/info.html:329 templates/search.html:1749
 msgid "Advanced"
 msgstr "Tarkemmat hakuvaihtoehdot"
 
@@ -2129,8 +2148,9 @@ msgstr ""
 #. Label for language selection dropdown
 #. Note beside the Language row on Song Info: the language is changed from
 #. Regenerate.
-#: templates/info.html:428 templates/pick_pass.html:83
+#: templates/info.html:428 templates/pick_pass.html:84
 #: templates/playlist.html:68 templates/song_info.html:266
+#: templates/song_repair.html:998 templates/song_repair.html:999
 msgid "Language"
 msgstr ""
 
@@ -2353,7 +2373,7 @@ msgstr ""
 
 #. Button in the question before the preferences are cleared.
 #. Link which clears the text from the search box.
-#: templates/info.html:619 templates/search.html:1675
+#: templates/info.html:619 templates/search.html:1745
 msgid "Clear"
 msgstr "Tyhjennä"
 
@@ -2409,7 +2429,7 @@ msgstr ""
 msgid "No YouTube ID: Genius only"
 msgstr ""
 
-#: templates/library_run.html:56 templates/pick_pass.html:76
+#: templates/library_run.html:56 templates/pick_pass.html:77
 msgid "Caption check failed: YouTube didn't answer."
 msgstr ""
 
@@ -2427,7 +2447,7 @@ msgstr ""
 msgid "Could not check the captions again."
 msgstr ""
 
-#: templates/library_run.html:60 templates/pick_pass.html:72
+#: templates/library_run.html:60 templates/pick_pass.html:73
 #, python-format
 msgid "Genius: %(title)s · %(artist)s"
 msgstr ""
@@ -2467,12 +2487,12 @@ msgstr ""
 msgid "Start picks (%(k)s of %(n)s done)"
 msgstr ""
 
-#: templates/library_run.html:69 templates/pick_pass.html:95
+#: templates/library_run.html:69 templates/pick_pass.html:101
 #, python-format
 msgid "Queue %(n)s song"
 msgstr ""
 
-#: templates/library_run.html:70 templates/pick_pass.html:96
+#: templates/library_run.html:70 templates/pick_pass.html:102
 #, python-format
 msgid "Queue %(n)s songs"
 msgstr ""
@@ -2493,7 +2513,7 @@ msgstr ""
 msgid "Keep it"
 msgstr ""
 
-#: templates/library_run.html:75 templates/pick_pass.html:99
+#: templates/library_run.html:75 templates/pick_pass.html:105
 msgid "Could not queue the run."
 msgstr ""
 
@@ -2523,139 +2543,155 @@ msgstr ""
 msgid "Your picks are saved as you go, so you can leave and come back."
 msgstr ""
 
-#: templates/pick_pass.html:62
+#: templates/pick_pass.html:63
 #, python-format
 msgid "%(k)s of %(n)s picked · saved as you go"
 msgstr ""
 
-#: templates/pick_pass.html:63
+#: templates/pick_pass.html:64
 #, python-format
 msgid "%(k)s of %(n)s picked"
 msgstr ""
 
-#: templates/pick_pass.html:64
+#: templates/pick_pass.html:65
 msgid "Picked · processing"
 msgstr ""
 
-#: templates/pick_pass.html:65 templates/pick_pass.html:478
+#: templates/pick_pass.html:66 templates/pick_pass.html:588
 msgid "To pick"
 msgstr ""
 
-#: templates/pick_pass.html:66 templates/pick_pass.html:479
+#: templates/pick_pass.html:67 templates/pick_pass.html:589
 msgid "Picked"
 msgstr ""
 
-#: templates/pick_pass.html:67 templates/pick_pass.html:481
+#: templates/pick_pass.html:68 templates/pick_pass.html:591
 #: templates/processing.html:146
 msgid "Looks poor"
 msgstr ""
 
-#: templates/pick_pass.html:69
+#: templates/pick_pass.html:70
 msgid "Keep"
 msgstr ""
 
-#: templates/pick_pass.html:70
+#: templates/pick_pass.html:71
 #, fuzzy
 msgid "Change"
 msgstr "Vaihda Sävelasteikkoa"
 
-#: templates/pick_pass.html:71 templates/search.html:1755
+#: templates/pick_pass.html:72 templates/search.html:1825
 #: templates/song_info.html:389 templates/song_info.html:412
 #, fuzzy
 msgid "Close"
 msgstr "Tyhjennä"
 
-#: templates/pick_pass.html:73
+#: templates/pick_pass.html:74
 msgid "Kept current pick"
 msgstr ""
 
-#: templates/pick_pass.html:74
+#: templates/pick_pass.html:75
 msgid "Skipped: left out of this run"
 msgstr ""
 
-#: templates/pick_pass.html:75 templates/processing.html:300
+#: templates/pick_pass.html:76 templates/processing.html:300
 #, python-format
 msgid "%(guessed)s of %(n)s lines guessed"
 msgstr ""
 
-#: templates/pick_pass.html:77 templates/song_repair.html:904
+#: templates/pick_pass.html:78 templates/song_repair.html:1040
 #, fuzzy
 msgid "Genius search"
 msgstr "Etsi"
 
-#: templates/pick_pass.html:78 templates/song_repair.html:146
+#: templates/pick_pass.html:79 templates/song_repair.html:155
 #, fuzzy
 msgid "Searching…"
 msgstr "Etsi"
 
-#: templates/pick_pass.html:79 templates/song_repair.html:144
+#: templates/pick_pass.html:80 templates/song_repair.html:152
 msgid "No Genius results."
 msgstr ""
 
-#: templates/pick_pass.html:80 templates/song_repair.html:145
+#: templates/pick_pass.html:81 templates/song_repair.html:154
 msgid "Search failed. Try again."
 msgstr ""
 
-#: templates/pick_pass.html:82
+#: templates/pick_pass.html:83
 msgid "your pick"
 msgstr ""
 
 #. Buttons on the Add playlist page: the song's language, for a Chinese song.
 #. Song Info Language row for a Chinese song whose language was never chosen.
-#: templates/pick_pass.html:84 templates/playlist.html:114
-#: templates/search.html:1810 templates/song_info.html:267
-#: templates/song_info.html:358
+#: templates/pick_pass.html:85 templates/playlist.html:114
+#: templates/search.html:1882 templates/song_info.html:267
+#: templates/song_info.html:358 templates/song_repair.html:1000
 msgid "Mandarin"
 msgstr ""
 
-#: templates/pick_pass.html:85 templates/playlist.html:115
-#: templates/search.html:1811 templates/song_info.html:267
-#: templates/song_info.html:359
+#: templates/pick_pass.html:86 templates/playlist.html:115
+#: templates/search.html:1883 templates/song_info.html:267
+#: templates/song_info.html:359 templates/song_repair.html:1001
 msgid "Cantonese"
 msgstr ""
 
-#: templates/pick_pass.html:86
+#: templates/pick_pass.html:87
 #, fuzzy
 msgid "Skip song"
 msgstr "Muokkaa kappaletta"
 
-#: templates/pick_pass.html:87
+#: templates/pick_pass.html:88
 msgid "Use pick"
-msgstr ""
-
-#: templates/pick_pass.html:90 templates/song_repair.html:919
-msgid "One line of lyrics per row. Section headers like [Chorus] are ignored."
-msgstr ""
-
-#: templates/pick_pass.html:91 templates/song_repair.html:921
-#: templates/song_repair.html:948
-msgid "Open file"
 msgstr ""
 
 #: templates/pick_pass.html:92
 #, fuzzy
+msgid "LRCLIB search"
+msgstr "Etsi"
+
+#: templates/pick_pass.html:93 templates/song_repair.html:1075
+msgid ""
+"Fix the lyrics below if needed. Credit lines such as 作词 and 作曲 are left "
+"in."
+msgstr ""
+
+#: templates/pick_pass.html:94 templates/song_repair.html:153
+#, fuzzy
+msgid "No LRCLIB lyrics."
+msgstr "Soi tällä hetkellä"
+
+#: templates/pick_pass.html:96 templates/song_repair.html:1055
+msgid "One line of lyrics per row. Section headers like [Chorus] are ignored."
+msgstr ""
+
+#: templates/pick_pass.html:97 templates/song_repair.html:1057
+#: templates/song_repair.html:1103
+msgid "Open file"
+msgstr ""
+
+#: templates/pick_pass.html:98
+#, fuzzy
 msgid "Use lyrics"
 msgstr "Soi tällä hetkellä"
 
-#: templates/pick_pass.html:93 templates/song_repair.html:150
+#: templates/pick_pass.html:99 templates/song_repair.html:159
 msgid "Could not read that file."
 msgstr ""
 
-#: templates/pick_pass.html:94
+#: templates/pick_pass.html:100
 #, python-format
 msgid "Keep current pick for all %(n)s not yet picked"
 msgstr ""
 
-#: templates/pick_pass.html:97
+#: templates/pick_pass.html:103
 #, python-format
 msgid "%(label)s (%(n)s still to pick)"
 msgstr ""
 
-#: templates/pick_pass.html:98
+#: templates/pick_pass.html:104
 msgid "Could not save that pick."
 msgstr ""
 
-#: templates/pick_pass.html:470
+#: templates/pick_pass.html:580
 #, python-format
 msgid "%(run)s: picks"
 msgstr ""
@@ -2719,7 +2755,7 @@ msgstr ""
 #. video.
 #. Small label over a library song's file name, in a row under a search result
 #. that looks like it: the library has this song under another upload.
-#: templates/playlist.html:83 templates/search.html:931
+#: templates/playlist.html:83 templates/search.html:933
 #: templates/search_result.html:19 templates/search_result.html:57
 #, fuzzy
 msgid "In library"
@@ -2786,7 +2822,7 @@ msgstr ""
 
 #. Shown on the search page when the YouTube search itself fails, not when it
 #. finds nothing.
-#: templates/playlist.html:105 templates/search.html:1724
+#: templates/playlist.html:105 templates/search.html:1794
 msgid "Couldn't search YouTube."
 msgstr ""
 
@@ -3307,7 +3343,7 @@ msgstr ""
 msgid "Couldn't load Library tools."
 msgstr ""
 
-#: templates/processing.html:335 templates/song_repair.html:152
+#: templates/processing.html:335 templates/song_repair.html:161
 #, fuzzy
 msgid "Loading…"
 msgstr "Lataa"
@@ -3457,7 +3493,7 @@ msgstr ""
 msgid "Unpause"
 msgstr "Ääni kovemmalle: %s"
 
-#: templates/queue.html:63 templates/search.html:938 templates/search.html:1827
+#: templates/queue.html:63 templates/search.html:940 templates/search.html:1899
 msgid "Play"
 msgstr ""
 
@@ -3582,84 +3618,89 @@ msgstr ""
 msgid "Genius.com"
 msgstr "Etsi"
 
-#: templates/search.html:927
+#: templates/search.html:926
+#, fuzzy
+msgid "Searching LRCLIB for lyrics…"
+msgstr "Etsi"
+
+#: templates/search.html:929
 #, fuzzy
 msgid "Add to library"
 msgstr "Kappaleet saatavilla karaokelaitteen muistissa"
 
-#: templates/search.html:928
+#: templates/search.html:930
 #, fuzzy
 msgid "Queued"
 msgstr "Jono"
 
-#: templates/search.html:929
+#: templates/search.html:931
 #, fuzzy
 msgid "Added"
 msgstr "Tarkemmat hakuvaihtoehdot"
 
 #. What a button shows for a moment when the song is in the queue already.
-#: templates/search.html:933
+#: templates/search.html:935
 #, fuzzy
 msgid "Already queued"
 msgstr "Jonoon lisätty kappale: %s"
 
 #. Shown when adding a library song to the queue failed.
-#: templates/search.html:935
+#: templates/search.html:937
 #, fuzzy
 msgid "Could not add to the queue."
 msgstr "Jonoon lisätty kappale: %s"
 
-#: templates/search.html:936
+#: templates/search.html:938
 msgid "Could not save the lyric choice, so the song was not downloaded."
 msgstr ""
 
-#: templates/search.html:937
+#: templates/search.html:939
 msgid "Could not start the download."
 msgstr ""
 
 #. Accessible name of the speaker button under a search result's video preview
 #. while it has sound: it turns the sound off.
-#: templates/search.html:941
+#: templates/search.html:943
 #, fuzzy
 msgid "Mute"
 msgstr "Muut"
 
 #. Accessible name of the speaker button under a search result's video preview
 #. while it is muted: it turns the sound on.
-#: templates/search.html:942 templates/search.html:1835
+#: templates/search.html:944 templates/search.html:1907
 #, fuzzy
 msgid "Unmute"
 msgstr "Ääni kovemmalle: %s"
 
 #. Shown under the search results when Show more found nothing new.
-#: templates/search.html:944
+#: templates/search.html:946
 msgid "No more results"
 msgstr ""
 
 #. Shown when the Show more button could not load the next page of search
 #. results.
-#: templates/search.html:946
+#: templates/search.html:948
 msgid "Couldn't load more results."
 msgstr ""
 
 #. Checkbox label, in Advanced, for every download started from the search page
 #. (a picked result or a typed link): whether the song is added to the queue as
 #. part of the download.
-#: templates/search.html:1688
+#: templates/search.html:1758
 #, fuzzy
 msgid "Add to queue after download"
 msgstr "Lisää Jonoon"
 
 #. Label for an input which takes a YouTube or Bilibili link directly instead
 #. of searching titles.
-#: templates/search.html:1694
+#: templates/search.html:1764
 #, fuzzy
 msgid "Direct download link (YouTube or Bilibili):"
 msgstr "Lataa suoraan Youtube URL:"
 
 #. Html text which displays what was searched for, in quotes while the page is
 #. loading.
-#: templates/search.html:1719
+#: templates/search.html:1789
 #, python-format
 msgid ""
 "Searching YouTube for\n"
@@ -3667,7 +3708,7 @@ msgid ""
 msgstr "Etsi Youtubesta <small><i>’%(search_term)s’</i></small>"
 
 #. Html text which displays what was searched for, in quotes.
-#: templates/search.html:1729
+#: templates/search.html:1799
 #, fuzzy, python-format
 msgid ""
 "Search results for\n"
@@ -3675,100 +3716,114 @@ msgid ""
 msgstr "Etsi hakutuloksia kohdeelle <small><i>’%(search_string)s’</i></small>"
 
 #. Button under the search results which loads the next page of results.
-#: templates/search.html:1740
+#: templates/search.html:1810
 #, fuzzy
 msgid "Show more"
 msgstr "Kotisivu"
 
-#: templates/search.html:1761 templates/search_result.html:11
+#: templates/search.html:1831 templates/search_result.html:11
 msgid "Play preview"
 msgstr ""
 
-#: templates/search.html:1764 templates/search_result.html:13
+#: templates/search.html:1834 templates/search_result.html:13
 msgid "Preview unavailable"
 msgstr ""
 
-#: templates/search.html:1769
+#: templates/search.html:1839
 msgid "Lyrics: <strong>YouTube captions</strong>"
 msgstr ""
 
-#: templates/search.html:1771 templates/search.html:1778
+#: templates/search.html:1841 templates/search.html:1848
 msgid ""
 "This video has its own lyric captions, written for it rather than made by"
 " YouTube's speech recognition. They usually give the best timing."
 msgstr ""
 
-#: templates/search.html:1779
+#: templates/search.html:1849
 msgid "This video's captions are too sparse to be lyrics."
 msgstr ""
 
-#: templates/search.html:1780
+#: templates/search.html:1850
 msgid "Could not check this video's captions."
 msgstr ""
 
-#: templates/search.html:1781
+#: templates/search.html:1851
 msgid "This video has no captions of its own."
 msgstr ""
 
-#: templates/search.html:1782
+#: templates/search.html:1852
 msgid ""
 "These are Genius lyrics found from the video's title. Wrong song? Pick "
 "another, or search for other lyrics."
 msgstr ""
 
-#: templates/search.html:1783
+#: templates/search.html:1853
 msgid "Genius found nothing for the video's title."
 msgstr ""
 
-#: templates/search.html:1784
+#: templates/search.html:1854
 msgid ""
 "These are Genius lyrics found for what you typed. Pick the one that "
 "matches this video."
 msgstr ""
 
-#: templates/search.html:1785
+#: templates/search.html:1855
+msgid ""
+"Genius is not sure of any lyrics for this video, so these are lyrics "
+"LRCLIB has for this song. They can carry credit lines; fix them "
+"afterwards in Song Repair."
+msgstr ""
+
+#: templates/search.html:1856
+msgid ""
+"These are lyrics LRCLIB has for what you typed. They can carry credit "
+"lines; fix them afterwards in Song Repair."
+msgstr ""
+
+#: templates/search.html:1857
 msgid ""
 "This looks like a Chinese song. Pick its language and its Genius lyrics: "
 "Chinese songs are timed from Genius lyrics only."
 msgstr ""
 
-#: templates/search.html:1786
+#: templates/search.html:1858
 msgid ""
 "A song needs lyrics to become karaoke: search by title and artist, or "
 "pick another video."
 msgstr ""
 
-#: templates/search.html:1792
+#: templates/search.html:1864
 msgid "No lyrics found for this video."
 msgstr ""
 
-#: templates/search.html:1795
+#: templates/search.html:1867
 msgid "Search for other lyrics…"
 msgstr ""
 
-#: templates/search.html:1798 templates/song_repair.html:905
-#: templates/song_repair.html:928 templates/song_repair.html:967
+#: templates/search.html:1870 templates/song_repair.html:1041
+#: templates/song_repair.html:1064 templates/song_repair.html:1083
+#: templates/song_repair.html:1123
 msgid "Type the song title and artist"
 msgstr ""
 
-#: templates/search.html:1803
+#: templates/search.html:1875
 msgid "Nothing found for that search."
 msgstr ""
 
 #. Label above the Mandarin and Cantonese buttons in the download dialog, for a
 #. Chinese song.
 #. Note beside the language buttons in Song Info's Regenerate panel.
-#: templates/search.html:1808 templates/song_info.html:356
+#: templates/search.html:1880 templates/song_info.html:356
 msgid "Language of the song"
 msgstr ""
 
-#: templates/search.html:1816
+#: templates/search.html:1888
 #, fuzzy
 msgid "Other lyrics…"
 msgstr "Soi tällä hetkellä"
 
 #. Accessible name of the seek bar under a search result's video preview.
-#: templates/search.html:1833
+#: templates/search.html:1905
 msgid "Seek"
 msgstr ""
 
@@ -3882,7 +3937,7 @@ msgid ""
 msgstr ""
 
 #: templates/song_edit_words.html:64 templates/song_info.html:143
-#: templates/song_repair.html:160
+#: templates/song_repair.html:169
 msgid "Could not queue the regeneration."
 msgstr ""
 
@@ -3922,14 +3977,14 @@ msgstr ""
 msgid "Line dropped"
 msgstr ""
 
-#: templates/song_edit_words.html:296 templates/song_repair.html:159
-#: templates/song_repair.html:956 templates/song_repair.html:982
+#: templates/song_edit_words.html:296 templates/song_repair.html:168
+#: templates/song_repair.html:1112 templates/song_repair.html:1138
 #, fuzzy
 msgid "Regenerate song"
 msgstr "Seuraava kappale"
 
-#: templates/song_edit_words.html:297 templates/song_repair.html:957
-#: templates/song_repair.html:983
+#: templates/song_edit_words.html:297 templates/song_repair.html:1113
+#: templates/song_repair.html:1139
 msgid ""
 "Regenerating backs up this song's lyric files, then queues it. It runs "
 "behind new downloads, and waits if the song is playing."
@@ -4171,200 +4226,215 @@ msgstr ""
 msgid "Go to Song info"
 msgstr ""
 
-#: templates/song_repair.html:136
+#: templates/song_repair.html:144
 msgid "Checking the caption…"
 msgstr ""
 
-#: templates/song_repair.html:137
+#: templates/song_repair.html:145
 msgid "This song has no YouTube ID."
 msgstr ""
 
-#: templates/song_repair.html:138
+#: templates/song_repair.html:146
 msgid ""
 "No usable English caption found. If YouTube is busy, reload the page to "
 "check again."
 msgstr ""
 
-#: templates/song_repair.html:139
+#: templates/song_repair.html:147
 msgid "This video's caption is too sparse to be lyrics."
 msgstr ""
 
-#: templates/song_repair.html:140
+#: templates/song_repair.html:148
 msgid "Use the video's caption as the lyrics."
 msgstr ""
 
-#: templates/song_repair.html:141
+#: templates/song_repair.html:149
 msgid "Could not check the caption."
 msgstr ""
 
-#: templates/song_repair.html:143
+#: templates/song_repair.html:151
 msgid "best fit"
 msgstr ""
 
-#: templates/song_repair.html:147 templates/song_repair.html:913
+#: templates/song_repair.html:156 templates/song_repair.html:1049
+#: templates/song_repair.html:1072
 msgid "Preview these lyrics"
 msgstr ""
 
-#: templates/song_repair.html:148 templates/song_repair.html:938
-#: templates/song_repair.html:977
+#: templates/song_repair.html:157 templates/song_repair.html:1093
+#: templates/song_repair.html:1133
 msgid "Preview selected timing"
 msgstr ""
 
-#: templates/song_repair.html:149
+#: templates/song_repair.html:158
 msgid "Custom lyrics."
 msgstr ""
 
-#: templates/song_repair.html:151
+#: templates/song_repair.html:160
 msgid "Hide preview"
 msgstr ""
 
-#: templates/song_repair.html:153
+#: templates/song_repair.html:162
 #, python-format
 msgid "Genius pick: %(title)s · %(artist)s."
 msgstr ""
 
-#: templates/song_repair.html:155
+#: templates/song_repair.html:164
 msgid "No synced matches found. If LRCLIB is busy, try again in a moment."
 msgstr ""
 
-#: templates/song_repair.html:157
+#: templates/song_repair.html:166
 msgid "Skip LRCLIB. Guessed lines stay guessed."
 msgstr ""
 
-#: templates/song_repair.html:158
+#: templates/song_repair.html:167
 msgid "Next: LRCLIB match"
 msgstr ""
 
-#: templates/song_repair.html:161 templates/song_repair.html:941
-#: templates/song_repair.html:950
+#: templates/song_repair.html:170 templates/song_repair.html:1096
+#: templates/song_repair.html:1105
 msgid "Check fit"
 msgstr ""
 
-#: templates/song_repair.html:162
+#: templates/song_repair.html:171
 msgid "Checking…"
 msgstr ""
 
-#: templates/song_repair.html:163
+#: templates/song_repair.html:172
 msgid "Paste subtitles or open an .srt file to start."
 msgstr ""
 
-#: templates/song_repair.html:164 templates/song_repair.html:172
+#: templates/song_repair.html:173 templates/song_repair.html:181
 msgid "Not checked yet. Check fit before you regenerate."
 msgstr ""
 
-#: templates/song_repair.html:165
+#: templates/song_repair.html:174
 msgid ""
 "The subtitles changed since the last check. Check fit again to turn "
 "Regenerate back on."
 msgstr ""
 
-#: templates/song_repair.html:166
+#: templates/song_repair.html:175
 msgid "This is the saved slice. Check fit confirms it, then Regenerate turns on."
 msgstr ""
 
-#: templates/song_repair.html:167
+#: templates/song_repair.html:176
 msgid "Could not check the subtitles."
 msgstr ""
 
-#: templates/song_repair.html:168
+#: templates/song_repair.html:177
 msgid "on disk"
 msgstr ""
 
-#: templates/song_repair.html:169 templates/song_repair.html:931
-#: templates/song_repair.html:940 templates/song_repair.html:966
-#: templates/song_repair.html:970
+#: templates/song_repair.html:178 templates/song_repair.html:1067
+#: templates/song_repair.html:1086 templates/song_repair.html:1095
+#: templates/song_repair.html:1122 templates/song_repair.html:1126
 #, fuzzy
 msgid "Search LRCLIB"
 msgstr "Etsi"
 
-#: templates/song_repair.html:170
+#: templates/song_repair.html:179
 #, fuzzy
 msgid "Hide search"
 msgstr "Etsi"
 
-#: templates/song_repair.html:171
+#: templates/song_repair.html:180
 msgid "Search for a match to start."
 msgstr ""
 
-#: templates/song_repair.html:173
+#: templates/song_repair.html:182
 msgid "This is the saved timing. Check fit confirms it, then Regenerate turns on."
 msgstr ""
 
-#: templates/song_repair.html:174
+#: templates/song_repair.html:183
 msgid "Could not check the match."
 msgstr ""
 
-#: templates/song_repair.html:870
+#: templates/song_repair.html:988
 msgid "Step 1"
 msgstr ""
 
-#: templates/song_repair.html:876
+#: templates/song_repair.html:994
 msgid "Step 1 of 2"
 msgstr ""
 
-#: templates/song_repair.html:879 templates/song_repair.html:880
+#: templates/song_repair.html:1005 templates/song_repair.html:1006
 msgid "Lyric source"
 msgstr ""
 
-#: templates/song_repair.html:883
+#: templates/song_repair.html:1010
 msgid "YouTube caption"
 msgstr ""
 
-#: templates/song_repair.html:887
+#: templates/song_repair.html:1015
+#, fuzzy
+msgid "Search and pick."
+msgstr "Etsi"
+
+#: templates/song_repair.html:1015
 msgid "Search and pick, then choose an LRCLIB match."
 msgstr ""
 
-#: templates/song_repair.html:891
+#: templates/song_repair.html:1020
+msgid "Take the text of a lyric LRCLIB has, and fix it if needed."
+msgstr ""
+
+#: templates/song_repair.html:1020 templates/song_repair.html:1063
+#, fuzzy
+msgid "LRCLIB lyrics"
+msgstr "Soi tällä hetkellä"
+
+#: templates/song_repair.html:1025
 msgid "Type or paste the lyrics, or open a .txt file."
 msgstr ""
 
-#: templates/song_repair.html:895
+#: templates/song_repair.html:1030
 msgid "Time the song from the movie's own subtitles."
 msgstr ""
 
-#: templates/song_repair.html:899
+#: templates/song_repair.html:1034
 msgid "Time the song from an LRCLIB match's own line times."
 msgstr ""
 
-#: templates/song_repair.html:908
+#: templates/song_repair.html:1044
 #, fuzzy
 msgid "Search Genius"
 msgstr "Etsi"
 
-#: templates/song_repair.html:926
+#: templates/song_repair.html:1081
 msgid ""
 "The match's own line times become the song's timing. Check fit finds "
 "where its lines sit in the clip, using the words already heard in it, and"
 " shows any that sit far from their time."
 msgstr ""
 
-#: templates/song_repair.html:935 templates/song_repair.html:975
+#: templates/song_repair.html:1090 templates/song_repair.html:1131
 msgid "Results"
 msgstr ""
 
-#: templates/song_repair.html:942
+#: templates/song_repair.html:1097
 msgid "Finding where this match sits in the clip…"
 msgstr ""
 
-#: templates/song_repair.html:946
+#: templates/song_repair.html:1101
 msgid ""
 "Paste the stretch of the movie's SRT subtitles that this clip covers. "
 "Check fit finds where it sits, using the words already heard in the clip."
 msgstr ""
 
-#: templates/song_repair.html:951
+#: templates/song_repair.html:1106
 msgid "Finding where these subtitles sit in the clip…"
 msgstr ""
 
-#: templates/song_repair.html:962
+#: templates/song_repair.html:1118
 msgid "Step 2 of 2"
 msgstr ""
 
-#: templates/song_repair.html:963
+#: templates/song_repair.html:1119
 msgid "LRCLIB match"
 msgstr ""
 
-#: templates/song_repair.html:981
+#: templates/song_repair.html:1137
 msgid "Back"
 msgstr ""
 
