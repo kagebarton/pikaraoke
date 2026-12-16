@@ -72,10 +72,11 @@ ATTRIBUTION_PATTERNS = [
 ]
 
 # A trailing bracket holding a junk word is upload junk ("(Official HD Video)",
-# "[4K]"). Any other bracket is part of the name ("(Live)", "(feat. Latto)",
+# "[4K]", "【MV】"). Any other bracket is part of the name ("(Live)", "(feat. Latto)",
 # "(Titanic, 1997)") and stays. Two patterns, not one, so a long title can't
-# make the match backtrack over every junk word.
-_BRACKET = re.compile(r"\([^()]*\)|\[[^\[\]]*\]")
+# make the match backtrack over every junk word. Full-width brackets count as
+# their ASCII twins: Bilibili titles use them.
+_BRACKET = re.compile(r"\([^()]*\)|\[[^\[\]]*\]|（[^（）]*）|【[^【】]*】")
 _TRAILING_BRACKET = re.compile(rf"({_BRACKET.pattern})\s*$")
 _JUNK_WORD = re.compile(
     r"\b(?:official|video|audio|lyrics?|visuali[sz]er|mv|m/v|hd|hq|uhd|4k|\d{3,4}p"
@@ -88,7 +89,7 @@ TRAILING_NOISE_PATTERNS = [
     # (source channels, version labels, etc.) — no need to enumerate them
     re.compile(r"\s*\bkaraoke\b.*$", re.IGNORECASE),
     re.compile(
-        r"\s*\b(?:official\s+(?:music\s+)?video|lyrics?"
+        r"\s*\b(?:official\s+(?:(?:music\s+)?video|m/?v)|lyrics?"
         r"|hd|hq|instrumental|with\s+lyrics|no\s+lead\s+vocal|cc)\b[\s.!]*$",
         re.IGNORECASE,
     ),

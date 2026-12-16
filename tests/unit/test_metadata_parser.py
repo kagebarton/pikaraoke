@@ -217,10 +217,21 @@ class TestRegexTidy:
             "Artist - Song [4K]",
             "Artist - Song (Remastered 2009)",
             "Artist - Song (Official MV)",
+            "Artist - Song（Official Video）",
+            "Artist - Song【MV】",
+            "Artist - Song 【Official HD Video】",
         ],
     )
     def test_strips_trailing_junk_brackets(self, name):
         assert regex_tidy(name) == "Artist - Song"
+
+    @pytest.mark.parametrize("name", ["Artist - Song Official MV", "Artist - Song official M/V"])
+    def test_strips_a_bare_trailing_official_mv(self, name):
+        assert regex_tidy(name) == "Artist - Song"
+
+    @pytest.mark.parametrize("name", ["米津玄師 - 夢（Live）", "Artist - Song【Live】"])
+    def test_keeps_a_full_width_bracket_that_is_part_of_the_name(self, name):
+        assert regex_tidy(name) == name
 
 
 class TestVideoIdSuffix:
