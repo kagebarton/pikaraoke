@@ -103,7 +103,6 @@ class LyricsFetchStage(BaseStage):
                     "title": song.title,
                     "artist": song.artist,
                 }
-                delete_choice(yt_id)
                 logger.info(
                     "Lyrics: Genius — %r by %r (genius #%s)",
                     song.title,
@@ -129,8 +128,8 @@ class LyricsFetchStage(BaseStage):
         # Branch b: explicit YouTube SRT selection
         if choice and choice.get("mode") == "srt":
             srt_path = self._find_srt(ctx.song_path)
-            delete_choice(yt_id)
             if srt_path is None:
+                delete_choice(yt_id)  # a pick that can't be used must not come back on a retry
                 raise PickNeeded("no_caption", "The caption picked for this song is gone")
             ctx.artifacts["lyrics_path"] = srt_path
             ctx.artifacts["lyrics_origin"] = "srt"

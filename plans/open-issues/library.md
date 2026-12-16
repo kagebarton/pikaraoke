@@ -43,10 +43,6 @@ Part of `plans/open-issues.md`; the rules for entries are there.
   was chosen so a sweep does not slow a song playing; keep the worker count small. Not
   ruled. Record: `archive/auto_crop_bars` conversation, 2026-12-13.
   Triage 2026-12-15: parked (the first whole-library pass is done; new downloads are scanned one at a time).
-- **Retry on a failed needs-a-pick song runs without its pick** (the lyrics
-  stage deletes the choice file when it reads it). Retry is the admin's choice;
-  the pick page offers the pick beside it. Record: web plan, 8.1f.
-  Triage 2026-12-15: Small, wave 1.
 - **Custom-sheet review leftovers**: `_custom_repair_plan`
   normalizes the sheet text twice. Record: `plans/custom-lyrics-sheet.md`, Code review rows 7-8.
   A custom pick on the pick page parses it a third time: `pick_lyrics` runs

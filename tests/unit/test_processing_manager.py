@@ -10,7 +10,7 @@ import pytest
 from pikaraoke.lib import lrclib
 from pikaraoke.lib import processing_manager as pm
 from pikaraoke.lib.events import EventSystem
-from pikaraoke.lib.genius import GeniusUnavailable
+from pikaraoke.lib.genius import GeniusUnavailable, read_choice, write_choice
 from pikaraoke.lib.library_regen import (
     Plan,
     RegenError,
@@ -1542,6 +1542,40 @@ class TestRunPipelineResult:
         result = mgr._run_pipeline("/songs/A---abc.mp4", lambda: CancelToken(threading.Event()))
 
         assert result is None
+
+
+class TestLyricChoiceLifetime:
+    """The lyrics stage leaves the pick; a finished run drops it."""
+
+    SONG = "/songs/Song---dQw4w9WgXcQ.mp4"
+
+    @pytest.fixture
+    def choices(self, tmp_path):
+        with patch("pikaraoke.lib.genius.get_temp_directory", return_value=str(tmp_path)):
+            yield
+
+    def test_a_finished_run_deletes_the_songs_choice(
+        self, events, preferences, mock_orchestrator, tmp_path, choices
+    ):
+        write_choice("dQw4w9WgXcQ", {"genius_id": 1})
+        ctx = MagicMock(spec=StageContext)
+        ctx.artifacts = {}
+        mgr = _runnable_manager(events, preferences, mock_orchestrator, tmp_path)
+
+        mgr._report_complete(self.SONG, ctx)
+
+        assert read_choice("dQw4w9WgXcQ") is None
+
+    def test_a_run_that_failed_keeps_the_choice_for_its_retry(
+        self, events, preferences, mock_orchestrator, tmp_path, choices
+    ):
+        write_choice("dQw4w9WgXcQ", {"genius_id": 1})
+        mock_orchestrator.join.side_effect = RuntimeError("stem separation failed")
+        mgr = _runnable_manager(events, preferences, mock_orchestrator, tmp_path)
+
+        _run_download(mgr, self.SONG)
+
+        assert read_choice("dQw4w9WgXcQ") == {"genius_id": 1, "yt_id": "dQw4w9WgXcQ"}
 
 
 class TestCancelWhilePreparing:

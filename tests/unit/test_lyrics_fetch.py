@@ -184,7 +184,7 @@ class TestBranchAGeniusSelection:
         assert ctx.artifacts["genius"] == {"id": 456, "title": "Hello", "artist": "World"}
 
     @patch("pikaraoke.lib.genius.get_temp_directory")
-    def test_genius_selection_deletes_choice_on_success(self, mock_gtd, tmp_path):
+    def test_genius_selection_keeps_the_choice_for_a_retry(self, mock_gtd, tmp_path):
         mock_gtd.return_value = str(tmp_path / "temp")
         (tmp_path / "temp" / "lyric_choices").mkdir(parents=True, exist_ok=True)
 
@@ -202,8 +202,8 @@ class TestBranchAGeniusSelection:
         stage = LyricsFetchStage(genius, PipelineConfig())
         stage.run(ctx)
 
-        # Choice file should be deleted
-        assert read_choice("dQw4w9WgXcQ") is None
+        # Kept: a later stage can still fail, and its retry needs the pick
+        assert read_choice("dQw4w9WgXcQ") is not None
 
     def _genius_down_with_caption(
         self, mock_gtd, tmp_path, caption_words: int, duration_s: float | None = 60.0
@@ -552,7 +552,9 @@ class TestBranchBCaptionSelection:
                 MagicMock(spec=GeniusClient), PipelineConfig()
             )
 
-    def test_a_caption_pick_uses_the_caption_and_deletes_the_choice(self, stage_parts, tmp_path):
+    def test_a_caption_pick_uses_the_caption_and_keeps_the_choice_for_a_retry(
+        self, stage_parts, tmp_path
+    ):
         song_path, job_tmp, stage = stage_parts
         subs = tmp_path / "subtitles"
         subs.mkdir()
@@ -564,7 +566,7 @@ class TestBranchBCaptionSelection:
 
         assert ctx.artifacts["lyrics_path"] == subs / "Song---dQw4w9WgXcQ.en.srt"
         assert ctx.artifacts["lyrics_origin"] == "srt"
-        assert read_choice("dQw4w9WgXcQ") is None
+        assert read_choice("dQw4w9WgXcQ") is not None
 
     def test_a_caption_pick_whose_caption_is_gone_lists_the_song_for_a_pick(self, stage_parts):
         song_path, job_tmp, stage = stage_parts
@@ -809,4 +811,4 @@ class TestChineseSongs:
             tmp_path, mock_gtd, choice={"genius_id": 1}, language=None, text="Hello world\n"
         )
         assert ctx.artifacts["lyrics_origin"] == "genius"
-        assert read_choice("dQw4w9WgXcQ") is None
+        assert read_choice("dQw4w9WgXcQ") is not None

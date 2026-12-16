@@ -27,7 +27,7 @@ PIPELINE_THREAD_PREFIX = "pikaraoke-pipeline"
 
 from pikaraoke.lib import chinese_models
 from pikaraoke.lib.events import EventSystem
-from pikaraoke.lib.genius import GeniusClient
+from pikaraoke.lib.genius import GeniusClient, delete_choice
 from pikaraoke.lib.get_platform import get_temp_directory, is_windows
 from pikaraoke.lib.library_regen import (
     RegenJob,
@@ -36,6 +36,7 @@ from pikaraoke.lib.library_regen import (
     put_back_lyric_files,
     snapshot_lyric_files,
 )
+from pikaraoke.lib.metadata_parser import extract_video_id
 from pikaraoke.lib.preference_manager import PreferenceManager
 from pikaraoke.lib.process_terminal import ProcessTerminal
 from pikaraoke.lib.song_manager import SongManager
@@ -796,7 +797,13 @@ class ProcessingManager:
         return ctx
 
     def _report_complete(self, song_path: str, ctx: StageContext) -> None:
-        """Mark a finished run ``ready`` and announce it."""
+        """Mark a finished run ``ready``, drop its lyric choice and announce it.
+
+        The lyrics stage leaves the choice in place, so a retry of a run that failed later
+        still has its pick.
+        """
+        if video_id := extract_video_id(song_path):
+            delete_choice(video_id)
         if self._song_manager is not None:
             self._song_manager.set_pipeline_state(song_path, "ready")
 
