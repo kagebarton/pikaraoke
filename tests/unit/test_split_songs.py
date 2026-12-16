@@ -202,6 +202,18 @@ class TestMusicStart:
     def test_no_tag_means_the_first_sung_line(self):
         assert music_start(Part(3, 3), [self.CUES[0], self.CUES[2]]) == 20.0
 
+    @pytest.mark.parametrize("tag", ["[ heartbeat ]", "[ pianist coughs ]", "[ playingcards ]"])
+    def test_a_music_word_inside_another_word_is_no_tag(self, tag):
+        cues = [self.CUES[0], Cue(2, 14.0, 15.0, tag), self.CUES[2]]
+
+        assert music_start(Part(3, 3), cues) == 20.0
+
+    @pytest.mark.parametrize("tag", ["( upbeat music )", "[ Guitar Strumming ]", "( synthesizer )"])
+    def test_a_music_word_is_a_tag(self, tag):
+        cues = [self.CUES[0], Cue(2, 14.0, 15.0, tag), self.CUES[2]]
+
+        assert music_start(Part(3, 3), cues) == 13.0
+
 
 class TestCueText:
     LABELS = label_re(["both", "girls"])

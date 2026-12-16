@@ -50,7 +50,10 @@ ENCODE = [
     "-profile:v", "high", "-avoid_negative_ts", "make_zero", "-movflags", "+faststart",
 ]  # fmt: skip
 HEIGHT = 720
-MUSIC_TAG_RE = re.compile(r"music|guitar|strumming|piano|playing|beat|synth", re.I)
+# Whole words: "[ heartbeat ]" is not a beat, nor "[ pianist ]" a piano.
+MUSIC_TAG_RE = re.compile(
+    r"\b(?:music(?:al)?|guitars?|strumming|piano|playing|beats?|synth\w*)\b", re.I
+)
 TAG_RE = re.compile(r"\([^)]*\)|\[[^\]]*\]")
 # Where recasing capitalizes: cue start, a sentence end, a new speaker's dash, a quote opened
 # after a comma. Tags in between are skipped, so "( whispering ) what's" gets "What's" and the

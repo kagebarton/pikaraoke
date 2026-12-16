@@ -76,10 +76,10 @@ script's rules and workflow are in `scripts/movie_split.md`, and this entry is t
   spans than the video, with no warning. Until then: run `srt` before deleting `split_cache/`
   and without touching the edge fields.
   Triage 2026-12-15: parked (the workaround above holds).
-- **Music-tag words match inside other words.** "beat", "playing" and "music" match anywhere,
-  so "[ heartbeat ]", "[ kids playing ]" or "[ music box clicks ]" before a song can be read
-  as its music start and pull in a silent stretch. The plan line's long lead shows it.
-  Triage 2026-12-15: Small, wave 2.
+- **A music tag that names no music still counts.** "[ kids playing ]" and "[ music box
+  clicks ]" are whole words, so the tag match (`MUSIC_TAG_RE`) reads them as the music start
+  and pulls in a silent stretch. Words inside other words ("heartbeat") no longer match.
+  Record: this entry. Not ruled.
 - **The 1080p originals of the 720p re-encode are still on D:.** The 30 movie clips were
   re-encoded to 720p on 2026-11-09 and swapped into the library; the 1080p originals (30 mp4
   + 14 stems) sit in `D:\Shared\pikaraoke-1080p-originals\` and the encode tools in
