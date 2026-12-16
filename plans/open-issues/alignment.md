@@ -52,7 +52,23 @@ Onset snap:
   `hvvjiE4AdUI` lines 41-43 all at 230.62, `1YiAzyCzZzw` lines 57-60 at 175.14,
   `pXNd2V88d60` lines 56-62 at 296.08, each on a song whose v11 bundle was a
   Windows capture. Heard in Ken's listen of the 13 songs, 2026-11-16.
-  Triage 2026-12-15: timing cluster.
+  Triage 2026-12-15: timing cluster. See also the three entries below and
+  `archive/whisper_input_fresh_vs_regen`'s plan, "Reading (Windows arms)" and
+  "Reading (box listen)".
+- **The aligner's collapse is box-dependent** (`archive/whisper_input_fresh_vs_regen`
+  plan, "Reading (Windows arms)"). `pXNd2V88d60` lines 56-62 stack on Linux and not
+  on Windows, from the same stem bytes. All three bundles discard the lines as out
+  of order with the same far-early candidates; Windows then places them and Linux
+  interpolates all seven to one time. The aligned words differ by up to 44 s between
+  the boxes, so the aligner landed differently, not only the choice made after it.
+- **Interpolated lines get one shared timestamp** (same plan, "Reading (Windows
+  arms)" and "Reading (box listen)"). Lines interpolated together all take one start,
+  zero length; this is the stack. Rent lines 56-62 are the case Ken heard as worse.
+- **Open question, Ken's call: a fresh add and a regen read different audio** (same
+  plan, "Reading (Windows arms)" and "Reading (box listen)"). A fresh add gives
+  whisper the separator's WAV; a regen reads the saved AAC stem. On Kickapoo and
+  `1YiAzyCzZzw` only the regen stacks, on both boxes; the fresh-WAV Windows v11 has
+  neither stack.
 - **Windows and Linux whisper give different words for the same song** (Results
   row 14). 11 of the 13 regenerated songs had Windows v11 bundles; their heard
   words differ from this box's by 5 to 88 of 340 to 777, with the config equal
