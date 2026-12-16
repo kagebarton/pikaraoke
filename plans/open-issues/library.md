@@ -4,18 +4,11 @@ Part of `plans/open-issues.md`; the rules for entries are there.
 
 ## Library tools: small, unruled
 
-- **A service outage reads as "no results."** `/lyrics_search` returns `[]` on
-  any Genius failure or a missing token ("No Genius results."). `routes/search.py` is shared
-  with the search page. Record: web plan, 6.1e and the Phase 6 row. Since
-  `genius_search_accuracy` it also costs time: a failed call reads as "found
-  nothing", so the title search asks its next query, and a Genius that times
-  out holds a lookup for up to three 15 s calls on the search page (two on the
-  pick pass, Repair and the prompt), each holding `GeniusClient`'s lock. Fix
-  shape: `search` tells a failure from an empty answer and the ladder stops on
-  a failure. Record: `/code-review` of `eb8d4be0..3743f4f2`, finding 2,
-  logged in `plans/genius-search-spec.md` on tag `archive/genius_search_accuracy`,
-  Results row 14.
-  Triage 2026-12-15: Small, wave 1 (a Genius outage stalls search for up to 45 s).
+- **The search page's lyrics dialog shows a Genius outage as no list.** `/lyrics_search` now
+  answers 503 when Genius fails with nothing found (the ladder stops at the first failure); the
+  Repair and needs-a-pick pages say the search failed, but `search.html`'s `error:` handlers
+  still hold an empty list, so a guest sees captions only, with no "Genius is not answering".
+  Triage 2026-12-16: Small, low.
 - **An empty LRCLIB title makes Search do nothing**; a hint would be new
   wording. Record: web plan, 6.1e.
   Triage 2026-12-15: Small, wave 1 (low).

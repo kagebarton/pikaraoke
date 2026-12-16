@@ -13,7 +13,7 @@ if not hasattr(werkzeug, "__version__"):
     werkzeug.__version__ = "3.0.0"
 
 from pikaraoke.lib.bilibili import BilibiliLinkError
-from pikaraoke.lib.genius import GeniusClient, GeniusHit
+from pikaraoke.lib.genius import GeniusClient, GeniusHit, GeniusUnavailable
 from pikaraoke.lib.genius_query import ladder, parse
 from pikaraoke.lib.library_regen import CaptionCheck
 from pikaraoke.routes.search import search_bp
@@ -108,6 +108,15 @@ class TestLyricsSearch:
         found = client.get("/lyrics_search", query_string={"title": self.TITLE, "channel": ""})
         assert found.status_code == 200
         assert found.json == {"hits": [], "preselect": None, "chinese": False}
+
+    def test_a_failed_genius_answers_503_and_stops_the_ladder(self, client, genius):
+        genius.search.side_effect = GeniusUnavailable("timed out")
+
+        found = client.get("/lyrics_search", query_string={"title": self.TITLE, "channel": ""})
+        typed = client.get("/lyrics_search?q=rick+astley")
+
+        assert (found.status_code, typed.status_code) == (503, 503)
+        assert len(genius.search.call_args_list) == 2  # one call each, not a rung per call
 
     def test_typed_text_is_one_call_as_typed_in_genius_order(self, client, genius):
         genius.search.return_value = [

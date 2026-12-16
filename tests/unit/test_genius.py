@@ -330,15 +330,15 @@ class TestGeniusClientSearch:
         ]
         assert [h.id for h in _search(results, limit=2)] == [2, 3]
 
-    def test_search_returns_empty_on_exception(self):
+    def test_search_raises_unavailable_on_exception(self):
         with patch("pikaraoke.lib.genius.lyricsgenius.Genius") as mock_cls:
             mock_inst = MagicMock()
             mock_cls.return_value = mock_inst
             client = GeniusClient(api_token="tok")
 
             mock_inst.search.side_effect = Exception("network error")
-            hits = client.search("query")
-            assert hits == []
+            with pytest.raises(GeniusUnavailable, match="network error"):
+                client.search("query")
 
     def test_search_returns_empty_on_none_response(self):
         with patch("pikaraoke.lib.genius.lyricsgenius.Genius") as mock_cls:
@@ -360,9 +360,8 @@ class TestGeniusClientSearch:
             hits = client.search("query")
             assert hits == []
 
-    def test_search_returns_empty_on_malformed_response(self):
-        """Review-fix: parse errors on a malformed-but-truthy response honor
-        the documented "[] on any failure" contract instead of escaping."""
+    def test_search_raises_unavailable_on_malformed_response(self):
+        """A malformed-but-truthy response is a failed search, not a raw KeyError."""
         malformed = [
             {"sections": [None]},  # null section -> AttributeError
             # song hit with null primary_artist and no artist_names -> AttributeError
@@ -380,7 +379,8 @@ class TestGeniusClientSearch:
                 mock_cls.return_value = mock_inst
                 client = GeniusClient(api_token="tok")
                 mock_inst.search.return_value = payload
-                assert client.search("query") == [], payload
+                with pytest.raises(GeniusUnavailable):
+                    client.search("query")
 
 
 # ---------------------------------------------------------------------------

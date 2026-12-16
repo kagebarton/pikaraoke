@@ -22,7 +22,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Literal
 
-from pikaraoke.lib.genius import HITS_LISTED, GeniusHit
+from pikaraoke.lib.genius import HITS_LISTED, GeniusHit, GeniusUnavailable
 from pikaraoke.lib.metadata_parser import EMOJI_PATTERN
 from pikaraoke.lib.youtube_channel import channel_words
 
@@ -538,14 +538,23 @@ def find_song(
     rewording of a query already asked. It is the fallback for a title Genius could not find,
     not a second opinion on one it did: hits of any kind, sure or not, keep it unasked. The
     title stays what hits are matched against.
+
+    A failed call (:class:`GeniusUnavailable`) ends the search, so an outage costs one timeout,
+    not one per rung. The hits found before it are still returned; with none, it is raised.
     """
     parsed = parse(text, channel)
     asked: list[str] = []
     merged: dict[int, GeniusHit] = {}
+    outage: list[GeniusUnavailable] = []
 
     def ask(query: str) -> bool:
+        """Whether the search is over: a sure hit came back, or Genius failed."""
         asked.append(query)
-        hits = search(query)
+        try:
+            hits = search(query)
+        except GeniusUnavailable as e:
+            outage.append(e)
+            return True
         for hit in hits:
             merged.setdefault(hit.id, hit)
         return any(_confident(hit, parsed) for hit in hits)
@@ -555,8 +564,10 @@ def find_song(
             break
     typed_words = _folded_words(typed)
     repeats = typed_words in [_folded_words(q) for q in asked]
-    if not merged and typed_words and len(asked) < max_calls and not repeats:
+    if not merged and not outage and typed_words and len(asked) < max_calls and not repeats:
         ask(typed.strip())
+    if outage and not merged:
+        raise outage[0]
     ordered = sorted(merged.values(), key=lambda h: _order_key(h, parsed), reverse=True)
     hits = ordered[:HITS_LISTED]
     preselect = hits[0].id if hits and _confident(hits[0], parsed) else None

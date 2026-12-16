@@ -5,7 +5,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from pikaraoke.lib.genius import HITS_PER_QUERY, GeniusHit
+from pikaraoke.lib.genius import HITS_PER_QUERY, GeniusHit, GeniusUnavailable
 from scripts import genius_prompt
 
 SONG = Path("/songs/Artist - Song---dQw4w9WgXcQ.mp4")
@@ -129,3 +129,16 @@ def test_a_typed_search_marks_nothing_so_enter_searches_again(monkeypatch, capsy
     assert choice == ("genius", 7)
     assert searches == [("other song", 8)] * 2
     assert "<- Enter" not in capsys.readouterr().out
+
+
+def test_a_failed_search_says_so_and_returns_to_the_search_prompt(monkeypatch, capsys):
+    replies = iter(["", "k"])
+    monkeypatch.setattr("builtins.input", lambda prompt: next(replies))
+
+    def search(query, limit=8):
+        raise GeniusUnavailable("timed out")
+
+    choice = genius_prompt.ask_lyrics_source(SONG, SimpleNamespace(search=search))
+
+    assert choice == ("skip",)
+    assert "Genius is not answering" in capsys.readouterr().out

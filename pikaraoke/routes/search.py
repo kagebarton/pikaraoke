@@ -23,7 +23,13 @@ from pikaraoke.lib import chinese_models
 from pikaraoke.lib.bilibili import BilibiliLinkError, link_from_text
 from pikaraoke.lib.chinese_text import LANGUAGES, title_triggers
 from pikaraoke.lib.current_app import get_karaoke_instance, get_site_name
-from pikaraoke.lib.genius import HITS_PER_QUERY, GeniusHit, delete_choice, write_choice
+from pikaraoke.lib.genius import (
+    HITS_PER_QUERY,
+    GeniusHit,
+    GeniusUnavailable,
+    delete_choice,
+    write_choice,
+)
 from pikaraoke.lib.genius_query import LIBRARY_CALLS, SEARCH_PAGE_CALLS, find_song
 from pikaraoke.lib.library_regen import check_video_caption
 from pikaraoke.lib.metadata_parser import extract_video_id, extract_youtube_id
@@ -306,26 +312,29 @@ def lyrics_search():
     than two. ``q`` is what someone typed: one call, as typed, in Genius's order, nothing
     preselected. ``title`` wins when both are sent.
 
-    Always 200, with ``hits`` empty when Genius is disabled or finds nothing, so the UI can
-    render an empty state without error handling.
+    200 with ``hits`` empty when Genius is disabled or finds nothing, so the UI can render an
+    empty state; 503 when Genius failed and gave nothing, so a page can say so instead.
     """
     k = get_karaoke_instance()
     title = request.args.get("title", "").strip()
     typed_text = request.args.get("q", "").strip()
     channel = request.args.get("channel", "")
     video_title = title or request.args.get("video_title", "").strip()
-    if title:
-        found = find_song(
-            lambda query: k.genius_client.search(query, limit=HITS_PER_QUERY),
-            title,
-            channel=channel,
-            typed=request.args.get("typed", ""),
-            max_calls=SEARCH_PAGE_CALLS if "channel" in request.args else LIBRARY_CALLS,
-        )
-        hits, preselect = found.hits, found.preselect
-    else:
-        hits = k.genius_client.search(typed_text) if typed_text else []
-        preselect = None
+    try:
+        if title:
+            found = find_song(
+                lambda query: k.genius_client.search(query, limit=HITS_PER_QUERY),
+                title,
+                channel=channel,
+                typed=request.args.get("typed", ""),
+                max_calls=SEARCH_PAGE_CALLS if "channel" in request.args else LIBRARY_CALLS,
+            )
+            hits, preselect = found.hits, found.preselect
+        else:
+            hits = k.genius_client.search(typed_text) if typed_text else []
+            preselect = None
+    except GeniusUnavailable:
+        return jsonify({"error": "Genius is not answering."}), 503
     return jsonify(
         {
             "hits": [_hit_json(h, video_title, channel) for h in hits],
