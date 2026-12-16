@@ -103,7 +103,11 @@ from pikaraoke.lib.srt_slice_fit import (
     lrc_to_srt,
 )
 from pikaraoke.lib.word_edit import WordSheet, edited_srt
-from pikaraoke.lib.youtube_dl import ASR_JSON3_SUFFIX, get_search_results
+from pikaraoke.lib.youtube_dl import (
+    ASR_JSON3_SUFFIX,
+    get_search_results,
+    video_id_from_url,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -1400,7 +1404,7 @@ class LibraryTools:
             raise RegenError(PLAYLIST_UNREADABLE) from e
         files = library_files(self._folder)
         spelling = {Path(path): path for path in self._song_manager.songs}
-        downloading = self._downloading_urls()
+        downloading = self._downloading_ids()
         videos = []
         seen = set()
         for video in playlist.videos:
@@ -1410,7 +1414,7 @@ class LibraryTools:
             path = files.get(video.id)
             song = spelling.get(path) if path is not None else None
             if path is None:
-                status = "waiting" if watch_url(video.id) in downloading else "new"
+                status = "waiting" if video.id in downloading else "new"
             elif song is not None and file_status(path) == NOT_PROCESSED:
                 status = "waiting" if self._is_taken(song) else "not_processed"
             else:
@@ -1510,15 +1514,15 @@ class LibraryTools:
         ):
             raise RegenError("Pick Mandarin or Cantonese.")  # before anything is queued
         in_library = library_files(self._folder)
-        waiting = self._downloading_urls()
+        waiting = self._downloading_ids()
         downloads = 0
         for video in videos:
             video_id = video.get("id") if isinstance(video, dict) else None
             url = watch_url(video_id)
-            if not is_video_id(video_id) or video_id in in_library or url in waiting:
+            if not is_video_id(video_id) or video_id in in_library or video_id in waiting:
                 continue
             language = video.get("language")
-            waiting.add(url)
+            waiting.add(video_id)
             with self._state_lock:
                 self._playlist_ids.add(video_id)
                 if language is not None:
@@ -1539,11 +1543,11 @@ class LibraryTools:
                 listed += 1
         return {"downloads": downloads, "processing": processing, "listed": listed}
 
-    def _downloading_urls(self) -> set[str]:
-        """The links waiting to download or downloading now, as ``queue_download`` stores them."""
-        urls = {job["video_url"] for job in list(self._download_manager.pending_downloads)}
-        urls.add(self._download_manager.active_url)
-        return urls
+    def _downloading_ids(self) -> set[str]:
+        """The video IDs waiting to download or downloading now, whatever form their link took."""
+        urls = [job["video_url"] for job in list(self._download_manager.pending_downloads)]
+        urls.append(self._download_manager.active_url)
+        return {video_id for url in urls if url and (video_id := video_id_from_url(url))}
 
     def _is_unprocessed(self, song_path: object) -> bool:
         """Whether a playlist's song is in the library, never processed, and free to take.

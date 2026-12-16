@@ -43,11 +43,6 @@ Part of `plans/open-issues.md`; the rules for entries are there.
   was chosen so a sweep does not slow a song playing; keep the worker count small. Not
   ruled. Record: `archive/auto_crop_bars` conversation, 2026-12-13.
   Triage 2026-12-15: parked (the first whole-library pass is done; new downloads are scanned one at a time).
-- **A link pasted into the direct box in another form** (`youtu.be/...`,
-  `&t=...`) is not matched as already downloading by the playlist check or add,
-  which compare the exact `watch?v=` string. Record: web plan, 8.1f and the
-  `8b0f9ac` row.
-  Triage 2026-12-15: Small, wave 1; build beside `search.md`'s "A video asked for again" (same already-downloading check).
 - **Retry on a failed needs-a-pick song runs without its pick** (the lyrics
   stage deletes the choice file when it reads it). Retry is the admin's choice;
   the pick page offers the pick beside it. Record: web plan, 8.1f.
