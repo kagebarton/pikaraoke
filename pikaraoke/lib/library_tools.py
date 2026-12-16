@@ -452,7 +452,7 @@ class LibraryTools:
         self._start_checks()  # a run left mid-check picks up where it stopped
         events.on("processing_complete", self._on_processing_complete)
         events.on("pick_needed", self._on_pick_needed)
-        events.on("song_deleted", self._forget_needs_pick)
+        events.on("song_deleted", self._on_song_deleted)
         events.on("processing_skipped", self._forget_needs_pick)
         events.on("download_error", self._on_download_failed)
         events.on("download_cancelled", self._on_download_failed)
@@ -523,13 +523,23 @@ class LibraryTools:
             return entry is not None and entry.source != "library" and not self._is_picked(entry)
 
     def song_renamed(self, old_path: str, new_path: str) -> None:
-        """Move a renamed song's needs-a-pick entry to its new path."""
+        """Move a renamed song's needs-a-pick entry and its place in the open run to its new path."""
         with self._state_lock:
             entry = self._needs_pick.pop(old_path, None)
-            if entry is None:
-                return
-            self._needs_pick[new_path] = replace(entry, song=new_path)
-            self._save()
+            if entry is not None:
+                self._needs_pick[new_path] = replace(entry, song=new_path)
+            run = self._run
+            in_run = run is not None and old_path in run.entries
+            if in_run:
+                # Rebuilt in place so the song keeps its row in the run's list order.
+                run.entries = {
+                    (new_path if path == old_path else path): (
+                        replace(e, status=song_status(Path(new_path))) if path == old_path else e
+                    )
+                    for path, e in run.entries.items()
+                }
+            if entry is not None or in_run:
+                self._save()
 
     def attention_rows(self, tracked: set[str]) -> list[dict]:
         """Songs that need the admin and have no job row, for the Attention list.
@@ -1593,6 +1603,19 @@ class LibraryTools:
             return None
         return "sparse_caption" if had_caption else "no_caption"
 
+    def _on_song_deleted(self, song_path: str) -> None:
+        self._forget_needs_pick(song_path)
+        self._leave_run(song_path)
+
+    def _leave_run(self, song_path: str) -> None:
+        """Drop a song from the open run: it was deleted, or a repair has just queued its pick.
+
+        Left in, the run would queue its old path or replay a pick the repair replaced.
+        """
+        with self._state_lock:
+            if self._run is not None and self._run.entries.pop(song_path, None) is not None:
+                self._save()
+
     def _forget_needs_pick(self, song_path: str) -> None:
         """Drop a song from the needs-a-pick list: deleted, finished processing, or skipped."""
         with self._state_lock:
@@ -1705,6 +1728,7 @@ class LibraryTools:
             raise RegenError(f"Could not back up this song's lyric files: {e}") from e
         if not self._processing.enqueue_regen(RegenJob(job, reset=reset, label=label)):
             raise RegenError(BUSY_MESSAGE)
+        self._leave_run(str(song))
 
     @staticmethod
     def _song_job(song_path: str) -> SongJob:
@@ -1862,8 +1886,10 @@ class LibraryTools:
                     return
                 check = self._measure_caption(path)
             with self._state_lock:
-                run.entries[path].check = check
-                self._save()
+                entry = run.entries.get(path)  # gone when the song was renamed or repaired
+                if entry is not None:
+                    entry.check = check
+                    self._save()
 
     def _measure_caption(self, path: str) -> dict:
         """The song's caption check; one that crashes counts as a check that couldn't run."""

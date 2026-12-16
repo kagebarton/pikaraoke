@@ -3706,6 +3706,44 @@ class TestQueueRun:
         assert tools.run_view() is not None
 
 
+class TestRunFollowsTheLibrary:
+    """A song changed while the run is open leaves it or moves in it, never queues stale."""
+
+    def test_a_renamed_song_keeps_its_row_under_the_new_path(self, tmp_path, monkeypatch):
+        tools, _, paths = open_run(tmp_path, monkeypatch, "stale", RUN_ANSWERS)
+        before = [Path(s["song"]).stem for s in tools.run_view()["songs"]]
+        old = Path(paths["behind"])
+        new = old.with_name("Renamed---bbbbbbbbbbb.mp4")
+        old.rename(new)
+
+        tools.song_renamed(str(old), str(new))
+
+        after = [Path(s["song"]).stem for s in tools.run_view()["songs"]]
+        assert after == ["Renamed---bbbbbbbbbbb" if stem == old.stem else stem for stem in before]
+        restarted, _ = make_tools(tmp_path, [str(new)])
+        assert str(new) in {s["song"] for s in restarted.run_view()["songs"]}
+
+    def test_a_deleted_song_leaves_the_run(self, tmp_path, monkeypatch):
+        tools, processing, paths = open_run(tmp_path, monkeypatch, "stale", RUN_ANSWERS)
+
+        tools._events.emit("song_deleted", paths["behind"])
+
+        assert paths["behind"] not in {s["song"] for s in tools.run_view()["songs"]}
+        tools.queue_run()
+        queued = {call.args[0].song.song_path for call in processing.enqueue_regen.call_args_list}
+        assert Path(paths["behind"]) not in queued
+
+    def test_a_repaired_song_leaves_the_run_with_its_old_pick(self, tmp_path, monkeypatch):
+        answers = {**RUN_ANSWERS, "unlined": NO_CAPTION}  # unlined then waits for a pick
+        tools, processing, paths = open_run(tmp_path, monkeypatch, "stale", answers)
+        tools.save_pick(paths["unlined"], {"kind": "genius", "genius_id": 9})
+
+        tools.repair(paths["unlined"], "caption")
+
+        assert paths["unlined"] not in {s["song"] for s in tools.run_view()["songs"]}
+        assert tools.run_view()["to_pick"] == 0  # its pick went with it; the run can queue
+
+
 # ---------------------------------------------------------------------------
 # After a download: the caption check and the needs-a-pick list
 # ---------------------------------------------------------------------------

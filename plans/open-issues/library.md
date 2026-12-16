@@ -9,10 +9,6 @@ Part of `plans/open-issues.md`; the rules for entries are there.
   Repair and needs-a-pick pages say the search failed, but `search.html`'s `error:` handlers
   still hold an empty list, so a guest sees captions only, with no "Genius is not answering".
   Triage 2026-12-16: Small, low.
-- **An open bulk run keeps a renamed or deleted song under its old path**;
-  queuing the run then fails that song's job. Pre-existing. Record:
-  `plans/song-files-rename-delete.md` on tag `archive/song_files`, Not covered.
-  Triage 2026-12-15: Small, wave 2, with "A run doesn't see a Repair" under the races heading: both are a bulk run's stale state at queue time.
 - **A rename only a library scan sees drops the song from the needs-a-pick
   list.** The list (`~/.pikaraoke/library_tools/state.json`) is keyed by path;
   app renames and deletes update it (`song_renamed`, `song_deleted`), but a
@@ -64,9 +60,6 @@ Triage 2026-12-15 dropped the rest of this section: each needed two requests in 
 instant, outside the production profile, or was a harmless label. Record: web plan, the
 section named.
 
-- A run doesn't see a Repair made while it is open; its older pick wins at
-  queue time (7.1f).
-  Triage 2026-12-15: Small, wave 2, with "An open bulk run keeps a renamed or deleted song".
 - A song renamed while a library sync walks the disk can lose its DB row:
   `SongManager.rename` moves the files before `update_path`, so the walk sees
   the old path gone and the new one new. With a YouTube ID the ID pass pairs
