@@ -686,6 +686,12 @@
     // admin already typed in is left alone.
     function startCustomSearch() {
       if (!$('#lrclib-q').val()) $('#lrclib-q').val(CUSTOM_QUERY);
+      syncLrclibSearch();
+    }
+
+    // An empty title can't be searched, so the button is off until there is one.
+    function syncLrclibSearch() {
+      $('#lrclib-search').prop('disabled', !$.trim($('#lrclib-q').val()));
     }
 
     // The matches are scored against the lyrics: a Genius song's, by id, or the typed ones, posted.
@@ -812,6 +818,7 @@
     }
 
     $('#lrclib-search').on('click', searchLrclib);
+    $('#lrclib-q').on('input', syncLrclibSearch);
     $('#lrclib-q').on('keydown', function (e) {
       if (e.which === 13) { e.preventDefault(); searchLrclib(); }
     });
@@ -967,7 +974,7 @@
   <label for="lrclib-q" class="rp-muted">{% trans %}Type the song title and artist{% endtrans %}</label>
   <div class="rp-search">
     <input id="lrclib-q" class="input" type="search" autocomplete="off">
-    <button type="button" id="lrclib-search" class="button is-primary" aria-label="{% trans %}Search LRCLIB{% endtrans %}">
+    <button type="button" id="lrclib-search" class="button is-primary" disabled aria-label="{% trans %}Search LRCLIB{% endtrans %}">
       <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><circle cx="11" cy="11" r="7"></circle><path d="M20 20l-4-4"></path></svg>
     </button>
   </div>

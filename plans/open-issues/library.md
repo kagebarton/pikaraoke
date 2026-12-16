@@ -9,9 +9,6 @@ Part of `plans/open-issues.md`; the rules for entries are there.
   Repair and needs-a-pick pages say the search failed, but `search.html`'s `error:` handlers
   still hold an empty list, so a guest sees captions only, with no "Genius is not answering".
   Triage 2026-12-16: Small, low.
-- **An empty LRCLIB title makes Search do nothing**; a hint would be new
-  wording. Record: web plan, 6.1e.
-  Triage 2026-12-15: Small, wave 1 (low).
 - **An open bulk run keeps a renamed or deleted song under its old path**;
   queuing the run then fails that song's job. Pre-existing. Record:
   `plans/song-files-rename-delete.md` on tag `archive/song_files`, Not covered.
