@@ -98,7 +98,6 @@ that queued them is already closed; 7.1f).
 
 ## Open branches (on origin)
 
-- `defer_timing` (`9e7f6da`): plan only, parked behind `lrclib_fit_pick`, which has landed.
 - `whisper_input_fresh_vs_regen`: an experiment; its code commits are onset-loud-start's,
   already on `dev`. Nothing to land; retire when done.
 - `lrclib_lyrics` (`fd938a49`): Medium, built and reviewed; waits on Ken's done check (`plans/lrclib-lyrics.md`), then landing.
