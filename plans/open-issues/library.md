@@ -140,10 +140,6 @@ Landed on `dev` 2026-12-14 (`eb34c149`..`1a3c3d51`, with the Phase 4 pick-page w
 `archive/bilibili_download`. Record: `plans/bilibili-download.md` on that tag, S11, S12 and
 ruling 3.
 
-- **A song renamed outside the app loses its row and language.** The library scanner pairs a
-  renamed file with its row by YouTube ID only, so a Bilibili (BV) song renamed by hand, not
-  through the app's rename, is not matched. Not ruled.
-  Triage 2026-12-15: Small, wave 1: pair by the BV ID too.
 - **Bilibili songs have no thumbnail or view count**, so random "well-known" picks never choose
   them. Song Repair and the needs-a-pick page say "no YouTube ID" for them, which is true and is
   why only Genius or custom lyrics are offered. Not ruled.
