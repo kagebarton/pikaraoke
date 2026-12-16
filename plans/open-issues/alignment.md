@@ -15,7 +15,8 @@ its pick, `koroman`, are there if the question comes back.
   the box empty while its card says "current (edited)". Found by the Phase 4
   review (finding 5), not taken for 4.1. Needs a ruling on which sheet fills the
   box.
-  Triage 2026-12-15: Ken's decision (which sheet fills the box); then Small.
+  Ruled (Ken 2026-12-16): the edited sheet fills the box, matching the card's "current".
+  Triage 2026-12-16: Small, wave 3.
 - **"Play this line" on the Edit words page**: a button per line that plays the
   song from the line's start. Ken, 2026-11-02: a later phase, not scheduled. No
   admin page plays audio today, so it needs a route that serves the song's audio.
@@ -142,11 +143,6 @@ far from where heard) and C (retry between neighbours). Record:
 and compare scripts (`scripts/cue_heard_probe.py`, `scripts/cue_heard_compare.py`),
 which read the stats of the three cut rules and stay on the tag.
 
-- **Library songs change only when regenerated.** They wait for one full regen
-  from `dev` now that `onset_loud_start` has landed (2026-11-16, after this
-  branch and `backing_vocal_lines`); its schema bump makes every bundle stale
-  anyway. Ken, 2026-11-15: no `--song` batch for this branch alone.
-  Triage 2026-12-15: Ken's decision (run the full library regen now, or after the Small waves).
 - **Reflection line 36 (3:11) is still about 5 s early.** The transcriber
   hears nothing there, and the line's cue-aimed retry timed three of five words
   before its window ended. Lines 35 to 37 are word for word the same in the old
@@ -171,7 +167,7 @@ which read the stats of the three cut rules and stay on the tag.
   aligns, all of those in Will I). The stats record a re-align that was not
   kept the same whether the aligner failed or a check refused it; only the log
   tells (Results log row 16).
-  Triage 2026-12-15: pipeline, Small-shaped: Small only if Ken waives the pipeline rule; one fix with pipeline.md's `stable_whisper.align` entry.
+  Triage 2026-12-16: Small, wave 3 (Ken waived the pipeline rule); one fix with pipeline.md's `stable_whisper.align` entry.
 - **If rule D or C is ever revisited.** D's three wrong moves were two lines moved
   before the previous line's start (Takedown 33, Bring It All Back 52) and one
   twin's audio in a run the transcriber only seemed to hear in full (Closer 45).
@@ -275,4 +271,4 @@ listening sheets are in its `plans/backing-vocal-lines/probes/`).
   Moving only these to `lrclib` would split the list, so the fix is a small
   module the stage can import that holds every origin name (stage 2 review,
   finding 11; the second name from the review of `2fd9c4f9~1..313384ea`).
-  Triage 2026-12-15: pipeline, Small-shaped: Small only if Ken waives the pipeline rule.
+  Triage 2026-12-16: Small, wave 3 (Ken waived the pipeline rule).

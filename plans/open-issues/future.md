@@ -60,7 +60,7 @@ Part of `plans/open-issues.md`; the rules for entries are there.
   discussed. Moved out of `tv_screens` 2026-11-25: that branch only puts the new
   `gpukaraoke` wordmark logo on the inter-song screen. Record: `plans/tv-screens.md`
   on tag `archive/tv_screens`, Decisions 2026-11-23 item 1.
-  Triage 2026-12-15: Ken's decision (whether, and the scope).
+  Triage 2026-12-16: parked (future feature).
 - **Translate the TV screens.** The phone pages go through gettext; the TV overlays
   (`overlay_manager.py`) never have, so their text is English whatever the language
   setting. Ken, 2026-11-25: the new inter-song and during-song screens stay English

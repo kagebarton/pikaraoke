@@ -38,7 +38,8 @@ Part of `plans/open-issues.md`; the rules for entries are there.
   still says Genius or No lyrics while the others say movie subtitles, and the
   admin can't tell which the next Regenerate uses. Not ruled (Ken's call).
   Record: same review, finding 10.
-  Triage 2026-12-15: Ken's decision (which label wins); then Small.
+  Ruled (Ken 2026-12-16): every label goes by the sheet on disk, which the next Regenerate uses.
+  Triage 2026-12-16: Small, wave 3.
 
 ## Library tools: rare races and timing windows (recorded, not fixed)
 
@@ -62,15 +63,6 @@ Found in the `scripts/split_songs.py` code review, 2026-11-08 (`c6be664` on `dev
 fixes Ken took landed as `5cbc495`..`c350c40`). Ken left these for now. No plan file: the
 script's rules and workflow are in `scripts/movie_split.md`, and this entry is the record.
 
-- **A camera cut in the gap between two back-to-back captions counts as nobody talking.** A
-  moment with no spoken caption up is clean however loud the voice track is, and subtitlers
-  leave a gap of a frame or two between captions, often right at a camera cut. Requiring a
-  quiet voice within 0.15 s of any spoken caption closes it, but on FOTC that moves Carol
-  Brown's start 32 s earlier and pulls about 15 dialogue lines in. Its start sits in a 0.1 s
-  gap between two lines, at the hand-set music start, so the loud voice track there may be
-  the music. A rule question for Ken: does a gap between back-to-back lines count as a
-  pause? Not ruled.
-  Triage 2026-12-15: Ken's decision (does a gap between back-to-back lines count as a pause?).
 - **`srt` re-derives the edges** instead of reusing the spans the mp4 was cut with. After a
   config or constant change, or a re-run separation, the rewritten SRT can be timed to other
   spans than the video, with no warning. Until then: run `srt` before deleting `split_cache/`
@@ -80,12 +72,6 @@ script's rules and workflow are in `scripts/movie_split.md`, and this entry is t
   clicks ]" are whole words, so the tag match (`MUSIC_TAG_RE`) reads them as the music start
   and pulls in a silent stretch. Words inside other words ("heartbeat") no longer match.
   Record: this entry. Not ruled.
-- **The 1080p originals of the 720p re-encode are still on D:.** The 30 movie clips were
-  re-encoded to 720p on 2026-11-09 and swapped into the library; the 1080p originals (30 mp4
-  + 14 stems) sit in `D:\Shared\pikaraoke-1080p-originals\` and the encode tools in
-  `D:\Shared\pikaraoke-720p-staging\`. Delete both when Ken says. Only the originals
-  allow a redo of How It's Done's skipped 1.3 s start move (it needs a reprocess).
-  Triage 2026-12-15: Ken's decision (delete them or not); Ken's chore on Windows.
 
 ## Bilibili downloads (on `dev`)
 
@@ -99,7 +85,7 @@ ruling 3.
   Triage 2026-12-15: parked (feature).
 - **Quality varies per upload, logged out.** One example served 432p and 132 kbps audio, another
   1080p and 192 kbps, to the same logged-out yt-dlp. Login cookies are undecided (ruling 7).
-  Triage 2026-12-15: Ken's decision (login cookies, ruling 7).
+  Triage 2026-12-16: parked (Ken: maybe; it depends on how many users end up using Bilibili).
 
 ## Downloads: extra YouTube calls
 
