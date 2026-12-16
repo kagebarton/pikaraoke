@@ -1,6 +1,6 @@
 """Ask the admin for a song's lyric source on the command line.
 
-Shared by ``regen_alignment_bundles.py`` and ``backfill_artifacts.py``.
+Used by ``regen_alignment_bundles.py``, which ``add_songs.py`` also runs through.
 """
 
 from __future__ import annotations

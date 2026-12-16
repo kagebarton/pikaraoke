@@ -719,7 +719,7 @@ def build_stages(
     """Stem reuse/generation + the optional lyric stage + lyric-align.
 
     ``LyricAlignStage`` gets the stem worker so its de-reverb retry (and the
-    de-reverb cache) is live — backfill omits it. ``auto_lrc_timing`` arms its
+    de-reverb cache) is live. ``auto_lrc_timing`` arms its
     LRCLIB check, for a job's first download only. ``gpu_room`` lets the stage
     time a Chinese song; the CLI tools pass none and skip those songs.
     """

@@ -1,6 +1,6 @@
 """Resolve command-line song patterns to library videos, and confirm the run.
 
-Shared by ``regen_alignment_bundles.py`` and ``backfill_artifacts.py`` so a
+Shared by ``regen_alignment_bundles.py`` so a
 song can be named on the command line (``--song``) instead of scanning the
 whole library.
 """

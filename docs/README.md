@@ -17,7 +17,7 @@ This is a heavily modified fork of [vicwomg/pikaraoke](https://github.com/vicwom
 - 🎚️ **Live now-playing controls**: volume, subtitle delay, subtitle mode, and vocal volume (mix the lead vocal back in for a guide track) adjustable mid-song.
 - 🔊 **Audio polish**: per-song loudness normalization, global A/V sync delay, and selectable audio output device.
 - 🛠️ **Processing dashboard**: watch the pipeline run live, with a streaming terminal of each stage.
-- 📂 **Backfill tool**: regenerate stems, subtitles, and loudness data for songs already in your library.
+- 📂 **Library tools**: add songs in bulk and reprocess your library from the command line or the web UI.
 - 🔐 **Admin control**: manage the queue and settings behind a password-protected admin mode.
 
 ### Removed from the parent project
@@ -36,7 +36,7 @@ This fork drops several upstream features in favor of the libmpv player and proc
 - [Installation](#installation)
 - [Usage](#usage)
 - [Lyrics setup](#lyrics-setup)
-- [Backfilling an existing library](#backfilling-an-existing-library)
+- [Adding songs and reprocessing from the command line](#adding-songs-and-reprocessing-from-the-command-line)
 - [Developing PiKaraoke](#developing-pikaraoke)
 - [Troubleshooting](#troubleshooting-and-guides)
 
@@ -115,12 +115,13 @@ See `pikaraoke --help` for all options (port, download path, volume, overlay tog
 
 The lyric pipeline can source lyrics from a video's YouTube captions automatically. To also use **Genius.com** as a lyrics source, set a Genius API token in the web interface preferences (the `genius_token` setting). Without a token, PiKaraoke falls back to YouTube captions.
 
-## Backfilling an existing library
+## Adding songs and reprocessing from the command line
 
-To generate stems, subtitles, and loudness data for songs already in your library, use the backfill script:
+To add songs in bulk, or to rebuild lyrics, stems and timing for songs already in your library, stop the app and use:
 
 ```sh
-python scripts/backfill_artifacts.py --help
+python scripts/add_songs.py --help
+python scripts/regen_alignment_bundles.py --help
 ```
 
 See [scripts/README.md](../scripts/README.md) for details.

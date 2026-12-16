@@ -82,7 +82,7 @@ def _join_wrapped_lines(lyrics_text: str) -> list[str]:
     balance is only a count, so a stray ``(`` can still be satisfied by an
     unrelated ``)`` a line or two below and fuse two real lyric lines. The
     replay writers therefore separate stored lines with a blank line
-    (``regen_alignment_bundles``, ``backfill_artifacts``), which is what
+    (``regen_alignment_bundles``), which is what
     keeps a parsed sheet stable; the bound here is the second line of
     defence, for raw lyrics text.
 
