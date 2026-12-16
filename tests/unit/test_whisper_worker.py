@@ -19,6 +19,8 @@ from pikaraoke.pipeline.workers.whisper_worker import (
     WHISPER_LOAD_TIMEOUT_SEC,
     AlignmentCancelledError,
     WhisperWorker,
+    _AlignmentFailed,
+    _do_align_refine,
     _extract_words,
 )
 
@@ -653,3 +655,25 @@ class TestNewFacadeMethods:
         finally:
             worker._job_send.send(None)
             thread.join(timeout=3)
+
+
+class TestFailedAlignment:
+    def test_a_failed_align_stops_before_refine_with_a_plain_error(self):
+        """stable-ts returns None for a slice it can't align; refine would raise on it."""
+        with (
+            patch("pikaraoke.pipeline.workers.whisper_worker._align_pass", return_value=None),
+            patch("pikaraoke.pipeline.workers.whisper_worker._refine_pass") as refine,
+        ):
+            with pytest.raises(_AlignmentFailed, match="could not align"):
+                _do_align_refine(
+                    MagicMock(),
+                    MagicMock(),
+                    "/tmp/vocal.wav",
+                    "lyrics",
+                    MagicMock(),
+                    WhisperModelConfig(),
+                    logging.getLogger("test"),
+                    quiet=True,
+                )
+
+        refine.assert_not_called()

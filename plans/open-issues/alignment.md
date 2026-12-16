@@ -153,13 +153,6 @@ which read the stats of the three cut rules and stay on the tag.
 - **Tangled line 30 stays late.** It is heard 1.47 s before its cue, 0.03 s
   under rule B's 1.5 s threshold.
   Triage 2026-12-15: timing cluster.
-- **A failed re-align cannot be told from a refused one.** The 24-song regen
-  logged 18 aligner failures in 6 songs (`'NoneType' object has no attribute
-  'language'` from `stable_whisper`'s `align`; 15 one-line re-aligns, 3 section
-  aligns, all of those in Will I). The stats record a re-align that was not
-  kept the same whether the aligner failed or a check refused it; only the log
-  tells (Results log row 16).
-  Triage 2026-12-16: Small, wave 3 (Ken waived the pipeline rule); one fix with pipeline.md's `stable_whisper.align` entry.
 - **If rule D or C is ever revisited.** D's three wrong moves were two lines moved
   before the previous line's start (Takedown 33, Bring It All Back 52) and one
   twin's audio in a run the transcriber only seemed to hear in full (Closer 45).

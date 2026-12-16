@@ -1495,9 +1495,10 @@ def align_song(
     the caller owns the terminal; ``None`` iterates silently.
 
     Returns ``(line_objects, stats, cue_inputs, lines)``; ``stats`` carries the section
-    count, the fitted offset, whether a re-section fired, the repace sub-stats and, when
-    the step ran, ``backing`` (:func:`_backing_record`). ``lines`` is the
-    ``(display_lines, align_lines)`` the line objects were timed against: the inputs, or
+    count, the fitted offset, whether a re-section fired, the repace sub-stats,
+    ``aligner_failed`` (the label of every slice the aligner gave up on, which a re-align
+    a check refused is not) and, when the step ran, ``backing`` (:func:`_backing_record`).
+    ``lines`` is the ``(display_lines, align_lines)`` the line objects were timed against: the inputs, or
     with a keep the song's new lines, whose ids the line objects use.
     ``cue_inputs`` is what the rescue consumed, copied out so a replay re-runs
     :func:`repace_bad_lines` and the edge snaps after it without the aligner:
@@ -1509,9 +1510,16 @@ def align_song(
     display lead the rescue was given instead of fitting one.
     """
     show_progress = progress or (lambda sections: sections)
+    aligner_failed: list[str] = []
+
+    def tracked(t0: float, t1: float, text: str, label: str) -> list[dict] | None:
+        words = slice_align(t0, t1, text, label)
+        if words is None:
+            aligner_failed.append(label)
+        return words
 
     line_objects, sections, spans, offset, resectioned = _first_pass(
-        cue_spans, display_lines, align_lines, duration, slice_align, show_progress, pad_s
+        cue_spans, display_lines, align_lines, duration, tracked, show_progress, pad_s
     )
 
     verdicts = (
@@ -1535,7 +1543,7 @@ def align_song(
             spans,
             display_lines,
             align_lines,
-            slice_align,
+            tracked,
             show_progress,
         )
         timed_display, timed_align = backed.display_lines, backed.align_lines
@@ -1544,7 +1552,7 @@ def align_song(
     realigns: list[dict] = []
 
     def realign(lid: int, w0: float, w1: float) -> list[dict] | None:
-        words = slice_align(w0, w1, timed_align[lid], f"line {lid}")
+        words = tracked(w0, w1, timed_align[lid], f"line {lid}")
         realigns.append({"line_id": lid, "w0": w0, "w1": w1, "words": copy.deepcopy(words)})
         return words
 
@@ -1567,6 +1575,7 @@ def align_song(
         "offset_s": round(offset, 3),
         "resectioned": resectioned,
         "repace": repace_stats,
+        "aligner_failed": aligner_failed,
     }
     cue_inputs = {"spans": list(timed_spans), "sections": sections_aligned, "realigns": realigns}
     if verdicts:

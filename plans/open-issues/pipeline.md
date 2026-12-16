@@ -6,9 +6,6 @@ Part of `plans/open-issues.md`; the rules for entries are there.
 
 From the `library_tools` real-world run, 2026-10-20. Record: `library-tools.md`.
 
-- `stable_whisper.align` raises on its own failed-alignment `None`; the stage
-  recovers but logs a traceback.
-  Triage 2026-12-16: Small, wave 3 (Ken waived the pipeline rule); one fix with alignment.md's "A failed re-align cannot be told from a refused one".
 - **The end snap can stretch a song's last line into the outro.** NSYNC -
   Paradise on its LRCLIB sheet (2026-10-30): a one-word last line with a 1.77 s
   cue is extended 18.59 s, to 1 s before the video ends (Ken: "slow crawl on
@@ -72,7 +69,7 @@ unbuilt on purpose. Record: `plans/chinese-timing-build.md` on `archive/chinese_
   heard words; 21 of its 79 lines are re-paced), and the line before each block ends 1.05-3.18 s
   after the block's first line starts. Not the pick order (a video-matching record's fit puts
   every line at the same clip time to within about a second) and not the aligner's `NoneType`
-  failure (see "A failed re-align cannot be told from a refused one"): SexyBack's one failure
+  failure (a new bundle's `aligner_failed` stat lists those): SexyBack's one failure
   was line 78. Why these blocks were re-paced instead of placed from the singing is not shown;
   same family as "A re-paced line can start before the previous line's end". Not ruled beyond
   shipping. Record: `plans/lrclib-fit-pick.md` on tag `archive/lrclib_fit_pick`, Results rows 21-24.

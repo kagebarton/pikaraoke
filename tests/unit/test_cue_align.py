@@ -1531,6 +1531,26 @@ class TestAlignSong:
         assert "section" in aligner.calls[0][3]
         assert aligner.calls[0][1] == 7.75  # the caption tail
 
+    def test_a_slice_the_aligner_gave_up_on_is_named_apart_from_a_check_that_refused_one(self):
+        def words_for(t0, t1, text, label):
+            if "section" in label:
+                return _on_cue_words()[:-1]  # the last line's last word untimed: a rescue follows
+            return None  # the aligner fails on the re-align
+
+        _objs, stats, inputs, _lines = align_song(
+            _SONG_CUES, _SONG_LINES, _SONG_LINES, 8.0, _stub_aligner(words_for)
+        )
+
+        assert stats["aligner_failed"] == ["line 3"]
+        assert [r["words"] for r in inputs["realigns"]] == [None]
+
+    def test_a_clean_song_has_no_aligner_failures(self):
+        _objs, stats, _inputs, _lines = align_song(
+            _SONG_CUES, _SONG_LINES, _SONG_LINES, 8.0, _stub_aligner(lambda *_: _on_cue_words())
+        )
+
+        assert stats["aligner_failed"] == []
+
     def test_an_envelope_leaves_the_section_window_on_the_caption(self):
         # The last line is held to 9.0, two seconds past its cue: only a rescue follows it.
         aligner = _stub_aligner(lambda *_: _on_cue_words())
