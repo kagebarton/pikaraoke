@@ -126,11 +126,44 @@ latest search win; an LRCLIB answer for an older search is dropped the same way.
 8. **Dialog page.** `search.html`: LRCLIB asked when nothing is preselected (F2); the typed
    search asks both and stops wiping the LRCLIB group (F3); (i) note text; catalogs regenerated.
    Checked in headless Chromium (`ui-check`) for an admin and a guest.
+9. **Review fixes** (review of `fd938a49..cf694bb7`, below): F8, F9, and the two Easy filter
+   fixes, with tests.
+
+**Rulings from the follow-up review (Ken, 2026-12-16):**
+
+- **F8. The Genius filter runs only when the video title has Han characters**
+  (`has_han(title)`), not on `title_triggers` alone: a Chinese channel's English or Pinyin
+  title ("Jacky Cheung - Kiss Goodbye" on 張學友) can never name a Chinese hit, so its Genius
+  list and preselect stay as `find_song` left them.
+- **F9. A Han-run LRCLIB search (F6) counts only rows whose song title the video title
+  names**, by the same test as F1 (`title_in_video` on the row's title). A run that is the
+  artist's name ("【劉德華】無間道 粵語版": 劉德華 returns his other songs) then has no
+  usable rows, and the loop goes on to the next run. The first two searches (pair and
+  title-alone) are not filtered.
 
 ## Review
 
 One `/code-review medium dev..lrclib_lyrics` by Opus in a fresh session, with the production
 profile from CLAUDE.md.
+
+**Follow-up review** (`/code-review medium fd938a49..cf694bb7`, Opus, 2026-12-16), four findings,
+all kept:
+
+1. `routes/search.py` filter: `title_triggers` fires on a Han channel name, so an English
+   title's right preselected Chinese hit is dropped. Ruled F8. Fix in commit 9.
+2. `genius_query.title_in_video`: `_squash` removes spaces, so a short Latin hit title matches
+   inside an unrelated Latin word ("Ai (Romanized)" in "... Live in Taipei" ->
+   `liveintaipei`). Easy: when the bare key has no Han, match it as whole words in
+   `_fold(video_title)`; keep the squashed substring test for Han keys. A Latin-titled right hit
+   ("Mojito" by 周杰倫) must still stay. Fix in commit 9.
+3. `genius_query.title_in_video`: `_bare` strips only ASCII brackets, so "晴天（Sunny Day）" keys as
+   `晴天sunnyday` and the right hit drops. Easy: NFKC the hit title before `_bare` (full-width
+   （） become ASCII). Fix in commit 9.
+4. `song_info._title_rows`: the first Han run is often the artist, whose search returns other
+   songs, and the loop stops there. Ruled F9. Fix in commit 9.
+
+From open issues: none (the `library.md` entries on this code still need a network outage or new
+wording).
 
 ## Log
 
