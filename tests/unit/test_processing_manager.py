@@ -730,6 +730,25 @@ class TestChinesePick:
         put_back.assert_called_once()
         sm.set_pipeline_state.assert_not_called()
 
+    def test_a_regen_that_finished_keeps_its_files_when_reporting_it_fails(
+        self, events, preferences, mock_orchestrator, tmp_path
+    ):
+        """An error after a successful run (the state write) must not restore the old .lrc."""
+        ctx = MagicMock(spec=StageContext)
+        ctx.artifacts = {}
+        mock_orchestrator.join.return_value = ctx
+        mgr, sm = self._manager(events, preferences, mock_orchestrator, tmp_path)
+        sm.set_pipeline_state.side_effect = RuntimeError("database is locked")
+        regen = _regen_job(tmp_path)
+
+        with patch.object(
+            pm, "prepare_regen_job", return_value=(None, "lyric-stage")
+        ), patch.object(pm, "put_back_lyric_files") as put_back:
+            with pytest.raises(RuntimeError):
+                mgr._process_regen(regen, str(regen.song.song_path))
+
+        put_back.assert_not_called()
+
     def test_a_reset_regen_stopped_for_a_pick_puts_back_the_karaoke_its_wipe_deleted(
         self, events, preferences, mock_orchestrator, tmp_path
     ):
@@ -1501,8 +1520,8 @@ class TestSetupFailures:
         assert mgr.pending_jobs == []
 
 
-class TestLaunchAndReportResult:
-    def test_reports_true_when_the_run_succeeded(
+class TestRunPipelineResult:
+    def test_returns_the_context_when_the_run_succeeded(
         self, events, preferences, mock_orchestrator, tmp_path
     ):
         ctx = MagicMock(spec=StageContext)
@@ -1510,23 +1529,19 @@ class TestLaunchAndReportResult:
         mock_orchestrator.join.return_value = ctx
         mgr = _runnable_manager(events, preferences, mock_orchestrator, tmp_path)
 
-        result = mgr._launch_and_report(
-            "/songs/A---abc.mp4", lambda: CancelToken(threading.Event())
-        )
+        result = mgr._run_pipeline("/songs/A---abc.mp4", lambda: CancelToken(threading.Event()))
 
-        assert result is True
+        assert result is ctx
 
-    def test_reports_false_when_the_run_was_cancelled(
+    def test_returns_none_when_the_run_was_cancelled(
         self, events, preferences, mock_orchestrator, tmp_path
     ):
         mock_orchestrator.join.side_effect = PipelineCancelled()
         mgr = _runnable_manager(events, preferences, mock_orchestrator, tmp_path)
 
-        result = mgr._launch_and_report(
-            "/songs/A---abc.mp4", lambda: CancelToken(threading.Event())
-        )
+        result = mgr._run_pipeline("/songs/A---abc.mp4", lambda: CancelToken(threading.Event()))
 
-        assert result is False
+        assert result is None
 
 
 class TestCancelWhilePreparing:

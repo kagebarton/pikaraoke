@@ -52,9 +52,6 @@ Part of `plans/open-issues.md`; the rules for entries are there.
   stage deletes the choice file when it reads it). Retry is the admin's choice;
   the pick page offers the pick beside it. Record: web plan, 8.1f.
   Triage 2026-12-15: Small, wave 1.
-- **A failed regen restores the old `.lrc` even after a successful run** when
-  the error comes after it (the `ready` state write or an event handler). Record: web plan, Phase 3.1 row.
-  Triage 2026-12-15: Small, wave 1, first: it throws away a successful result.
 - **Custom-sheet review leftovers**: `_custom_repair_plan`
   normalizes the sheet text twice. Record: `plans/custom-lyrics-sheet.md`, Code review rows 7-8.
   A custom pick on the pick page parses it a third time: `pick_lyrics` runs
