@@ -98,7 +98,7 @@ that queued them is already closed; 7.1f).
 
 ## Open branches (on origin)
 
-- `lrclib_lyrics` (`fd938a49`): Medium, built and reviewed; waits on Ken's done check (`plans/lrclib-lyrics.md`), then landing.
+None.
 
 ## Test suite (Windows box)
 

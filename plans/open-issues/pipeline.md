@@ -74,7 +74,7 @@ unbuilt on purpose. Record: `plans/chinese-timing-build.md` on `archive/chinese_
   (homophones; Mandarin spellings on Cantonese), enough to anchor a fit but untested for timing;
   Phase 4 fetched LRCLIB records for all 16 probe songs (`zh_probe/` on `D:` only). What it
   would buy: guaranteed line placement where the whole-song alignment wanders, a failure no
-  Chinese song has shown yet. A record picked as text on `lrclib_lyrics` already has its line
+  Chinese song has shown yet. A record picked as text on `archive/lrclib_lyrics` already has its line
   stamps, so only the clock-fit check would be needed there. First step if pursued: an offline
   per-character fit of those LRCLIB records on the 16 songs (offset and speed found or not).
   Large (alignment pipeline). Not ruled. Raised 2026-12-15.
