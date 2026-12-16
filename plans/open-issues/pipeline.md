@@ -65,13 +65,6 @@ unbuilt on purpose. Record: `plans/chinese-timing-build.md` on `archive/chinese_
 
 ## LRCLIB timing picked at download
 
-- **Song Info's download-check note can sit under an LRCLIB match the joint fill
-  used.** The note goes by the download's check alone (`_download_check_note`): a
-  Genius song whose check returned no pick, while the joint fill used the `.lrc`
-  on disk, shows the match on its LRCLIB row and "Checked at download: no LRCLIB
-  record passed the timing check." right under it. A wording question; not ruled.
-  Record: review of `bac42182~1..0bde9554`, finding 7.
-  Triage 2026-12-15: Small, wave 2 (wording in `song_info`; say what the joint fill used, then what the check found).
 - **History names a version by its Genius identity before its origin.**
   `song_info._versions` tests `entry.genius` ahead of the custom, movie and
   caption origins (both LRCLIB origins now come first, `17c0a6bc`). A later origin

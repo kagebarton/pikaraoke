@@ -657,6 +657,19 @@ class TestSongInfoPage:
         assert line in picks
         assert picks.count("at download") == 1
 
+    def test_a_match_the_joint_fill_used_is_named_before_the_check_found_none(self, env):
+        bundle = poor_genius_bundle()
+        bundle["pipeline_decisions"]["lrclib_auto"] = {"outcome": NO_PICK, "records": 3}
+        bundle["joint_stats"]["lrclib_fill"] = {"eligible": True, "filled_lids": [3, 9]}
+
+        html = text(env.page(env.add_song("A---aaaaaaaaaaa.mp4", bundle)))
+
+        picks = html.split('id="tab-picks"')[1].split('id="tab-alignment"')[0]
+        assert (
+            "The joint fill used this match. "
+            "Checked at download: no LRCLIB record passed the timing check." in picks
+        )
+
     def test_a_joint_song_with_no_check_on_record_says_nothing_of_one(self, env):
         html = text(env.page(env.add_song("A---aaaaaaaaaaa.mp4", poor_genius_bundle())))
 

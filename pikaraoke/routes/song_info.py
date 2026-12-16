@@ -290,16 +290,21 @@ def _lrclib_pick(status: SongStatus) -> str:
 
 def _download_check_note(status: SongStatus) -> str | None:
     """The line under a song's LRCLIB pick when the download checked LRCLIB and timed the song
-    another way: that no record passed, or that the check could not run."""
+    another way: that no record passed, or that the check could not run. A match the joint fill
+    used is named first, so the note reads as the check's finding, not a verdict on that match."""
     outcome = (status.lrclib_auto or {}).get("outcome")
     if outcome in (lrc_auto_timing.NO_PICK, lrc_auto_timing.NO_RECORDS):
-        return _("Checked at download: no LRCLIB record passed the timing check.")
-    if outcome in (lrc_auto_timing.SEARCH_FAILED, lrc_auto_timing.ERROR):
-        return _(
+        note = _("Checked at download: no LRCLIB record passed the timing check.")
+    elif outcome in (lrc_auto_timing.SEARCH_FAILED, lrc_auto_timing.ERROR):
+        note = _(
             "LRCLIB could not be checked at download. "
             "Repair lyrics can time this song from LRCLIB by hand."
         )
-    return None
+    else:
+        return None
+    if status.lrclib_state == "used":
+        return _("The joint fill used this match.") + " " + note
+    return note
 
 
 def _alignment(status: SongStatus) -> Alignment | None:
