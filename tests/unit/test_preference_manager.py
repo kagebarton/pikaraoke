@@ -8,7 +8,7 @@ import threading
 
 import pytest
 
-from pikaraoke.lib.preference_manager import PreferenceManager
+from pikaraoke.lib.preference_manager import PreferenceManager, configured_song_folder
 
 
 @pytest.fixture
@@ -871,3 +871,27 @@ def test_get_number_holds_a_saved_value_to_its_range(temp_config_file, saved, ex
     prefs.set("song_countdown", saved)
 
     assert prefs.get_number("song_countdown", 0, 99) == expected
+
+
+class TestConfiguredSongFolder:
+    def test_the_configured_download_path_wins(self, tmp_path):
+        config = tmp_path / "config.ini"
+        config.write_text(
+            f"[USERPREFERENCES]\ndownload_path = {tmp_path}/songs\n", encoding="utf-8"
+        )
+
+        assert configured_song_folder(str(config)) == f"{tmp_path}/songs"
+
+    def test_a_blank_or_missing_path_falls_back_to_the_platform_default(
+        self, tmp_path, monkeypatch
+    ):
+        monkeypatch.setattr(
+            "pikaraoke.lib.preference_manager.get_default_dl_dir",
+            lambda platform: "~/default-songs",
+        )
+        blank = tmp_path / "config.ini"
+        blank.write_text("[USERPREFERENCES]\ndownload_path =\n", encoding="utf-8")
+        expected = os.path.expanduser("~/default-songs")
+
+        assert configured_song_folder(str(blank)) == expected
+        assert configured_song_folder(str(tmp_path / "absent.ini")) == expected

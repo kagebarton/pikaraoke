@@ -21,7 +21,6 @@ Run from the repo root::
 from __future__ import annotations
 
 import argparse
-import os
 import re
 import sys
 from pathlib import Path
@@ -32,9 +31,9 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import koroman  # noqa: E402  # pylint: disable=wrong-import-position,import-error
 
 from pikaraoke.lib.events import EventSystem  # noqa: E402
-from pikaraoke.lib.get_platform import get_default_dl_dir, get_platform  # noqa: E402
 from pikaraoke.lib.library_regen import RegenError  # noqa: E402
 from pikaraoke.lib.library_tools import LibraryTools  # noqa: E402
+from pikaraoke.lib.preference_manager import configured_song_folder  # noqa: E402
 
 # Hangul syllables (U+AC00-D7A3), and the jamo blocks a lyric line can also hold
 # (U+1100-11FF, U+3130-318F).
@@ -69,7 +68,7 @@ def pick_songs(folder: Path, patterns: list[str]) -> list[Path]:
 
 
 def main() -> None:
-    default_folder = os.path.expanduser(get_default_dl_dir(get_platform()))
+    default_folder = configured_song_folder()
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     parser.add_argument("--folder", type=Path, default=Path(default_folder))
     parser.add_argument(

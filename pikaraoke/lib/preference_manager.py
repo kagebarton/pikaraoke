@@ -11,7 +11,11 @@ from typing import Any
 
 from flask_babel import _
 
-from pikaraoke.lib.get_platform import get_data_directory
+from pikaraoke.lib.get_platform import (
+    get_data_directory,
+    get_default_dl_dir,
+    get_platform,
+)
 
 
 class PreferenceManager:
@@ -310,3 +314,12 @@ class PreferenceManager:
                 if pref not in self.HIDDEN_SETTINGS and pref not in self.LIVE_OVERRIDES:
                     setattr(self._target, pref, default)
         return success, message
+
+
+def configured_song_folder(config_file_path: str = "config.ini") -> str:
+    """The song folder the app plays from: config.ini's ``download_path``, else the platform default.
+
+    For scripts, whose ``--folder`` default must be the library the app runs on.
+    """
+    configured = PreferenceManager(config_file_path).get("download_path", "")
+    return os.path.expanduser(configured or get_default_dl_dir(get_platform()))

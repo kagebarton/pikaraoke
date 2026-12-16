@@ -33,9 +33,9 @@ from PIL import Image, ImageDraw  # noqa: E402
 
 from pikaraoke.lib import bar_detect  # noqa: E402
 from pikaraoke.lib.bar_detect import BarDetectError, Detection  # noqa: E402
-from pikaraoke.lib.get_platform import get_default_dl_dir, get_platform  # noqa: E402
 from pikaraoke.lib.library_regen import list_videos  # noqa: E402
 from pikaraoke.lib.metadata_parser import extract_youtube_id  # noqa: E402
+from pikaraoke.lib.preference_manager import configured_song_folder  # noqa: E402
 
 # The gain range that counts as "near the line" of MIN_GAIN.
 NEAR_LINE = (1.05, 1.15)
@@ -226,9 +226,7 @@ def parse_window(text: str) -> tuple[int, int]:
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument(
-        "--folder", type=Path, default=Path(get_default_dl_dir(get_platform())).expanduser()
-    )
+    parser.add_argument("--folder", type=Path, default=Path(configured_song_folder()))
     parser.add_argument("--out", type=Path, default=Path.home() / "probes" / "auto_crop_bars")
     parser.add_argument("--ids", nargs="*", help="only these YouTube IDs")
     parser.add_argument("--window", default="1920x1080", help="the TV window, WxH")

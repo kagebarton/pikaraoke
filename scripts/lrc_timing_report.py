@@ -26,7 +26,6 @@ Run from the repo root::
 from __future__ import annotations
 
 import argparse
-import os
 import sys
 from pathlib import Path
 from unittest.mock import patch
@@ -35,7 +34,6 @@ from unittest.mock import patch
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from pikaraoke.lib import lrclib, srt_slice_fit  # noqa: E402
-from pikaraoke.lib.get_platform import get_default_dl_dir, get_platform  # noqa: E402
 from pikaraoke.lib.library_regen import (  # noqa: E402
     SongJob,
     media_duration,
@@ -46,6 +44,7 @@ from pikaraoke.lib.library_status import (  # noqa: E402
     length_gap_s,
     library_statuses,
 )
+from pikaraoke.lib.preference_manager import configured_song_folder  # noqa: E402
 from pikaraoke.lib.srt_slice_fit import (  # noqa: E402
     SliceFit,
     fit_slice,
@@ -156,7 +155,7 @@ def report(status: SongStatus) -> tuple[list[str], list[str]]:
 
 
 def main() -> None:
-    default_folder = os.path.expanduser(get_default_dl_dir(get_platform()))
+    default_folder = configured_song_folder()
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     parser.add_argument("--folder", type=Path, default=Path(default_folder))
     args = parser.parse_args()
