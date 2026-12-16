@@ -25,13 +25,12 @@ import difflib
 import logging
 import re
 import time
-from functools import lru_cache
 from pathlib import Path
 from typing import NamedTuple
 
 import requests
 
-from pikaraoke.lib.chinese_text import has_han
+from pikaraoke.lib.chinese_text import has_han, to_simplified
 from pikaraoke.lib.token_align import fold_to_ascii
 
 logger = logging.getLogger(__name__)
@@ -322,20 +321,12 @@ def _text_key(text: str) -> str:
     return "".join(ch for ch in text.casefold() if ch.isalnum())
 
 
-@lru_cache(maxsize=1)
-def _t2s():
-    """OpenCC's Traditional-to-Simplified converter, built once (loading its tables is slow)."""
-    from opencc import OpenCC  # Imported here: only the Chinese lyric search needs it.
-
-    return OpenCC("t2s")
-
-
 def _script(text: str) -> str | None:
     """The text's script, "simplified" or "traditional"; None without Han characters, where
     there is no script to tell (a Latin-only record)."""
     if not has_han(text):
         return None
-    return "simplified" if _t2s().convert(text) == text else "traditional"
+    return "simplified" if to_simplified(text) == text else "traditional"
 
 
 def _record_duration(record: dict) -> float | None:

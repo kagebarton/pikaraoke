@@ -7,7 +7,7 @@ from unittest.mock import MagicMock, patch
 import pytest
 import requests
 
-from pikaraoke.lib import lrclib
+from pikaraoke.lib import chinese_text, lrclib
 from pikaraoke.lib.lrclib import (
     ensure_lrc,
     map_lines_to_cues,
@@ -510,9 +510,9 @@ class _FakeOpenCC:
 @pytest.fixture
 def fake_opencc(monkeypatch):
     monkeypatch.setitem(sys.modules, "opencc", types.SimpleNamespace(OpenCC=_FakeOpenCC))
-    lrclib._t2s.cache_clear()
+    chinese_text._t2s.cache_clear()
     yield
-    lrclib._t2s.cache_clear()
+    chinese_text._t2s.cache_clear()
 
 
 def _lyric_record(rid, plain=None, synced=None, duration=200.0, **extra):

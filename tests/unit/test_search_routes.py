@@ -14,7 +14,7 @@ if not hasattr(werkzeug, "__version__"):
 
 from pikaraoke.lib.bilibili import BilibiliLinkError
 from pikaraoke.lib.genius import GeniusClient, GeniusHit, GeniusUnavailable
-from pikaraoke.lib.genius_query import ladder, parse
+from pikaraoke.lib.genius_query import Found, ladder, parse
 from pikaraoke.lib.library_regen import CaptionCheck
 from pikaraoke.routes.search import search_bp
 
@@ -226,6 +226,65 @@ class TestLyricsSearch:
         assert plain.json["hits"][0]["chinese"] is True
         assert plain.json["chinese"] is False  # a typed search has no video
         assert vetoed.json["hits"][0]["chinese"] is False
+
+    def _ids(self, client, title, channel=""):
+        resp = client.get("/lyrics_search", query_string={"title": title, "channel": channel})
+        return [h["id"] for h in resp.json["hits"]], resp.json["preselect"]
+
+    def test_a_chinese_video_loses_the_genius_hits_that_are_other_songs(self, client, genius):
+        names = ["愛你", "Ai Zai Shen Qiu (Romanized)", "秋意濃", "Autumn Love"]
+        genius.search.return_value = [
+            GeniusHit(id=i, title=name, artist="譚詠麟") for i, name in enumerate(names, 1)
+        ]
+
+        assert self._ids(client, "譚詠麟 愛在深秋 Karaoke") == ([], None)
+
+    def test_a_chinese_video_keeps_only_the_hit_its_title_names(self, client, genius):
+        genius.search.return_value = [
+            GeniusHit(id=1, title="吻別", artist="張學友"),
+            GeniusHit(id=2, title="祝福", artist="張學友"),
+            GeniusHit(id=3, title="Wen Bie (Romanized)", artist="Genius Romanizations"),
+        ]
+
+        ids, _ = self._ids(client, "張學友 吻別 (Karaoke)", "Jacky")
+
+        assert ids == [1]
+
+    def test_a_hit_the_video_names_stays_preselected(self, client, genius):
+        found = Found(hits=[GeniusHit(id=5, title="晴天", artist="周杰倫")], preselect=5)
+        with patch("pikaraoke.routes.search.find_song", return_value=found):
+            assert self._ids(client, "周杰倫 晴天", "Jay Chou") == ([5], 5)
+
+    def test_a_dropped_preselect_is_cleared_not_moved(self, client, genius):
+        found = Found(
+            hits=[
+                GeniusHit(id=7, title="Qing Tian (Romanized)", artist=""),
+                GeniusHit(id=8, title="晴天", artist="周杰倫"),
+            ],
+            preselect=7,
+        )
+        with patch("pikaraoke.routes.search.find_song", return_value=found):
+            assert self._ids(client, "周杰倫 晴天") == ([8], None)
+
+    def test_a_simplified_genius_page_stays_for_a_traditional_title(self, client, genius):
+        genius.search.return_value = [GeniusHit(id=4, title="爱在深秋", artist="谭咏麟")]
+
+        assert self._ids(client, "譚詠麟 愛在深秋")[0] == [4]
+
+    def test_an_english_video_keeps_every_hit(self, client, genius):
+        genius.search.return_value = [
+            GeniusHit(id=5, title="晴天", artist="周杰倫"),
+            GeniusHit(id=6, title="Sunny Day", artist="Jay Chou"),
+        ]
+
+        assert set(self._ids(client, "Jay Chou - Sunny Day", "Jay")[0]) == {5, 6}
+
+    def test_a_typed_search_is_not_filtered(self, client, genius):
+        genius.search.return_value = [GeniusHit(id=9, title="別的歌", artist="某人")]
+
+        resp = client.get("/lyrics_search", query_string={"q": "愛在深秋", "video_title": "愛在深秋"})
+
+        assert [h["id"] for h in resp.json["hits"]] == [9]
 
     def test_title_wins_when_both_are_sent(self, client, genius):
         client.get("/lyrics_search", query_string={"title": self.TITLE, "q": "something typed"})

@@ -5624,11 +5624,10 @@ class TestLrclibLyricsRoute:
     def get(self, env, **params):
         return env.client.get("/song_info/lrclib_lyrics", query_string=params)
 
-    def test_a_guest_gets_403_json(self, env, searched):
+    def test_a_guest_is_answered(self, env, searched):
         env.admin = False
 
-        assert self.get(env, q="a b").status_code == 403
-        assert searched == []
+        assert self.get(env, q="a b").get_json()["rows"][0]["id"] == 3
 
     def test_an_empty_search_is_rejected(self, env, searched):
         assert self.get(env, q="  ").status_code == 400
@@ -5686,6 +5685,49 @@ class TestLrclibLyricsRoute:
         self.get(env, video_title="陳小春 - 獻世 (Karaoke)", duration="266")
 
         assert searched == [("獻世 陳小春", "獻世", 266.0)]
+
+    @staticmethod
+    def _by_text(monkeypatch, answers):
+        """LRCLIB stand-in: rows for the searched texts in ``answers``, none for the rest."""
+        asked = []
+
+        def fake_rows(query, title, video_s):
+            asked.append((query, title))
+            return [ROW.copy()] if query in answers else []
+
+        monkeypatch.setattr(song_info, "search_lyric_rows", fake_rows)
+        return asked
+
+    def test_a_title_no_parser_reads_is_searched_by_its_han_runs(self, env, monkeypatch):
+        asked = self._by_text(monkeypatch, {"無間道"})
+
+        rows = self.get(env, video_title="無間道  (粵)－劉德華 / 梁朝偉").get_json()["rows"]
+
+        assert [row["id"] for row in rows] == [3]
+        assert asked[-1] == ("無間道", "")
+        assert ("劉德華", "") not in asked  # stopped at the first run with rows
+
+    def test_the_runs_add_at_most_three_calls(self, env, monkeypatch):
+        asked = self._by_text(monkeypatch, set())
+
+        rows = self.get(env, video_title="甲甲 乙乙 丙丙 丁丁 戊戊").get_json()["rows"]
+
+        assert rows == []
+        assert [query for query, title in asked if title == ""] == ["甲甲", "乙乙", "丙丙"]
+
+    def test_a_run_that_is_what_was_already_asked_is_not_asked_again(self, env, monkeypatch):
+        asked = self._by_text(monkeypatch, set())
+
+        self.get(env, video_title="無間道")
+
+        assert asked == [("無間道", "無間道")]
+
+    def test_a_typed_search_does_not_try_the_runs(self, env, monkeypatch):
+        asked = self._by_text(monkeypatch, set())
+
+        self.get(env, q="無間道 劉德華", video_title="無間道 劉德華 梁朝偉")
+
+        assert asked == [("無間道 劉德華", "")]
 
     def test_a_search_with_neither_text_nor_video_title_is_rejected(self, env, searched):
         assert self.get(env, duration="266").status_code == 400
