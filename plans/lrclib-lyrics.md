@@ -12,7 +12,8 @@ ruling 3 of `regen_language` (`archive/regen_language`). Trigger: 陳小春 - �
 
 1. **Chinese songs only.** English songs keep Song Repair's LRCLIB timing.
 2. **Where:** pick page, Song Repair, and the download dialog. The dialog offers LRCLIB only
-   when Genius returns no results.
+   when Genius returns no results. *Superseded 2026-12-16 by follow-up ruling F2: whenever no
+   Genius hit is preselected.*
 3. **Always its own mode** on the pick page and in Song Repair (Genius / LRCLIB / Custom). It
    searches only when chosen.
 4. **Recorded as a custom sheet plus the LRCLIB id.** It is saved and replayed like custom
@@ -74,11 +75,57 @@ Landing removes the "LRCLIB as a lyric pick when Genius has nothing" entry from
 1. 獻世 in Song Repair. Only Chinese sources show. LRCLIB rows are merged. Fix 力歇/力竭 in
    the box and regenerate. Song Info reads "Custom lyrics · LRCLIB #id (edited)".
 2. The same song from the pick page.
-3. A Chinese video with no Genius page through the download dialog. Choose an LRCLIB row, and
-   it processes.
+3. The download dialog, per the follow-up's check (F7) below.
 4. Sing or listen to 獻世 once for timing.
 
 Any "no" is a finding to fix or log. Four yeses, and landing is Ken's go.
+
+## Follow-up: Genius filter and LRCLIB reach in the download dialog
+
+Check 3 failed (Ken, 2026-12-16): Genius returns wrong-song hits for most Chinese titles, so the
+dialog never asked LRCLIB, and the typed search could not reach it. Probed live: Genius has no
+page for 無間道; LRCLIB has 9 rows for "無間道" but none for the most-viewed upload's title
+"無間道  (粵)－劉德華 / 梁朝偉" (`vi0DwtOGsBA`), which neither title parser reads.
+
+**Rulings (Ken, 2026-12-16):**
+
+- **F1. Wrong Genius hits are removed** from the dialog's title search for a Chinese video
+  (the card's `chinese` flag). A hit stays when its title without brackets, squashed and
+  OpenCC t2s-folded, appears in the video title folded the same way. Not the parser's
+  `_match`: it misreads common Chinese upload titles and would drop right hits.
+- **F2. LRCLIB rows show whenever no Genius hit is preselected**, under the Genius group.
+- **F3. The typed search, for a Chinese video, asks Genius and LRCLIB** with the text as typed
+  (no retries) and shows both groups; its Genius hits are not filtered. Its answers replace both.
+- **F4. Download dialog only.** The pick page and Song Repair keep unfiltered Genius lists
+  (open-issues entry in `plans/open-issues/library.md`).
+- **F5. Guests get the same:** the filter, and LRCLIB rows (`/song_info/lrclib_lyrics` is no
+  longer admin-only; it reads only LRCLIB and a song's length).
+- **F6. Chinese-chunk retry.** When the dialog's LRCLIB search (`video_title`) and its
+  title-alone retry find nothing, it tries each run of 2+ Han characters in the title, in order,
+  skipping repeats of what was asked, at most 3 more calls, stopping at the first with rows.
+- **F7. Done check** replaces check 3: (a) 無間道 `vi0DwtOGsBA`: LRCLIB rows show (Andy Lau's
+  ×10 first); (b) 譚詠麟 愛在深秋: all 8 Genius hits gone, LRCLIB rows show; (c) 張學友 吻別:
+  only the right Genius hit stays, LRCLIB rows below it; (d) 周杰倫 晴天: Genius hit kept and
+  preselected, no LRCLIB group; (e) a typed search shows both groups; pick a language, Queue
+  無間道 with an LRCLIB row, and it processes. Admin and a guest phone both.
+
+**Assumptions (Ken can overrule):** the filter runs in `/lyrics_search` (title branch, Chinese
+video), after `find_song`; a preselect whose hit is removed is cleared, not moved. Genius
+"Artist - Title (Romanized)" pages fall to the filter (their lyrics are Latin letters). English
+and other non-Chinese videos are untouched. The LRCLIB (i) note reads that Genius isn't sure of
+any hit, rather than that it found nothing. Typed-search sequence numbers already make the
+latest search win; an LRCLIB answer for an older search is dropped the same way.
+
+**Commits:**
+
+7. **Server.** The filter in `/lyrics_search`; the chunk retry for the `video_title` form of
+   `/song_info/lrclib_lyrics`; the route opened to guests. Tests with a fake Genius client from
+   the probes: 愛在深秋 (all removed), 吻別 (one kept), 晴天 (kept, preselected), a Romanized
+   page removed and its preselect cleared, a Simplified page kept for a Traditional title, an
+   English title unchanged; the 無間道 title reaching rows on the first chunk; a guest answered.
+8. **Dialog page.** `search.html`: LRCLIB asked when nothing is preselected (F2); the typed
+   search asks both and stops wiping the LRCLIB group (F3); (i) note text; catalogs regenerated.
+   Checked in headless Chromium (`ui-check`) for an admin and a guest.
 
 ## Review
 
