@@ -24,7 +24,12 @@ from pikaraoke.lib.bilibili import BilibiliLinkError, link_from_text
 from pikaraoke.lib.chinese_text import LANGUAGES, title_triggers
 from pikaraoke.lib.current_app import get_karaoke_instance, get_site_name
 from pikaraoke.lib.genius import HITS_PER_QUERY, GeniusHit, write_choice
-from pikaraoke.lib.genius_query import LIBRARY_CALLS, SEARCH_PAGE_CALLS, find_song
+from pikaraoke.lib.genius_query import (
+    LIBRARY_CALLS,
+    SEARCH_PAGE_CALLS,
+    find_song,
+    title_in_video,
+)
 from pikaraoke.lib.library_regen import check_video_caption
 from pikaraoke.lib.library_tools import is_whole_number
 from pikaraoke.lib.metadata_parser import extract_video_id, extract_youtube_id
@@ -298,8 +303,10 @@ def lyrics_search():
 
     ``title`` finds the song the video is of (``genius_query.find_song``); a ``channel``
     parameter, even an empty one, marks the search page and allows three Genius calls rather
-    than two. ``q`` is what someone typed: one call, as typed, in Genius's order, nothing
-    preselected. ``title`` wins when both are sent.
+    than two. For a Chinese video, ``title`` keeps only the hits whose title the video's title
+    names (``title_in_video``) and clears a preselect that drops. ``q`` is what someone typed:
+    one call, as typed, in Genius's order, nothing preselected, nothing filtered. ``title`` wins
+    when both are sent.
 
     Always 200, with ``hits`` empty when Genius is disabled or finds nothing, so the UI can
     render an empty state without error handling.
@@ -318,6 +325,10 @@ def lyrics_search():
             max_calls=SEARCH_PAGE_CALLS if "channel" in request.args else LIBRARY_CALLS,
         )
         hits, preselect = found.hits, found.preselect
+        if title_triggers(title, channel):
+            hits = [h for h in hits if title_in_video(h.title, title)]
+            if preselect not in {h.id for h in hits}:
+                preselect = None
     else:
         hits = k.genius_client.search(typed_text) if typed_text else []
         preselect = None

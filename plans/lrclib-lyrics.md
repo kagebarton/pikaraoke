@@ -270,3 +270,27 @@ LRCLIB answers" text as a missing record, as asked, though a retry will refuse a
 cached converter is cleared by the test fixture, not exposed otherwise. (4) A row with no script
 shows no script word, rather than a default. (5) The open-issues edits ride on this branch's
 copy of `library.md`, not `dev`'s.
+
+
+### Commit 7: server
+
+`/lyrics_search`, title form, for a Chinese video (`title_triggers(title, channel)`): after
+`find_song`, hits are kept when `genius_query.title_in_video` says so (the hit's title without
+brackets, squashed and folded to Simplified, is inside the video title folded the same way); a
+preselect whose hit was dropped is cleared. The typed form is untouched. `/song_info/lrclib_lyrics`
+is open to guests; for the `video_title` form it runs `_title_rows`: the artist-and-song search and
+title-alone retry, then each distinct run of 2+ Han characters in the title that was not already
+asked, at most 3 calls, stopping at the first with rows. OpenCC's `t2s` moved from `lrclib` to
+`chinese_text` (`to_simplified`, `han_runs`) so the filter and the script tag share one converter.
+Tests with a fake Genius client: 愛在深秋 (all removed), 吻別 (one kept), 晴天 (kept, preselected),
+Romanized page removed and preselect cleared, Simplified page kept for a Traditional title, English
+video and typed search unfiltered; 無間道 title reaching rows on the first run, the 3-call cap, a
+run equal to the query skipped, a typed search not trying runs, a guest answered.
+
+**Guessed:** (1) A hit with no text left after its brackets are removed is dropped. (2) The
+preselect test of "dropped" is whether its id is among the kept hits; a case with no preselect is
+left None. (3) The 3-call cap counts only the run searches, after the two the title form already
+makes. (4) "Already asked" is exact string equality with the query or the title-alone text, not a
+folded comparison. (5) A typed `q` with a `video_title` skips the runs, as it skips the title retry.
+(6) Preselect for 晴天 is faked in the test (`find_song` does not preselect a Chinese title with the
+mock's hit); the filter is what is under test.

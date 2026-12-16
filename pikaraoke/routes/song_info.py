@@ -14,7 +14,7 @@ from flask import abort, flash, jsonify, redirect, render_template, request, url
 from flask_smorest import Blueprint
 
 from pikaraoke.lib import lrc_auto_pick, lrc_auto_timing
-from pikaraoke.lib.chinese_text import title_triggers
+from pikaraoke.lib.chinese_text import han_runs, title_triggers
 from pikaraoke.lib.current_app import get_karaoke_instance, get_site_name, is_admin
 from pikaraoke.lib.genius import GeniusUnavailable
 from pikaraoke.lib.library_regen import (
@@ -83,6 +83,7 @@ _GUESSED_COLOR = "#f1b70e"
 
 # An LRCLIB match this much longer or shorter than the video is worth naming.
 _LENGTH_GAP_NOTED_S = 5
+_CHUNK_SEARCHES = 3  # LRCLIB calls a video title's Han runs may add to the first two
 
 
 @dataclass(frozen=True)
@@ -843,22 +844,38 @@ def _lyric_row_label(row: dict) -> str:
     return " · ".join(part for part in parts if part)
 
 
+def _title_rows(start: dict[str, str], video_title: str, video_s: float | None) -> list[dict]:
+    """The lyric rows for a video's title: its artist-and-song search and title-alone retry,
+    then, when both find nothing, each run of Han characters in the title in turn (a title
+    neither parser reads, such as ``無間道  (粵)－劉德華 / 梁朝偉``), skipping what was asked,
+    at most ``_CHUNK_SEARCHES`` more calls, stopping at the first that has rows."""
+    rows = search_lyric_rows(start["query"], start["title"], video_s)
+    asked = {start["query"], start["title"]}
+    chunks = [c for c in dict.fromkeys(han_runs(video_title)) if c not in asked]
+    for chunk in chunks[:_CHUNK_SEARCHES]:
+        if rows:
+            break
+        rows = search_lyric_rows(chunk, "", video_s)
+    return rows
+
+
 @song_info_bp.route("/song_info/lrclib_lyrics")
 def lrclib_lyrics():
     """LRCLIB's lyric texts for a Chinese song, one row per distinct text.
 
     ``q`` is the search and ``title`` the title alone, for the retry when ``q`` finds nothing;
-    the download dialog sends only the video's ``video_title``, which gives both. The video's
-    length orders the rows: ``duration`` in seconds (the download dialog, whose video is not in
-    the library), else the length of the library ``song``. Each row carries its ``label`` in
-    words.
+    the download dialog sends only the video's ``video_title``, which gives both and, when
+    they find nothing, tries the title's runs of Han characters. The video's length orders the
+    rows: ``duration`` in seconds (the download dialog, whose video is not in the library), else
+    the length of the library ``song``. Each row carries its ``label`` in words.
+
+    Open to guests: it reads only LRCLIB and a song's length, and the download dialog is theirs.
     """
-    if not is_admin():
-        return _error(_("Admin only"), 403)
     k = get_karaoke_instance()
     query, title = pick_text(request.args.get("q")), pick_text(request.args.get("title"))
-    if not query and (video_title := pick_text(request.args.get("video_title"))):
-        start = lrclib_lyrics_start(video_title)
+    video_title = "" if query else pick_text(request.args.get("video_title"))
+    start = lrclib_lyrics_start(video_title) if video_title else None
+    if start:
         query, title = start["query"], start["title"]
     if not query:
         return _error(_("Type a search"), 400)
@@ -871,7 +888,11 @@ def lrclib_lyrics():
     if video_s is None and (song := library_song(k, request.args.get("song"))) is not None:
         video_s = k.library_tools.video_duration(song)
     try:
-        rows = search_lyric_rows(query, title, video_s)
+        rows = (
+            _title_rows(start, video_title, video_s)
+            if start
+            else search_lyric_rows(query, title, video_s)
+        )
     except LrclibUnavailable as e:
         logger.warning("LRCLIB lyric search for %r: %s", query, e)
         return _error(_("LRCLIB can't be reached right now. Try again."), 502)

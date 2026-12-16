@@ -22,6 +22,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Literal
 
+from pikaraoke.lib.chinese_text import to_simplified
 from pikaraoke.lib.genius import HITS_LISTED, GeniusHit
 from pikaraoke.lib.metadata_parser import EMOJI_PATTERN
 from pikaraoke.lib.youtube_channel import channel_words
@@ -519,6 +520,21 @@ def _confident(hit: GeniusHit, parsed: Parsed) -> bool:
 
 
 # --- Finding the song ---------------------------------------------------------------------------
+
+
+def _han_key(s: str) -> str:
+    """``s`` squashed and folded to Simplified, so one title in the other script still matches."""
+    return _squash(to_simplified(s))
+
+
+def title_in_video(hit_title: str, video_title: str) -> bool:
+    """Whether a Genius page's title, without its brackets, is in the video's title.
+
+    For a Chinese video, where :func:`parse` misreads common upload titles: a page of another
+    song, or a Romanized page whose lyrics are Latin letters, is not named by the video.
+    """
+    key = _han_key(_bare(hit_title))
+    return bool(key) and key in _han_key(video_title)
 
 
 def find_song(
