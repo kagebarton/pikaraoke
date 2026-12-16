@@ -21,7 +21,6 @@ from pikaraoke.lib.singers import SINGER_MASK
 from pikaraoke.lib.song_manager import split_title
 from pikaraoke.lib.tv.timeline import song_key
 
-ROWS_SHOWN = 5
 # How many names, at most, each line of the reveal spins through before its real one.
 _REEL_NAMES = 12
 
@@ -88,8 +87,7 @@ class RevealCache:
 @dataclass(frozen=True)
 class QueueView:
     up_next: NextSong | None = None
-    rows: tuple[QueueRow, ...] = ()  # the first ROWS_SHOWN songs after the next one
-    more: int = 0  # how many songs are left out of ``rows``
+    rows: tuple[QueueRow, ...] = ()  # every song after the next one; the panel shows what fits
     waiting: str = ""  # what to say when songs are queued but none can play yet
 
 
@@ -124,8 +122,7 @@ def queue_view(
 
     return QueueView(
         up_next=_next_song(up_next, hide, pool, reveals) if up_next else None,
-        rows=tuple(_row(number, mask_item(item, hide)) for number, item in behind[:ROWS_SHOWN]),
-        more=max(0, len(behind) - ROWS_SHOWN),
+        rows=tuple(_row(number, mask_item(item, hide)) for number, item in behind),
         waiting=waiting,
     )
 

@@ -56,6 +56,7 @@ _SLOT, _SLOT_RADIUS, _SLOT_GAP = 80, 14, 22
 # A queue row: the singer's line, a gap, then the song's line.
 _ROW_SINGER_H, _ROW_GAP, _ROW_SONG_H = 44 * 1.1, 6, 30 * LINE_BOX
 _ROW_H = _ROW_SINGER_H + _ROW_GAP + _ROW_SONG_H
+_MORE_H = 28 * LINE_BOX  # the "+ N more in the queue" line
 
 _FOOTER_BOTTOM = 20  # the footer logo's distance from the bottom edge
 _EMPTY_TOP = 200  # the empty screen centres its column between here and _COL_BOTTOM
@@ -325,6 +326,20 @@ def _waiting_layer(message: str) -> Layer:
     return Layer(f"inter:wait:{message}", Z_SCREEN, draw)
 
 
+def _rows_that_fit(total: int, first_row: float, bottom: float) -> int:
+    """How many of ``total`` queue rows fit between ``first_row`` and ``bottom``.
+
+    When some are left out, the "+ N more" line takes the last line's room.
+    """
+
+    def fit_above(limit: float) -> int:
+        return max(0, int((limit - first_row + _PANEL_GAP) // (_ROW_H + _PANEL_GAP)))
+
+    if total <= fit_above(bottom):
+        return total
+    return fit_above(bottom - _MORE_H - _PANEL_GAP)
+
+
 def _panel_layer(state: OverlayState, title: str) -> Layer:
     view = state.queue
     x = CANVAS_W - state.overlay_margin - _PANEL_W
@@ -334,6 +349,8 @@ def _panel_layer(state: OverlayState, title: str) -> Layer:
     first_row = y + _PANEL_PAD + heading_h + _PANEL_GAP
     text_x = x + _PANEL_PAD + _SLOT + _SLOT_GAP
     text_w = _PANEL_W - 2 * _PANEL_PAD - _SLOT - _SLOT_GAP
+    shown = _rows_that_fit(len(view.rows), first_row, y + h - _PANEL_PAD)
+    more = len(view.rows) - shown
 
     def draw(opacity: float) -> list[str]:
         events = [
@@ -349,15 +366,15 @@ def _panel_layer(state: OverlayState, title: str) -> Layer:
                 spacing=5,
             ),
         ]
-        for i, row in enumerate(view.rows):
+        for i, row in enumerate(view.rows[:shown]):
             top = first_row + i * (_ROW_H + _PANEL_GAP)
             events.extend(_row_events(row, x + _PANEL_PAD, top, text_x, text_w, opacity))
-        if view.more:
+        if more:
             events.append(
                 text_event(
                     x + _PANEL_PAD,
-                    y + h - _PANEL_PAD - 28 * LINE_BOX,
-                    f"+ {view.more} more in the queue",
+                    y + h - _PANEL_PAD - _MORE_H,
+                    f"+ {more} more in the queue",
                     px=28,
                     color=MUTED,
                     weight=W_REGULAR,

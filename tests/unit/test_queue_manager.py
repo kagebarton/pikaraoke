@@ -11,7 +11,7 @@ import pytest
 from pikaraoke.lib.events import EventSystem
 from pikaraoke.lib.preference_manager import PreferenceManager
 from pikaraoke.lib.queue_manager import QueueManager
-from pikaraoke.lib.tv.queue_view import ALL_PAUSED, ROWS_SHOWN, RevealCache, queue_view
+from pikaraoke.lib.tv.queue_view import ALL_PAUSED, RevealCache, queue_view
 
 
 def extract_title(path: str, *args) -> str:
@@ -1217,7 +1217,7 @@ class TestQueueManagerRandomReveal:
         assert by_user["Alice"]["paused"] is True
         assert by_user["Bob"]["paused"] is False
 
-    @pytest.mark.parametrize("picks,rows", [(3, 3), (7, ROWS_SHOWN)])
+    @pytest.mark.parametrize("picks,rows", [(3, 3), (7, 7)])
     def test_the_tv_shows_the_picks_waiting_until_they_are_started(
         self, preferences, events, picks, rows
     ):

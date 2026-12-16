@@ -3,11 +3,9 @@
 import pytest
 
 from pikaraoke.lib.random_picks import ReelPool
-from pikaraoke.lib.tv import queue_view as queue_view_module
 from pikaraoke.lib.tv.queue_view import (
     ALL_PAUSED,
     GETTING_READY,
-    ROWS_SHOWN,
     NextSong,
     QueueRow,
     QueueView,
@@ -91,19 +89,12 @@ class TestRows:
 
         assert [(row.number, row.singer) for row in view.rows] == [(2, "C")]
 
-    def test_only_the_first_five_show_and_more_counts_the_rest(self):
+    def test_every_song_after_the_next_is_a_row(self):
         queue = [item(f"S{i}", f"X - Song {i}") for i in range(10)]
 
         view = queue_view(queue, queue[0], reveals=RevealCache())
 
-        assert len(view.rows) == ROWS_SHOWN == 5
-        assert numbers(view) == [2, 3, 4, 5, 6]
-        assert view.more == 4
-
-    def test_exactly_five_after_the_next_leaves_nothing_more(self):
-        queue = [item(f"S{i}", f"X - Song {i}") for i in range(6)]
-
-        assert queue_view(queue, queue[0], reveals=RevealCache()).more == 0
+        assert numbers(view) == list(range(2, 11))
 
 
 class TestWords:
@@ -344,18 +335,6 @@ class TestEmpty:
             queue_view([item("A", "X - One", waiting="failed")], None, reveals=RevealCache())
             == QueueView()
         )
-
-
-def test_only_the_titles_that_show_are_split(monkeypatch):
-    """The overlay thread builds this up to 20 times a second, so a long queue costs no more."""
-    calls = []
-    real = queue_view_module.split_title
-    monkeypatch.setattr(queue_view_module, "split_title", lambda t: calls.append(t) or real(t))
-    queue = [item(f"S{i}", f"X - Song {i}") for i in range(40)]
-
-    queue_view(queue, queue[0], reveals=RevealCache())
-
-    assert len(calls) == 1 + ROWS_SHOWN
 
 
 def test_building_the_view_leaves_the_queue_alone():

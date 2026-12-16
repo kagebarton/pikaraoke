@@ -481,11 +481,29 @@ class TestPanel:
         assert singer.endswith(ELLIPSIS) and song.endswith(ELLIPSIS)
         assert text_width(singer, 44, BLACK) <= 454 and text_width(song, 30, REGULAR) <= 454
 
-    def test_more_songs_are_counted_at_the_bottom(self):
-        out = texts(self.panel(full_queue(more=7)))
-        assert out[-1] == "+ 7 more in the queue"
-        layer = self.panel(full_queue(more=7))
-        assert pos(event_with(layer, "+ 7 more in the queue"))[1] == pytest.approx(930 - 32 - 33.6)
+    @staticmethod
+    def queue_of(count: int) -> QueueView:
+        return QueueView(up_next=next_song(), rows=tuple(row(n + 2) for n in range(count)))
+
+    def numbered(self, view: QueueView, **overrides) -> list[str]:
+        return [t for t in texts(self.panel(view, **overrides)) if t.isdigit()]
+
+    def test_seven_songs_fill_the_panel_with_no_more_line(self):
+        view = self.queue_of(7)
+        assert self.numbered(view) == [str(n) for n in range(2, 9)]
+        assert not any("more in the queue" in t for t in texts(self.panel(view)))
+
+    def test_a_longer_queue_shows_six_rows_and_counts_the_rest_at_the_bottom(self):
+        layer = self.panel(self.queue_of(10))
+        assert self.numbered(self.queue_of(10)) == [str(n) for n in range(2, 8)]
+        assert texts(layer)[-1] == "+ 4 more in the queue"
+        assert pos(event_with(layer, "+ 4 more in the queue"))[1] == pytest.approx(930 - 32 - 33.6)
+
+    def test_a_bigger_margin_shortens_the_panel_and_the_rows_with_it(self):
+        view = self.queue_of(7)
+        shown = self.numbered(view, overlay_margin=100)
+        assert len(shown) == 5
+        assert texts(self.panel(view, overlay_margin=100))[-1] == "+ 2 more in the queue"
 
     def test_no_more_line_when_nothing_is_left_out(self):
         assert not any("more in the queue" in t for t in texts(self.panel()))
