@@ -3993,21 +3993,31 @@ class TestLrclibSearchRoute:
         assert self.searches == []
 
     def test_searches_for_the_typed_terms_and_marks_best_and_current(self, env, song):
+        # Heard words, so the download's check has something to fit the records against.
+        song = env.add_song(
+            "B---bbbbbbbbbbb.mp4",
+            poor_genius_bundle(transcribe_words=heard_words(), media_duration_s=CLIP_S),
+        )
         self.records = [
             lrclib_record(5, "Line one here", "Line two here", duration=354.0),
-            lrclib_record(6, "Line one here", "Line two here", "Line three here", "Line four here"),
+            {
+                **lrclib_record(
+                    6, "Line one here", "Line two here", "Line three here", "Line four here"
+                ),
+                "syncedLyrics": lrc_slice(),  # fits the heard words
+            },
         ]
         lrclib.write_lrc(lrclib.lrc_path(Path(song)), self.records[0])
 
         body = self.search(env, song, q=" defying gravity ").get_json()
 
         assert self.searches == ["defying gravity"]
-        assert body["video_duration_s"] == 257.23
+        assert body["video_duration_s"] == CLIP_S
         current, best = body["candidates"]
         assert (current["id"], current["best"], current["current"]) == (5, False, True)
         assert (best["id"], best["best"], best["current"]) == (6, True, False)
-        assert (current["mapped"], best["mapped"], best["sheet_lines"]) == (2, 4, 4)
-        assert current["duration_diff_s"] == 97
+        assert (current["mapped"], best["sheet_lines"]) == (2, 4)
+        assert current["duration_diff_s"] == 354 - CLIP_S
         assert best["syncedLyrics"] == self.records[1]["syncedLyrics"]
 
     def test_a_long_search_is_capped_before_it_is_sent(self, env, song):
@@ -4139,7 +4149,7 @@ class TestLrclibSearchCustomRoute:
         # the sheet is two lines (the [Verse] header doesn't count), not the Genius song's four
         assert (current["mapped"], current["sheet_lines"]) == (1, 2)
         assert (best["mapped"], best["sheet_lines"]) == (2, 2)
-        assert (current["id"], current["current"], best["id"], best["best"]) == (5, True, 6, True)
+        assert (current["id"], current["current"], best["id"]) == (5, True, 6)
 
     def test_the_matches_are_worded_as_the_genius_search_words_them(self, env, song):
         self.records = [lrclib_record(7, "Line one here", duration=354.0)]

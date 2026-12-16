@@ -2271,13 +2271,47 @@ class TestLrclibCandidates:
         assert (full["duration_diff_s"], partial["duration_diff_s"]) == (-2, 97)
         assert full["syncedLyrics"] == records[0]["syncedLyrics"]
 
-    def test_best_is_the_candidate_the_selection_rule_picks(self, tmp_path, song, monkeypatch):
-        records = [{**RECORD, "id": 2, "duration": 254.0}, self.full(id=1, duration=300.0)]
-        tools, _ = self.tools(tmp_path, song, records, monkeypatch)
+    @pytest.fixture
+    def heard_song(self, tmp_path):
+        """A song with heard words, so the download's check has something to fit against."""
+        [video] = make_videos(tmp_path, "A---aaaaaaaaaaa")
+        write_bundle(
+            tmp_path,
+            video.stem,
+            lyrics={"origin": "genius", "genius": GENIUS, "lines": ["one", "two"]},
+            media_duration_s=CLIP_S,
+            transcribe_words=heard_words(),
+        )
+        return video
+
+    def test_best_is_the_record_the_download_would_pick(self, tmp_path, heard_song, monkeypatch):
+        records = [
+            {**LRC_RECORD, "id": 1, "syncedLyrics": TestLrcTimingCandidates.OFF},
+            {**LRC_RECORD, "id": 2, "syncedLyrics": lrc_slice()},
+        ]
+        tools, _ = self.tools(tmp_path, heard_song, records, monkeypatch)
+
+        found = tools.lrclib_candidates(str(heard_song), SHEET, "t a")
+
+        # The search's order stays; only the one the download would pick is marked.
+        assert [(c["id"], c["best"]) for c in found["candidates"]] == [(1, False), (2, True)]
+
+    def test_nothing_is_best_when_no_record_passes_the_downloads_check(
+        self, tmp_path, heard_song, monkeypatch
+    ):
+        records = [{**LRC_RECORD, "id": 1, "syncedLyrics": TestLrcTimingCandidates.OFF}]
+        tools, _ = self.tools(tmp_path, heard_song, records, monkeypatch)
+
+        found = tools.lrclib_candidates(str(heard_song), SHEET, "t a")
+
+        assert [c["best"] for c in found["candidates"]] == [False]
+
+    def test_nothing_is_best_for_a_song_with_no_heard_words(self, tmp_path, song, monkeypatch):
+        tools, _ = self.tools(tmp_path, song, [self.full(id=1)], monkeypatch)
 
         found = tools.lrclib_candidates(str(song), SHEET, "t a")
 
-        assert [(c["id"], c["best"]) for c in found["candidates"]] == [(2, False), (1, True)]
+        assert [c["best"] for c in found["candidates"]] == [False]
 
     def test_current_is_the_match_the_lrc_on_disk_records(self, tmp_path, song, monkeypatch):
         lrclib.write_lrc(lrclib.lrc_path(song), self.full(id=2))

@@ -802,16 +802,17 @@ class LibraryTools:
 
         ``sheet`` is the song's lyric lines: a Genius song's (:meth:`genius_sheet_lines`)
         or the admin's own (:func:`custom_sheet_lines`). Each candidate says how many
-        of them it maps to, how far its length is from the video's, whether the
-        selection rule would pick it (``best``) and whether it is the match on
-        disk (``current``, by :func:`_lrc_identity`). The listed records are remembered
-        for :meth:`repair`.
+        of them it maps to, how far its length is from the video's, whether it is the
+        record the download would pick (``best``: first in :func:`lrc_auto_pick.evaluate`'s
+        order and past its bar) and whether it is the match on disk (``current``, by
+        :func:`_lrc_identity`). The listed records are remembered for :meth:`repair`.
 
         Raises :class:`~pikaraoke.lib.lrclib.LrclibUnavailable` when LRCLIB can't be reached.
         """
-        video_s = media_duration(self._song_job(song_path))
+        job = self._song_job(song_path)
+        video_s = media_duration(job)
         records = self._search_synced(query)
-        best = lrclib.select_candidate(records, sheet, video_s)
+        best = self._download_pick(job, records, video_s)
         on_disk = self._lrc_on_disk(song_path)
         candidates = []
         for record in records:
@@ -828,6 +829,17 @@ class LibraryTools:
                 }
             )
         return {"video_duration_s": video_s, "candidates": candidates}
+
+    def _download_pick(
+        self, job: SongJob, records: list[dict], length: float | None
+    ) -> dict | None:
+        """The record the download's check would pick from ``records``, None when none passes
+        or the clip's length is unknown."""
+        if not length:
+            return None
+        streams = heard_streams(job.bundle, self._asr_on_disk(job.song_path))
+        entries = lrc_auto_pick.evaluate(records, streams, length)
+        return entries[0].record if entries and entries[0].passes else None
 
     def lrc_timing_candidates(self, song_path: str, query: str) -> dict:
         """LRCLIB's synced matches for the admin's search, each fitted as Check fit fits it.

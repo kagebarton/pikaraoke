@@ -49,14 +49,6 @@ Part of `plans/open-issues.md`; the rules for entries are there.
   flag itself is still unbuilt. Not ruled; ask the CLAUDE.md design questions
   before any plan.
   Triage 2026-12-15: parked (feature; timing cluster's first step if it opens).
-- **Repair's LRCLIB list in the bar's order (step 2 only).** Step 2's list still marks its
-  `best` by the old text rule (`lrclib.select_candidate`, used in
-  `LibraryTools.lrclib_candidates`), which Ken says lands on compilation records;
-  `lrc_auto_pick.evaluate` gives the order the download uses. Step 1's list, the length
-  gap and the backing-line count were fixed on `repair_lrc_fit_list` (landed on `dev`
-  2026-11-26). Raised 2026-11-12. Record: `plans/lrclib-fit-pick.md` on tag
-  `archive/lrclib_fit_pick`, "How the open points were settled".
-  Triage 2026-12-15: Small, wave 2 (point step 2's `best` at `lrc_auto_pick.evaluate`).
 - **Repair's LRCLIB timing: the match on disk gets no verdict when the search doesn't list
   it.** Belle's disk match is refused (`unclaimed`) and sits first with no label above
   row 1's `best fit`; only the card the page loads for a `?source=lrclib` link says so.

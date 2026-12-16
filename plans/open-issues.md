@@ -53,7 +53,7 @@ parked, "Ken's decision", "Ken's chore", or "Small only if Ken waives the pipeli
 3. **Done 2026-12-16.** library.md wave 1, failed-regen `.lrc` first; the `youtu.be` entry reuses run 2's check.
 4. **Done 2026-12-16.** library.md wave 2.
 5. **Done 2026-12-16.** tv.md: the AFTER THAT list (wave 1), then the overlay send retry (wave 2).
-6. Small, wave 2 in pipeline.md, alignment.md and future.md: Song Info's download-check note,
+6. **Done 2026-12-16.** Small, wave 2 in pipeline.md, alignment.md and future.md: Song Info's download-check note,
    History's version names, Song Info's added-line count, Repair's step 2 LRCLIB order.
 
 ## Area files
