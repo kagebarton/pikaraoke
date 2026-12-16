@@ -2079,6 +2079,13 @@ class TestCustomStart:
 
         assert (start["text"], start["movie"]) == ("my own words\n", MOVIE_SRT)
 
+    def test_an_edited_movie_sheet_fills_the_movie_box(self, tmp_path, song):
+        genius_bundle(tmp_path, song.stem)
+        edited = write_movie_sheet(tmp_path, song.stem, MOVIE_SRT)
+        edited.rename(edited.with_name(f"{song.stem}.movie-edited.srt"))
+
+        assert self.start(tmp_path, song)["movie"] == MOVIE_SRT
+
     def test_without_a_movie_sheet_the_movie_box_starts_empty(self, tmp_path, song):
         genius_bundle(tmp_path, song.stem)
         write_sheet(tmp_path, song.stem, "my own words\n")

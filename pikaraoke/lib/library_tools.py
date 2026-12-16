@@ -682,9 +682,9 @@ class LibraryTools:
 
         ``text``: the custom-lyrics box, the song's typed sheet if it has one, else the
         lines of its current lyrics, else nothing. ``movie``: the movie-subtitles box,
-        the saved slice (already clip-timed) if the song has one, else nothing.
-        ``query``: the title and artist of the
-        Genius song the bundle records, cleaned as the pipeline's LRCLIB search cleans
+        the saved slice (already clip-timed) if the song has one, or its edited sheet,
+        which is what the card calls current, else nothing. ``query``: the title and
+        artist of the Genius song the bundle records, cleaned as the pipeline's LRCLIB search cleans
         them, else the song's file name. ``genius``: what the Genius search box starts with
         (``library_regen.genius_start``), whatever the bundle records.
         """
@@ -694,7 +694,8 @@ class LibraryTools:
         return {
             "text": self._sheet_on_disk(job.song_path, "custom")
             or "\n".join(lyrics.get("lines") or []),
-            "movie": self._sheet_on_disk(job.song_path, "movie"),
+            "movie": self._sheet_on_disk(job.song_path, "movie")
+            or self._sheet_on_disk(job.song_path, "movie_edited"),
             "query": lrclib.query_text(
                 genius.get("title") or default_query(job.song_path), genius.get("artist") or ""
             ),
