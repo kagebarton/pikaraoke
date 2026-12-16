@@ -43,7 +43,6 @@ from pikaraoke.lib.library_links import (
     read_playlist,
 )
 from pikaraoke.lib.library_regen import (
-    LRC_AUTO_ORIGIN,
     SHEETS,
     VIDEO_EXTS,
     CaptionCheck,
@@ -83,6 +82,7 @@ from pikaraoke.lib.library_status import (
     song_status,
 )
 from pikaraoke.lib.loudness_sweep import LoudnessSweep
+from pikaraoke.lib.lyric_origins import LRC_AUTO_ORIGIN
 from pikaraoke.lib.metadata_parser import extract_video_id
 from pikaraoke.lib.official_rank import (
     FIRST_PAGE,

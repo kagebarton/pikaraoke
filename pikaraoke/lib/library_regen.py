@@ -31,6 +31,13 @@ from pikaraoke.lib.genius import (
 from pikaraoke.lib.genius_lyrics import parse_lyric_lines
 from pikaraoke.lib.genius_query import start_query
 from pikaraoke.lib.get_platform import get_temp_directory
+from pikaraoke.lib.lyric_origins import (
+    CUSTOM_ORIGIN,
+    LRC_AUTO_ORIGIN,
+    LRC_ORIGIN,
+    LRC_ORIGINS,
+    MOVIE_ORIGIN,
+)
 from pikaraoke.lib.metadata_parser import (
     clean_search_query,
     extract_video_id,
@@ -138,17 +145,6 @@ class SongJob:
     plan: Plan | None = None
     replaces_custom: bool = False
     first_download: bool = False
-
-
-# The bundle's ``lyrics.origin`` for each kind. ``"srt"`` already means a YouTube
-# caption, and History reads origins from old bundles where no file says the kind.
-CUSTOM_ORIGIN = "custom"
-MOVIE_ORIGIN = "movie_srt"
-LRC_ORIGIN = "lrclib_srt"
-LRC_AUTO_ORIGIN = lrc_auto_timing.ORIGIN
-# Timed from an LRCLIB record, picked by hand on Repair or by the check (at download, or
-# the regen script's ``--lrclib-auto``).
-LRC_ORIGINS = (LRC_ORIGIN, LRC_AUTO_ORIGIN)
 
 
 def is_genius_reuse(plan: Plan | None) -> bool:

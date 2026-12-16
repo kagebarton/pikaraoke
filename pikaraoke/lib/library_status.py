@@ -17,16 +17,18 @@ from pikaraoke.lib.chinese_text import is_chinese_text
 from pikaraoke.lib.joint_match import _tokenise_lines
 from pikaraoke.lib.library_regen import (
     BACKUP_ROOT,
-    CUSTOM_ORIGIN,
-    LRC_AUTO_ORIGIN,
-    LRC_ORIGIN,
-    LRC_ORIGINS,
-    MOVIE_ORIGIN,
     custom_sheet_path,
     is_edited,
     list_videos,
     read_bundle,
     sheet_kind,
+)
+from pikaraoke.lib.lyric_origins import (
+    CUSTOM_ORIGIN,
+    LRC_AUTO_ORIGIN,
+    LRC_ORIGIN,
+    LRC_ORIGINS,
+    MOVIE_ORIGIN,
 )
 from pikaraoke.lib.metadata_parser import extract_youtube_id
 

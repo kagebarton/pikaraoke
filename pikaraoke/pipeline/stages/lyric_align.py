@@ -63,6 +63,7 @@ from pikaraoke.lib.joint_match import (
     match_words_to_lines_joint_with_stats,
 )
 from pikaraoke.lib.lrc_auto_pick import Entry
+from pikaraoke.lib.lyric_origins import LRC_AUTO_ORIGIN
 from pikaraoke.lib.onset_snap import decode_env_db, snap_line_edges
 from pikaraoke.lib.srt_cues import ParenCue, cue_spans_from_srt, sheet_parens
 from pikaraoke.lib.srt_provenance import is_generated, mark_generated
@@ -207,7 +208,7 @@ class LyricAlignStage(BaseStage):
             lyrics_path = ctx.tmp_dir / lrc_auto_timing.sheet_path(ctx.song_path).name
             lyrics_path.write_text(auto_entry.fit.srt, encoding="utf-8")
             lyrics_lines, align_lines, cue_spans = self._load_lyrics(lyrics_path)
-            ctx.artifacts["lyrics_origin"] = lrc_auto_timing.ORIGIN
+            ctx.artifacts["lyrics_origin"] = LRC_AUTO_ORIGIN
             # The YouTube auto-caption was stashed for the joint matcher, which no longer
             # runs; left set, the bundle would say the cue route used it.
             ctx.artifacts.pop("ytasr", None)

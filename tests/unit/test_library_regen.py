@@ -483,7 +483,15 @@ class TestCustomSheetWinsEveryPlan:
         song = tmp_path / f"{YT_STEM}.mp4"
 
         assert lr.custom_sheet_file(song, "lrclib_auto") == lrc_auto_timing.sheet_path(song)
-        assert lr.SHEETS["lrclib_auto"].origin == lrc_auto_timing.ORIGIN == lr.LRC_AUTO_ORIGIN
+        assert lr.SHEETS["lrclib_auto"].origin == lr.LRC_AUTO_ORIGIN
+
+    def test_the_origin_names_are_the_strings_old_bundles_hold(self):
+        assert (lr.CUSTOM_ORIGIN, lr.MOVIE_ORIGIN, lr.LRC_ORIGIN, lr.LRC_AUTO_ORIGIN) == (
+            "custom",
+            "movie_srt",
+            "lrclib_srt",
+            "lrclib_auto_srt",
+        )
         assert lr.LRC_ORIGINS == (lr.LRC_ORIGIN, lr.LRC_AUTO_ORIGIN)
 
     def test_no_sheet_and_a_file_that_is_no_sheet_have_no_kind(self, tmp_path):

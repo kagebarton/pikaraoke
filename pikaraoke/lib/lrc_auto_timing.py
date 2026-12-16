@@ -18,9 +18,7 @@ from pikaraoke.lib.srt_slice_fit import heard_streams
 
 logger = logging.getLogger(__name__)
 
-# The bundle's ``lyrics.origin`` of a song timed from the record this check picked, and the
-# name of its sheet in ``lyrics/``.
-ORIGIN = "lrclib_auto_srt"
+# The name of the sheet in ``lyrics/`` of a song timed from the record this check picked.
 SHEET_SUFFIX = ".lrclib-auto.srt"
 
 PICKED, NO_PICK, NO_RECORDS, SEARCH_FAILED, ERROR = (

@@ -249,11 +249,3 @@ listening sheets are in its `plans/backing-vocal-lines/probes/`).
   that returns the lines, spans and groups from a single parse (stage 2
   review, finding 8).
   Triage 2026-12-15: backing cluster (cleanup, with the entry above).
-- **The LRCLIB origin names are spelled twice.** `backing_vocals.ORIGINS` writes
-  out `"lrclib_srt"` and, since `lrclib_fit_pick` (4d2), `"lrclib_auto_srt"`,
-  because the align stage cannot import `library_regen`, where `LRC_ORIGIN` and
-  `LRC_AUTO_ORIGIN` live with the other origin names; a test keeps them equal.
-  Moving only these to `lrclib` would split the list, so the fix is a small
-  module the stage can import that holds every origin name (stage 2 review,
-  finding 11; the second name from the review of `2fd9c4f9~1..313384ea`).
-  Triage 2026-12-16: Small, wave 3 (Ken waived the pipeline rule).
