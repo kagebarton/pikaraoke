@@ -31,15 +31,6 @@ Part of `plans/open-issues.md`; the rules for entries are there.
   Triage 2026-12-15: parked (the first whole-library pass is done; new downloads are scanned one at a time).
 - **`add_songs` status report has no title column.** Record: `library-tools.md`.
   Triage 2026-12-15: Small, wave 2.
-- **A movie song can be labelled two ways at once.** Song Info's Lyrics tile
-  names the source from the bundle's origin; the Repair page's "current" tag and
-  the run lists ("Now: movie subtitles") go by the sheet on disk. After a movie
-  Repair writes its `.custom.srt` and the run fails or is still queued, Song Info
-  still says Genius or No lyrics while the others say movie subtitles, and the
-  admin can't tell which the next Regenerate uses. Not ruled (Ken's call).
-  Record: same review, finding 10.
-  Ruled (Ken 2026-12-16): every label goes by the sheet on disk, which the next Regenerate uses.
-  Triage 2026-12-16: Small, wave 3.
 
 ## Library tools: rare races and timing windows (recorded, not fixed)
 

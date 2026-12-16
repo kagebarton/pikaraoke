@@ -551,6 +551,27 @@ class TestSongInfoPage:
         assert "Genius or custom lyrics only" in html  # the cue route never uses LRCLIB
         assert "https://genius.com" not in html
 
+    def test_a_movie_sheet_on_disk_names_the_source_over_the_bundles_genius_pick(self, env):
+        """Repair wrote a movie sheet and the run has not rewritten the bundle yet."""
+        song = env.add_song("A---aaaaaaaaaaa.mp4", poor_genius_bundle())
+        write_sheet(env.folder, "A---aaaaaaaaaaa", suffix=".custom.srt")
+
+        html = text(env.page(song))
+
+        tiles = html.split('class="tabs is-fullwidth si-tabs"')[0].split("</style>")[-1]
+        assert "Movie subtitles" in tiles
+        picks = html.split('id="tab-picks"')[1].split('id="tab-alignment"')[0]
+        assert '<span class="si-val">Movie subtitles</span>' in picks
+        assert "https://genius.com" not in picks  # no Genius row for lyrics Genius no longer picks
+
+    def test_an_edited_movie_sheet_on_disk_reads_edited_on_the_tile(self, env):
+        song = env.add_song("A---aaaaaaaaaaa.mp4", poor_genius_bundle())
+        write_sheet(env.folder, "A---aaaaaaaaaaa", suffix=".movie-edited.srt")
+
+        tiles = text(env.page(song)).split('class="tabs is-fullwidth si-tabs"')[0]
+
+        assert "Movie subtitles (edited)" in tiles
+
     def lrclib_timed(self, env, origin: str = "lrclib_srt", **lyrics) -> str:
         """A song timed on the cue route by an LRCLIB match, whose header the .lrc on disk keeps."""
         bundle = caption_bundle()

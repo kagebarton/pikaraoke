@@ -199,8 +199,17 @@ def _rejected_texts(reason: str | None) -> tuple[str, str]:
     return _("not checked"), _("Not checked on the last run.")
 
 
+def _source(status: SongStatus) -> tuple[str | None, bool]:
+    """The lyric source's origin and whether its words were edited, as the next Regenerate
+    will use them: a sheet on disk wins over the bundle, which is the last run's record."""
+    if status.sheet_kind is not None:
+        return SHEETS[status.sheet_kind].origin, is_edited_kind(status.sheet_kind)
+    return status.origin, status.edited
+
+
 def _source_name(status: SongStatus) -> str:
-    return qualified_name(_origin_name(status), origin=status.origin, edited=status.edited)
+    origin, edited = _source(status)
+    return qualified_name(_origin_name(status, origin), origin=origin, edited=edited)
 
 
 def _sheet_source_name(sheet: WordSheet) -> str:
@@ -209,8 +218,8 @@ def _sheet_source_name(sheet: WordSheet) -> str:
     return qualified_name(origin_names().get(origin, "—"), origin=origin, edited=sheet.edited)
 
 
-def _origin_name(status: SongStatus) -> str:
-    name = origin_names().get(status.origin)
+def _origin_name(status: SongStatus, origin: str | None) -> str:
+    name = origin_names().get(origin)
     if name:
         return name
     if status.category == "no_lyrics":
@@ -547,6 +556,7 @@ def song_info():
     language = k.song_manager.get_language(song)
     can_regenerate = video and tools.can_regenerate(song)
     history = _versions(tools.history(song)) if video else []
+    genius_row = _source(status)[0] == "genius"
     # Built from the path's bytes, as Processing's links are; library_song reads them back.
     raw = song.encode("utf-8", "surrogateescape")
     return render_template(
@@ -560,7 +570,8 @@ def song_info():
         duration=_mmss(status.media_duration_s) if status.media_duration_s else None,
         video=video,
         tiles=_tiles(status),
-        source=_("Genius lyrics") if status.origin == "genius" else _source_name(status),
+        source=_("Genius lyrics") if genius_row else _source_name(status),
+        genius_row=genius_row,
         lrclib_pick=_lrclib_pick(status),
         lrclib_check=_download_check_note(status),
         lrclib_row=status.lrclib_state != "n/a" or status.origin in LRC_ORIGINS,
