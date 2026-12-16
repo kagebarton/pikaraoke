@@ -45,6 +45,7 @@ def processing():
         "processing.html",
         site_title=get_site_name(),
         title="Processing",
+        syncing=get_karaoke_instance().is_syncing,
         poor_share=round(POOR_GUESSED_SHARE * 100),
         # The script words "2nd in line" by this language's ordinal rules.
         locale=str(flask_babel.get_locale() or "en").replace("_", "-"),

@@ -396,6 +396,11 @@ class Karaoke:
         self.library_tools.start_loudness_sweep()
         self.library_tools.start_chinese_check()
 
+    @property
+    def is_syncing(self) -> bool:
+        """Whether a library sync is running, for a page opened after its ``sync_started``."""
+        return self._sync_lock.locked()
+
     def sync_library(self, force: bool = False) -> bool:
         """Trigger a background library scan.
 

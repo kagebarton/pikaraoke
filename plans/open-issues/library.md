@@ -56,19 +56,6 @@ section named.
   Triage 2026-12-15: Large, later (rename and sync share a lock: concurrency). One admin can
   cause it alone (a rename during the startup sync), and it loses the row's pipeline state.
 
-## Batch rename: review findings (on `dev`; plan on `archive/batch_rename`)
-
-- **Processing opened during a sync shows Sync and Force sync ready.** The
-  page learns of a sync only from `sync_started`, and never asks on load
-  whether one is running, so right after the app starts (the warm sync) the
-  buttons are enabled with no "Syncing..." line. Sync then answers
-  `already_syncing`; Force sync shows its question, then "already running".
-  Nothing is removed twice. Pre-existing: Info behaved the same before the
-  sync moved. Fix shape: pass whether a sync is running with the page or the
-  overview, and lock the buttons on load. Not ruled. Record: review of
-  `f04a4cf1^..3f082011`, 2026-12-04 (`plans/batch-rename.md` log row 13r).
-  Triage 2026-12-15: Small, wave 2.
-
 ## Display tidy (on `dev`)
 
 - **A bracket with one junk word goes whole.** `(Official Live Video)`,

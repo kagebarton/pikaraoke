@@ -248,6 +248,9 @@ var firstTab = window.location.hash.replace('#', '');
 
 var LOCALE = {{ locale | tojson }};
 
+// A sync begun before this page opened (the warm sync at startup) sent its sync_started to no one.
+var SYNCING = {{ syncing | tojson }};
+
 var T = {
   labels: {
     Update: {{ _('Update') | tojson }},
@@ -1166,6 +1169,10 @@ $(function () {
       showNotification(T.syncComplete, 'is-success');
     }
   });
+  if (SYNCING) {
+    lockSync(true, true);
+    setSyncStatus(T.syncRunning);
+  }
   showTab(firstTab);
   refresh();
 });

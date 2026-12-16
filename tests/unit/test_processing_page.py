@@ -81,6 +81,7 @@ def env():
     )
     karaoke = MagicMock()
     karaoke.pipeline_tracker = tracker
+    karaoke.is_syncing = False
     return app, karaoke
 
 
@@ -421,6 +422,15 @@ class TestProcessingPage:
         assert "$('#pr-sync, #pr-force').prop('disabled', locked)" in script
         assert "fetchJson(URLS.sync).fail(syncRequestFailed)" in script
         assert "$('#pr-sync').toggleClass('is-loading', !!loading)" in script
+
+    @pytest.mark.parametrize("running", [True, False])
+    def test_a_page_opened_during_a_sync_starts_with_the_buttons_locked(self, env, running):
+        env[1].is_syncing = running
+        body = get(env, "/processing", admin=True).get_data(as_text=True)
+
+        assert f"var SYNCING = {'true' if running else 'false'};" in body
+        start = body[body.index("if (SYNCING) {") :]
+        assert "lockSync(true, true);" in start[: start.index("showTab(firstTab)")]
 
     def test_a_finished_sync_shows_its_problem_or_success_and_refreshes_the_counts(self, env):
         body = get(env, "/processing", admin=True).get_data(as_text=True)
