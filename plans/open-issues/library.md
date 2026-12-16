@@ -64,10 +64,6 @@ section named.
   name. The tidy did the same before `d80402b`. Not ruled. Record: review of
   `e755108..d80402b`, 2026-11-08 (this entry is the record).
   Triage 2026-12-15: Small, wave 2.
-- **Joined emoji leave invisible joiners.** U+200D survives the emoji strip, so
-  `Song (Official MV) 👨‍👩‍👧` keeps two invisible characters and, behind them,
-  its junk bracket. Older than `d80402b`. Not ruled. Record: same review.
-  Triage 2026-12-15: Small, wave 2.
 
 ## Movie splits (on `dev`)
 

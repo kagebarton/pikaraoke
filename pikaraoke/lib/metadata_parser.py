@@ -9,14 +9,16 @@ import re
 from pikaraoke.lib import bilibili
 
 # Pictographs and the symbol blocks titles decorate with ("▶", "★", "♥", "⬇"),
-# but no CJK block, so Chinese, Japanese and Korean text stays.
-EMOJI_PATTERN = re.compile(
-    "["
+# but no CJK block, so Chinese, Japanese and Korean text stays. A zero-width joiner goes
+# only when it joins emoji ("👨‍👩‍👧"); in Indic and Persian words it is part of the spelling.
+_EMOJI_CHARS = (
     "\U000024C2-\U00002BFF"  # enclosed letters, shapes, symbols, dingbats, arrows
     "\U00003030\U0000303D\U00003297\U00003299"  # the emoji inside the CJK blocks
     "\U0000FE0F"  # emoji presentation selector
     "\U0001F000-\U0001FAFF"  # cards, enclosed letters, pictographs
-    "]+"
+)
+EMOJI_PATTERN = re.compile(
+    rf"(?:[{_EMOJI_CHARS}]|(?<=[{_EMOJI_CHARS}])\u200d|\u200d(?=[{_EMOJI_CHARS}]))+"
 )
 
 NOISE_WORDS = [

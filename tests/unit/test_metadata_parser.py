@@ -233,6 +233,20 @@ class TestRegexTidy:
     def test_keeps_a_full_width_bracket_that_is_part_of_the_name(self, name):
         assert regex_tidy(name) == name
 
+    @pytest.mark.parametrize(
+        "name",
+        [
+            "Artist - Song (Official MV) 👨\u200d👩\u200d👧",
+            "Artist - Song 👨\u200d👩\u200d👧 (Official MV)",
+            "Artist - Song 👨\u200d👩\u200d👧",
+        ],
+    )
+    def test_a_joined_emoji_leaves_no_invisible_joiner(self, name):
+        assert regex_tidy(name) == "Artist - Song"
+
+    def test_a_joiner_between_letters_is_part_of_the_spelling(self):
+        assert regex_tidy("বাংলা\u200d গান (Official MV)") == "বাংলা\u200d গান"
+
 
 class TestVideoIdSuffix:
     """Tests for the video_id_suffix function."""
