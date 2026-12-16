@@ -210,11 +210,6 @@ listening sheets are in its `plans/backing-vocal-lines/probes/`).
   an edited sheet that keeps them as typed: a step of its own (plan, Design
   choice 3).
   Triage 2026-12-15: Medium, FIRST of the whole list: it loses data. Needs a short plan (the page shows kept groups, the saved sheet keeps them).
-- **Song Info counts an added line like any other.** `library_status._cue_fields`
-  counts it among the re-aligned or paced lines, and a paced one toward the 15%
-  guessed-lines share (`POOR_GUESSED_SHARE`), so a song can read as poor from
-  new lines alone.
-  Triage 2026-12-15: Small, wave 2 (`library_status`, not the pipeline).
 - **A group kept only because it repeats elsewhere can lead a line it was not
   sung in.** Leave the Door Open 3:46: `(Tell me that you're coming through)
   for you`, kept on a repeat elsewhere (nothing heard in its own cue), is placed

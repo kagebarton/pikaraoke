@@ -416,6 +416,18 @@ class TestSongInfoPage:
         assert "90%" in html and "4 guessed" in html
         assert "si-tile is-warn" not in html  # 4 of 39 is under the poor share
 
+    def test_a_cue_song_shows_its_added_lines_as_a_segment_of_their_own(self, env):
+        bundle = caption_bundle()
+        bundle["joint_stats"] = {
+            "repace": {"n_repaced": 2, "repaced_line_ids": [37, 38]},
+            "backing": {"old_line_ids": list(range(37)) + [None, None]},
+        }
+        html = text(env.page(env.add_song("A---aaaaaaaaaaa.mp4", bundle)))
+
+        assert "Aligned 37" in html and "Added lines 2" in html
+        assert "Spaced from caption" not in html and "0 guessed" in html
+        assert "si-tile is-warn" not in html
+
     def test_a_cue_song_of_older_bundle_names_the_words_missing_from_the_screen(self, env):
         bundle = caption_bundle()
         bundle["lyrics"]["align_lines"] = ["one two three four", "five six", "seven"]

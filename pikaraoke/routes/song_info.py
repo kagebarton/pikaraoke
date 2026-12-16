@@ -329,6 +329,7 @@ def _alignment(status: SongStatus) -> Alignment | None:
         counted = [
             (_("Aligned"), cue["aligned"], _ALIGNER_COLOR),
             (_("Re-aligned"), cue["realigned"], _TRANSCRIPTION_COLOR),
+            (_("Added lines"), cue["added"], _CAPTIONS_COLOR),
         ]
     else:
         counted = [(_("Timed"), total - status.guessed, _ALIGNER_COLOR)]
