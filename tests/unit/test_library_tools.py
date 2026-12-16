@@ -63,6 +63,7 @@ from pikaraoke.lib.library_tools import (
     LibraryTools,
     LrcTimingRefused,
     MovieSliceRefused,
+    _Entry,
     checked_custom_sheet,
     custom_sheet_lines,
 )
@@ -2993,6 +2994,16 @@ class TestRunsReplayLrcSheets(OpensRuns):
             assert plan.lyrics_path == tmp_path / "lyrics" / f"{stem}.lrclib.srt"
             assert plan.seed == {"lyrics_origin": "lrclib_srt"}
             assert regen.song.replaces_custom is False
+
+
+class TestEntryGeniusId:
+    @pytest.mark.parametrize(
+        "recorded, expected", [(12, 12), (True, None), ("12", None), (None, None)]
+    )
+    def test_only_a_whole_number_id_can_be_kept(self, recorded, expected):
+        entry = _Entry(SimpleNamespace(genius={"id": recorded}), reusable=True)
+
+        assert entry.genius_id == expected
 
 
 class TestRunPicks:

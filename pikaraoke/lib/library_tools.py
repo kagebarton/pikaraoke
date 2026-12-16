@@ -360,7 +360,7 @@ class _Entry:
     def genius_id(self) -> int | None:
         """The Genius song the bundle records, which a ``keep`` pick would replay."""
         genius_id = (self.status.genius or {}).get("id")
-        return genius_id if isinstance(genius_id, int) else None
+        return genius_id if is_whole_number(genius_id) else None
 
     @property
     def check_failed(self) -> bool:

@@ -31,10 +31,6 @@ Part of `plans/open-issues.md`; the rules for entries are there.
   Triage 2026-12-15: parked (the first whole-library pass is done; new downloads are scanned one at a time).
 - **`add_songs` status report has no title column.** Record: `library-tools.md`.
   Triage 2026-12-15: Small, wave 2.
-- **Simplicity leftovers:** `prepare_regen_job` accepts plan kinds no caller builds;
-  `_Entry.genius_id` checks `isinstance(..., int)` and lets `true` through. Record: web plan,
-  3.1i and 8.1f.
-  Triage 2026-12-15: Small, wave 2 (cleanup).
 - **A movie song can be labelled two ways at once.** Song Info's Lyrics tile
   names the source from the bundle's origin; the Repair page's "current" tag and
   the run lists ("Now: movie subtitles") go by the sheet on disk. After a movie
