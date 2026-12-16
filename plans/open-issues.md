@@ -60,7 +60,7 @@ parked, "Ken's decision", "Ken's chore", or "Small only if Ken waives the pipeli
 
 Entries live in one file per area under `plans/open-issues/`. Read only the files for the code you touch; add a new entry under its area's heading, or a new heading in the area file that fits.
 
-- [`library.md`](open-issues/library.md) — Library tools, files, renames and downloads: Library tools: small, unruled; Library tools: rare races and timing windows; Display tidy; Movie splits; Bilibili downloads; Downloads: extra YouTube calls
+- [`library.md`](open-issues/library.md) — Library tools, files, renames and downloads: Library tools: small, unruled; Library tools: rare races and timing windows; Movie splits; Bilibili downloads; Downloads: extra YouTube calls
 - [`search.md`](open-issues/search.md) — Search: Search results
 - [`pipeline.md`](open-issues/pipeline.md) — Pipeline and lyric sources: Pipeline and Chinese lyrics; Chinese timing; LRCLIB timing picked at download
 - [`alignment.md`](open-issues/alignment.md) — Lyric alignment and timing: Edit words; Cue align windows; Cue rescue by the heard words; Backing vocal lines

@@ -74,10 +74,10 @@ ATTRIBUTION_PATTERNS = [
 ]
 
 # A trailing bracket holding a junk word is upload junk ("(Official HD Video)",
-# "[4K]", "【MV】"). Any other bracket is part of the name ("(Live)", "(feat. Latto)",
-# "(Titanic, 1997)") and stays. Two patterns, not one, so a long title can't
-# make the match backtrack over every junk word. Full-width brackets count as
-# their ASCII twins: Bilibili titles use them.
+# "[4K]", "【MV】"), except for the version it names: "(Official Live Video)" keeps "(Live)".
+# Any other bracket is part of the name ("(Live)", "(feat. Latto)", "(Titanic, 1997)") and
+# stays. Two patterns, not one, so a long title can't make the match backtrack over every
+# junk word. Full-width brackets count as their ASCII twins: Bilibili titles use them.
 _BRACKET = re.compile(r"\([^()]*\)|\[[^\[\]]*\]|（[^（）]*）|【[^【】]*】")
 _TRAILING_BRACKET = re.compile(rf"({_BRACKET.pattern})\s*$")
 _JUNK_WORD = re.compile(
@@ -85,6 +85,8 @@ _JUNK_WORD = re.compile(
     r"|remaster(?:ed)?|blu-ray|karaoke|instrumental)\b",
     re.IGNORECASE,
 )
+
+_VERSION_WORD = re.compile(r"\b(?:live|acoustic|instrumental)\b", re.IGNORECASE)
 
 TRAILING_NOISE_PATTERNS = [
     # "karaoke" at the trailing end means everything after it is noise
@@ -130,16 +132,34 @@ def _extract_attribution_artist(name: str) -> str | None:
     return None
 
 
+def _version_of(junk_bracket: str) -> str:
+    """The version words a junk bracket names, bracketed ("(Official Live Video)" -> "(Live)").
+
+    Empty when it names none. Without them, a live, acoustic or instrumental cut would tidy
+    to the same name as the studio one.
+    """
+    words = dict.fromkeys(word.capitalize() for word in _VERSION_WORD.findall(junk_bracket))
+    return f"({' '.join(words)})" if words else ""
+
+
 def _strip_trailing_junk(name: str) -> str:
-    """Drop trailing junk brackets, however many are stacked, then trailing noise."""
+    """Drop trailing junk brackets, however many are stacked, then trailing noise.
+
+    The versions the junk brackets named are put back last, in their original order.
+    """
+    versions: list[str] = []
     while (bracket := _TRAILING_BRACKET.search(name)) and _JUNK_WORD.search(bracket[1]):
         name = name[: bracket.start()].rstrip()
+        if version := _version_of(bracket[1]):
+            versions.insert(0, version)
     for noise_pat in TRAILING_NOISE_PATTERNS:
         prev = None
         while prev != name:
             prev = name
             name = noise_pat.sub("", name)
-    return name
+    if not versions:
+        return name
+    return " ".join([re.sub(r"\s*-\s*$", "", name), *versions])  # not "Song - (Live)"
 
 
 def _strip_attribution_and_noise(name: str) -> str:

@@ -234,6 +234,20 @@ class TestRegexTidy:
         assert regex_tidy(name) == name
 
     @pytest.mark.parametrize(
+        "name, tidied",
+        [
+            ("Artist - Song (Official Live Video)", "Artist - Song (Live)"),
+            ("Artist - Song (Acoustic Video)", "Artist - Song (Acoustic)"),
+            ("Artist - Song (Instrumental Version)", "Artist - Song (Instrumental)"),
+            ("Artist - Song (Official Live Video) [HD]", "Artist - Song (Live)"),
+            ("Artist - Song 【Official Live Video】", "Artist - Song (Live)"),
+            ("Artist - Song - (Official Live Video)", "Artist - Song (Live)"),
+        ],
+    )
+    def test_a_junk_bracket_keeps_the_version_it_names(self, name, tidied):
+        assert regex_tidy(name) == tidied
+
+    @pytest.mark.parametrize(
         "name",
         [
             "Artist - Song (Official MV) 👨\u200d👩\u200d👧",

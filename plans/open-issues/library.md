@@ -56,15 +56,6 @@ section named.
   Triage 2026-12-15: Large, later (rename and sync share a lock: concurrency). One admin can
   cause it alone (a rename during the startup sync), and it loses the row's pipeline state.
 
-## Display tidy (on `dev`)
-
-- **A bracket with one junk word goes whole.** `(Official Live Video)`,
-  `(Acoustic Video)` and `(Instrumental Version)` drop entirely, losing the
-  live, acoustic or instrumental marker, so different versions tidy to the same
-  name. The tidy did the same before `d80402b`. Not ruled. Record: review of
-  `e755108..d80402b`, 2026-11-08 (this entry is the record).
-  Triage 2026-12-15: Small, wave 2.
-
 ## Movie splits (on `dev`)
 
 Found in the `scripts/split_songs.py` code review, 2026-11-08 (`c6be664` on `dev`; the
