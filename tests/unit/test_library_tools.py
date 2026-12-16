@@ -63,6 +63,7 @@ from pikaraoke.lib.library_tools import (
     LibraryTools,
     LrcTimingRefused,
     MovieSliceRefused,
+    checked_custom_sheet,
     custom_sheet_lines,
 )
 from pikaraoke.lib.official_rank import FIRST_PAGE, song_query
@@ -1220,6 +1221,12 @@ class TestCustomSheetLines:
         text = "[Verse 1]\nLine one here\n\n(Line two) here\n[Chorus]\nLine three here\n"
 
         assert custom_sheet_lines(text) == ["Line one here", "(Line two) here", "Line three here"]
+
+    def test_the_sheet_comes_back_with_its_lines_in_one_pass(self):
+        sheet, lines = checked_custom_sheet("[Chorus]\r\none a\rtwo b")
+
+        assert sheet == "[Chorus]\none a\ntwo b"
+        assert lines == ["one a", "two b"]
 
     def test_any_line_end_style_is_one_line_break(self):
         assert custom_sheet_lines("one a\r\ntwo b\rthree c\nfour d") == [

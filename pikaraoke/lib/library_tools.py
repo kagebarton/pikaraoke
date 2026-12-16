@@ -223,23 +223,26 @@ def _clip_length(job: SongJob) -> float:
     return length
 
 
-def custom_sheet_lines(text: object) -> list[str]:
-    """The lyric lines of an admin's typed sheet, as they display.
+def checked_custom_sheet(text: object) -> tuple[str, list[str]]:
+    """An admin's typed sheet as saved (``\\n`` line ends) and its lyric lines as they display.
 
-    The one rule for the repair and for the LRCLIB search that scores against the
-    sheet. Raises :class:`RegenError`, with a message for the admin, for a sheet
-    that is not text, is too long, or has no lyric lines (blank, or only
-    ``[Chorus]``-style headers).
+    The one rule for the repair, the pick page and the LRCLIB search that scores
+    against the sheet. Raises :class:`RegenError`, with a message for the admin,
+    for a sheet that is not text, is too long, or has no lyric lines (blank, or
+    only ``[Chorus]``-style headers).
     """
-    lines = [
-        item["text"]
-        for item in parse_lyric_lines(_pasted_text(text, "lyrics", CUSTOM_SHEET_MAX_CHARS))
-    ]
+    sheet = _pasted_text(text, "lyrics", CUSTOM_SHEET_MAX_CHARS)
+    lines = [item["text"] for item in parse_lyric_lines(sheet)]
     if not lines:
         raise RegenError(
             "There are no lyric lines to use. Section headers such as [Chorus] don't count."
         )
-    return lines
+    return sheet, lines
+
+
+def custom_sheet_lines(text: object) -> list[str]:
+    """The lyric lines of an admin's typed sheet; see :func:`checked_custom_sheet`."""
+    return checked_custom_sheet(text)[1]
 
 
 @dataclass(frozen=True)
@@ -1668,8 +1671,8 @@ class LibraryTools:
     def _custom_repair_plan(
         self, song: Path, text: object, lrclib_id: int | None, lrclib_skip: bool
     ) -> Plan:
-        custom_sheet_lines(text)  # refuses an unusable sheet before anything is fetched
-        plan = sheet_plan(song, "custom", _pasted_text(text, "lyrics", CUSTOM_SHEET_MAX_CHARS))
+        sheet, _lines = checked_custom_sheet(text)  # refuses an unusable sheet before any fetch
+        plan = sheet_plan(song, "custom", sheet)
         self._apply_lrclib_pick(plan, lrclib_id, lrclib_skip)
         return plan
 
