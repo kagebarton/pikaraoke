@@ -6,6 +6,7 @@ on chinese_karaoke): a Han character or a Latin word, plus each kana character h
 """
 
 import re
+from functools import lru_cache
 
 # The two languages a user can pick; codes are what the songs table stores.
 LANGUAGES = ("zh", "yue")
@@ -23,6 +24,24 @@ _MAX_KANA_SHARE = 0.1
 
 def has_han(text: str | None) -> bool:
     return bool(text) and _HAN_RE.search(text) is not None
+
+
+def han_runs(text: str, min_len: int = 2) -> list[str]:
+    """The runs of ``min_len`` or more Han characters in ``text``, in order."""
+    return re.findall(f"[{HAN_CHARS}]{{{min_len},}}", text)
+
+
+@lru_cache(maxsize=1)
+def _t2s():
+    """OpenCC's Traditional-to-Simplified converter, built once (loading its tables is slow)."""
+    from opencc import OpenCC  # Imported here: only the Chinese lyric search needs it.
+
+    return OpenCC("t2s")
+
+
+def to_simplified(text: str) -> str:
+    """``text`` with its Traditional characters converted to Simplified."""
+    return _t2s().convert(text)
 
 
 def has_kana(text: str | None) -> bool:

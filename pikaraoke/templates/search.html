@@ -496,7 +496,7 @@
 .lyrics-label-row strong { color: #fff; }
 #modal-js-example .info-tip-btn { margin: -8px -4px -8px -6px; }
 #modal-js-example .lyrics-hint { display: block; margin-bottom: 4px; font-size: 13px; color: var(--dark-text-sub); }
-#lyrics-empty { display: flex; align-items: center; min-height: 44px; margin: 0; font-size: var(--lyrics-dropdown-font-size); color: var(--dark-warning); }
+#lyrics-empty, #lyrics-genius-error { display: flex; align-items: center; min-height: 44px; margin: 0; font-size: var(--lyrics-dropdown-font-size); color: var(--dark-warning); }
 #lyrics-search-none { margin: 4px 0 0; font-size: 13px; color: var(--dark-warning); }
 /* "Search for other lyrics…" is an outline: it is the quieter way, beside Queue. */
 #lyrics-search-open {
@@ -919,10 +919,13 @@ function isCurrent(d) {
 var TEXT = {
   checkingCaptions: {{ _("Checking YouTube for captions…") | tojson }},
   searchingGenius: {{ _("Searching Genius for lyrics…") | tojson }},
+  searchFailed: {{ _("Search failed. Try again.") | tojson }},
   chooseLyrics: {{ _("Choose the lyrics") | tojson }},
   groupYouTube: {{ _("YouTube") | tojson }},
   youtubeCaptions: {{ _("YouTube captions (recommended)") | tojson }},
   groupGenius: {{ _("Genius.com") | tojson }},
+  searchingLrclib: {{ _("Searching LRCLIB for lyrics…") | tojson }},
+  groupLrclib: "LRCLIB",
   queue: {{ _("Queue") | tojson }},
   addToLibrary: {{ _("Add to library") | tojson }},
   queued: {{ _("Queued") | tojson }},
@@ -981,7 +984,9 @@ function resetDialog() {
   $("#lyrics-wait").addClass("is-hidden").text("");
   $("#lyrics-caption-view, #lyrics-list-view, #lyrics-other").addClass("is-hidden");
   $("#lyrics-select-wrap").removeClass("is-hidden");
-  $("#lyrics-empty, #lyrics-custom-search, #lyrics-search-none").addClass("is-hidden");
+  $("#lyrics-empty, #lyrics-genius-error, #lyrics-custom-search, #lyrics-search-none").addClass(
+    "is-hidden"
+  );
   $("#lyrics-search-open").removeClass("is-hidden");
   $("#lyrics-dropdown").empty().prop("disabled", false);
   $("#lyrics-custom-input").val("");
@@ -1008,9 +1013,19 @@ function inCaptionsView(d) {
   return captionsOffered(d) && d.view === "captions";
 }
 
-// Whether the list offers anything to pick: the YouTube group or Genius hits.
+// Whether the list offers anything to pick: the YouTube group, Genius hits or LRCLIB lyrics.
 function listOffers(d) {
-  return captionsOffered(d) || d.genius.hits.length > 0;
+  return captionsOffered(d) || d.genius.hits.length > 0 || d.lrclib.length > 0;
+}
+
+// LRCLIB lyrics are offered at most this many rows to a Chinese video.
+var LRCLIB_ROWS_SHOWN = 5;
+
+// The video's length in seconds from the card's "m:ss" or "h:mm:ss", or "" when it has none.
+function durationSeconds(text) {
+  var parts = (text || "").split(":").map(Number);
+  if (!parts.length || parts.some(isNaN)) return "";
+  return parts.reduce(function (total, part) { return total * 60 + part; }, 0);
 }
 
 // The Genius hit the list has selected, or null (also for the YouTube group's captions).
@@ -1043,6 +1058,13 @@ function fillList(d) {
     });
     $sel.append($genius);
   }
+  if (d.lrclib.length) {
+    var $lrclib = $("<optgroup>").attr("label", TEXT.groupLrclib);
+    d.lrclib.slice(0, LRCLIB_ROWS_SHOWN).forEach(function (row) {
+      $lrclib.append($("<option>").val("lrclib:" + row.id).text(row.label));
+    });
+    $sel.append($lrclib);
+  }
   if (!$sel.children().length) return;
   if (d.genius.preselect === null) {
     $sel.prepend($("<option>").val("").text(TEXT.chooseLyrics).prop("disabled", true).prop("selected", true));
@@ -1061,15 +1083,21 @@ function renderList(d) {
   var offers = listOffers(d);
   var boxOpen = d.searchOpen || !offers;
   $("#lyrics-select-wrap").toggleClass("is-hidden", !offers);
-  $("#lyrics-empty").toggleClass("is-hidden", offers);
+  // A Genius outage is said so, not shown as "found nothing".
+  $("#lyrics-empty").toggleClass("is-hidden", offers || !!d.geniusError);
+  $("#lyrics-genius-error").text(d.geniusError).toggleClass("is-hidden", !d.geniusError);
   $("#lyrics-custom-search").toggleClass("is-hidden", !boxOpen);
   $("#lyrics-search-open").toggleClass("is-hidden", boxOpen);
   $("#lyrics-search-none").toggleClass("is-hidden", !d.searchNone);
   // The (i) says why this source is offered: the caption's state, then the Genius search's.
   var shown = {};
   shown[d.caption] = true;
-  if (isChinese(d)) shown.chinese = true;
-  shown[d.genius.source === "typed" ? "typed-hits" : d.genius.hits.length ? "title-hits" : "title-none"] = true;
+  var typed = d.genius.source === "typed";
+  if (d.lrclib.length) shown[typed ? "lrclib-typed" : "lrclib"] = true;
+  else if (isChinese(d)) shown.chinese = true;
+  // A typed search that found only LRCLIB rows has no Genius line to explain.
+  if (d.genius.hits.length) shown[typed ? "typed-hits" : "title-hits"] = true;
+  else if (!typed && !d.geniusError) shown["title-none"] = true;
   if (!offers) shown.empty = true;
   $("#lyrics-list-view .info-tip-line").each(function () {
     $(this).toggleClass("is-hidden", !shown[$(this).data("note")]);
@@ -1096,10 +1124,11 @@ function renderLyrics() {
   var captions = inCaptionsView(d);
   // A Chinese song has no caption shortcut, so the caption check is not waited for.
   var captionPending = d.caption === "pending" && !d.chinese;
-  var listReady = !captionPending && !captions && d.genius !== null;
+  var listReady = !captionPending && !captions && d.genius !== null && !d.lrclibPending;
   var waiting = null;
   if (captionPending) waiting = TEXT.checkingCaptions;
   else if (d.searching || (!captions && d.genius === null)) waiting = TEXT.searchingGenius;
+  else if (d.lrclibPending && !captions) waiting = TEXT.searchingLrclib;
 
   $("#lyrics-section").removeClass("is-hidden");
   $("#lyrics-caption-view, #lyrics-other").toggleClass("is-hidden", !captions);
@@ -1186,6 +1215,14 @@ function askTitleLyrics(d) {
   function held(found) {
     if (!isCurrent(d)) return;
     d.genius = { hits: found.hits, preselect: found.preselect, source: "title" };
+    d.geniusError = found.error || "";
+    // A Chinese video with no hit Genius is sure of may still have lyrics on LRCLIB.
+    if (found.preselect === null && d.chinese) {
+      askLrclibLyrics(d, { video_title: d.title }, function (rows) {
+        d.lrclib = rows;
+        d.filled = false;
+      });
+    }
     renderLyrics();
   }
   $.ajax({
@@ -1197,9 +1234,30 @@ function askTitleLyrics(d) {
       typed: sessionStorage.getItem("pikaraoke_search_term") || "",
     },
     success: held,
-    error: function () {
-      held({ hits: [], preselect: null });
+    error: function (xhr) {
+      held({ hits: [], preselect: null, error: libraryPages.errorOf(xhr, TEXT.searchFailed) });
     },
+  });
+}
+
+// LRCLIB's lyrics for a Chinese video, by ``params`` (its title, or what was typed) and its length.
+// ``done`` gets the rows, unless a newer typed search has been started since: that one's answer
+// stands, so this one is dropped. An answer or an error from LRCLIB that is not rows is none.
+function askLrclibLyrics(d, params, done) {
+  var seq = d.typedSeq;
+  d.lrclibPending = true;
+  function answered(rows) {
+    if (!isCurrent(d) || seq !== d.typedSeq) return;
+    d.lrclibPending = false;
+    done(rows);
+    renderLyrics();
+  }
+  $.ajax({
+    url: "{{ url_for('song_info.lrclib_lyrics') }}",
+    type: "get",
+    data: $.extend({ duration: durationSeconds(d.duration) }, params),
+    success: function (found) { answered(found.rows); },
+    error: function () { answered([]); },
   });
 }
 
@@ -1225,9 +1283,10 @@ $(document).on("click.search", "#lyrics-search-open", function () {
   $("#lyrics-custom-input").focus();
 });
 
-// What the guest typed. The latest typed search wins. Hits replace the Genius group and the
-// list opens on "Choose the lyrics", since nothing typed is safe to preselect; none leaves the
-// list and its pick as they were.
+// What the guest typed. The latest typed search wins. A Chinese video's text goes to Genius and
+// to LRCLIB, as typed; both answers replace both groups and the list opens on "Choose the
+// lyrics", since nothing typed is safe to preselect. No hit and no row leaves the list and its
+// pick as they were.
 function doCustomLyricsSearch() {
   var d = _dialog;
   var query = $("#lyrics-custom-input").val().trim();
@@ -1236,25 +1295,41 @@ function doCustomLyricsSearch() {
   d.searching = true;
   d.searchOpen = true;
   d.searchNone = false;
+  d.lrclibPending = false;
   renderLyrics();
-  function answered(found) {
-    if (!isCurrent(d) || typedSeq !== d.typedSeq) return;
+  var answers = { hits: [], rows: [], error: "" };
+  var unanswered = d.chinese ? 2 : 1;
+  function oneAnswered() {
+    if (--unanswered || !isCurrent(d) || typedSeq !== d.typedSeq) return;
     d.searching = false;
-    if (found.hits.length) {
-      d.genius = { hits: found.hits, preselect: null, source: "typed" };
+    if (answers.hits.length || answers.rows.length) {
+      d.genius = { hits: answers.hits, preselect: null, source: "typed" };
+      d.geniusError = answers.error;
+      d.lrclib = answers.rows;
       d.filled = false;
     } else {
-      d.searchNone = true;
+      d.geniusError = answers.error;
+      d.searchNone = !answers.error;
     }
     renderLyrics();
+  }
+  if (d.chinese) {
+    askLrclibLyrics(d, { q: query }, function (rows) {
+      answers.rows = rows;
+      oneAnswered();
+    });
   }
   $.ajax({
     url: "{{ url_for('search.lyrics_search') }}",
     type: "get",
     data: { q: query, video_title: d.title },
-    success: answered,
-    error: function () {
-      answered({ hits: [], preselect: null });
+    success: function (found) {
+      answers.hits = found.hits;
+      oneAnswered();
+    },
+    error: function (xhr) {
+      answers.error = libraryPages.errorOf(xhr, TEXT.searchFailed);
+      oneAnswered();
     },
   });
 }
@@ -1292,7 +1367,10 @@ $(document).on("click.search", "#lyrics-queue-btn", function () {
   var picked = inCaptionsView(d) ? "__srt__" : $("#lyrics-dropdown").val();
   if (!picked) return;
   var queued = queueAfterDownload();
-  var choice = picked === "__srt__" ? { mode: "srt" } : { genius_id: parseInt(picked, 10) };
+  var choice;
+  if (picked === "__srt__") choice = { mode: "srt" };
+  else if (picked.indexOf("lrclib:") === 0) choice = { lrclib_id: parseInt(picked.slice(7), 10) };
+  else choice = { genius_id: parseInt(picked, 10) };
   if (picked !== "__srt__" && isChinese(d)) choice.language = d.language;
   d.sent = true;
   $("#lyrics-send-error").addClass("is-hidden").text("");
@@ -1597,13 +1675,17 @@ function openPreviewModal($li) {
     link: null, // null until the lookup answers, then the playable URL, or "" for none
     playWaits: false, // Play was tapped
     genius: null, // null until Genius answers, then {hits, preselect, source: "title" | "typed"}
+    lrclib: [], // LRCLIB lyric rows, asked for a Chinese video Genius found nothing for
+    lrclibPending: false, // that LRCLIB search is running
     filled: false, // the list holds the current Genius answer
     searching: false, // a typed search is running
     searchOpen: false, // the typed-search box is open
     searchNone: false, // the last typed search found nothing
+    geniusError: "", // why the last Genius search gave nothing, when it failed instead of finding none
     typedSeq: 0, // the latest typed search wins
     sent: false, // Queue was tapped
     view: "captions", // captions | list: what shows once the caption has passed
+    duration: $li.attr("data-ytduration") || "", // "m:ss", as the card shows it
     chinese: $li.attr("data-chinese") === "1", // the card's video looks like a Chinese song
     language: null, // zh | yue, picked for a Chinese song; nothing is preselected
   });
@@ -1775,6 +1857,8 @@ $(document).on("click.search", ".search_result_items_select", function () {
 						<span class="info-tip-line" data-note="title-hits">{% trans %}These are Genius lyrics found from the video's title. Wrong song? Pick another, or search for other lyrics.{% endtrans %}</span>
 						<span class="info-tip-line" data-note="title-none">{% trans %}Genius found nothing for the video's title.{% endtrans %}</span>
 						<span class="info-tip-line" data-note="typed-hits">{% trans %}These are Genius lyrics found for what you typed. Pick the one that matches this video.{% endtrans %}</span>
+						<span class="info-tip-line" data-note="lrclib">{% trans %}Genius is not sure of any lyrics for this video, so these are lyrics LRCLIB has for this song. They can carry credit lines; fix them afterwards in Song Repair.{% endtrans %}</span>
+						<span class="info-tip-line" data-note="lrclib-typed">{% trans %}These are lyrics LRCLIB has for what you typed. They can carry credit lines; fix them afterwards in Song Repair.{% endtrans %}</span>
 						<span class="info-tip-line" data-note="chinese">{% trans %}This looks like a Chinese song. Pick its language and its Genius lyrics: Chinese songs are timed from Genius lyrics only.{% endtrans %}</span>
 						<span class="info-tip-line" data-note="empty">{% trans %}A song needs lyrics to become karaoke: search by title and artist, or pick another video.{% endtrans %}</span>
 						{% endcall %}
@@ -1783,6 +1867,7 @@ $(document).on("click.search", ".search_result_items_select", function () {
 						<select id="lyrics-dropdown"></select>
 					</div>
 					<p id="lyrics-empty" class="is-hidden">{% trans %}No lyrics found for this video.{% endtrans %}</p>
+					<p id="lyrics-genius-error" class="is-hidden" role="alert"></p>
 					<button id="lyrics-search-open" type="button" class="button is-fullwidth mt-3">
 						<span class="icon"><i class="icon icon-search-1"></i></span>
 						<span>{% trans %}Search for other lyrics…{% endtrans %}</span>

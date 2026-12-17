@@ -56,6 +56,7 @@
       keepAll: {{ url_for('library.run_keep_all') | tojson }},
       queue: {{ url_for('library.run_queue') | tojson }},
       geniusSearch: {{ url_for('search.lyrics_search') | tojson }},
+      lrclibLyrics: {{ url_for('song_info.lrclib_lyrics') | tojson }},
       jobs: {{ (url_for('processing.processing') ~ '#jobs') | tojson }}
     };
     var T = {
@@ -87,6 +88,11 @@
       usePick: {{ _('Use pick') | tojson }},
       genius: {{ _('Genius') | tojson }},
       customLyrics: {{ _('Custom lyrics') | tojson }},
+      lrclib: 'LRCLIB',
+      lrclibSearchLabel: {{ _('LRCLIB search') | tojson }},
+      lrclibHelp: {{ _('Fix the lyrics below if needed. Credit lines such as 作词 and 作曲 are left in.') | tojson }},
+      noLrclib: {{ _('No LRCLIB lyrics.') | tojson }},
+      lrclibFailed: {{ _("LRCLIB can't be reached right now. Try again.") | tojson }},
       customHelp: {{ _('One line of lyrics per row. Section headers like [Chorus] are ignored.') | tojson }},
       openFile: {{ _('Open file') | tojson }},
       useLyrics: {{ _('Use lyrics') | tojson }},
@@ -104,11 +110,20 @@
       filter: 'topick',  // 'topick' | 'picked' | 'poor'
       open: null,        // the song whose picker is showing
       sending: false,
-      seq: 0             // Genius searches: only the latest answer counts
+      seq: 0,            // Genius searches: only the latest answer counts
+      lseq: 0            // LRCLIB lyric searches, the same
     };
     // What the open picker holds: the search text, its results, the selected hit and, for a
-    // Chinese song, the language (nothing preselected unless the song already has one).
-    var picker = { query: '', hits: null, message: null, selected: null, language: null, mode: 'genius', custom: '' };
+    // Chinese song, the language (nothing preselected unless the song already has one). The
+    // lrclib* fields are the LRCLIB mode's: its search, rows, the chosen row and the box's text.
+    function newPicker(song) {
+      return {
+        query: song.query, hits: null, message: null, selected: null, language: song.language || null,
+        mode: 'genius', custom: '',
+        lrclibQuery: song.lrclib ? song.lrclib.query : '', lrclibRows: null, lrclibMessage: null, lrclibSelected: null, lrclibText: ''
+      };
+    }
+    var picker = newPicker({ query: '', lrclib: { query: '' } });
 
     var fill = libraryPages.fill;
     var el = libraryPages.el;
@@ -202,12 +217,13 @@
     // a Genius pick, the hit picked does (the server flags each hit). Only the listed songs'
     // picks carry a language.
     function isCustom() { return LIST && picker.mode === 'custom'; }
+    function isLrclib() { return LIST && picker.mode === 'lrclib'; }
     // The server's Han ranges (chinese_text.HAN_CHARS), astral ones included.
     var HAN = new RegExp('[' + {{ han_chars | default('') | tojson }} + ']', 'u');
 
     function needsLanguage(song) {
       if (!LIST) return false;
-      if (isCustom()) return song.chinese === true;
+      if (isCustom() || isLrclib()) return song.chinese === true;
       return song.chinese || (picker.selected !== null && picker.selected.chinese === true);
     }
 
@@ -226,20 +242,88 @@
       var now = song.now;
       if (song.poor) now += ' · ' + fill(T.poorNote, { guessed: song.guessed, n: song.line_count });
       var parts = [top, el('span', 'pp-muted', now)];
-      if (LIST) parts.push(modeChoice());
+      if (LIST) parts.push(modeChoice(song));
       if (offersLanguage(song)) parts.push(languageChoice());
-      parts.push.apply(parts, isCustom() ? customParts(song) : geniusParts(song));
+      parts.push.apply(parts, isCustom() ? customParts(song) : isLrclib() ? lrclibParts(song) : geniusParts(song));
       return box.append(parts);
     }
 
-    function modeChoice() {
+    // LRCLIB lyrics are offered for a Chinese song only, and searched only once chosen.
+    function modeChoice(song) {
       var row = el('div', 'sr-toggle').attr('role', 'group');
-      $.each([['genius', T.genius], ['custom', T.customLyrics]], function (i, option) {
+      var modes = [['genius', T.genius]];
+      if (song.chinese === true) modes.push(['lrclib', T.lrclib]);
+      modes.push(['custom', T.customLyrics]);
+      $.each(modes, function (i, option) {
         row.append(el('button', null, option[1])
           .attr('type', 'button').attr('aria-pressed', picker.mode === option[0])
-          .on('click', function () { picker.mode = option[0]; render(); }));
+          .on('click', function () {
+            picker.mode = option[0];
+            render();
+            if (isLrclib() && picker.lrclibRows === null && picker.lrclibMessage === null) searchLrclib(song);
+          }));
       });
       return row;
+    }
+
+    // The rows are the distinct texts LRCLIB has; choosing one fills the box below, which the
+    // admin may fix before using it. The pick is a custom one that names the record, and says
+    // whether the box was changed from it.
+    function lrclibParts(song) {
+      var input = $('<input class="input" type="search" autocomplete="off">').val(picker.lrclibQuery)
+        .attr('aria-label', T.lrclibSearchLabel);
+      input.on('input', function () { picker.lrclibQuery = $(this).val(); });
+      input.on('keydown', function (e) {
+        if (e.which === 13) { e.preventDefault(); searchLrclib(song); }
+      });
+      var search = $('<button type="button" class="button is-primary"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><circle cx="11" cy="11" r="7"></circle><path d="M20 20l-4-4"></path></svg></button>')
+        .attr('aria-label', T.lrclibSearchLabel);
+      search.on('click', function () { searchLrclib(song); });
+      var parts = [el('div', 'pp-search').append(input, search), lrclibRows()];
+      if (picker.lrclibSelected !== null) {
+        var use = el('button', 'button is-primary', T.useLyrics).attr('type', 'button');
+        var text = $('<textarea id="pp-custom-text" class="pp-custom-text" spellcheck="false" autocomplete="off"></textarea>')
+          .val(picker.lrclibText);
+        var refresh = function () {
+          use.prop('disabled', $.trim(picker.lrclibText) === '' || state.sending ||
+            (song.chinese === true && picker.language === null));
+        };
+        refresh();
+        text.on('input', function () { picker.lrclibText = $(this).val(); refresh(); });
+        use.on('click', function () {
+          var pick = {
+            kind: 'custom', text: picker.lrclibText,
+            lyrics_lrclib_id: picker.lrclibSelected.id,
+            edited: picker.lrclibText !== picker.lrclibSelected.text
+          };
+          if (picker.language !== null) pick.language = picker.language;
+          savePick(song, pick);
+        });
+        parts.push(el('label', 'pp-muted', T.lrclibHelp).attr('for', 'pp-custom-text'), text,
+          el('div', 'pp-buttons').append(use));
+      }
+      return parts;
+    }
+
+    function lrclibRows() {
+      var list = el('div', 'pp-hits');
+      if (picker.lrclibRows === null && picker.lrclibMessage === null) return list.addClass('is-hidden');
+      if (picker.lrclibMessage !== null) list.append(el('div', 'pp-empty', picker.lrclibMessage));
+      $.each(picker.lrclibRows || [], function (i, row) {
+        var selected = picker.lrclibSelected !== null && picker.lrclibSelected.id === row.id;
+        var preview = row.text.split('\n').slice(0, 2).join(' / ');
+        var label = el('label', 'pp-hit' + (selected ? ' is-selected' : '')).append(
+          $('<input type="radio" name="lrclib">').val(row.id).prop('checked', selected),
+          el('span', 'pp-hit-body').append(el('span', null, row.label), el('span', 'pp-muted', preview))
+        );
+        label.find('input').on('change', function () {
+          picker.lrclibSelected = row;
+          picker.lrclibText = row.text;
+          render();
+        });
+        list.append(label);
+      });
+      return list;
     }
 
     function geniusParts(song) {
@@ -367,7 +451,7 @@
         state.open = null;
       } else {
         state.open = song.song;
-        picker = { query: song.query, hits: null, message: null, selected: null, language: song.language || null, mode: 'genius', custom: '' };
+        picker = newPicker(song);
       }
       render();
       if (state.open === song.song && picker.hits === null) searchGenius(song);
@@ -398,10 +482,36 @@
       });
     }
 
-    // The Custom lyrics box would be rebuilt, dropping the focus and the phone's keyboard; the
-    // answer is shown when the admin switches back to Genius.
+    // A lyrics box would be rebuilt, dropping the focus and the phone's keyboard; the answer is
+    // shown at the next render, or when the admin switches back to that mode.
     function renderUnlessTyping() {
-      if (!isCustom()) render();
+      if (!isCustom() && !$(document.activeElement).is('textarea')) render();
+    }
+
+    // The search starts with the file name's artist and title; the server retries with the
+    // title alone when that finds nothing.
+    function searchLrclib(song) {
+      var query = $.trim(picker.lrclibQuery);
+      if (!query) return;
+      var seq = ++state.lseq;
+      picker.lrclibRows = null;
+      picker.lrclibSelected = null;
+      picker.lrclibText = '';
+      picker.lrclibMessage = T.searching;
+      render();
+      // The title-alone retry belongs to the starting query only; a typed search is searched as typed.
+      var params = { q: query, song: song.song };
+      if (query === song.lrclib.query) params.title = song.lrclib.title;
+      $.getJSON(URLS.lrclibLyrics, params).done(function (found) {
+        if (seq !== state.lseq || state.open !== song.song) return;
+        picker.lrclibRows = found.rows;
+        picker.lrclibMessage = found.rows.length ? null : T.noLrclib;
+        renderUnlessTyping();
+      }).fail(function (xhr) {
+        if (seq !== state.lseq || state.open !== song.song) return;
+        picker.lrclibMessage = errorOf(xhr, T.lrclibFailed);
+        renderUnlessTyping();
+      });
     }
 
     function savePick(song, pick) {

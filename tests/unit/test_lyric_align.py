@@ -1615,6 +1615,28 @@ class TestCaptureGeniusIdentity:
         assert "genius" not in bundle["lyrics"]
 
 
+class TestCaptureLyricsLrclib:
+    """The bundle records the LRCLIB record a custom sheet's text came from."""
+
+    def test_the_artifact_lands_in_the_bundle_apart_from_the_timing_match(self, tmp_path):
+        stage, ctx, _ = _make_stage_and_ctx(tmp_path)
+        ctx.artifacts["lrclib_lyrics"] = {"id": 812, "edited": False}
+
+        stage.run(ctx)
+
+        debug = ctx.song_path.parent / "alignment_debug" / f"{ctx.song_path.stem}.json"
+        lyrics = json.loads(debug.read_text(encoding="utf-8"))["lyrics"]
+        assert lyrics["lrclib_lyrics"] == {"id": 812, "edited": False}
+        assert "lrclib" not in lyrics
+
+    def test_absent_when_the_lyrics_were_not_taken_from_a_record(self, tmp_path):
+        stage, ctx, _ = _make_stage_and_ctx(tmp_path)
+        stage.run(ctx)
+
+        debug = ctx.song_path.parent / "alignment_debug" / f"{ctx.song_path.stem}.json"
+        assert "lrclib_lyrics" not in json.loads(debug.read_text(encoding="utf-8"))["lyrics"]
+
+
 class TestCaptureMediaDuration:
     """Every route's bundle records the video's length, probed here when no
     earlier stage (the Genius route's LRCLIB or YTASR step) already did."""

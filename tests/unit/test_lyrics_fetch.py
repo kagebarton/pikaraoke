@@ -812,3 +812,97 @@ class TestChineseSongs:
         )
         assert ctx.artifacts["lyrics_origin"] == "genius"
         assert read_choice("dQw4w9WgXcQ") is not None
+
+
+class TestBranchALrclibLyrics:
+    """A Chinese song's LRCLIB lyrics pick becomes its custom lyric sheet, with the record's id."""
+
+    RECORD = {"id": 812, "trackName": "獻世", "plainLyrics": "我沒有膽掛念\n你沒有心見面\n"}
+
+    def _run(self, tmp_path, mock_gtd, monkeypatch, *, record, language="zh"):
+        mock_gtd.return_value = str(tmp_path / "temp")
+        (tmp_path / "temp" / "lyric_choices").mkdir(parents=True, exist_ok=True)
+        song_path = tmp_path / "Song---dQw4w9WgXcQ.mp4"
+        song_path.touch()
+        job_tmp = tmp_path / "job_tmp"
+        job_tmp.mkdir()
+        write_choice("dQw4w9WgXcQ", {"lrclib_id": 812, "language": "zh"})
+        fetched = self.fetched = []
+        monkeypatch.setattr(
+            "pikaraoke.pipeline.stages.lyrics_fetch.lrclib.get_record",
+            lambda record_id: fetched.append(record_id) or record,
+        )
+        genius = MagicMock(spec=GeniusClient)
+        ctx = _make_ctx(song_path, job_tmp, {"language": language})
+        LyricsFetchStage(genius, PipelineConfig()).run(ctx)
+        genius.fetch_song.assert_not_called()
+        return ctx
+
+    @patch("pikaraoke.lib.genius.get_temp_directory")
+    def test_the_records_text_is_saved_as_the_custom_sheet_with_its_id(
+        self, mock_gtd, tmp_path, monkeypatch
+    ):
+        ctx = self._run(tmp_path, mock_gtd, monkeypatch, record=self.RECORD)
+
+        sheet = tmp_path / "lyrics" / "Song---dQw4w9WgXcQ.custom.txt"
+        assert sheet.read_text(encoding="utf-8") == "我沒有膽掛念\n你沒有心見面\n"
+        assert ctx.artifacts["lyrics_path"] == sheet
+        assert ctx.artifacts["lyrics_origin"] == "custom"
+        assert ctx.artifacts["lrclib_lyrics"] == {"id": 812, "edited": False}
+        assert self.fetched == [812]
+        assert read_choice("dQw4w9WgXcQ") is not None  # a finished run drops it, not the stage
+
+    @patch("pikaraoke.lib.genius.get_temp_directory")
+    def test_a_synced_only_record_gives_its_text_without_stamps(
+        self, mock_gtd, tmp_path, monkeypatch
+    ):
+        record = {"id": 812, "syncedLyrics": "[00:01.00]我沒有膽掛念\n[00:05.00]你沒有心見面\n"}
+
+        ctx = self._run(tmp_path, mock_gtd, monkeypatch, record=record)
+
+        assert ctx.artifacts["lyrics_path"].read_text(encoding="utf-8") == "我沒有膽掛念\n你沒有心見面\n"
+
+    @patch("pikaraoke.lib.genius.get_temp_directory")
+    def test_without_a_language_it_needs_a_pick_before_asking_lrclib_and_keeps_the_choice(
+        self, mock_gtd, tmp_path, monkeypatch
+    ):
+        with pytest.raises(PickNeeded) as needed:
+            self._run(tmp_path, mock_gtd, monkeypatch, record=self.RECORD, language=None)
+
+        assert needed.value.reason == "chinese"
+        assert self.fetched == []
+        assert read_choice("dQw4w9WgXcQ")["lrclib_id"] == 812
+
+    @pytest.mark.parametrize(
+        "record",
+        [None, {"id": 812, "instrumental": True, "plainLyrics": "x"}, {"id": 812}],
+        ids=["gone-or-down", "instrumental", "no-text"],
+    )
+    @patch("pikaraoke.lib.genius.get_temp_directory")
+    def test_a_record_that_does_not_come_back_fails_to_be_retried_and_keeps_the_choice(
+        self, mock_gtd, tmp_path, monkeypatch, record
+    ):
+        with pytest.raises(RuntimeError, match="Retry when LRCLIB answers") as raised:
+            self._run(tmp_path, mock_gtd, monkeypatch, record=record)
+
+        assert not isinstance(raised.value, PickNeeded)
+        assert read_choice("dQw4w9WgXcQ")["lrclib_id"] == 812
+        assert not (tmp_path / "lyrics").exists()
+
+    @pytest.mark.parametrize(
+        "text",
+        ["[Chorus]\n[Verse 1]\n", "字" * 100_001],
+        ids=["only-section-headers", "over-the-length-cap"],
+    )
+    @patch("pikaraoke.lib.genius.get_temp_directory")
+    def test_a_record_the_custom_sheet_rule_refuses_fails_like_a_missing_one(
+        self, mock_gtd, tmp_path, monkeypatch, text
+    ):
+        record = {"id": 812, "plainLyrics": text}
+
+        with pytest.raises(RuntimeError, match="Retry when LRCLIB answers") as raised:
+            self._run(tmp_path, mock_gtd, monkeypatch, record=record)
+
+        assert not isinstance(raised.value, PickNeeded)
+        assert read_choice("dQw4w9WgXcQ")["lrclib_id"] == 812
+        assert not (tmp_path / "lyrics").exists()

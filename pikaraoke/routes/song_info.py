@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+import math
 from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import datetime
@@ -13,11 +14,14 @@ from flask import abort, flash, jsonify, redirect, render_template, request, url
 from flask_smorest import Blueprint
 
 from pikaraoke.lib import lrc_auto_pick, lrc_auto_timing
+from pikaraoke.lib.chinese_text import han_runs, title_triggers
 from pikaraoke.lib.current_app import get_karaoke_instance, get_site_name, is_admin
 from pikaraoke.lib.genius import GeniusUnavailable
+from pikaraoke.lib.genius_query import title_in_video
 from pikaraoke.lib.library_regen import (
     SHEETS,
     RegenError,
+    file_title,
     is_edited_kind,
     repair_source,
 )
@@ -30,12 +34,14 @@ from pikaraoke.lib.library_tools import (
     MovieSliceRefused,
     custom_sheet_lines,
     is_whole_number,
+    lrclib_lyrics_start,
     pick_text,
 )
 from pikaraoke.lib.lrclib import (
     LrclibUnavailable,
     read_song_lrc,
     record_meta,
+    search_lyric_rows,
     without_id_tags,
 )
 from pikaraoke.lib.lyric_origins import (
@@ -46,7 +52,7 @@ from pikaraoke.lib.lyric_origins import (
     MOVIE_ORIGIN,
 )
 from pikaraoke.lib.metadata_parser import extract_video_id
-from pikaraoke.lib.source_names import origin_names, qualified_name
+from pikaraoke.lib.source_names import custom_lyrics_name, origin_names, qualified_name
 from pikaraoke.lib.srt_slice_fit import (
     DISAGREE,
     FITS,
@@ -80,6 +86,7 @@ _GUESSED_COLOR = "#f1b70e"
 
 # An LRCLIB match this much longer or shorter than the video is worth naming.
 _LENGTH_GAP_NOTED_S = 5
+_CHUNK_SEARCHES = 3  # LRCLIB calls a video title's Han runs may add to the first two
 
 
 @dataclass(frozen=True)
@@ -211,7 +218,11 @@ def _source(status: SongStatus) -> tuple[str | None, bool]:
 
 def _source_name(status: SongStatus) -> str:
     origin, edited = _source(status)
-    return qualified_name(_origin_name(status, origin), origin=origin, edited=edited)
+    name = _origin_name(status, origin)
+    if origin == CUSTOM_ORIGIN:
+        name = custom_lyrics_name(status.lyrics_lrclib)
+        edited = edited or bool((status.lyrics_lrclib or {}).get("edited"))
+    return qualified_name(name, origin=origin, edited=edited)
 
 
 def _sheet_source_name(sheet: WordSheet) -> str:
@@ -489,7 +500,7 @@ def _lrclib_label(match: dict | None) -> str:
 def _pick(entry: HistoryEntry) -> tuple:
     """What a version's lyric pick is: its source, and the Genius song or the sheet's words."""
     if entry.origin in {sheet.origin for sheet in SHEETS.values()}:
-        return (entry.origin, entry.edited, entry.lines)
+        return (entry.origin, entry.edited, entry.lines, entry.lyrics_lrclib)
     return (entry.origin, (entry.genius or {}).get("id"))
 
 
@@ -504,7 +515,8 @@ def _versions(history: list[HistoryEntry]) -> list[Version]:
         if entry.origin in LRC_ORIGINS:
             genius_text, lrclib_text = _("LRCLIB timing"), None
         elif entry.origin == CUSTOM_ORIGIN:
-            genius_text, lrclib_text = _("Custom lyrics"), _lrclib_label(entry.lrclib)
+            genius_text = custom_lyrics_name(entry.lyrics_lrclib)
+            lrclib_text = _lrclib_label(entry.lrclib)
         elif entry.origin == MOVIE_ORIGIN:
             genius_text, lrclib_text = _("Movie subtitles"), None
         elif entry.genius:
@@ -512,7 +524,10 @@ def _versions(history: list[HistoryEntry]) -> list[Version]:
             lrclib_text = _lrclib_label(entry.lrclib)
         else:
             genius_text, lrclib_text = _("YouTube captions"), None
-        genius_text = qualified_name(genius_text, origin=entry.origin, edited=entry.edited)
+        edited = entry.edited or (
+            entry.origin == CUSTOM_ORIGIN and bool((entry.lyrics_lrclib or {}).get("edited"))
+        )
+        genius_text = qualified_name(genius_text, origin=entry.origin, edited=edited)
         older_lrclib = (older.lrclib or {}).get("id") if older else lrclib_id
         lrclib_changed = lrclib_text is not None and lrclib_id != older_lrclib
         if lrclib_changed and lrclib_id is not None:
@@ -633,6 +648,8 @@ def language():
 
 def _current_source(status: SongStatus) -> str | None:
     """Which repair source the song's next regenerate uses, for the page's "current" tag."""
+    if status.sheet_kind == "custom" and status.lyrics_lrclib:
+        return "lrclib_lyrics"  # the Chinese view's own card for custom lyrics from LRCLIB
     if status.sheet_kind is not None:
         return repair_source(status.sheet_kind)
     if status.origin == "srt":
@@ -685,6 +702,7 @@ def repair_page():
     status = tools.status(song)
     start = tools.custom_start(song)
     source = request.args.get("source")
+    language = k.song_manager.get_language(song)
     return render_template(
         "song_repair.html",
         site_title=get_site_name(),
@@ -701,6 +719,12 @@ def repair_page():
         genius_start=start["genius"],
         movie_prefill=start["movie"],
         lrc_match=_lrc_match(status, song),
+        # A Chinese song's page offers its own sources (ruling 12): the song has a language
+        # or a Chinese title, as the pick page decides.
+        chinese=language is not None or title_triggers(file_title(Path(song)), None),
+        language=language,
+        lyrics_lrclib=status.lyrics_lrclib,
+        lrclib_start=lrclib_lyrics_start(file_title(Path(song))),
     )
 
 
@@ -821,6 +845,80 @@ def lrclib_search_custom():
     except RegenError as e:
         return _error(str(e), 400)
     return _lrclib_results(song, sheet, pick_text(body.get("q")))
+
+
+def _lyric_row_label(row: dict) -> str:
+    """A lyric row in one line: "artist – title · length · script · ×count"."""
+    parts = [" – ".join(part for part in (row["artist"], row["title"]) if part)]
+    if row["duration"] is not None:
+        parts.append(_mmss(row["duration"]))
+    if row["script"] is not None:
+        parts.append(_("Traditional") if row["script"] == "traditional" else _("Simplified"))
+    parts.append(f"×{row['count']}")
+    return " · ".join(part for part in parts if part)
+
+
+def _title_rows(start: dict[str, str], video_title: str, video_s: float | None) -> list[dict]:
+    """The lyric rows for a video's title: its artist-and-song search and title-alone retry,
+    then, when both find nothing, each run of Han characters in the title in turn (a title
+    neither parser reads, such as ``無間道  (粵)－劉德華 / 梁朝偉``), skipping what was asked,
+    at most ``_CHUNK_SEARCHES`` more calls, stopping at the first that has rows. A run's rows
+    count only when their song title is named by the video's title: a run that is the artist's
+    name returns his other songs, and the loop goes on."""
+    rows = search_lyric_rows(start["query"], start["title"], video_s)
+    asked = {start["query"], start["title"]}
+    chunks = [c for c in dict.fromkeys(han_runs(video_title)) if c not in asked]
+    for chunk in chunks[:_CHUNK_SEARCHES]:
+        if rows:
+            break
+        rows = [
+            r
+            for r in search_lyric_rows(chunk, "", video_s)
+            if title_in_video(r.get("title", ""), video_title)
+        ]
+    return rows
+
+
+@song_info_bp.route("/song_info/lrclib_lyrics")
+def lrclib_lyrics():
+    """LRCLIB's lyric texts for a Chinese song, one row per distinct text.
+
+    ``q`` is the search and ``title`` the title alone, for the retry when ``q`` finds nothing;
+    the download dialog sends only the video's ``video_title``, which gives both and, when
+    they find nothing, tries the title's runs of Han characters. The video's length orders the
+    rows: ``duration`` in seconds (the download dialog, whose video is not in the library), else
+    the length of the library ``song``. Each row carries its ``label`` in words.
+
+    Open to guests: it reads only LRCLIB and a song's length, and the download dialog is theirs.
+    """
+    k = get_karaoke_instance()
+    query, title = pick_text(request.args.get("q")), pick_text(request.args.get("title"))
+    video_title = "" if query else pick_text(request.args.get("video_title"))
+    start = lrclib_lyrics_start(video_title) if video_title else None
+    if start:
+        query, title = start["query"], start["title"]
+    if not query:
+        return _error(_("Type a search"), 400)
+    try:
+        video_s = float(request.args.get("duration", ""))
+    except ValueError:
+        video_s = None
+    if video_s is not None and not (math.isfinite(video_s) and video_s > 0):
+        video_s = None
+    if video_s is None and (song := library_song(k, request.args.get("song"))) is not None:
+        video_s = k.library_tools.video_duration(song)
+    try:
+        rows = (
+            _title_rows(start, video_title, video_s)
+            if start
+            else search_lyric_rows(query, title, video_s)
+        )
+    except LrclibUnavailable as e:
+        logger.warning("LRCLIB lyric search for %r: %s", query, e)
+        return _error(_("LRCLIB can't be reached right now. Try again."), 502)
+    for row in rows:
+        row["label"] = _lyric_row_label(row)
+    return jsonify({"rows": rows})
 
 
 def _hms(seconds: float) -> str:
@@ -1249,7 +1347,11 @@ def lrc_search():
 
 @song_info_bp.route("/song_info/repair", methods=["POST"])
 def repair():
-    """Queue a regeneration with a new lyric source, and for Genius or custom the LRCLIB match."""
+    """Queue a regeneration with a new lyric source, and for Genius or custom the LRCLIB match.
+
+    A Chinese song's page also sends its ``language``, and custom lyrics taken from an LRCLIB
+    record send ``lyrics_lrclib_id`` and whether they were ``edited`` since.
+    """
     if not is_admin():
         return _error(_("Admin only"), 403)
     k = get_karaoke_instance()
@@ -1257,7 +1359,7 @@ def repair():
     if song is None:
         return _error(_("Not a song in the library"), 400)
     body = request.get_json(silent=True)
-    if (bad := _non_number(body, "genius_id", "lrclib_id")) is not None:
+    if (bad := _non_number(body, "genius_id", "lrclib_id", "lyrics_lrclib_id")) is not None:
         return _error(_("%(key)s must be a number") % {"key": bad}, 400)
     skip = body.get("lrclib_skip", False)
     if not isinstance(skip, bool):
@@ -1270,6 +1372,9 @@ def repair():
             lrclib_id=body.get("lrclib_id"),
             lrclib_skip=skip,
             text=body.get("text"),
+            lyrics_lrclib_id=body.get("lyrics_lrclib_id"),
+            edited=body.get("edited") is True,
+            language=body.get("language"),
         )
     except MovieSliceRefused as e:
         return _error(_card_text(_slice_card(e.check)), 400)

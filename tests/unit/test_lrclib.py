@@ -1,11 +1,13 @@
 """Tests for the LRCLIB fetch/select/persist helpers (lib/lrclib.py)."""
 
+import sys
+import types
 from unittest.mock import MagicMock, patch
 
 import pytest
 import requests
 
-from pikaraoke.lib import lrclib
+from pikaraoke.lib import chinese_text, lrclib
 from pikaraoke.lib.lrclib import (
     ensure_lrc,
     map_lines_to_cues,
@@ -493,3 +495,159 @@ class TestMapLinesToCues:
         cues = ["intro line one"] + chorus + ["bridge line here"] + chorus
         mapping = map_lines_to_cues(bundle, cues)
         assert mapping == {i: i for i in range(len(bundle))}
+
+
+class _FakeOpenCC:
+    """Stands in for OpenCC's t2s, which the VM's test env lacks: maps a few characters."""
+
+    def __init__(self, config):
+        assert config == "t2s"
+
+    def convert(self, text):
+        return text.translate(str.maketrans("獻歇", "献歇")).replace("學", "学")
+
+
+@pytest.fixture
+def fake_opencc(monkeypatch):
+    monkeypatch.setitem(sys.modules, "opencc", types.SimpleNamespace(OpenCC=_FakeOpenCC))
+    chinese_text._t2s.cache_clear()
+    yield
+    chinese_text._t2s.cache_clear()
+
+
+def _lyric_record(rid, plain=None, synced=None, duration=200.0, **extra):
+    return {
+        "id": rid,
+        "trackName": "獻世",
+        "artistName": "陳小春",
+        "duration": duration,
+        "plainLyrics": plain,
+        "syncedLyrics": synced,
+        **extra,
+    }
+
+
+@pytest.mark.usefixtures("fake_opencc")
+class TestLyricRows:
+    def test_records_differing_only_in_punctuation_and_spacing_merge(self):
+        rows = lrclib.lyric_rows(
+            [
+                _lyric_record(1, "力歇 呀\n世界"),
+                _lyric_record(2, "力歇呀，\n世界！", duration=190.0),
+            ],
+            200.0,
+        )
+
+        assert len(rows) == 1
+        assert (rows[0]["count"], sorted(rows[0]["ids"])) == (2, [1, 2])
+        # The closest-length record stands for the row.
+        assert (rows[0]["id"], rows[0]["duration_diff_s"]) == (1, 0)
+
+    def test_distinct_chinese_texts_stay_apart(self):
+        rows = lrclib.lyric_rows([_lyric_record(1, "力歇\n世界"), _lyric_record(2, "力竭\n世界")], 200.0)
+
+        assert len(rows) == 2
+
+    def test_rows_run_by_length_gap_then_count(self):
+        records = [
+            _lyric_record(1, "甲", duration=230.0),
+            _lyric_record(2, "乙", duration=201.0),
+            _lyric_record(3, "丙", duration=230.0),
+            _lyric_record(4, "丙", duration=230.0),
+        ]
+
+        rows = lrclib.lyric_rows(records, 200.0)
+
+        assert [r["text"] for r in rows] == ["乙", "丙", "甲"]
+
+    def test_a_row_with_no_length_comparison_comes_last(self):
+        rows = lrclib.lyric_rows(
+            [_lyric_record(1, "甲", duration=None), _lyric_record(2, "乙", duration=500.0)], 200.0
+        )
+
+        assert [r["id"] for r in rows] == [2, 1]
+        assert rows[1]["duration_diff_s"] is None
+
+    def test_script_tag_reads_the_text_against_its_simplified_form(self):
+        rows = lrclib.lyric_rows(
+            [_lyric_record(1, "獻世", duration=200.0), _lyric_record(2, "献世", duration=210.0)],
+            200.0,
+        )
+
+        assert {r["id"]: r["script"] for r in rows} == {1: "traditional", 2: "simplified"}
+
+    def test_text_with_no_han_characters_has_no_script(self):
+        [row] = lrclib.lyric_rows([_lyric_record(1, "la la la\nyeah")], 200.0)
+
+        assert row["script"] is None
+
+    def test_the_converter_is_built_once_for_all_rows(self, monkeypatch):
+        built = []
+
+        class Counting(_FakeOpenCC):
+            def __init__(self, config):
+                built.append(config)
+                super().__init__(config)
+
+        monkeypatch.setitem(sys.modules, "opencc", types.SimpleNamespace(OpenCC=Counting))
+
+        lrclib.lyric_rows([_lyric_record(1, "獻世"), _lyric_record(2, "力歇")], 200.0)
+
+        assert built == ["t2s"]
+
+    def test_a_synced_only_record_gives_its_text_without_stamps(self):
+        rows = lrclib.lyric_rows(
+            [_lyric_record(1, synced="[00:01.00]力歇\n[00:05.00]\n[00:09.00]世界\n")], 200.0
+        )
+
+        assert rows[0]["text"] == "力歇\n世界"
+
+    def test_instrumental_empty_and_idless_records_are_dropped(self):
+        rows = lrclib.lyric_rows(
+            [
+                _lyric_record(1, "力歇", instrumental=True),
+                _lyric_record(2, "  \n "),
+                _lyric_record(3),
+                _lyric_record(None, "力歇"),
+                _lyric_record(5, "世界"),
+            ],
+            200.0,
+        )
+
+        assert [r["id"] for r in rows] == [5]
+
+
+@pytest.mark.usefixtures("fake_opencc")
+class TestSearchLyricRows:
+    def test_retries_with_the_title_alone_when_the_first_search_finds_nothing(self, monkeypatch):
+        calls = []
+
+        def fake_search(query):
+            calls.append(query)
+            return [_lyric_record(1, "力歇")] if query == "獻世" else []
+
+        monkeypatch.setattr(lrclib, "search_query", fake_search)
+
+        rows = lrclib.search_lyric_rows("陳小春 獻世", "獻世", 200.0)
+
+        assert calls == ["陳小春 獻世", "獻世"]
+        assert [r["id"] for r in rows] == [1]
+
+    def test_no_retry_when_the_first_search_finds_text(self, monkeypatch):
+        calls = []
+        monkeypatch.setattr(
+            lrclib, "search_query", lambda q: calls.append(q) or [_lyric_record(1, "力歇")]
+        )
+
+        lrclib.search_lyric_rows("陳小春 獻世", "獻世", 200.0)
+
+        assert calls == ["陳小春 獻世"]
+
+    def test_an_outage_raises_rather_than_listing_nothing(self, monkeypatch):
+        def down(query):
+            raise lrclib.LrclibUnavailable("down")
+
+        monkeypatch.setattr(lrclib, "search_query", down)
+
+        with pytest.raises(lrclib.LrclibUnavailable):
+            lrclib.search_lyric_rows("a b", "b", None)

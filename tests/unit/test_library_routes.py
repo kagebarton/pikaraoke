@@ -47,6 +47,7 @@ from pikaraoke.lib.srt_slice_fit import (
     SliceFit,
 )
 from pikaraoke.lib.word_edit import EDIT_LINE_MAX_CHARS, STALE_MESSAGE
+from pikaraoke.routes import song_info
 from pikaraoke.routes.library import library_bp
 from pikaraoke.routes.song_info import _card_text, _lrc_card, _slice_card, song_info_bp
 from tests.unit.movie_slices import (
@@ -527,6 +528,32 @@ class TestSongInfoPage:
         )
         assert "Genius lyrics" not in html
         assert "YouTube captions" in html  # only the Alignment tab's segment label
+
+    @pytest.mark.parametrize(
+        ("recorded", "label"),
+        [
+            ({"id": 812, "edited": False}, "Custom lyrics · LRCLIB #812"),
+            ({"id": 812, "edited": True}, "Custom lyrics · LRCLIB #812 (edited)"),
+        ],
+    )
+    def test_custom_lyrics_from_an_lrclib_record_name_it_on_the_source_row(
+        self, env, recorded, label
+    ):
+        bundle = custom_bundle()
+        bundle["lyrics"]["lrclib_lyrics"] = recorded
+        html = text(env.page(env.add_song("A---aaaaaaaaaaa.mp4", bundle)))
+
+        picks = html.split('id="tab-picks"')[1].split('id="tab-alignment"')[0]
+        assert f'<span class="si-val">{label}</span>' in picks
+
+    def test_a_history_version_names_the_lrclib_record_its_custom_lyrics_came_from(self, env):
+        bundle = custom_bundle()
+        bundle["lyrics"]["lrclib_lyrics"] = {"id": 812, "edited": True}
+        history = text(env.page(env.add_song("A---aaaaaaaaaaa.mp4", bundle))).split(
+            'id="tab-history"'
+        )[1]
+
+        assert "Custom lyrics · LRCLIB #812 (edited)" in history
 
     def test_a_custom_song_without_auto_captions_says_so_in_its_route(self, env):
         bundle = custom_bundle()
@@ -2235,6 +2262,55 @@ class TestRepairPage:
         assert response.status_code == 302
         assert response.headers["Location"].startswith("/song_info?song=")
 
+    def test_an_english_song_keeps_its_sources_and_has_no_language_row(self, env):
+        html = text(self.page(env, env.add_song("A---aaaaaaaaaaa.mp4", poor_genius_bundle())))
+
+        for source in ("caption", "genius", "custom", "movie", "lrclib"):
+            assert f'data-source="{source}"' in html
+        assert 'data-source="lrclib_lyrics"' not in html
+        assert 'id="lang-row"' not in html and "var CHINESE = false" in html
+
+    @pytest.mark.parametrize(
+        ("name", "language"), [("獻世---aaaaaaaaaaa.mp4", None), ("A---aaaaaaaaaaa.mp4", "yue")]
+    )
+    def test_a_chinese_song_lists_only_its_own_sources_and_a_language(self, env, name, language):
+        env.k.song_manager.get_language.return_value = language
+        html = text(self.page(env, env.add_song(name, poor_genius_bundle())))
+
+        assert "var CHINESE = true" in html
+        assert "Step 1 of 2" not in html  # nothing follows: no LRCLIB timing step
+        assert "phone-rows.css" in html  # the language toggle's look
+        assert 'data-source="genius"' in html and 'data-source="custom"' in html
+        assert 'data-source="lrclib_lyrics"' in html
+        for hidden in ("caption", "movie", "lrclib"):
+            assert f'data-source="{hidden}"' not in html
+        assert 'id="movie-section"' not in html and 'id="lrclib-section"' not in html
+        row = html.split('id="lang-row"')[1].split("</div>")[0]
+        assert row.count('aria-pressed="true"') == (1 if language else 0)
+
+    def test_the_lrclib_lyrics_card_is_current_for_custom_lyrics_taken_from_a_record(self, env):
+        bundle = custom_bundle()
+        bundle["lyrics"]["lrclib_lyrics"] = {"id": 812, "edited": True}
+        env.k.song_manager.get_language.return_value = "zh"
+        song = env.add_song("A---aaaaaaaaaaa.mp4", bundle)
+        write_sheet(env.folder, "A---aaaaaaaaaaa", text="力歇\n世界\n")
+
+        html = text(self.page(env, song))
+
+        assert 'var CURRENT_SOURCE = "lrclib_lyrics"' in html
+        assert "rp-tag" in card(html, "lrclib_lyrics") and "rp-tag" not in card(html, "custom")
+        assert 'var RECORDED = {"edited": true, "id": 812}' in html
+        assert "力歇\n世界" in html.split('id="lyrics-text"')[1].split("</textarea>")[0]
+
+    def test_a_chinese_page_has_no_second_step_and_sends_its_language(self, env):
+        env.k.song_manager.get_language.return_value = "zh"
+        code = script(text(self.page(env, env.add_song("獻世---aaaaaaaaaaa.mp4", caption_bundle()))))
+
+        assert "if (CHINESE) body.language = state.language;" in code
+        assert "(CHINESE && state.language === null)" in code
+        assert "send(lyricsBody());" in code
+        assert "body.edited = text !== state.lyricsRow.text;" in code
+
     def test_a_genius_song_is_current_on_the_genius_card(self, env):
         html = text(self.page(env, env.add_song("A---aaaaaaaaaaa.mp4", poor_genius_bundle())))
 
@@ -2804,7 +2880,9 @@ class TestRepairPage:
         assert "state.source === 'movie' && state.movieCard !== null" in step1
         assert "state.movieCard.status === 'fits'" in step1
         assert "send({ source: 'movie', text: movieText() })" in go
-        assert "return state.source === 'genius' || state.source === 'custom';" in code  # no step 2
+        assert (
+            "return !CHINESE && (state.source === 'genius' || state.source === 'custom');" in code
+        )
 
     def test_an_opened_subtitle_file_is_decoded_as_utf16_utf8_or_windows_1252_not_uploaded(
         self, env
@@ -4201,6 +4279,37 @@ class TestRepairRoute:
         env.processing.enqueue_regen.assert_called_once()
         return env.processing.enqueue_regen.call_args.args[0]
 
+    def test_the_lyrics_record_edited_flag_and_language_ride_on_a_custom_repair(self, env, song):
+        response = self.repair(
+            env,
+            song,
+            source="custom",
+            text="Line one\n",
+            lyrics_lrclib_id=812,
+            edited=True,
+            language="yue",
+        )
+
+        assert response.status_code == 200
+        plan = self.queued(env).song.plan
+        assert plan.seed["lrclib_lyrics"] == {"id": 812, "edited": True}
+        env.k.song_manager.set_language.assert_called_once_with(song, "yue")
+
+    def test_an_lrclib_lyrics_id_that_is_not_a_number_is_rejected(self, env, song):
+        response = self.repair(
+            env, song, source="custom", text="Line one\n", lyrics_lrclib_id="812"
+        )
+
+        assert response.status_code == 400
+        assert "lyrics_lrclib_id must be a number" in response.get_json()["error"]
+        env.processing.enqueue_regen.assert_not_called()
+
+    def test_an_unknown_language_is_rejected(self, env, song):
+        response = self.repair(env, song, source="caption", language="fr")
+
+        assert response.status_code == 400
+        env.processing.enqueue_regen.assert_not_called()
+
     def test_a_guest_cannot(self, env, song):
         env.admin = False
 
@@ -4917,6 +5026,24 @@ class TestPicksPage:
         assert 'data-filter="topick"' in html and 'data-filter="picked"' in html
         assert "/library/needs_pick/pick" in html
 
+    def test_lrclib_lyrics_are_a_mode_of_a_listed_chinese_song_searched_only_once_chosen(
+        self, env, listed_song
+    ):
+        html = text(env.client.get("/library/picks"))
+        code = page_script(html)
+
+        assert "/song_info/lrclib_lyrics" in html
+        assert "if (song.chinese === true) modes.push(['lrclib', T.lrclib]);" in code
+        # The search runs from the mode button, not from opening the song.
+        assert (
+            "picker.lrclibRows === null && picker.lrclibMessage === null) searchLrclib(song)"
+            in code
+        )
+        opening = code.split("function toggle(song, search)")[1].split("function searchGenius")[0]
+        assert "searchLrclib" not in opening
+        assert "lyrics_lrclib_id: picker.lrclibSelected.id" in code
+        assert "edited: picker.lrclibText !== picker.lrclibSelected.text" in code
+
     def test_a_runs_pick_pass_keeps_its_controls(self, env, run):
         html = text(env.client.get("/library/run/picks"))
 
@@ -5469,3 +5596,182 @@ class TestPlaylistAddRoute:
         response = env.client.post("/library/playlist/add", data="nope")
 
         assert response.status_code == 400
+
+
+ROW = {
+    "id": 3,
+    "text": "力歇",
+    "count": 1,
+    "script": "traditional",
+    "artist": "",
+    "title": "獻世",
+    "duration": None,
+}
+
+
+class TestLrclibLyricsRoute:
+    @pytest.fixture
+    def searched(self, monkeypatch):
+        calls = []
+
+        def fake_rows(query, title, video_s):
+            calls.append((query, title, video_s))
+            return [ROW.copy()]
+
+        monkeypatch.setattr(song_info, "search_lyric_rows", fake_rows)
+        return calls
+
+    def get(self, env, **params):
+        return env.client.get("/song_info/lrclib_lyrics", query_string=params)
+
+    def test_a_guest_is_answered(self, env, searched):
+        env.admin = False
+
+        assert self.get(env, q="a b").get_json()["rows"][0]["id"] == 3
+
+    def test_an_empty_search_is_rejected(self, env, searched):
+        assert self.get(env, q="  ").status_code == 400
+        assert searched == []
+
+    def test_passes_the_query_title_and_video_length_through(self, env, searched):
+        response = self.get(env, q=" 陳小春 獻世 ", title="獻世", duration="257.5")
+
+        assert response.get_json()["rows"][0]["id"] == 3
+        assert searched == [("陳小春 獻世", "獻世", 257.5)]
+
+    def test_a_library_songs_length_orders_the_rows_when_no_length_is_sent(
+        self, env, searched, monkeypatch
+    ):
+        song = env.add_song("A---aaaaaaaaaaa.mp4")
+        monkeypatch.setattr(env.k.library_tools, "video_duration", lambda path: 241.0)
+
+        self.get(env, q="a b", song=song)
+
+        assert searched == [("a b", "", 241.0)]
+
+    def test_each_row_is_labelled_artist_title_length_script_and_count(self, env, monkeypatch):
+        row = {
+            "id": 3,
+            "text": "力歇",
+            "count": 4,
+            "script": "traditional",
+            "artist": "陳小春",
+            "title": "獻世",
+            "duration": 257.4,
+        }
+        monkeypatch.setattr(song_info, "search_lyric_rows", lambda *args: [row])
+
+        [served] = self.get(env, q="a b").get_json()["rows"]
+
+        assert served["label"] == "陳小春 – 獻世 · 4:17 · Traditional · ×4"
+
+    def test_a_row_with_no_length_or_artist_leaves_them_out_of_its_label(self, env, monkeypatch):
+        row = {
+            "id": 3,
+            "text": "x",
+            "count": 1,
+            "script": "simplified",
+            "artist": "",
+            "title": "獻世",
+            "duration": None,
+        }
+        monkeypatch.setattr(song_info, "search_lyric_rows", lambda *args: [row])
+
+        [served] = self.get(env, q="a b").get_json()["rows"]
+
+        assert served["label"] == "獻世 · Simplified · ×1"
+
+    def test_a_video_title_alone_gives_the_search_and_its_title_retry(self, env, searched):
+        self.get(env, video_title="陳小春 - 獻世 (Karaoke)", duration="266")
+
+        assert searched == [("獻世 陳小春", "獻世", 266.0)]
+
+    @staticmethod
+    def _by_text(monkeypatch, answers):
+        """LRCLIB stand-in: a row titled for the searched text if it is in ``answers``, else none."""
+        asked = []
+
+        def fake_rows(query, title, video_s):
+            asked.append((query, title))
+            return [{**ROW, "title": query}] if query in answers else []
+
+        monkeypatch.setattr(song_info, "search_lyric_rows", fake_rows)
+        return asked
+
+    def test_a_title_no_parser_reads_is_searched_by_its_han_runs(self, env, monkeypatch):
+        asked = self._by_text(monkeypatch, {"無間道"})
+
+        rows = self.get(env, video_title="無間道  (粵)－劉德華 / 梁朝偉").get_json()["rows"]
+
+        assert [row["id"] for row in rows] == [3]
+        assert asked[-1] == ("無間道", "")
+        assert ("劉德華", "") not in asked  # stopped at the first run with rows
+
+    def test_a_run_that_is_the_artist_gives_no_rows_and_the_next_run_is_tried(
+        self, env, monkeypatch
+    ):
+        asked = []
+
+        def fake_rows(query, title, video_s):
+            asked.append(query)
+            if query not in ("劉德華", "無間道"):
+                return []
+            return [{**ROW, "title": "另一首歌" if query == "劉德華" else query}]
+
+        monkeypatch.setattr(song_info, "search_lyric_rows", fake_rows)
+
+        rows = self.get(env, video_title="劉德華－無間道  (粵)  / 梁朝偉").get_json()["rows"]
+
+        assert [row["title"] for row in rows] == ["無間道"]
+        assert asked[-2:] == ["劉德華", "無間道"]
+
+    def test_the_runs_add_at_most_three_calls(self, env, monkeypatch):
+        asked = self._by_text(monkeypatch, set())
+
+        rows = self.get(env, video_title="甲甲 乙乙 丙丙 丁丁 戊戊").get_json()["rows"]
+
+        assert rows == []
+        assert [query for query, title in asked if title == ""] == ["甲甲", "乙乙", "丙丙"]
+
+    def test_a_run_that_is_what_was_already_asked_is_not_asked_again(self, env, monkeypatch):
+        asked = self._by_text(monkeypatch, set())
+
+        self.get(env, video_title="無間道")
+
+        assert asked == [("無間道", "無間道")]
+
+    def test_a_typed_search_does_not_try_the_runs(self, env, monkeypatch):
+        asked = self._by_text(monkeypatch, set())
+
+        self.get(env, q="無間道 劉德華", video_title="無間道 劉德華 梁朝偉")
+
+        assert asked == [("無間道 劉德華", "")]
+
+    def test_a_search_with_neither_text_nor_video_title_is_rejected(self, env, searched):
+        assert self.get(env, duration="266").status_code == 400
+        assert searched == []
+
+    @pytest.mark.parametrize("duration", ["soon", "nan", "inf", "-inf", "0", "-5"])
+    def test_a_missing_or_bad_length_is_no_length(self, env, searched, duration):
+        self.get(env, q="a b", duration=duration)
+
+        assert searched == [("a b", "", None)]
+
+    def test_a_row_with_no_script_leaves_it_out_of_its_label(self, env, monkeypatch):
+        row = {**ROW, "script": None, "artist": "A", "title": "T"}
+        monkeypatch.setattr(song_info, "search_lyric_rows", lambda *args: [row])
+
+        [served] = self.get(env, q="a b").get_json()["rows"]
+
+        assert served["label"] == "A – T · ×1"
+
+    def test_an_outage_answers_the_cant_be_reached_message(self, env, monkeypatch):
+        def down(*args):
+            raise lrclib.LrclibUnavailable("down")
+
+        monkeypatch.setattr(song_info, "search_lyric_rows", down)
+
+        response = self.get(env, q="a b")
+
+        assert response.status_code == 502
+        assert "LRCLIB can't be reached" in response.get_json()["error"]

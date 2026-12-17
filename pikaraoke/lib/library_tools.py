@@ -14,7 +14,8 @@ import os
 import subprocess
 import threading
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
 from dataclasses import asdict, dataclass, field, replace
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
@@ -57,6 +58,7 @@ from pikaraoke.lib.library_regen import (
     default_query,
     edited_kind,
     fetch_or_prompt_plan,
+    file_title,
     find_local_srt,
     gate_on_disk_caption,
     genius_start,
@@ -92,7 +94,7 @@ from pikaraoke.lib.official_rank import (
     song_query,
 )
 from pikaraoke.lib.processing_manager import ProcessingManager
-from pikaraoke.lib.song_manager import SongManager
+from pikaraoke.lib.song_manager import SongManager, split_title
 from pikaraoke.lib.song_match import SongIndex, similar_groups
 from pikaraoke.lib.srt_cues import cue_spans_from_srt
 from pikaraoke.lib.srt_slice_fit import (
@@ -193,6 +195,14 @@ FIND_UNSEARCHABLE = "Couldn't search YouTube."
 
 # Who a playlist's downloads are attributed to on the Processing page.
 PLAYLIST_USER = "Playlist"
+
+
+def lrclib_lyrics_start(video_title: str) -> dict[str, str]:
+    """What the LRCLIB lyric search starts with, from a video's or file's title: ``query``, its
+    artist and song, and ``title`` alone, which the search retries with when the pair finds
+    nothing."""
+    artist, name = split_title(video_title)
+    return {"query": lrclib.query_text(name, artist), "title": lrclib.clean_key(name, "")[0]}
 
 
 def pick_text(value: object) -> str:
@@ -638,16 +648,11 @@ class LibraryTools:
         if previous == language:
             raise RegenError("That is already this song's language.")
         job = self._regen_job(song_path)
-        self._song_manager.set_language(song_path, language)
-        chinese_models.request_download(language)
-        if not _replays_pick(job):
-            self._list_for_pick(song_path, "chinese", "library")
-            return False
-        try:
+        with self._language_stored(song_path, language):
+            if not _replays_pick(job):
+                self._list_for_pick(song_path, "chinese", "library")
+                return False
             self._queue(job, reset=False, label="Regenerate")
-        except RegenError:
-            self._song_manager.set_language(song_path, previous)
-            raise
         self._forget_needs_pick(song_path)  # the regen is its pick
         return True
 
@@ -798,6 +803,10 @@ class LibraryTools:
         """
         return [item["text"] for item in parse_lyric_lines(self.genius_song(genius_id).text)]
 
+    def video_duration(self, song_path: str) -> float | None:
+        """The song's length in seconds, from its bundle or else a probe; None when unreadable."""
+        return media_duration(self._song_job(song_path))
+
     def lrclib_candidates(self, song_path: str, sheet: list[str], query: str) -> dict:
         """LRCLIB's synced matches for the admin's search, scored against ``sheet``.
 
@@ -907,6 +916,9 @@ class LibraryTools:
         lrclib_id: int | None = None,
         lrclib_skip: bool = False,
         text: object = None,
+        lyrics_lrclib_id: object = None,
+        edited: bool = False,
+        language: object = None,
     ) -> None:
         """Queue a regen that replaces the song's lyric pick.
 
@@ -921,23 +933,31 @@ class LibraryTools:
         given by id becomes the song's ``.lrc``). For
         Genius and custom the LRCLIB match is the record
         ``lrclib_id``, or none at all with ``lrclib_skip`` (which wins over an
-        id); with neither, the automatic rule applies. The song's files are
-        backed up first, and the run wipes its old outputs. Raises
-        :class:`RegenError`, with a message for the admin, when the song can't
-        be queued; nothing has changed on disk by then. The Processing row reads
-        "Process" for a song with no karaoke yet (a pick on a fresh download).
+        id); with neither, the automatic rule applies. A ``custom`` sheet picked from an
+        LRCLIB record's text says so with ``lyrics_lrclib_id`` (not the timing match
+        above), and ``edited`` once the admin has changed that text; both are recorded in
+        the bundle and kept by every replay of the sheet. A Chinese ``language`` is stored on
+        the song with the repair, and put back if the repair can't be queued. The song's files
+        are backed up first, and the run wipes its old outputs. Raises :class:`RegenError`,
+        with a message for the admin, when the song can't be queued; nothing has changed on disk
+        by then. The Processing row reads "Process" for a song with no karaoke yet (a pick on a
+        fresh download).
         """
         if not self.is_video(song_path):
             raise RegenError("Lyrics tools work on video songs only.")
         if self.is_busy(song_path):
             raise RegenError(BUSY_MESSAGE)
+        if language is not None and language not in LANGUAGES:
+            raise RegenError("Pick Mandarin or Cantonese.")
         job = self._song_job(song_path)
         if source == "caption":
             job.plan = self._caption_plan(job)
         elif source == "genius":
             job.plan = self._genius_plan(genius_id, lrclib_id, lrclib_skip)
         elif source == "custom":
-            job.plan = self._custom_repair_plan(job.song_path, text, lrclib_id, lrclib_skip)
+            job.plan = self._custom_repair_plan(
+                job.song_path, text, lrclib_id, lrclib_skip, lyrics_lrclib_id, edited
+            )
         elif source == "movie":
             job.plan = self._movie_repair_plan(job, text)
         elif source == "lrclib":
@@ -945,7 +965,27 @@ class LibraryTools:
         else:
             raise RegenError("Unknown lyric source.")
         job.replaces_custom = source not in SHEETS
-        self._queue(job, reset=True, label="Repair" if self._is_processed(song_path) else "Process")
+        with self._language_stored(song_path, language):
+            self._queue(
+                job, reset=True, label="Repair" if self._is_processed(song_path) else "Process"
+            )
+
+    @contextmanager
+    def _language_stored(self, song_path: str, language: str | None) -> Iterator[None]:
+        """Store a picked Chinese ``language`` on the song, and start its model's download,
+        for a block that queues the song; the song's previous language is put back if the
+        block fails. None stores nothing."""
+        if language is None:
+            yield
+            return
+        previous = self._song_manager.get_language(song_path)
+        self._song_manager.set_language(song_path, language)
+        chinese_models.request_download(language)
+        try:
+            yield
+        except (RegenError, OSError):
+            self._song_manager.set_language(song_path, previous)
+            raise
 
     def can_edit_words(self, song_path: str) -> bool:
         """Whether the song's next regenerate replays a cue sheet, so its words can be edited.
@@ -1274,7 +1314,9 @@ class LibraryTools:
         """Record the admin's lyrics pick for a listed song and queue it.
 
         ``pick`` is ``{"kind": "genius", "genius_id": id}`` or ``{"kind":
-        "custom", "text": lyrics}``, each with an optional ``"language"``. A Genius
+        "custom", "text": lyrics}``, each with an optional ``"language"``; custom lyrics
+        taken from an LRCLIB record add ``"lyrics_lrclib_id"`` and ``"edited"`` (see
+        :meth:`repair`). A Genius
         pick is written as the choice file the search page's picker writes, so the
         pipeline's lyrics stage does the rest (LRCLIB included). A custom pick is
         queued as a custom repair, processed song or fresh download alike, so the
@@ -1317,17 +1359,10 @@ class LibraryTools:
             elif kind == "custom" and not (chinese_entry or chinese_text):
                 language = None
             entry.picking = True
-        previous = self._song_manager.get_language(song_path)
         try:
-            if language is not None:
-                self._song_manager.set_language(song_path, language)
-                chinese_models.request_download(language)
-            self._queue_pick(song_path, pick)
-        except (RegenError, OSError) as e:
-            if language is not None:
-                self._song_manager.set_language(song_path, previous)
-            if isinstance(e, RegenError):
-                raise
+            with self._language_stored(song_path, language):
+                self._queue_pick(song_path, pick)
+        except OSError as e:
             logger.error("Could not save the lyrics pick for %s: %s", Path(song_path).name, e)
             raise RegenError("Could not save that pick.") from e
         finally:
@@ -1338,7 +1373,13 @@ class LibraryTools:
         """Queue a validated pick: a custom one as a repair, a Genius one by song state."""
         video_id = extract_video_id(song_path)
         if pick["kind"] == "custom":
-            self.repair(song_path, "custom", text=pick["text"])
+            self.repair(
+                song_path,
+                "custom",
+                text=pick["text"],
+                lyrics_lrclib_id=pick.get("lyrics_lrclib_id"),
+                edited=pick.get("edited") is True,
+            )
             # A failed Genius pick leaves its choice, which a later download would read. Dropped
             # only once queued, so a refused pick keeps it; the custom run never reads it.
             if video_id is not None:
@@ -1390,6 +1431,7 @@ class LibraryTools:
                     "chinese": self._is_chinese_entry(entry),
                     "language": self._song_manager.get_language(entry.song),
                     **genius_start(Path(entry.song)),
+                    "lrclib": lrclib_lyrics_start(file_title(Path(entry.song))),
                     "poor": False,
                     "genius_id": None,  # no current pick to keep
                     "caption": None,
@@ -1610,7 +1652,9 @@ class LibraryTools:
         choice = read_choice(video_id)
         if self._song_manager.get_language(song_path):
             # A Chinese song is timed from Genius lyrics only, whatever its caption says.
-            return None if choice and "genius_id" in choice else "chinese"
+            return (
+                None if choice and ("genius_id" in choice or "lrclib_id" in choice) else "chinese"
+            )
         if choice is not None and "genius_id" in choice:
             return None
         job = SongJob(Path(song_path), bundle=None, stale_reason="downloaded")
@@ -1682,10 +1726,20 @@ class LibraryTools:
         return plan
 
     def _custom_repair_plan(
-        self, song: Path, text: object, lrclib_id: int | None, lrclib_skip: bool
+        self,
+        song: Path,
+        text: object,
+        lrclib_id: int | None,
+        lrclib_skip: bool,
+        lyrics_lrclib_id: object,
+        edited: bool,
     ) -> Plan:
         sheet, _lines = checked_custom_sheet(text)  # refuses an unusable sheet before any fetch
         plan = sheet_plan(song, "custom", sheet)
+        if lyrics_lrclib_id is not None:
+            if not is_whole_number(lyrics_lrclib_id):
+                raise RegenError("The LRCLIB record must be a number.")
+            plan.seed["lrclib_lyrics"] = {"id": lyrics_lrclib_id, "edited": bool(edited)}
         self._apply_lrclib_pick(plan, lrclib_id, lrclib_skip)
         return plan
 

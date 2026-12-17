@@ -37,6 +37,7 @@ _STUB_ENDPOINTS = (
     "info.info",
     "processing.processing",
     "queue.enqueue",
+    "song_info.lrclib_lyrics",
 )
 
 
@@ -748,6 +749,24 @@ def test_the_dialog_script_never_offers_captions_for_a_chinese_song():
     assert "video_title: d.title" in code
 
 
+def test_the_dialog_says_a_genius_outage_instead_of_showing_an_empty_list():
+    """/lyrics_search's 503 reaches the guest on both searches: the title's and the typed one.
+
+    The Repair and needs-a-pick pages read the server's message the same way, with the shared
+    "Search failed. Try again." as the fallback.
+    """
+    template = os.path.join(os.path.dirname(pikaraoke.__file__), "templates", "search.html")
+    with open(template, encoding="utf-8") as f:
+        code = f.read()
+
+    assert code.count("libraryPages.errorOf(xhr, TEXT.searchFailed)") == 2
+    assert 'd.geniusError = found.error || "";' in code
+    assert 'id="lyrics-genius-error"' in code
+    # An outage is not "found nothing": neither the empty line nor the title-none note says so.
+    assert '$("#lyrics-empty").toggleClass("is-hidden", offers || !!d.geniusError);' in code
+    assert 'else if (!typed && !d.geniusError) shown["title-none"] = true;' in code
+
+
 @patch("pikaraoke.routes.search.get_karaoke_instance")
 def test_a_show_more_card_carries_its_channel_too(mock_get, client):
     results = _filler(30) + [_result("Late Song", "lateaaaaaaa", channel="Late Channel")]
@@ -989,6 +1008,8 @@ def test_the_dialog_has_its_info_notes_and_the_library_pages_script(mock_get, _s
         "title-hits",
         "title-none",
         "typed-hits",
+        "lrclib",
+        "lrclib-typed",
         "chinese",
         "empty",
     }
@@ -1049,6 +1070,23 @@ def test_the_dialogs_queue_button_takes_its_colour_from_the_box_not_the_markup(m
 
     button = re.search(r'<button id="lyrics-queue-btn"[^>]*>', body).group(0)
     assert not re.search(r"is-(primary|success|info|link|warning|danger)", button)
+
+
+@patch("pikaraoke.routes.search.get_karaoke_instance")
+def test_the_dialog_offers_lrclib_lyrics_to_a_chinese_video_with_no_preselected_hit(
+    mock_get, client
+):
+    """The list gets an LRCLIB group (up to five rows) once Genius answers with no preselect for
+    a Chinese video, hits or not; Queue sends its record id, with the language. A typed search
+    asks Genius and LRCLIB with the text as typed, and its answers replace both groups."""
+    body = _search_body(client, mock_get, _RESULTS, _karaoke_with_library([]))
+
+    assert "if (found.preselect === null && d.chinese) {" in body
+    assert "d.lrclib.slice(0, LRCLIB_ROWS_SHOWN)" in body and "var LRCLIB_ROWS_SHOWN = 5;" in body
+    assert "choice = { lrclib_id: parseInt(picked.slice(7), 10) };" in body
+    assert "askLrclibLyrics(d, { q: query }" in body
+    assert "d.lrclib = answers.rows;" in body
+    assert 'data-note="lrclib"' in body and 'data-note="lrclib-typed"' in body
 
 
 @patch("pikaraoke.routes.search.get_karaoke_instance")

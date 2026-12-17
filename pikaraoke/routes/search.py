@@ -21,7 +21,7 @@ from marshmallow import Schema, fields
 
 from pikaraoke.lib import chinese_models
 from pikaraoke.lib.bilibili import BilibiliLinkError, link_from_text
-from pikaraoke.lib.chinese_text import LANGUAGES, title_triggers
+from pikaraoke.lib.chinese_text import LANGUAGES, has_han, title_triggers
 from pikaraoke.lib.current_app import get_karaoke_instance, get_site_name
 from pikaraoke.lib.genius import (
     HITS_PER_QUERY,
@@ -30,8 +30,14 @@ from pikaraoke.lib.genius import (
     delete_choice,
     write_choice,
 )
-from pikaraoke.lib.genius_query import LIBRARY_CALLS, SEARCH_PAGE_CALLS, find_song
+from pikaraoke.lib.genius_query import (
+    LIBRARY_CALLS,
+    SEARCH_PAGE_CALLS,
+    find_song,
+    title_in_video,
+)
 from pikaraoke.lib.library_regen import check_video_caption
+from pikaraoke.lib.library_tools import is_whole_number
 from pikaraoke.lib.metadata_parser import extract_video_id, extract_youtube_id
 from pikaraoke.lib.official_rank import (
     FIRST_PAGE,
@@ -309,8 +315,11 @@ def lyrics_search():
 
     ``title`` finds the song the video is of (``genius_query.find_song``); a ``channel``
     parameter, even an empty one, marks the search page and allows three Genius calls rather
-    than two. ``q`` is what someone typed: one call, as typed, in Genius's order, nothing
-    preselected. ``title`` wins when both are sent.
+    than two. When the video's title has Han characters, ``title`` keeps only the hits whose title
+    it names (``title_in_video``) and clears a preselect that drops; an English title on a
+    Chinese channel is left as ``find_song`` found it. ``q`` is what someone typed:
+    one call, as typed, in Genius's order, nothing preselected, nothing filtered. ``title`` wins
+    when both are sent.
 
     200 with ``hits`` empty when Genius is disabled or finds nothing, so the UI can render an
     empty state; 503 when Genius failed and gave nothing, so a page can say so instead.
@@ -330,6 +339,10 @@ def lyrics_search():
                 max_calls=SEARCH_PAGE_CALLS if "channel" in request.args else LIBRARY_CALLS,
             )
             hits, preselect = found.hits, found.preselect
+            if has_han(title):
+                hits = [h for h in hits if title_in_video(h.title, title)]
+                if preselect not in {h.id for h in hits}:
+                    preselect = None
         else:
             hits = k.genius_client.search(typed_text) if typed_text else []
             preselect = None
@@ -346,17 +359,18 @@ def lyrics_search():
 
 @search_bp.route("/lyrics_select", methods=["POST"])
 def lyrics_select():
-    """POST ``{ yt_id, genius_id?, mode?, yt_title?, language? }`` → 204.
+    """POST ``{ yt_id, genius_id?, lrclib_id?, mode?, yt_title?, language? }`` → 204.
 
     Validates *yt_id* is the 11-char YouTube ID.  One of
-    ``{genius_id, mode}`` must be present, and ``mode`` can only be ``srt``
+    ``{genius_id, lrclib_id, mode}`` must be present, and ``mode`` can only be ``srt``
     (the video's own caption).  Writes the sidecar; does not fetch lyrics yet.
     A video the library already has is answered ``{"status": "in_library", "song_path"}``
     instead, and nothing is written. A video already waiting to download keeps its first
     choice: a second tap answers 204 and writes nothing.
 
     ``language`` (``zh`` or ``yue``) rides the choice for a Chinese song and goes with a Genius
-    pick only: the download handler copies it to the song's row.
+    or LRCLIB lyrics pick only (``lrclib_id`` needs it, since only a Chinese song takes LRCLIB
+    lyrics): the download handler copies it to the song's row.
 
     Replaces the prototype's ``/lyrics_download`` route — the prototype
     fetched and saved lyrics text immediately; we only record the choice.
@@ -377,13 +391,26 @@ def lyrics_select():
         )
 
     genius_id = data.get("genius_id")
+    lrclib_id = data.get("lrclib_id")
     mode = data.get("mode")
     yt_title = str(data.get("yt_title", "")).strip()
     language = data.get("language")
-    if language is not None and (language not in LANGUAGES or genius_id is None):
-        return jsonify({"error": "language must be zh or yue, with a Genius pick"}), 400
+    picks_lyrics = genius_id is not None or lrclib_id is not None
+    if language is not None and (language not in LANGUAGES or not picks_lyrics):
+        return jsonify({"error": "language must be zh or yue, with a lyrics pick"}), 400
+    if lrclib_id is not None and (genius_id is not None or language is None):
+        return jsonify({"error": "lrclib_id is one lyrics pick, and needs a language"}), 400
 
-    if genius_id is not None:
+    if lrclib_id is not None:
+        if not is_whole_number(lrclib_id):
+            return jsonify({"error": "lrclib_id must be an integer"}), 400
+        payload = {
+            "yt_id": yt_id,
+            "lrclib_id": lrclib_id,
+            "yt_title": yt_title,
+            "language": language,
+        }
+    elif genius_id is not None:
         try:
             genius_id = int(genius_id)
         except (ValueError, TypeError):
@@ -397,7 +424,7 @@ def lyrics_select():
             return jsonify({"error": "mode must be 'srt'"}), 400
         payload = {"yt_id": yt_id, "mode": mode_str}
     else:
-        return jsonify({"error": "One of genius_id or mode is required"}), 400
+        return jsonify({"error": "One of genius_id, lrclib_id or mode is required"}), 400
 
     # A choice written for a video the library has would be read by that song's next lyrics run.
     if (owned := _in_library_reply(yt_id)) is not None:
