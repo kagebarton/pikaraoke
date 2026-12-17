@@ -1590,8 +1590,8 @@ class TestEditWordsRoute:
 
     def test_a_save_the_cleaning_would_change_answers_with_the_cleaned_lines(self, env, song):
         lines = fixed()
-        lines[1] = "Carry us (oh) home"
-        lines[3] = "(la la)"
+        lines[1] = "MARA: Carry us home"
+        lines[3] = "1 2 3"
 
         response = self.save(env, song, lines)
 

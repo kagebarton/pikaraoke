@@ -246,7 +246,7 @@ def _add_line(
         for cue_index, g, group in groups:
             words = group.text.split()
             at = group.at + added
-            display_tokens[at:at] = _parenthesised(words)
+            display_tokens[at:at] = parenthesised(words)
             align_tokens[at:at] = words
             first = sum(map(_has_word, align_tokens[:at]))
             out.placed[(cue_index, g)] = GroupLine(
@@ -266,7 +266,7 @@ def _has_word(token: str) -> bool:
     return bool(_normalize_token(token))
 
 
-def _parenthesised(words: list[str]) -> list[str]:
+def parenthesised(words: list[str]) -> list[str]:
     """``words`` with an opening parenthesis on the first and a closing one on the last."""
     return [
         ("(" if i == 0 else "") + word + (")" if i == len(words) - 1 else "")

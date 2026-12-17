@@ -1,15 +1,17 @@
 """Tests for editing a cue sheet's words line by line (lib/word_edit.py)."""
 
 import pytest
+import srt
 
 from pikaraoke.lib.library_regen import RegenError
-from pikaraoke.lib.srt_cues import cue_spans_from_srt, cues_to_srt
+from pikaraoke.lib.srt_cues import cue_spans_from_srt, cues_to_srt, sheet_parens
 from pikaraoke.lib.word_edit import (
     EDIT_LINE_MAX_CHARS,
     STALE_MESSAGE,
     WordsCleaned,
     WordSheet,
     edited_srt,
+    sheet_rows,
 )
 
 LINES = [
@@ -247,3 +249,217 @@ class TestASavedEdit:
             ["Moon over the river", "Carry us home", "Down by the old mill"],
             SPANS[:3],
         )
+
+
+# A sheet whose regen judges parentheses, as the page opens it: one line with an inline kept
+# group, one paren-only row, then ordinary lines.
+BACKED = ["Moon (oh) over the river", "(la la la)", "Carry me home", "Down by the old mill"]
+BACKED_SPANS = [(1.0, 3.5), (3.5, 4.0), (4.0, 6.25), (7.0, 9.5)]
+
+
+@pytest.fixture
+def backed():
+    return WordSheet(
+        kind="lrclib_edited",
+        lines=list(BACKED),
+        spans=list(BACKED_SPANS),
+        edited=False,
+        keeps_groups=True,
+    )
+
+
+def groups_of(saved):
+    """Every group of the saved sheet as (cue, text, inline, at), as the regen reads it."""
+    return [
+        (cue.index, group.text, cue.inline, group.at)
+        for cue in sheet_parens(saved)
+        for group in cue.groups
+    ]
+
+
+class TestKeptGroups:
+    def test_an_unchanged_group_is_saved_as_typed_and_the_regen_places_it(self, backed):
+        saved = edited_srt(backed, BACKED, edit(backed, l2="Carry us home"))
+
+        assert cue_spans_from_srt(saved) == (
+            ["Moon over the river", "Carry us home", "Down by the old mill"],
+            [BACKED_SPANS[0], BACKED_SPANS[2], BACKED_SPANS[3]],
+        )
+        assert groups_of(saved) == [(0, "oh", True, 1), (1, "la la la", False, 0)]
+
+    def test_the_paren_only_row_keeps_its_cue_time(self, backed):
+        saved = edited_srt(backed, BACKED, edit(backed, l3="Down by the new mill"))
+
+        assert [sub.start.total_seconds() for sub in srt.parse(saved)] == [1.0, 3.5, 4.0, 7.0]
+
+    def test_a_group_can_be_edited_in_place(self, backed):
+        saved = edited_srt(backed, BACKED, edit(backed, l0="Moon (ooh ooh) over the river"))
+
+        assert groups_of(saved)[0] == (0, "ooh ooh", True, 1)
+
+    def test_a_cleared_group_is_gone_from_the_saved_sheet(self, backed):
+        saved = edited_srt(backed, BACKED, edit(backed, l0="Moon over the river", l1=""))
+
+        assert groups_of(saved) == []
+        assert cue_spans_from_srt(saved)[0][0] == "Moon over the river"
+
+    def test_a_typed_group_is_kept_and_placed(self, backed):
+        saved = edited_srt(backed, BACKED, edit(backed, l3="Down by (hey) the old mill"))
+
+        assert groups_of(saved)[-1] == (3, "hey", True, 2)
+        assert cue_spans_from_srt(saved)[0][-1] == "Down by the old mill"
+
+    def test_a_box_of_only_a_group_saves_as_a_paren_only_cue(self, backed):
+        saved = edited_srt(backed, BACKED, edit(backed, l0="(oh oh)"))
+
+        assert groups_of(saved)[0] == (0, "oh oh", False, 0)
+        assert cue_spans_from_srt(saved)[0][0] == "Carry me home"
+
+    def test_a_paren_only_row_typed_with_words_becomes_an_ordinary_line(self, backed):
+        saved = edited_srt(backed, BACKED, edit(backed, l1="la la la"))
+
+        assert groups_of(saved) == [(0, "oh", True, 1)]
+        texts, spans = cue_spans_from_srt(saved)
+        assert (texts[1], spans[1]) == ("la la la", BACKED_SPANS[1])
+
+    def test_two_groups_in_one_line_come_back_in_order(self, backed):
+        boxes = edit(backed, l2="Carry (oh) me (hey) home")
+
+        saved = edited_srt(backed, BACKED, boxes)
+
+        assert groups_of(saved)[2:] == [(2, "oh", True, 1), (2, "hey", True, 2)]
+
+    @pytest.mark.parametrize(
+        "typed, cleaned",
+        [
+            ("Carry me(oh)home", "Carry mehome"),
+            ("1, 2 (hey) go", "1, 2 go"),
+        ],
+        ids=["glued_inside_a_word", "after_text_with_no_letter"],
+    )
+    def test_a_group_the_regen_could_not_place_is_refused_as_cleaned(self, backed, typed, cleaned):
+        with pytest.raises(WordsCleaned) as refused:
+            edited_srt(backed, BACKED, edit(backed, l2=typed))
+
+        assert refused.value.cleaned == {2: cleaned}
+
+    def test_a_group_glued_to_one_word_still_places_and_comes_back_spaced(self, backed):
+        with pytest.raises(WordsCleaned) as refused:
+            edited_srt(backed, BACKED, edit(backed, l2="Carry me(oh) home"))
+
+        assert refused.value.cleaned == {2: "Carry me (oh) home"}
+        with pytest.raises(WordsCleaned) as refused:
+            edited_srt(backed, BACKED, edit(backed, l2="Carry me (oh)home"))
+        assert refused.value.cleaned == {2: "Carry me (oh) home"}
+
+    def test_a_group_with_stray_spacing_comes_back_as_the_song_writes_it(self, backed):
+        with pytest.raises(WordsCleaned) as refused:
+            edited_srt(backed, BACKED, edit(backed, l2="Carry ( oh  oh ) me home"))
+
+        assert refused.value.cleaned == {2: "Carry (oh oh) me home"}
+
+    def test_a_label_is_cleaned_and_the_group_beside_it_stays(self, backed):
+        with pytest.raises(WordsCleaned) as refused:
+            edited_srt(backed, BACKED, edit(backed, l0="MARA: Moon (oh) over the river"))
+
+        assert refused.value.cleaned == {0: "Moon (oh) over the river"}
+
+    def test_an_edit_that_changes_only_the_groups_is_a_change(self, backed):
+        saved = edited_srt(backed, BACKED, edit(backed, l1="(la la)"))
+
+        assert groups_of(saved)[1] == (1, "la la", False, 0)
+
+    def test_a_sheet_whose_regen_never_reads_groups_cleans_them_away(self):
+        movie = WordSheet(kind="movie_edited", lines=list(LINES), spans=list(SPANS), edited=False)
+
+        with pytest.raises(WordsCleaned) as refused:
+            edited_srt(movie, LINES, edit(movie, l1="Carry (oh) me home"))
+
+        assert refused.value.cleaned == {1: "Carry me home"}
+
+
+BACKED_SRT = (
+    "1\n00:00:01,000 --> 00:00:03,500\nMoon (oh) over the river\n\n"
+    "2\n00:00:03,500 --> 00:00:04,000\n(la la la)\n\n"
+    "3\n00:00:04,000 --> 00:00:06,250\nCarry me home\n\n"
+    "4\n00:00:06,500 --> 00:00:06,900\n(upbeat music)\n\n"
+    "5\n00:00:07,000 --> 00:00:09,500\nDown by (not heard) the old mill\n"
+)
+
+
+def verdict(cue, group, kind, name):
+    return {"cue": cue, "group": group, "kind": kind, "verdict": name, "share": 1.0}
+
+
+KEPT_RECORD = {
+    "backing": {
+        "groups": [
+            verdict(0, 0, "inline", "heard"),
+            verdict(1, 0, "paren_only", "vocable"),
+            verdict(3, 0, "paren_only", "not_heard"),
+            verdict(4, 0, "inline", "not_heard"),
+        ]
+    }
+}
+
+
+BACKED_LINES_AS_SUNG = [
+    "Moon (oh) over the river",
+    "(la la la)",
+    "Carry me home",
+    "Down by the old mill",
+]
+
+
+class TestOpeningRows:
+    def bundle(self, lines=BACKED_LINES_AS_SUNG, **joint):
+        return {"lyrics": {"lines": list(lines)}, "joint_stats": joint or KEPT_RECORD}
+
+    def test_the_rows_are_the_lines_the_song_shows_with_their_groups(self):
+        lines, spans = sheet_rows(BACKED_SRT, "lrclib_srt", self.bundle())
+
+        assert lines == [
+            "Moon (oh) over the river",
+            "(la la la)",
+            "Carry me home",
+            "Down by the old mill",
+        ]
+        assert spans == [(1.0, 3.5), (3.5, 4.0), (4.0, 6.25), (7.0, 9.5)]
+
+    @pytest.mark.parametrize(
+        "bundle",
+        [
+            None,
+            {},
+            {"lyrics": {"lines": BACKED_LINES_AS_SUNG}},
+            {"lyrics": {"lines": BACKED_LINES_AS_SUNG}, "joint_stats": {"backing": {"groups": []}}},
+            {
+                "lyrics": {"lines": BACKED_LINES_AS_SUNG},
+                "joint_stats": {"backing": {"groups": [{}]}},
+            },
+        ],
+        ids=["no_bundle", "empty", "no_joint_stats", "no_groups", "unreadable_group"],
+    )
+    def test_a_bundle_with_no_usable_backing_record_adds_no_group(self, bundle):
+        lines, spans = sheet_rows(BACKED_SRT, "lrclib_srt", bundle)
+
+        assert lines == ["Moon over the river", "Carry me home", "Down by the old mill"]
+        assert spans == [(1.0, 3.5), (4.0, 6.25), (7.0, 9.5)]
+
+    def test_a_bundle_of_another_sheet_adds_no_group_and_says_so(self, caplog):
+        other = self.bundle(lines=["Moon (oh) over the stream", "(la la la)", "Carry me home"])
+
+        lines, _ = sheet_rows(BACKED_SRT, "srt", other)
+
+        assert lines == ["Moon over the river", "Carry me home", "Down by the old mill"]
+        assert "not this sheet's" in caplog.text
+
+    def test_a_sheet_whose_regen_never_reads_groups_shows_none(self):
+        lines, _ = sheet_rows(BACKED_SRT, "movie_srt", self.bundle())
+
+        assert lines == ["Moon over the river", "Carry me home", "Down by the old mill"]
+
+    def test_a_sheet_with_no_groups_is_read_as_it_is(self):
+        lines, spans = sheet_rows(cues_to_srt(LINES, SPANS), "srt", None)
+
+        assert (lines, spans) == (LINES, SPANS)
