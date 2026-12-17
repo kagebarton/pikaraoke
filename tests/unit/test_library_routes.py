@@ -1517,6 +1517,16 @@ class TestEditWordsPage:
 
         assert ">Rock &amp; roll &#34;forever&#34;</textarea>" in html
 
+    @pytest.mark.parametrize(
+        "source, kept", [("caption", True), ("lrclib", True), ("movie", False)]
+    )
+    def test_the_tip_says_whether_parentheses_are_kept(self, env, source, kept):
+        html = text(self.page(env, env.add_cue_song(source)))
+
+        assert ("is kept for backing vocals" in html) is kept
+        assert ("Put a space on each side of (parentheses)" in html) is kept
+        assert ("Parentheses, brackets and singer names are not kept" in html) is not kept
+
     def test_save_starts_off_and_the_boxes_open(self, env):
         html = text(self.page(env, env.add_cue_song()))
 
