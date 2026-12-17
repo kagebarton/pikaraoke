@@ -454,6 +454,18 @@ class TestOpeningRows:
         assert lines == ["Moon over the river", "Carry me home", "Down by the old mill"]
         assert "not this sheet's" in caplog.text
 
+    def test_a_kept_group_the_sheet_can_no_longer_place_adds_no_group(self, caplog):
+        glued = "1\n00:00:01,000 --> 00:00:03,500\nlove(oh)you\n"
+        stale = {
+            "lyrics": {"lines": ["love (oh) you"]},
+            "joint_stats": {"backing": {"groups": [verdict(0, 0, "inline", "heard")]}},
+        }
+
+        lines, spans = sheet_rows(glued, "lrclib_srt", stale)
+
+        assert (lines, spans) == cue_spans_from_srt(glued)
+        assert "not this sheet's" in caplog.text
+
     def test_a_sheet_whose_regen_never_reads_groups_shows_none(self):
         lines, _ = sheet_rows(BACKED_SRT, "movie_srt", self.bundle())
 
