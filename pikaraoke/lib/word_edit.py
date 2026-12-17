@@ -67,7 +67,7 @@ def sheet_rows(
     records as kept: inline in their line at their place, a paren-only cue as a line of its
     own. They are placed as the regen placed them, so the rows are the song's own lines. A
     bundle with no backing record, or whose lines are not these (the sheet changed since the
-    run), adds no group; that is logged.
+    run, so a recorded group may no longer be placeable), adds no group; that is logged.
     """
     lines, spans = cue_spans_from_srt(srt_text)
     parens = sheet_parens(srt_text) if origin in ORIGINS else []
@@ -77,6 +77,13 @@ def sheet_rows(
     if not any(v.kept for v in verdicts):
         logger.info("Edit words: no kept backing group recorded for this sheet; none shown")
         return lines, spans
+    placeable = {
+        (cue.index, g)
+        for cue in parens
+        for g, group in enumerate(cue.groups)
+        if group.at is not None
+    }
+    verdicts = [v for v in verdicts if (v.cue, v.group) in placeable]
     backed = with_backing(lines, lines, spans, parens, verdicts)
     if backed.display_lines != ((bundle or {}).get("lyrics") or {}).get("lines"):
         logger.warning(

@@ -59,6 +59,14 @@ Catalog regen after landing is a Haiku chore.
 `/code-review medium d8fad277..HEAD` in a fresh Opus session, files `word_edit.py`,
 `library_tools.py`, `song_edit_words.html` and their tests, with the production profile.
 
+**Critical (fixed).** `word_edit.sheet_rows` handed the bundle's kept groups to `with_backing`
+before the line-mismatch check. A recorded kept group the current sheet cannot place (`at` is
+None, e.g. the new SRT's cue 0 is "love(oh)you") reached `_add_line` (`backing_vocals.py:248`,
+None + int), so Edit words answered 500 from `word_sheet`. Fix: drop any recorded kept
+(cue, group) that is not a placeable group of the current `sheet_parens` before `with_backing`;
+the mismatch check then returns the plain lines and logs. Test:
+`TestOpeningRows.test_a_kept_group_the_sheet_can_no_longer_place_adds_no_group`.
+
 ## GATE (Ken)
 
 On Can't Stop The Feeling, open Edit words: the `(I can't stop the feeling)` rows show in
