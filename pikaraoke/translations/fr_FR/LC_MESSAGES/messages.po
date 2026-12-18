@@ -7,7 +7,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: PROJECT VERSION\n"
 "Report-Msgid-Bugs-To: EMAIL@ADDRESS\n"
-"POT-Creation-Date: 2026-12-16 20:38-0500\n"
+"POT-Creation-Date: 2026-12-17 21:47-0500\n"
 "PO-Revision-Date: 2025-01-13 22:52-0800\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language: fr_FR\n"
@@ -472,9 +472,9 @@ msgstr ""
 #: routes/library.py:429 routes/processing.py:92 routes/processing.py:114
 #: routes/processing.py:130 routes/processing.py:146 routes/processing.py:156
 #: routes/processing.py:166 routes/song_info.py:620 routes/song_info.py:636
-#: routes/song_info.py:768 routes/song_info.py:784 routes/song_info.py:816
-#: routes/song_info.py:837 routes/song_info.py:1277 routes/song_info.py:1306
-#: routes/song_info.py:1329 routes/song_info.py:1356 routes/song_info.py:1397
+#: routes/song_info.py:769 routes/song_info.py:785 routes/song_info.py:817
+#: routes/song_info.py:838 routes/song_info.py:1278 routes/song_info.py:1307
+#: routes/song_info.py:1330 routes/song_info.py:1357 routes/song_info.py:1398
 msgid "Admin only"
 msgstr ""
 
@@ -664,9 +664,9 @@ msgid "You don't have permission to clear preferences"
 msgstr "Vous n'avez pas le droit d'effacer les préférences"
 
 #: routes/processing.py:96 routes/song_info.py:624 routes/song_info.py:640
-#: routes/song_info.py:772 routes/song_info.py:820 routes/song_info.py:841
-#: routes/song_info.py:1281 routes/song_info.py:1310 routes/song_info.py:1333
-#: routes/song_info.py:1360 routes/song_info.py:1401
+#: routes/song_info.py:773 routes/song_info.py:821 routes/song_info.py:842
+#: routes/song_info.py:1282 routes/song_info.py:1311 routes/song_info.py:1334
+#: routes/song_info.py:1361 routes/song_info.py:1402
 #, fuzzy
 msgid "Not a song in the library"
 msgstr "Chansons disponibles dans la bibliothèque locale"
@@ -1180,275 +1180,275 @@ msgstr ""
 msgid "You don't have permission to edit words"
 msgstr "Vous n'avez pas le droit de quitter"
 
-#: routes/song_info.py:753 templates/song_edit_words.html:261
+#: routes/song_info.py:753 templates/song_edit_words.html:265
 #: templates/song_info.html:348
 #, fuzzy
 msgid "Edit words"
 msgstr "Modifier la chanson"
 
-#: routes/song_info.py:787 routes/song_info.py:823
+#: routes/song_info.py:788 routes/song_info.py:824
 msgid "Not a Genius song"
 msgstr ""
 
-#: routes/song_info.py:792 routes/song_info.py:829
+#: routes/song_info.py:793 routes/song_info.py:830
 msgid "Genius didn't return that song's lyrics. Try again."
 msgstr ""
 
-#: routes/song_info.py:802 routes/song_info.py:918 routes/song_info.py:1338
+#: routes/song_info.py:803 routes/song_info.py:919 routes/song_info.py:1339
 #: templates/pick_pass.html:95
 msgid "LRCLIB can't be reached right now. Try again."
 msgstr ""
 
-#: routes/song_info.py:807 routes/song_info.py:1344
+#: routes/song_info.py:808 routes/song_info.py:1345
 #, python-format
 msgid "video is %(length)s"
 msgstr ""
 
-#: routes/song_info.py:856
+#: routes/song_info.py:857
 msgid "Traditional"
 msgstr ""
 
-#: routes/song_info.py:856
+#: routes/song_info.py:857
 msgid "Simplified"
 msgstr ""
 
-#: routes/song_info.py:901
+#: routes/song_info.py:902
 #, fuzzy
 msgid "Type a search"
 msgstr "Recherche"
 
-#: routes/song_info.py:973 routes/song_info.py:1183
+#: routes/song_info.py:974 routes/song_info.py:1184
 #: templates/song_repair.html:163
 #, python-format
 msgid "matches %(n)s of %(m)s lines"
 msgstr ""
 
-#: routes/song_info.py:981
+#: routes/song_info.py:982
 #, python-format
 msgid "Speed adjusted by %(pct)s%%."
 msgstr ""
 
-#: routes/song_info.py:987
+#: routes/song_info.py:988
 #, python-format
 msgid "%(num)d line falls outside the clip and is dropped."
 msgid_plural "%(num)d lines fall outside the clip and are dropped."
 msgstr[0] ""
 msgstr[1] ""
 
-#: routes/song_info.py:1001
+#: routes/song_info.py:1002
 #, python-format
 msgid "Subtitle times move %(time)s earlier."
 msgstr ""
 
-#: routes/song_info.py:1002
+#: routes/song_info.py:1003
 #, python-format
 msgid "Subtitle times move %(time)s later."
 msgstr ""
 
-#: routes/song_info.py:1004
+#: routes/song_info.py:1005
 msgid ""
 "The subtitles run at a different speed than the clip. That happens when "
 "they were made for a different frame rate, or when the clip was sped up "
 "or slowed down."
 msgstr ""
 
-#: routes/song_info.py:1009
+#: routes/song_info.py:1010
 msgid "Fits. The timing already matches the clip."
 msgstr ""
 
-#: routes/song_info.py:1011
+#: routes/song_info.py:1012
 msgid "Fits. These subtitles can time this song."
 msgstr ""
 
-#: routes/song_info.py:1024
+#: routes/song_info.py:1025
 msgid "Not an SRT file."
 msgstr ""
 
-#: routes/song_info.py:1026
+#: routes/song_info.py:1027
 msgid ""
 "SRT subtitles are numbered cues with times, like 00:01:02,500 --> "
 "00:01:05,000."
 msgstr ""
 
-#: routes/song_info.py:1033
+#: routes/song_info.py:1034
 #, python-format
 msgid "These subtitles have more than %(n)s lines."
 msgstr ""
 
-#: routes/song_info.py:1034
+#: routes/song_info.py:1035
 msgid "Paste only the part of the movie with the song."
 msgstr ""
 
-#: routes/song_info.py:1039
+#: routes/song_info.py:1040
 msgid ""
 "This song has no heard words to compare the subtitles with, and a song "
 "whose lyrics were transcribed doesn't keep them yet."
 msgstr ""
 
-#: routes/song_info.py:1043
+#: routes/song_info.py:1044
 msgid ""
 "This song has no heard words yet, so there is nothing to compare the "
 "subtitles with."
 msgstr ""
 
-#: routes/song_info.py:1045
+#: routes/song_info.py:1046
 msgid "These subtitles have no lines to check."
 msgstr ""
 
-#: routes/song_info.py:1047
+#: routes/song_info.py:1048
 msgid ""
 "The clip may be cut from several scenes, or these subtitles are for a "
 "different release."
 msgstr ""
 
-#: routes/song_info.py:1051
+#: routes/song_info.py:1052
 msgid ""
 "Check that these subtitles are from this movie and cover the part this "
 "clip shows."
 msgstr ""
 
-#: routes/song_info.py:1080
+#: routes/song_info.py:1081
 msgid "Regenerate the song from Song info first, then come back and check."
 msgstr ""
 
-#: routes/song_info.py:1090
+#: routes/song_info.py:1091
 #, python-format
 msgid "Found %(n)d of %(m)d lines, but they don't agree on one timing."
 msgstr ""
 
-#: routes/song_info.py:1094
+#: routes/song_info.py:1095
 #, python-format
 msgid "Only %(n)d of %(m)d lines were found in the clip."
 msgstr ""
 
-#: routes/song_info.py:1102
+#: routes/song_info.py:1103
 msgid "Doesn't fit."
 msgstr ""
 
-#: routes/song_info.py:1103
+#: routes/song_info.py:1104
 msgid "Can't check yet."
 msgstr ""
 
-#: routes/song_info.py:1103
+#: routes/song_info.py:1104
 msgid "Can't check."
 msgstr ""
 
-#: routes/song_info.py:1117
+#: routes/song_info.py:1118
 #, python-format
 msgid "%(first)s–%(last)s · %(num)d line"
 msgid_plural "%(first)s–%(last)s · %(num)d lines"
 msgstr[0] ""
 msgstr[1] ""
 
-#: routes/song_info.py:1137
+#: routes/song_info.py:1138
 #, python-format
 msgid "%(num)d line is heard far from its time."
 msgid_plural "%(num)d lines are heard far from their time."
 msgstr[0] ""
 msgstr[1] ""
 
-#: routes/song_info.py:1143
+#: routes/song_info.py:1144
 #, python-format
 msgid ""
 "The clip has %(num)d words in a row that no line of this match has. The "
 "video may have a section this match lacks."
 msgstr ""
 
-#: routes/song_info.py:1148
+#: routes/song_info.py:1149
 #, python-format
 msgid ""
 "%(num)d lines in a row are heard a few seconds off their time. The video "
 "may be a different cut here."
 msgstr ""
 
-#: routes/song_info.py:1162
+#: routes/song_info.py:1163
 msgid "Fits, but read the warning first."
 msgstr ""
 
-#: routes/song_info.py:1163
+#: routes/song_info.py:1164
 msgid "Fits. This match can time this song."
 msgstr ""
 
-#: routes/song_info.py:1165
+#: routes/song_info.py:1166
 #, python-format
 msgid "This match has more than %(n)s lines."
 msgstr ""
 
-#: routes/song_info.py:1173
+#: routes/song_info.py:1174
 msgid "fits"
 msgstr ""
 
-#: routes/song_info.py:1175
+#: routes/song_info.py:1176
 msgid "can't check"
 msgstr ""
 
-#: routes/song_info.py:1177
+#: routes/song_info.py:1178
 msgid "fits, check first"
 msgstr ""
 
-#: routes/song_info.py:1179
+#: routes/song_info.py:1180
 msgid "doesn't fit"
 msgstr ""
 
-#: routes/song_info.py:1199
+#: routes/song_info.py:1200
 msgid ""
 "The match runs at a different speed than the clip. That happens when it "
 "was made for a different frame rate, or when the video is sped up or "
 "slowed down."
 msgstr ""
 
-#: routes/song_info.py:1204
+#: routes/song_info.py:1205
 #, python-format
 msgid "Line times move %(time)s earlier."
 msgstr ""
 
-#: routes/song_info.py:1205
+#: routes/song_info.py:1206
 #, python-format
 msgid "Line times move %(time)s later."
 msgstr ""
 
-#: routes/song_info.py:1215
+#: routes/song_info.py:1216
 msgid "No line was heard far from its time."
 msgstr ""
 
-#: routes/song_info.py:1225
+#: routes/song_info.py:1226
 msgid "This match has no timed lines."
 msgstr ""
 
-#: routes/song_info.py:1231
+#: routes/song_info.py:1232
 msgid ""
 "This song has no heard words to compare the match with, and a song whose "
 "lyrics were transcribed doesn't keep them yet."
 msgstr ""
 
-#: routes/song_info.py:1235
+#: routes/song_info.py:1236
 msgid ""
 "This song has no heard words yet, so there is nothing to compare the "
 "match with."
 msgstr ""
 
-#: routes/song_info.py:1237
+#: routes/song_info.py:1238
 msgid "This match has no lines to check."
 msgstr ""
 
-#: routes/song_info.py:1239
+#: routes/song_info.py:1240
 msgid ""
 "The video may be a different edit of the song, with a section this match "
 "lacks or repeats."
 msgstr ""
 
-#: routes/song_info.py:1243
+#: routes/song_info.py:1244
 msgid ""
 "Check that this match is the same song as the video. A cover, a live take"
 " or another language won't match the words heard."
 msgstr ""
 
-#: routes/song_info.py:1313 routes/song_info.py:1363
+#: routes/song_info.py:1314 routes/song_info.py:1364
 #, python-format
 msgid "%(key)s must be a number"
 msgstr ""
 
-#: routes/song_info.py:1366
+#: routes/song_info.py:1367
 msgid "lrclib_skip must be true or false"
 msgstr ""
 
@@ -1507,7 +1507,7 @@ msgstr "Recherche"
 #. Navigation link for the processing pipeline monitoring page.
 #: templates/base.html:183 templates/library_run.html:251
 #: templates/pick_pass.html:576 templates/processing.html:92
-#: templates/processing.html:275 templates/song_edit_words.html:268
+#: templates/processing.html:275 templates/song_edit_words.html:272
 #: templates/song_info.html:115 templates/song_info.html:368
 msgid "Processing"
 msgstr ""
@@ -1571,7 +1571,7 @@ msgstr "Enregistrer"
 #: templates/base.html:292 templates/batch-song-renamer.html:48
 #: templates/info.html:49 templates/library_run.html:71
 #: templates/library_run.html:278 templates/playlist.html:583
-#: templates/processing.html:318 templates/song_edit_words.html:295
+#: templates/processing.html:318 templates/song_edit_words.html:299
 #: templates/song_info.html:363 templates/song_info.html:401
 #: templates/song_info.html:419 templates/song_repair.html:1118
 msgid "Cancel"
@@ -1717,7 +1717,7 @@ msgstr ""
 #. line.
 #. Title of the page where an admin replaces a song's lyric source.
 #: templates/files.html:114 templates/processing.html:317
-#: templates/song_edit_words.html:260 templates/song_repair.html:994
+#: templates/song_edit_words.html:264 templates/song_repair.html:994
 #, fuzzy
 msgid "Song info"
 msgstr "Informations système"
@@ -2836,7 +2836,7 @@ msgid "Swapped for an official upload."
 msgstr ""
 
 #: templates/playlist.html:102 templates/song_edit_words.html:56
-#: templates/song_edit_words.html:283
+#: templates/song_edit_words.html:287
 msgid "Undo"
 msgstr ""
 
@@ -3960,60 +3960,75 @@ msgstr ""
 msgid "Every line is cleared. To replace the lyrics, use Repair lyrics."
 msgstr ""
 
-#: templates/song_edit_words.html:63
+#: templates/song_edit_words.html:64
+msgid ""
+"Brackets and singer names are not kept in lyrics. Put a space on each "
+"side of (parentheses), after a word. The lines marked Cleaned show what "
+"is left."
+msgstr ""
+
+#: templates/song_edit_words.html:66
 msgid ""
 "Parentheses, brackets and singer names are not kept in lyrics. The lines "
 "marked Cleaned show what is left."
 msgstr ""
 
-#: templates/song_edit_words.html:64 templates/song_info.html:143
+#: templates/song_edit_words.html:68 templates/song_info.html:143
 #: templates/song_repair.html:169
 msgid "Could not queue the regeneration."
 msgstr ""
 
-#: templates/song_edit_words.html:266
+#: templates/song_edit_words.html:270
 #, python-format
 msgid "Source: %(source)s · %(count)s line"
 msgid_plural "Source: %(source)s · %(count)s lines"
 msgstr[0] ""
 msgstr[1] ""
 
-#: templates/song_edit_words.html:268 templates/song_info.html:368
+#: templates/song_edit_words.html:272 templates/song_info.html:368
 msgid "This song has a regen waiting or running."
 msgstr ""
 
-#: templates/song_edit_words.html:272
+#: templates/song_edit_words.html:276
 #, fuzzy
 msgid "Lines"
 msgstr "Connexion"
 
-#: templates/song_edit_words.html:272
+#: templates/song_edit_words.html:276
+msgid ""
+"Text in (parentheses) is kept for backing vocals, and the song shows it "
+"only where it is sung. Text in [brackets], and singer names like MARA:, "
+"are removed from lyrics. If you type them, the page shows the line "
+"without them before it saves."
+msgstr ""
+
+#: templates/song_edit_words.html:276
 msgid ""
 "Text in (parentheses) or [brackets], and singer names like MARA:, are "
 "removed from lyrics. If you type them, the page shows the line without "
 "them before it saves."
 msgstr ""
 
-#: templates/song_edit_words.html:273
+#: templates/song_edit_words.html:277
 msgid "Each line keeps its time. Clear a box to drop the line."
 msgstr ""
 
-#: templates/song_edit_words.html:280
+#: templates/song_edit_words.html:284
 #, python-format
 msgid "Line %(n)s, starts %(time)s"
 msgstr ""
 
-#: templates/song_edit_words.html:280
+#: templates/song_edit_words.html:284
 msgid "Line dropped"
 msgstr ""
 
-#: templates/song_edit_words.html:296 templates/song_repair.html:168
+#: templates/song_edit_words.html:300 templates/song_repair.html:168
 #: templates/song_repair.html:1119 templates/song_repair.html:1145
 #, fuzzy
 msgid "Regenerate song"
 msgstr "Prochaine chanson"
 
-#: templates/song_edit_words.html:297 templates/song_repair.html:1120
+#: templates/song_edit_words.html:301 templates/song_repair.html:1120
 #: templates/song_repair.html:1146
 msgid ""
 "Regenerating backs up this song's lyric files, then queues it. It runs "
