@@ -40,8 +40,8 @@ import sys
 import threading
 import time
 import warnings
+from collections.abc import Callable
 from dataclasses import asdict
-from multiprocessing import Pipe
 from multiprocessing.connection import Connection
 from pathlib import Path
 from typing import Optional
@@ -55,10 +55,8 @@ from pikaraoke.pipeline.config import (
     WhisperModelConfig,
 )
 from pikaraoke.pipeline.workers._ipc import (
-    WORKER_CONTEXT,
-    WorkerDiedError,
+    ModelWorker,
     drain_pipe,
-    forward_cancel,
     redirect_stdio_to_pty,
 )
 
@@ -192,12 +190,11 @@ def _extract_words(result, min_word_probability: float) -> list[dict]:
 # ============================================================================
 
 
-class WhisperWorker:
+class WhisperWorker(ModelWorker):
     """Whisper inference worker with subprocess isolation.
 
-    Runs stable-ts in a dedicated subprocess, mirroring StemWorker
-    architecture. This isolates the main process from CUDA faults (OOM,
-    segfault, wedged stream) and enables auto-restart on failure.
+    Runs stable-ts in a dedicated subprocess. This isolates the main process from CUDA faults
+    (OOM, segfault, wedged stream) and enables auto-restart on failure.
 
     The subprocess model is loaded on ``start()`` and stays loaded across
     jobs. On cancellation, the encoder hook fires, the exception unwinds
@@ -212,134 +209,24 @@ class WhisperWorker:
         matcher's transcribe pass; refine=False on that route)
     """
 
+    name = "Whisper worker"
+    load_timeout = WHISPER_LOAD_TIMEOUT_SEC
+    cancelled_error = AlignmentCancelledError
+
     def __init__(
         self,
         config: Optional[WhisperModelConfig] = None,
         pty_slave_path: str | None = None,
     ) -> None:
+        super().__init__()
         self._config = config or WhisperModelConfig()
         self._pty_slave_path = pty_slave_path
 
-        # --- Subprocess state ---
-        self._process = None
-        self._job_send: Optional[Connection] = None
-        self._job_recv: Optional[Connection] = None
-        self._result_recv: Optional[Connection] = None
-        self._result_send: Optional[Connection] = None
-        self._cancel_send: Optional[Connection] = None
-        self._cancel_recv: Optional[Connection] = None
+    def entry_point(self) -> Callable:
+        return _worker_main
 
-    # ------------------------------------------------------------------
-    # Subprocess lifecycle
-    # ------------------------------------------------------------------
-
-    def start(self) -> None:
-        """Spawn the subprocess with fresh IPC channels, wait for ready.
-
-        Blocks until the subprocess loads the model and sends ("ready",),
-        or until WHISPER_LOAD_TIMEOUT_SEC, or until the subprocess dies.
-
-        Raises:
-            WorkerDiedError: If the subprocess dies during model load.
-            TimeoutError: If the subprocess doesn't become ready in time.
-        """
-        self._close_all_connections()
-
-        job_recv, job_send = Pipe(duplex=False)
-        self._job_send = job_send
-        self._job_recv = job_recv
-
-        result_recv, result_send = Pipe(duplex=False)
-        self._result_recv = result_recv
-        self._result_send = result_send
-
-        cancel_recv, cancel_send = Pipe(duplex=False)
-        self._cancel_send = cancel_send
-        self._cancel_recv = cancel_recv
-
-        self._process = WORKER_CONTEXT.Process(
-            target=_worker_main,
-            args=(
-                job_recv,
-                result_send,
-                cancel_recv,
-                asdict(self._config),
-                logger.getEffectiveLevel(),
-                self._pty_slave_path,
-            ),
-            daemon=True,
-        )
-        self._process.start()
-        logger.info("Whisper worker subprocess started (PID %d)", self._process.pid)
-
-        # Block until ready or death.
-        deadline = time.monotonic() + WHISPER_LOAD_TIMEOUT_SEC
-        while True:
-            if self._result_recv.poll(0.5):
-                try:
-                    msg = self._result_recv.recv()
-                except EOFError:
-                    # Subprocess died and closed its end of the pipe before
-                    # sending ("ready",). Convert to WorkerDiedError so the
-                    # orchestrator surfaces a clean failure.
-                    raise WorkerDiedError(
-                        f"Whisper worker pipe closed during model load "
-                        f"(exit={self._process.exitcode})"
-                    )
-                if msg == ("ready",):
-                    logger.info("Whisper worker ready (subprocess PID %d)", self._process.pid)
-                    return
-                raise RuntimeError(f"Unexpected boot message: {msg}")
-            if not self._process.is_alive():
-                raise WorkerDiedError(
-                    f"Whisper worker died during model load " f"(exit={self._process.exitcode})"
-                )
-            if time.monotonic() > deadline:
-                self.kill()
-                raise TimeoutError("Whisper worker did not become ready in time")
-
-    def stop(self) -> None:
-        """Graceful shutdown: send sentinel, join, fall back to kill."""
-        if self._process is None or not self._process.is_alive():
-            return
-        js = self._job_send
-        if js is not None:
-            try:
-                js.send(None)
-            except OSError:
-                pass
-        try:
-            self._process.join(timeout=10)
-        except OSError:
-            pass
-        if self._process is not None and self._process.is_alive():
-            try:
-                self._process.kill()
-            except OSError:
-                pass
-            try:
-                self._process.join(timeout=3)
-            except OSError:
-                pass
-        self._close_all_connections()
-
-    def kill(self) -> None:
-        """SIGKILL the subprocess and discard IPC channels."""
-        if self._process is not None and self._process.is_alive():
-            try:
-                self._process.kill()
-            except OSError:
-                pass
-            try:
-                self._process.join(timeout=3)
-            except OSError:
-                pass
-        self._process = None
-        self._close_all_connections()
-
-    def is_alive(self) -> bool:
-        """Return True if the subprocess is running."""
-        return self._process is not None and self._process.is_alive()
+    def entry_args(self) -> tuple:
+        return (asdict(self._config), logger.getEffectiveLevel(), self._pty_slave_path)
 
     # ------------------------------------------------------------------
     # Public inference methods
@@ -393,128 +280,6 @@ class WhisperWorker:
             ("transcribe_words", str(vocal_path), refine),
             cancel_event,
         )
-
-    # ------------------------------------------------------------------
-    # Subprocess job dispatch
-    # ------------------------------------------------------------------
-
-    def _run_job(
-        self,
-        job: tuple,
-        cancel_event: Optional[threading.Event],
-    ) -> list[dict]:
-        """Send a job to the subprocess and wait for the result.
-
-        Mirrors StemWorker.separate() with auto-restart and cancel
-        forwarding.
-
-        Args:
-            job: Tuple to send on the job pipe.
-            cancel_event: Optional threading.Event from the orchestrator.
-
-        Returns:
-            list[dict]: line_objects on success.
-
-        Raises:
-            AlignmentCancelledError: On ("cancelled",) from subprocess.
-            RuntimeError: On ("error", msg) from subprocess.
-            WorkerDiedError: If subprocess dies during the job.
-        """
-        proc = self._process
-
-        if proc is None:
-            raise WorkerDiedError("Whisper worker is not running")
-
-        # Auto-restart if the subprocess died between jobs (e.g. after OOM).
-        if not proc.is_alive():
-            logger.warning(
-                "Whisper worker subprocess (PID %s) is not alive; restarting before next job",
-                proc.pid,
-            )
-            self.start()
-            proc = self._process
-            if proc is None:
-                raise WorkerDiedError("Whisper worker failed to restart")
-
-            # Fast-fail: if the cancel event was already set before we
-            # even send the job, don't bother round-tripping the
-            # freshly-loaded subprocess.
-            if cancel_event is not None and cancel_event.is_set():
-                raise AlignmentCancelledError("Cancelled during whisper worker restart")
-
-        rq = self._result_recv
-        js = self._job_send
-
-        if rq is None or js is None:
-            raise WorkerDiedError("Whisper worker IPC channels are not available")
-
-        # Clear any stale cancel signal from a prior job.
-        if self._cancel_recv is not None:
-            drain_pipe(self._cancel_recv)
-
-        js.send(job)
-
-        # Forward threading.Event → cancel Pipe via a daemon thread.
-        forwarder_done: threading.Event | None = None
-        if cancel_event is not None and self._cancel_send is not None:
-            forwarder_done = threading.Event()
-            threading.Thread(
-                target=forward_cancel,
-                args=(cancel_event, self._cancel_send, forwarder_done),
-                daemon=True,
-            ).start()
-
-        # Block until result.
-        try:
-            while True:
-                if rq.poll(0.5):
-                    try:
-                        msg = rq.recv()
-                    except EOFError:
-                        raise WorkerDiedError(
-                            f"Whisper worker pipe closed during job "
-                            f"(exit={self._process.exitcode if self._process else '?'})"
-                        )
-                    break
-                if not proc.is_alive():
-                    raise WorkerDiedError(
-                        f"Whisper worker died during job " f"(exit={proc.exitcode})"
-                    )
-        finally:
-            if forwarder_done is not None:
-                forwarder_done.set()
-
-        tag = msg[0]
-        if tag == "ok":
-            return msg[1]
-        if tag == "cancelled":
-            raise AlignmentCancelledError("Alignment cancelled (model still loaded)")
-        raise RuntimeError(f"Whisper worker error: {msg[1]}")
-
-    # ------------------------------------------------------------------
-    # Internal helpers
-    # ------------------------------------------------------------------
-
-    def _close_all_connections(self) -> None:
-        for conn in (
-            self._job_send,
-            self._job_recv,
-            self._result_recv,
-            self._result_send,
-            self._cancel_send,
-            self._cancel_recv,
-        ):
-            if conn is not None:
-                try:
-                    conn.close()
-                except OSError:
-                    pass
-        self._job_send = None
-        self._job_recv = None
-        self._result_recv = None
-        self._result_send = None
-        self._cancel_send = None
-        self._cancel_recv = None
 
 
 # ============================================================================

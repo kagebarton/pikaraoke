@@ -18,8 +18,7 @@ Branch `worker_lifecycle`, built on spec commit 77474ca0 (dev 5afa2d6b). Commit
   fast-fail on a set cancel after the restart, pre-job drain only, forwarder, answer wait),
   `_await_message` (shared by the start-up wait and the job wait). Subclass hooks: `name`,
   `load_timeout`, `cancelled_error`, `entry_point()`, `entry_args()`, `_answer(msg)`.
-- `ctc_align_worker.py`: `CtcAlignWorker(ModelWorker)`; `align()` is one `_run_job` call. Parent-side
-  code 484 -> about 330 lines in the file. Subprocess code untouched.
+- `ctc_align_worker.py`: `CtcAlignWorker(ModelWorker)`; `align()` is one `_run_job` call. The file went from 484 to 351 lines. Subprocess code untouched.
 - Tests: new `tests/unit/test_worker_ipc.py` (20 tests: start, job, restart, cancel, stop and
   kill). `test_ctc_align_worker.py` parent-side section cut to 4 tests (job carries stem and
   units, spans returned, cancel maps to `AlignmentCancelledError`, entry point and args); deleted
@@ -40,3 +39,29 @@ restarts. (5) `stop()` on a dead process closes the pipes but keeps the handle (
 so a job after `stop()` restarts it for all three; CTC raised before. (6) A load timeout kills
 the process, then raises `TimeoutError` (as before). (7) The fast-fail on a cancel set after a
 restart now applies to all three workers, not only whisper.
+
+## 2026-12-18: Phase 1 commit 2, whisper worker on ModelWorker (Sonnet)
+
+Commit `refactor(workers): whisper worker on ModelWorker`.
+
+- `whisper_worker.py`: `WhisperWorker(ModelWorker)` keeps `align_refine` and `transcribe_words`
+  (each one `_run_job` call), the config and pty arguments, and `AlignmentCancelledError`
+  (still exported here; CTC imports it). Its own `start`, `stop`, `kill`, `is_alive`, `_run_job`
+  and `_close_all_connections` are gone. 1055 -> 800 lines. The subprocess code is untouched.
+- `test_whisper_worker.py` 690 -> 270 lines. Deleted: `TestStart`, `TestRunJob`, `TestAutoRestart`,
+  `TestIsAlive`, `TestStopKill` (the first three re-implemented the code under test inline; the
+  rest are covered by `test_worker_ipc.py`) and `TestCancelForwarding` (tests `_ipc.forward_cancel`,
+  already covered in `test_pipeline_stem_worker.py::TestIpcPrimitives`). The job-message tests
+  moved onto a real `start()` with a thread for the subprocess (parametrized, same cases) plus one
+  test that the entry args carry the config, log level and pty.
+- Test runs: worker tests `-x` 12 passed in the whisper file. Full `pytest -q`: 6520 passed, 11
+  failed, the same known 9 + 2. Pre-commit clean. (The full run overlapped uncommitted stem edits
+  made after it started; commit 3 gets its own full run.) Also folded in here: a line-count fix
+  to the commit 1 entry above.
+
+**Guessed:** (1) The log level handed to the subprocess is still read at each `start()`
+(`logger.getEffectiveLevel()`), so a restart picks up the current level, as before. (2) Whisper's
+`stop()` on a live process now ends with `kill()`, which clears the process handle (before it
+kept it); a job after `stop()` therefore raises "not running" instead of restarting. (3)
+`TestCancelForwarding` deleted rather than moved: `forward_cancel` stays covered by the stem test
+file's primitives class.
