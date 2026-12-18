@@ -45,9 +45,15 @@ measurements: `plans/search-official-captions.md` on the tag.
   yt-dlp's new-layout parser (upstream PR #16965) reads the badge and the description. Ruled
   out: trusting a channel named like the query (those pages carry no channel names) and parsing
   the raw page ourselves. Not ruled further.
-  Triage 2026-12-18: Small, wave 1. The bump has come (yt-dlp 2026.12.12 in `pik`): recheck
-  with live searches; if new-layout rows now carry descriptions, delete the retry, else update
-  the version here and leave it parked until the next bump.
+  Rechecked 2026-12-18 with yt-dlp 2026.12.12: 24 song searches (one CJK), each fetched twice
+  straight through yt-dlp, 48 fetches, 0 bare pages. Every video row had a channel and 8 to 10
+  of 10 rows had a description, so YouTube served only the old layout and nothing was learned
+  about whether 2026.12.12 reads the new one. Before, about 1 fetch in 4 was bare, so 0 in 48
+  means the new layout has stopped being served to this box for now, not that the parser
+  improved. The retry stays.
+  Triage 2026-12-18: parked. Recheck when the log next shows "came back with no video
+  description" (a new-layout page has returned, so it can be tested) or at the next yt-dlp
+  bump; if rows then carry descriptions and verified flags, delete the retry and this entry.
 - **A label channel's other cast can be a different song of the same name.** The rewrite
   lifts another act's video from a label channel (a film song's second cast), and four rows
   in the 84 searches are wrong: Spinnin' Records' "Martin Solveig & Dragonette - Hello" for
