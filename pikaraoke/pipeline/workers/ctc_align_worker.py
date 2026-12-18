@@ -337,8 +337,6 @@ class CtcAlignWorker:
         finally:
             if forwarder_done is not None:
                 forwarder_done.set()
-            if self._cancel_recv is not None:
-                drain_pipe(self._cancel_recv)
 
         if msg[0] == "ok":
             return msg[1]

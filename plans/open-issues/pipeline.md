@@ -26,16 +26,7 @@ unbuilt on purpose. Record: `plans/chinese-timing-build.md` on `archive/chinese_
   base worker handle in `_ipc`, each worker keeping only its job messages.
   Touches the whisper and stem workers, whose tests have three known failures
   on the Windows box (Test suite, below); its own commit.
-  Triage 2026-12-15: Large (concurrency), with the late-cancel hang below.
-- **A late cancel can hang the queue (CTC and whisper workers).** After a job
-  the parent (the `finally` of `CtcAlignWorker.align` and
-  `WhisperWorker._run_job`) and the child (its `_serve` loop's `finally`) both
-  drain the same cancel pipe. When both `poll(0)` see the one pending byte, one
-  `recv()` takes it and the other blocks forever, so the job thread never
-  returns. Needs a cancel landing after the child's last window check. Fix:
-  drop the parent's post-job drain (its pre-job drain is safe: the child is
-  idle then). With the lifecycle refactor above, or alone in both workers.
-  Triage 2026-12-15: Large by rule (concurrency), Small-shaped: Ken may waive. First among the Large ones: a hang stops the whole queue.
+  Triage 2026-12-15: Large (concurrency); spec on branch `worker_lifecycle`.
 - **The English-caption hole.** A Chinese song the language trigger misses that has a
   manual English caption is timed as English, with the translation as its lyrics (龍捲風
   was the case; the probe's GATE ZS read). The caption gate has no language check (the

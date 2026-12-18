@@ -193,8 +193,10 @@ class StemWorker:
             raise WorkerDiedError("Stem worker IPC channels are not available")
 
         # Clear any stale cancel signal from a prior job's leaked
-        # cancel-forwarder daemon thread before starting this job.
-        self._drain_cancel_pipe()
+        # cancel-forwarder daemon thread before starting this job. Only
+        # before the job: after it, the child's own drain races ours.
+        if self._cancel_recv is not None:
+            drain_pipe(self._cancel_recv)
 
         js.send((str(wav_path), str(output_dir), model_name))
 
@@ -219,7 +221,6 @@ class StemWorker:
         finally:
             if forwarder_done is not None:
                 forwarder_done.set()
-            self._drain_cancel_pipe()
 
         tag = msg[0]
         if tag == "ok":
@@ -266,11 +267,6 @@ class StemWorker:
             except OSError:
                 pass
         self._close_all_connections()
-
-    def _drain_cancel_pipe(self) -> None:
-        """Drain the cancel pipe so it's clean for the next job."""
-        if self._cancel_recv is not None:
-            drain_pipe(self._cancel_recv)
 
     def _close_all_connections(self) -> None:
         for conn in (
