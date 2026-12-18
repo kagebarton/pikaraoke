@@ -1,6 +1,7 @@
 """Tests for the Chinese CTC align worker: its pure helpers with a fake model, and its parent-side
 lifecycle with a thread standing in for the subprocess."""
 
+import logging
 import threading
 from pathlib import Path
 from unittest.mock import patch
@@ -9,8 +10,8 @@ import numpy as np
 import pytest
 import torch
 
+from pikaraoke.pipeline.workers import _ipc
 from pikaraoke.pipeline.workers import ctc_align_worker as ctc
-from pikaraoke.pipeline.workers._ipc import WorkerDiedError
 from pikaraoke.pipeline.workers.ctc_align_worker import (
     SAMPLE_RATE,
     CtcAlignWorker,
@@ -166,7 +167,8 @@ class TestSpans:
 
 
 # ---------------------------------------------------------------------------
-# Parent side, with a thread for the subprocess
+# Parent side: the job it sends and how it names the answers (the lifecycle is in
+# test_worker_ipc.py), with a thread for the subprocess
 # ---------------------------------------------------------------------------
 
 
@@ -177,7 +179,14 @@ class FakeProcess:
     exitcode = None
 
     def __init__(self, target, args, daemon):
-        self._thread = threading.Thread(target=target, args=args, daemon=True)
+        self._thread = threading.Thread(target=self._run, args=(target, args), daemon=True)
+
+    @staticmethod
+    def _run(target, args):
+        try:
+            target(*args)
+        except (EOFError, OSError):  # the handle closed the pipes: a real subprocess would end
+            pass
 
     def start(self):
         self._thread.start()
@@ -193,105 +202,63 @@ class FakeProcess:
 
 
 class FakeContext:
-    def __init__(self, main):
-        self._main = main
-
     def Process(self, target, args, daemon):  # noqa: N802 - the multiprocessing spelling
-        return FakeProcess(self._main, args, daemon)
+        return FakeProcess(target, args, daemon)
 
 
 def serve(reply):
-    """A stand-in entry point: ready, then ``reply(item, cancel_recv)`` for each job."""
+    """A stand-in entry point: ready, then ``reply(item)`` for each job."""
 
     def main(job_recv, result_send, cancel_recv, folder, frame_s, log_level, pty):
         result_send.send(("ready",))
         while (item := job_recv.recv()) is not None:
-            result_send.send(reply(item, cancel_recv))
+            result_send.send(reply(item))
 
     return main
 
 
-def make_worker(main) -> CtcAlignWorker:
-    worker = CtcAlignWorker("zh", Path("/models/zh"), 0.02)
-    patcher = patch.object(ctc, "WORKER_CONTEXT", FakeContext(main))
-    patcher.start()
-    worker.start()
-    patcher.stop()
-    return worker
-
-
 @pytest.fixture
-def stopped():
+def make_worker():
     workers = []
-    yield workers.append
+
+    def make(main) -> CtcAlignWorker:
+        worker = CtcAlignWorker("zh", Path("/models/zh"), 0.02)
+        with (
+            patch.object(_ipc, "WORKER_CONTEXT", FakeContext()),
+            patch.object(ctc, "_worker_main", main),
+        ):
+            worker.start()
+        workers.append(worker)
+        return worker
+
+    yield make
     for w in workers:
         w.stop()
 
 
-class TestLifecycle:
-    def test_start_waits_for_ready_and_align_returns_the_spans(self, stopped):
-        worker = make_worker(serve(lambda item, _: ("ok", [(0.0, 1.0)] * len(item[2]))))
-        stopped(worker)
+class TestAlign:
+    def test_align_returns_the_spans_for_the_units(self, make_worker):
+        worker = make_worker(serve(lambda item: ("ok", [(0.0, 1.0)] * len(item[2]))))
 
-        assert worker.is_alive()
         assert worker.language == "zh"
         assert worker.align(Path("stem.wav"), ["你", "好"]) == [(0.0, 1.0), (0.0, 1.0)]
 
-    def test_the_job_carries_the_stem_and_the_units(self, stopped):
+    def test_the_job_carries_the_stem_and_the_units(self, make_worker):
         seen = []
-        worker = make_worker(serve(lambda item, _: (seen.append(item), ("ok", []))[1]))
-        stopped(worker)
+        worker = make_worker(serve(lambda item: (seen.append(item), ("ok", []))[1]))
 
         worker.align(Path("/a/stem.wav"), ["你", "Hello"])
 
         assert seen == [("align", "/a/stem.wav", ["你", "Hello"])]
 
-    def test_a_cancel_comes_back_as_alignment_cancelled(self, stopped):
-        worker = make_worker(serve(lambda item, _: ("cancelled",)))
-        stopped(worker)
+    def test_a_cancel_comes_back_as_alignment_cancelled(self, make_worker):
+        worker = make_worker(serve(lambda item: ("cancelled",)))
 
         with pytest.raises(AlignmentCancelledError):
             worker.align(Path("stem.wav"), ["你"], threading.Event())
 
-    def test_an_error_reply_raises_with_its_text(self, stopped):
-        worker = make_worker(serve(lambda item, _: ("error", "OOM during CTC align: x")))
-        stopped(worker)
+    def test_the_entry_point_gets_the_folder_frame_length_and_pty(self):
+        worker = CtcAlignWorker("yue", Path("/m/yue"), 0.04, pty_slave_path="/dev/pts/3")
 
-        with pytest.raises(RuntimeError, match="OOM during CTC align"):
-            worker.align(Path("stem.wav"), ["你"])
-
-    def test_a_worker_that_dies_during_boot_raises(self):
-        def dies(job_recv, result_send, *_):
-            result_send.close()
-
-        with pytest.raises(WorkerDiedError):
-            make_worker(dies)
-
-    def test_a_worker_that_died_between_jobs_is_not_silently_restarted(self, stopped):
-        def one_job(job_recv, result_send, *_):
-            result_send.send(("ready",))
-            job_recv.recv()
-            result_send.send(("ok", []))
-
-        worker = make_worker(one_job)
-        stopped(worker)
-        worker.align(Path("stem.wav"), [])
-        worker._process.join(2)
-
-        with pytest.raises(WorkerDiedError):
-            worker.align(Path("stem.wav"), [])
-
-    def test_stop_sends_the_sentinel_and_the_worker_ends(self):
-        worker = make_worker(serve(lambda item, _: ("ok", [])))
-
-        worker.stop()
-
-        assert not worker.is_alive()
-        worker.stop()  # a second stop is a no-op
-
-    def test_a_worker_that_was_never_started_is_not_alive(self):
-        assert not CtcAlignWorker("yue", Path("/m"), 0.04).is_alive()
-
-    def test_align_without_a_started_worker_raises(self):
-        with pytest.raises(WorkerDiedError):
-            CtcAlignWorker("zh", Path("/m"), 0.02).align(Path("s.wav"), ["你"])
+        assert worker.entry_point() is ctc._worker_main
+        assert worker.entry_args() == ("/m/yue", 0.04, logging.INFO, "/dev/pts/3")
