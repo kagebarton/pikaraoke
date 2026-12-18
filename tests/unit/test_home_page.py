@@ -20,6 +20,7 @@ if not hasattr(werkzeug, "__version__"):
 
 import pikaraoke
 from pikaraoke.lib.singers import ADMIN_KEY_LIMIT, KEY_LIMIT
+from pikaraoke.routes.admin import admin_bp
 from pikaraoke.routes.home import home_bp
 
 ADMIN_PASSWORD = "secret"
@@ -53,6 +54,8 @@ def make_app(karaoke, admin_password):
         template_folder=os.path.join(pkg_dir, "templates"),
         static_folder=os.path.join(pkg_dir, "static"),
     )
+    # home.html takes `admin` from admin_bp's context processor, not from the route.
+    app.register_blueprint(admin_bp)
     app.register_blueprint(home_bp)
     for endpoint in _STUB_ENDPOINTS:
         app.add_url_rule(f"/__stub/{endpoint}", endpoint=endpoint, view_func=lambda *a, **k: "")

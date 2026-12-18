@@ -21,20 +21,6 @@ Record: `plans/queue-hold.md` on tag `archive/queue_hold`, the manual checks row
   ruled. When pages start listening, the refusal from `queue_hold.py:151` must
   reach only the guest who asked, in neutral wording: it names a hidden random pick.
   Triage 2026-12-15: Medium, wave 1 (own short branch).
-- **One route still passes `admin=` that the context processor now supplies.**
-  `inject_admin` (`routes/admin.py`, on `dev` as `5079f020`) gives
-  every page `admin`. `home.py` still passes the same value. Nothing is wrong today: both
-  are `is_admin()` in the same request. Drop it when a branch next edits that route. Its
-  tests then need `admin_bp` registered and `admin.is_admin` patched; without that,
-  `{{ admin | tojson }}` in `home.html` is a 500. Found
-  2026-11-23 closing `queue_phone` Phase 3 (an Opus read of the call); record:
-  `plans/queue-phone.md` Results log on tag `archive/queue_phone`. Not ruled. `files.py`,
-  `info.py` and `queue.py` dropped theirs, with their tests, on `dev` 2026-11-24 (`df3febaf`,
-  `81df2907`; from `archive/browse_phone`), and `processing.py` on `dev` 2026-11-28
-  (`b29f83e2`, with `test_processing_page.py`'s `get()` changed to match; from
-  `archive/processing_phone`).
-  Triage 2026-12-15: Small; fold into the next commit that touches `home.py`.
-
 - **On an SPA move the new page shows before its own styles arrive.** `navigateTo`
   (`static/spa-navigation.js`) swaps in the new page's markup first, then waits for
   `loadExternalResources` (which can fetch a stylesheet such as `phone-rows.css`), and only

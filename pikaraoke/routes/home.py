@@ -27,7 +27,6 @@ def home():
         "home.html",
         site_title=site_name,
         title="Home",
-        admin=admin,
         key_limit=ADMIN_KEY_LIMIT if admin else KEY_LIMIT,
         is_transpose_enabled=k.is_transpose_enabled,
         volume=k.volume,
