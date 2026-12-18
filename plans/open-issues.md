@@ -62,6 +62,8 @@ parked, "Ken's decision", "Ken's chore", or "Small only if Ken waives the pipeli
    names module.
 8. **Done 2026-12-18.** search.md: the bare-page retry recheck with yt-dlp 2026.12.12 saw no bare page in 48 fetches,
    so the retry stays and the entry is parked until a bare page shows in the log or the next bump.
+9. **Done 2026-12-18.** library.md's `add_songs` title column and the search page's Genius-outage message;
+   phone-ui.md's `admin=` on the `home.py` route. No entry was moot.
 
 ## Area files
 
