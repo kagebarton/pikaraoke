@@ -14,6 +14,22 @@ its pick, `koroman`, are there if the question comes back.
   admin page plays audio today, so it needs a route that serves the song's audio.
   Triage 2026-12-15: parked (feature).
 
+Landed 2026-12-17 from branch `edit_words_backing`: the page shows the groups the
+song shows now (inline in their line, a paren-only cue as a row of its own) and a
+save keeps them as typed for the next regen to judge again; a group the regen
+could never place comes back through the Cleaned flow. Record: `plans/edit-words-backing.md`
+on tag `archive/edit_words_backing`.
+
+- **Editing a word inside a group kept only by consistency drops it.** Can't Stop
+  The Feeling, 2026-12-17: `(I can't stop the feeling)` rows are kept because the same
+  text is heard elsewhere. Ken changed two to `(I can't stop the feelin')`; the next
+  regen judged them `not_heard` (their own windows hold nothing, and no repeat matches
+  the new text), so they left the TV and the page. Ruling 2 as written (the regen
+  judges the saved groups again); a one-word fix outside a group keeps every group
+  (gate passed on `sing` to `sang`). Not ruled as a change; the candidate is to
+  carry a consistency rescue over to an edited group.
+  Triage: Worthwhile, backing cluster.
+
 ## Cue align windows (on `dev`)
 
 Landed 2026-11-05 as `f47f879`..`2e5d389`. Record: `plans/cue-align-windows.md`
@@ -200,13 +216,6 @@ custom songs show their parentheses too. Record: `plans/backing-vocal-lines.md`
 on tag `archive/backing_vocal_lines` (the Phase 2 run logs and the GATE B
 listening sheets are in its `plans/backing-vocal-lines/probes/`).
 
-- **Edit words drops a song's backing lines on save.** The page opens the
-  sheet's cleaned lines, which hold no parenthetical group, and saves them as
-  typed, so a song that shows backing lines loses them the next time its words
-  are edited. Keeping them needs the page to show the bundle's kept groups and
-  an edited sheet that keeps them as typed: a step of its own (plan, Design
-  choice 3).
-  Triage 2026-12-15: Medium, FIRST of the whole list: it loses data. Needs a short plan (the page shows kept groups, the saved sheet keeps them).
 - **A group kept only because it repeats elsewhere can lead a line it was not
   sung in.** Leave the Door Open 3:46: `(Tell me that you're coming through)
   for you`, kept on a repeat elsewhere (nothing heard in its own cue), is placed
