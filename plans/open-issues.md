@@ -59,6 +59,8 @@ parked, "Ken's decision", "Ken's chore", or "Small only if Ken waives the pipeli
    alignment.md's empty Movie subtitles box (the edited sheet fills it); the failed-vs-refused
    re-align with pipeline.md's `stable_whisper.align` traceback (one fix); the LRCLIB origin
    names module.
+8. search.md (re-triaged 2026-12-18): the bare-page retry recheck with yt-dlp 2026.12.12;
+   delete the retry, or update the entry's version, per its Triage line.
 
 ## Area files
 

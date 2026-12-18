@@ -20,17 +20,17 @@ measurements: `plans/search-official-captions.md` on the tag.
   since `0ad2e13d`), so unticking it by default turns every guest's Queue into "Add to
   library". Options: give the link its own box, unticked (recommended); one box, unticked;
   the link never queues.
-  Triage 2026-12-16: parked (Ken: wait to see whether users hit it).
+  Triage 2026-12-18: Small, parked (Ken 2026-12-16: wait to see whether users hit it).
 - **Find official can't judge a title outside ASCII.** The ranking refuses a query with
   CJK, Cyrillic or Greek letters, so Find official on such a playlist video always says
   "No official upload found." Found landing `playlist_find_official`, 2026-12-07. Not ruled.
-  Triage 2026-12-15: search-ranking cluster (one Large plan, later).
+  Triage 2026-12-18: Large, search-ranking cluster (one plan, later).
 - **A "Song - Artist" title is read the wrong way round** when the query also names the
   artist: for "queen bohemian rhapsody", "Bohemian Rhapsody - Queen" credits the song name as
   the artist. Official uploads are nearly always "Artist - Song". Left by Ken 2026-11-08.
   An artist-only search ("queen") now reads every title as "Act - Song"
   (`archive/artist_search`); song searches still have this.
-  Triage 2026-12-15: search-ranking cluster.
+  Triage 2026-12-18: Large, search-ranking cluster.
 - **A search can still end on a page with no verified flags or descriptions**
   (`archive/artist_search`, `73cbbeaa`, 2026-11-28). About 1 search in 4 comes back in a newer
   YouTube layout that yt-dlp parses with no verified flag and no description on any row, and a
@@ -45,7 +45,9 @@ measurements: `plans/search-official-captions.md` on the tag.
   yt-dlp's new-layout parser (upstream PR #16965) reads the badge and the description. Ruled
   out: trusting a channel named like the query (those pages carry no channel names) and parsing
   the raw page ourselves. Not ruled further.
-  Triage 2026-12-15: parked; recheck at the next yt-dlp bump.
+  Triage 2026-12-18: Small, wave 1. The bump has come (yt-dlp 2026.12.12 in `pik`): recheck
+  with live searches; if new-layout rows now carry descriptions, delete the retry, else update
+  the version here and leave it parked until the next bump.
 - **A label channel's other cast can be a different song of the same name.** The rewrite
   lifts another act's video from a label channel (a film song's second cast), and four rows
   in the 84 searches are wrong: Spinnin' Records' "Martin Solveig & Dragonette - Hello" for
@@ -54,7 +56,7 @@ measurements: `plans/search-official-captions.md` on the tag.
   (`(From "Encanto at the Hollywood Bowl")`, `(From "The Little Mermaid"/British Sign Language
   Version)`). Requiring the channel to carry the original too would remove the first two and
   also the badge from four right rows, so it was not taken. Not ruled further.
-  Triage 2026-12-15: search-ranking cluster.
+  Triage 2026-12-18: Large, search-ranking cluster.
 - **A different song of the same name can still lift in two more ways.** Neither happens in
   the 84 captured searches.
   - A title that names no act is credited to its channel's name as spelled, and whether that
@@ -71,7 +73,7 @@ measurements: `plans/search-official-captions.md` on the tag.
 
   Not ruled. Record: `/code-review` of `23ad51e..25a3f81` on `archive/search_official_captions`,
   findings 1, 2 and 7.
-  Triage 2026-12-15: search-ranking cluster.
+  Triage 2026-12-18: Large, search-ranking cluster.
 - **A "from" or "with" bracket hides a live upload from the "say what it is" check.** Guests
   and the film are dropped before the check, and "from …" or "with …" is dropped to the
   bracket's end, so "(From Wembley Stadium)", "(from The Tonight Show)" and "(With The Royal
@@ -81,15 +83,7 @@ measurements: `plans/search-official-captions.md` on the tag.
   28, `celine_dion` 20); an act search counts the song a title names as explained, so the
   bracket alone decides, and the two are pinned as known wrong lifts in
   `test_official_rank.py`. Not ruled. Record: as above, finding 4.
-  Triage 2026-12-15: search-ranking cluster.
-- **An act plus a browsing word is not an artist search** ("adele songs", "queen greatest
-  hits", "taylor swift karaoke"). Ken's decision 4 of 2026-11-27: only the exact act name
-  counts, so these stay as they were before `archive/artist_search`. The vote still finds
-  the act on each, but no row is badged, because the extra word reads as a song word that
-  no official title carries. Fix, if wanted: strip a short list of browsing words (songs,
-  greatest hits, best of, karaoke, lyrics) from the query before the act-search test; that
-  touches song searches too, so the 50-search gate has to be re-run. Not ruled.
-  Triage 2026-12-15: search-ranking cluster.
+  Triage 2026-12-18: Large, search-ranking cluster.
 - **An artist search lifts a plain-titled compilation from the act's own channel**
   (`archive/artist_search`). In an act search the song a title names counts as explained (that
   plan's decision 2), and only brackets and the existing marks still have to say what the upload
@@ -99,7 +93,7 @@ measurements: `plans/search-official-captions.md` on the tag.
   such as "full album", "greatest hits", "dance practice" and "interview". They would apply to
   song searches too, so the 50-search gate has to be re-run. Not ruled. Record: `/code-review`
   of `b628c438..dad6b236` on `archive/artist_search`, finding 1.
-  Triage 2026-12-15: search-ranking cluster.
+  Triage 2026-12-18: Large, search-ranking cluster.
 - **A song named like an act reads as an artist search** (`archive/artist_search`). Two
   trusted rows from a channel named exactly as the query make an act search, so for "kiss"
   (wanting Prince) KISS's verified channel takes the page: KISS's videos lift, and Prince's
@@ -107,7 +101,7 @@ measurements: `plans/search-official-captions.md` on the tag.
   two Prince rows, only KISS lifts. "chicago" can go the same way. A guard needs a signal the
   page does not carry yet. None of the 50 song captures is read as an act search. Not ruled.
   Record: as above, finding 3.
-  Triage 2026-12-15: search-ranking cluster.
+  Triage 2026-12-18: Large, search-ranking cluster.
 - **An act whose name holds a channel noise word is never on its own channel.** The
   own-channel test strips "music", "tv", "official", "records" and the like from the channel
   but not from the name a title credits, so Roxy Music's channel reads "roxy" and never
@@ -116,7 +110,7 @@ measurements: `plans/search-official-captions.md` on the tag.
   keeps YouTube's order. The same applies to TV on the Radio, Music Soulchild and Official HIGE
   DANdism. Cleaning the query the same way fixes only the act-search test, not the lift.
   Not ruled. Record: as above, finding 4.
-  Triage 2026-12-15: search-ranking cluster.
+  Triage 2026-12-18: Large, search-ranking cluster.
 - **A Genius hit is preselected when it does not account for the whole video title.**
   GATE G found two in 63 preselects, both film or stage: a hit titled `You Will Be
   Found (Reprise)` for a video of the full song, and `Mamma Mia — Meryl Streep` for
@@ -127,66 +121,15 @@ measurements: `plans/search-official-captions.md` on the tag.
   the 500 frozen titles with no network. Not ruled, including whether it needs a new
   gate. Record: `plans/genius-search-spec.md` on tag `archive/genius_search_accuracy`,
   "Ruling on the failed gate" and `plans/genius-search-accuracy/gate_g/verdicts.md`.
-  Triage 2026-12-15: search-ranking cluster.
-- **The dialog's caption check reads the preview link's client** (landed from
-  `archive/download_modal_speed`). One lookup asks `tv_simply,default` for both the link and the
-  caption, while a download asks yt-dlp's default clients. If they list different manual
-  English tracks, the dialog offers YouTube captions from one track and the download saves
-  another, or none (then the song is listed for a lyrics pick). Five videos agreed when it was built; nothing
-  enforces it. Closing it costs the second call the landing removed. Found in the
-  `/code-review` of `9110167..def8493`, 2026-11-19 (Results log in
-  `plans/download-modal-speed.md` on tag `archive/download_modal_speed`). Not ruled.
-  Triage 2026-12-15: parked (closing it brings back the second YouTube call).
+  Triage 2026-12-18: Large, search-ranking cluster.
 - **Nothing tests what the search dialog's script does** (landed from `archive/download_modal_speed`).
   The render tests check the markup only. Late answers dropped after a close or an SPA
   move, the list held after Queue, a refused play, and the Queue label following the box
   are covered only by the plan's ui-check runs (Playwright scripts kept in session
   scratchpads, not the repo), so a regression in any of them passes the suite. Closing it
-  needs a JavaScript test setup in the repo, its own plan. Found in the same review
-  (finding 13). The playlist page's Find official script (swap, Undo, Skip, the dropped late
+  needs a JavaScript test setup in the repo, its own plan. Found in the `/code-review` of
+  `9110167..def8493`, 2026-11-19 (finding 13; Results log in `plans/download-modal-speed.md`
+  on tag `archive/download_modal_speed`). The playlist page's Find official script (swap, Undo, Skip, the dropped late
   answer) has the same gap. Not ruled. Now Playing's script has the same gap (see "Now Playing remote:
   review findings"); one setup would close both.
-  Triage 2026-12-15: parked; one JavaScript test setup plan with Now Playing's entry in `phone-ui.md`.
-- **Leaving Search mid-preview keeps the clip loaded** (from `search_official_captions`, now
-  `archive/search_official_captions`, Part 2b commits 10-12). An SPA move swaps the page
-  out and the browser pauses the removed
-  video, but the page's document handlers and frame watcher hold it, link and buffer
-  included, until the next Search visit re-binds them. Nothing plays or misbehaves: the old
-  handlers find the preview paused and do nothing (checked with `ui-check` in commit 12's
-  run, check 6). Closing it needs a "page leaving" signal from `spa-navigation.js` (none
-  exists) that Search answers by ending the preview. Found in the `/code-review high` of
-  `570a0ad6^..b1e262b7`, 2026-11-23 (finding 3). Not ruled. Weighed 2026-11-24 (`browse_phone`
-  review): every other page's leftover handlers already do nothing once their page is gone (they
-  check for their own element), so the signal earns its place only when a second thing must be
-  actively stopped on leave (a timer polling the server, a playing preview). Build it then, after
-  the phone branches land, with the JavaScript test setup above; it touches every page's script.
-  Triage 2026-12-15: parked, per the 2026-11-24 note above.
-- **Similar-song flag: titles it still cannot match** (on `dev`, measured 2026-11-30; branch
-  retired as `archive/similar_song_cleanup`). The flag now cleans titles the way Genius matching
-  does; six kinds stay out of its reach. None blocks anything, since the flag only adds a note.
-  - **CJK song names.** The comparison folds to ASCII, so `Beyond - 海闊天空 (Boundless Oceans,
-    Vast Skies)` keeps only `beyond`: the CJK title vanishes and the English one sits in a
-    dropped bracket. Such songs never match by song name.
-  - **The `•` separator** (`Eminem - Lose Yourself • LIVE • The 92nd Academy Awards`) is not
-    split on. Genius does not split on it either.
-  - **Hashtags and handles stay as parts** (`@disneykids`). Harmless: they become common parts
-    and are ignored. `test_yt_dlp_underscore_separator` pins it.
-  - **The partner-set threshold on a small or raw library.** A part is common once it sits
-    beside three different sets of other parts. So a film with only two songs in the library
-    stays distinctive and matches its other songs (`Wicked` and `Lion King` in the raw-library
-    leg gave 7 wrong matches), and a song with three versions by different singers goes common
-    and stops matching (`Remember Me` from Coco; the same leg lost 12 pairs, 3 of them
-    real matches). The cleanup only exposes both by parsing more titles correctly.
-  - **A colon turns a film or show name into a part of its own.** `John Williams - Star Wars:
-    Main Title` and `... Star Wars: Imperial March` both get the part `star wars`, and with only
-    the two in the library it is not common, so each flags the other; `Mission: Impossible
-    Theme` gives `mission`. The partner-set threshold above, reached by more titles since the
-    colon split.
-  - **A song name that really ends in a year or junk word is cut short.** The tail rules cannot
-    tell `Pulp - Disco 2000` or `Make a Scene` from noise, so they give `disco` and `make`, and
-    `Happy Anniversary` gives `happy`, which matches Pharrell's `Happy`. A minimum length for
-    what is left would narrow it.
-
-  Record: "Out of scope" and "Raw-library leg" in `plans/similar-song-cleanup.md` on tag
-  `archive/similar_song_cleanup`; the last two from its `/code-review` (Results log). Not ruled.
-  Triage 2026-12-15: parked; nothing depends on it.
+  Triage 2026-12-18: Medium, parked; one JavaScript test setup plan with Now Playing's entry in `phone-ui.md`.
