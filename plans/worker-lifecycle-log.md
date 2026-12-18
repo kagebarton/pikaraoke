@@ -47,8 +47,8 @@ Commit `refactor(workers): whisper worker on ModelWorker`.
 - `whisper_worker.py`: `WhisperWorker(ModelWorker)` keeps `align_refine` and `transcribe_words`
   (each one `_run_job` call), the config and pty arguments, and `AlignmentCancelledError`
   (still exported here; CTC imports it). Its own `start`, `stop`, `kill`, `is_alive`, `_run_job`
-  and `_close_all_connections` are gone. 1055 -> 800 lines. The subprocess code is untouched.
-- `test_whisper_worker.py` 690 -> 270 lines. Deleted: `TestStart`, `TestRunJob`, `TestAutoRestart`,
+  and `_close_all_connections` are gone. 1055 -> 820 lines. The subprocess code is untouched.
+- `test_whisper_worker.py` 679 -> 204 lines. Deleted: `TestStart`, `TestRunJob`, `TestAutoRestart`,
   `TestIsAlive`, `TestStopKill` (the first three re-implemented the code under test inline; the
   rest are covered by `test_worker_ipc.py`) and `TestCancelForwarding` (tests `_ipc.forward_cancel`,
   already covered in `test_pipeline_stem_worker.py::TestIpcPrimitives`). The job-message tests
@@ -65,3 +65,31 @@ Commit `refactor(workers): whisper worker on ModelWorker`.
 kept it); a job after `stop()` therefore raises "not running" instead of restarting. (3)
 `TestCancelForwarding` deleted rather than moved: `forward_cancel` stays covered by the stem test
 file's primitives class.
+
+## 2026-12-18: Phase 1 commit 3, stem worker on ModelWorker, waits for its model (Sonnet)
+
+Commit `refactor(workers): stem worker on ModelWorker, waits for its model at start`.
+
+- `stem_worker.py`: `StemWorker(ModelWorker)`; `separate()` is one `_run_job` call and `_answer`
+  maps `("ok", vocal, instrumental)` to two `Path`s. The subprocess sends `("ready",)` right after
+  `load_model` and the GPU-cache clear, before its job loop. New `STEM_LOAD_TIMEOUT_SEC = 120`.
+  665 -> 523 lines. `WorkerDiedError` stays in `__all__` (the stage imports it from here).
+- `orchestrator.py`: `start()` docstring says each worker blocks until its model is loaded.
+- `test_pipeline_stem_worker.py` 400 -> 426 lines: the mock-based `TestStemWorkerSeparate` (and
+  its helper) replaced by real-`start()` tests with a thread for the subprocess: job tuple and
+  model override, ok to two paths, cancelled to `WorkerCancelledError`, a load that dies raises
+  `WorkerDiedError`, entry args match the subprocess signature. The deleted restart, mid-wait
+  death and cancel-event cases are covered in `test_worker_ipc.py`. `TestIpcPrimitives` kept.
+- Not unit-tested: the subprocess sending `("ready",)` (needs torch and audio-separator); GATE A
+  row 1 covers it. Stem cold-load time is measured there.
+- Test runs: worker tests `-x` 74 passed (stem, ipc, whisper, ctc files). Full `pytest -q`: 6517
+  passed, 11 failed, the known 9 + 2. Pre-commit clean on the changed files.
+- Worker test counts: 76 on the spec baseline (whisper, stem, ctc files) -> 74 now across those
+  three files plus `test_worker_ipc.py` (20 of the 74).
+
+**Guessed:** (1) The ready message goes after `_clear_gpu_cache()`, so "ready" means the model is
+loaded and the card tidy. (2) A stem model that fails to load makes the subprocess exit, which the
+parent reports as `WorkerDiedError` from `start()`; no new error text. (3) The stem load timeout
+is the CTC figure (120 s) per the spec, and the 60 s whisper wait now starts after stem is ready,
+so total start-up is the sum of the two. (4) The stage's `except WorkerDiedError` and the
+cancelled mapping are unchanged; `WorkerCancelledError` is the base's `cancelled_error`.
