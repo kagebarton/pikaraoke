@@ -37,15 +37,16 @@ from pikaraoke.lib.karaoke_database import KaraokeDatabase  # noqa: E402
 from pikaraoke.lib.library_links import (  # noqa: E402
     NOT_PROCESSED,
     classify_url,
-    expand_playlist,
     file_status,
     library_files,
+    read_playlist,
 )
 from pikaraoke.lib.library_regen import (  # noqa: E402
     SongJob,
     gate_on_disk_caption,
     resolve_plan,
 )
+from pikaraoke.lib.metadata_parser import video_id_suffix  # noqa: E402
 from pikaraoke.lib.preference_manager import PreferenceManager  # noqa: E402
 from pikaraoke.lib.preference_manager import configured_song_folder  # noqa: E402
 from pikaraoke.lib.song_manager import SongManager  # noqa: E402
@@ -64,6 +65,7 @@ class UrlEntry:
     id: str
     source: str
     status: str  # "new" | "already in library" | NOT_PROCESSED
+    title: str = ""  # from the playlist or the library file; blank for a new single video
 
 
 def resolve_urls(urls: list[str], library: dict[str, Path]) -> tuple[list[UrlEntry], int]:
@@ -86,10 +88,10 @@ def resolve_urls(urls: list[str], library: dict[str, Path]) -> tuple[list[UrlEnt
             continue
         kind, value = classified
         if kind == "video":
-            ids = [value]
+            videos = [(value, "")]
         else:
             try:
-                ids = expand_playlist(value)
+                playlist = read_playlist(value)
             except (subprocess.CalledProcessError, ValueError) as e:
                 print(f"  failed to expand playlist: {value} ({e})")
                 unreadable += 1
@@ -98,13 +100,24 @@ def resolve_urls(urls: list[str], library: dict[str, Path]) -> tuple[list[UrlEnt
                 print(f"  timed out expanding playlist: {value}")
                 unreadable += 1
                 continue
-        for vid in ids:
+            videos = [(video.id, video.title) for video in playlist.videos]
+        for vid, title in videos:
             if vid in seen:
                 continue
             seen.add(vid)
-            status = file_status(library[vid]) if vid in library else "new"
-            entries.append(UrlEntry(id=vid, source=url, status=status))
+            if vid in library:
+                status = file_status(library[vid])
+                title = title or _library_title(library[vid])
+            else:
+                status = "new"
+            entries.append(UrlEntry(id=vid, source=url, status=status, title=title))
     return entries, unreadable
+
+
+def _library_title(path: Path) -> str:
+    """The song's title as its filename holds it: the stem without the id suffix."""
+    suffix = video_id_suffix(str(path))
+    return path.stem[: -len(suffix)] if suffix else path.stem
 
 
 def print_report(entries: list[UrlEntry]) -> None:
@@ -112,12 +125,15 @@ def print_report(entries: list[UrlEntry]) -> None:
     if not entries:
         return
     id_width = max(len(e.id) for e in entries)
+    title_width = max(len("title"), *(len(e.title) for e in entries))
     source_width = max(len(e.source) for e in entries)
     status_width = max(len("status"), *(len(e.status) for e in entries))
-    print(f"{'id':<{id_width}}  {'source':<{source_width}}  status")
-    print(f"{'-' * id_width}  {'-' * source_width}  {'-' * status_width}")
+    print(f"{'id':<{id_width}}  {'title':<{title_width}}  {'source':<{source_width}}  status")
+    print(f"{'-' * id_width}  {'-' * title_width}  {'-' * source_width}  {'-' * status_width}")
     for e in entries:
-        print(f"{e.id:<{id_width}}  {e.source:<{source_width}}  {e.status}")
+        print(
+            f"{e.id:<{id_width}}  {e.title:<{title_width}}  {e.source:<{source_width}}  {e.status}"
+        )
     print()
 
 

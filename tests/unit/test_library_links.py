@@ -211,23 +211,6 @@ class TestReadPlaylist:
             library_links.read_playlist("https://www.youtube.com/playlist?list=Y")
 
 
-class TestExpandPlaylist:
-    def test_returns_the_ids_only(self, monkeypatch):
-        mock_yt_dlp(
-            monkeypatch,
-            json.dumps(
-                {
-                    "title": "T",
-                    "entries": [{"id": VID_A, "title": "A"}, {"title": "no id"}, {"id": VID_B}],
-                }
-            ),
-        )
-
-        ids = library_links.expand_playlist("https://www.youtube.com/playlist?list=Y")
-
-        assert ids == [VID_A, VID_B]
-
-
 class TestLibraryFiles:
     def test_video_wins_over_an_mp3_sharing_its_id(self, tmp_path):
         video = tmp_path / f"Title---{VID_A}.mp4"

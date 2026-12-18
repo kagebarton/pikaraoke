@@ -100,11 +100,6 @@ def _playlist_video(entry: dict) -> PlaylistVideo:
     )
 
 
-def expand_playlist(url: str) -> list[str]:
-    """Return every video id in a YouTube playlist."""
-    return [video.id for video in read_playlist(url).videos]
-
-
 def library_files(folder: Path) -> dict[str, Path]:
     """Map each YouTube id in ``folder`` to its song file.
 

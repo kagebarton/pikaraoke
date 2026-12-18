@@ -29,8 +29,6 @@ Part of `plans/open-issues.md`; the rules for entries are there.
   was chosen so a sweep does not slow a song playing; keep the worker count small. Not
   ruled. Record: `archive/auto_crop_bars` conversation, 2026-12-13.
   Triage 2026-12-15: parked (the first whole-library pass is done; new downloads are scanned one at a time).
-- **`add_songs` status report has no title column.** Record: `library-tools.md`.
-  Triage 2026-12-15: Small, wave 2.
 
 ## Library tools: rare races and timing windows (recorded, not fixed)
 
