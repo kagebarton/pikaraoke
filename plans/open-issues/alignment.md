@@ -12,7 +12,7 @@ its pick, `koroman`, are there if the question comes back.
 - **"Play this line" on the Edit words page**: a button per line that plays the
   song from the line's start. Ken, 2026-11-02: a later phase, not scheduled. No
   admin page plays audio today, so it needs a route that serves the song's audio.
-  Triage 2026-12-15: parked (feature).
+  Triage 2026-12-18: Medium, parked (feature).
 
 Landed 2026-12-17 from branch `edit_words_backing`: the page shows the groups the
 song shows now (inline in their line, a paren-only cue as a row of its own) and a
@@ -28,7 +28,8 @@ on tag `archive/edit_words_backing`.
   judges the saved groups again); a one-word fix outside a group keeps every group
   (gate passed on `sing` to `sang`). Not ruled as a change; the candidate is to
   carry a consistency rescue over to an edited group.
-  Triage: Worthwhile, backing cluster.
+  Triage 2026-12-18: Large, backing cluster (Ken 2026-12-18: no Edit words cluster;
+  this and Leave the Door Open change the same consistency rule).
 
 ## Cue align windows (on `dev`)
 
@@ -44,55 +45,34 @@ Heard at GATE B, not fixed:
 - **The second of a repeated word lands 0.4-0.5 s late.** Baby One More Time
   "Oh baby, baby" at 0:28, 0:38, 2:22 (0:38 also before this branch); Ken: the
   two should be about equal. The aligner's own timing (Decision 18, row 63).
-  Triage 2026-12-15: timing cluster.
-- **Miss Independent's captions do not match the video.** "God damn" is not
-  sung (likely censored); "Ooh yeah" lines are sung "yeah yeah", and the
-  transcriber finds no words on most of them. The fix is the song's caption
-  text via Edit words (Decisions 12, 18; rows 33, 63).
-  Triage 2026-12-15: Ken's chore: fix the caption text in Edit words.
+  Triage 2026-12-18: Large, cue-align cluster.
 - **Pocahontas "wind" is placed before the singer's pause.** The window holds
   the whole note, but both aligns put "wind" before the 1.2 s pause; the line
   has every word, so nothing flags it (Decision 12, rows 14, 57).
-  Triage 2026-12-15: timing cluster.
-Onset snap:
+  Triage 2026-12-18: Large, cue-align cluster.
 
-- **The repeated-first-word guard needs both copies heard** (Results row 13).
-  A line that starts with an echo of its own next word keeps its start only when
-  the transcriber heard both copies; with only the second heard it still moves
-  to a sliver before word 2. The two lines of that shape in the replay are among
-  the four held, so none of the 589 moves is one. Said in `snap_line_onsets`'s
-  docstring.
-  Triage 2026-12-15: timing cluster.
+Stacked lines (found in the onset snap's replay):
+
 - **A joint song's lines can stack on one instant, zero length, when the heard
   words shift** (Results row 14). Already in pass 1, so not the onset snap's:
   `hvvjiE4AdUI` lines 41-43 all at 230.62, `1YiAzyCzZzw` lines 57-60 at 175.14,
   `pXNd2V88d60` lines 56-62 at 296.08, each on a song whose v11 bundle was a
   Windows capture. Heard in Ken's listen of the 13 songs, 2026-11-16.
-  Triage 2026-12-15: timing cluster. See also the three entries below and
+  Triage 2026-12-18: Large, stacked-lines cluster. See also the two entries below and
   `archive/whisper_input_fresh_vs_regen`'s plan, "Reading (Windows arms)" and
   "Reading (box listen)".
-- **The aligner's collapse is box-dependent** (`archive/whisper_input_fresh_vs_regen`
-  plan, "Reading (Windows arms)"). `pXNd2V88d60` lines 56-62 stack on Linux and not
-  on Windows, from the same stem bytes. All three bundles discard the lines as out
-  of order with the same far-early candidates; Windows then places them and Linux
-  interpolates all seven to one time. The aligned words differ by up to 44 s between
-  the boxes, so the aligner landed differently, not only the choice made after it.
 - **Interpolated lines get one shared timestamp** (same plan, "Reading (Windows
   arms)" and "Reading (box listen)"). Lines interpolated together all take one start,
   zero length; this is the stack. Rent lines 56-62 are the case Ken heard as worse.
-- **Open question, Ken's call: a fresh add and a regen read different audio** (same
+  Triage 2026-12-18: Large, stacked-lines cluster.
+- **A fresh add and a regen read different audio** (same
   plan, "Reading (Windows arms)" and "Reading (box listen)"). A fresh add gives
   whisper the separator's WAV; a regen reads the saved AAC stem. On Kickapoo and
   `1YiAzyCzZzw` only the regen stacks, on both boxes; the fresh-WAV Windows v11 has
   neither stack.
-- **Windows and Linux whisper give different words for the same song** (Results
-  row 14). 11 of the 13 regenerated songs had Windows v11 bundles; their heard
-  words differ from this box's by 5 to 88 of 340 to 777, with the config equal
-  but the model path, and a second run here repeats the first exactly. So a regen
-  on one box moves lines on songs last captured on the other, apart from any rule
-  change. Ken, 2026-11-16: does not gate the onset snap. The cause is not settled
-  in this file.
-  Triage 2026-12-15: parked (a fact to remember at any A/B).
+  Triage 2026-12-18: Large, stacked-lines cluster, its first check (Ken 2026-12-18): regen
+  from a lossless vocal stem and see whether the regen-only stacks go; rule on the
+  stem format after that.
 
 The rescue (review findings and decisions kept as built):
 
@@ -105,47 +85,23 @@ The rescue (review findings and decisions kept as built):
   repeats its lead's words within one line ("Baby (baby)"), so the in-order
   guess can put an echo's timing on the lead's token, now a common case, not a
   rare one; watched at that plan's GATE B (B3, B4).
-  Triage 2026-12-15: timing cluster (also the backing cluster's echo case).
+  Triage 2026-12-18: Large, cue-align cluster (the backing cluster's echo case needs it first).
 - **Duet ending** (row 44, finding 6): the song's last line is the last by
   index, not the latest-ending one, so an earlier line held past the last cue
   gets no tail window and the last line's tail runs over the other singer.
   `backing_vocal_lines`: a paren-only line after the last caption becomes the
   song's last line and takes the uncapped tail window.
-  Triage 2026-12-15: timing cluster.
+  Triage 2026-12-18: Large, cue-align cluster.
 - **The last line's window has no hold cap** (row 44, finding 5). Uncapped on
   purpose (the final note is often the longest), but outro ad-libs widen the
   window and the span the re-align is checked against. A cap needs the length
   of real final holds across the library first (Decision 16).
-  Triage 2026-12-15: timing cluster.
+  Triage 2026-12-18: Large, cue-align cluster.
 - **The guard does not see the previous line's held note** (row 44, finding 7).
   A re-aligned line may not start before the previous line's last word ends,
   but it can still start on that word's note past its timed end. How often is
   not measured (Decision 16).
-  Triage 2026-12-15: timing cluster.
-- **The guard looks only backward** (row 51, finding 6): a rescued line's last
-  word is never checked against the next line's first. The heard-aimed retry
-  (rule B of `cue_heard_rescue`) moves a line's window 1.5 s or more, so it has
-  the same gap, and a next line placed with every word is then kept as it is
-  (`plans/cue-heard-rescue.md` on tag `archive/cue_heard_rescue`, Results log
-  row 15, review finding 3). Measured on the 24-song copy: none of the 10 kept
-  rule B lines ends after the next line's first word starts (row 17). Rule D,
-  which had three such lines (Smokin Out The Window 45, Closer 45, Takedown 49),
-  was left out. A bound would let a neighbour placed by its cue overrule a line
-  the transcriber confirmed.
-  Triage 2026-12-15: timing cluster.
-- **A re-paced line can start before the previous line's end** (row 51,
-  finding 3). Not built: the 3 cases on the test songs (Miss Independent 5, 7,
-  37) are fills placed right, with the previous line overrunning into them;
-  starting them later would put line 7's six words in 0.62 s (row 65).
-  Triage 2026-12-15: timing cluster.
-- **One zero-length word makes a line crammed** (Decision 15, kept as built).
-  Costs 75 more one-line aligns on the 10 test songs (209 against 134, row 45);
-  every partial line takes its own slice align too (row 24, finding 10).
-  Options (b) two or more words, (c) a bound on how far timed words may move.
-  Triage 2026-12-15: timing cluster.
-- **`align_song` deep-copies sections and re-align words with debug capture
-  off** (row 51, finding 10).
-  Triage 2026-12-15: timing cluster (cleanup).
+  Triage 2026-12-18: Large, cue-align cluster.
 
 Older than this branch:
 
@@ -153,7 +109,7 @@ Older than this branch:
   every word at least 0.1 s, so a run of floored words pushes the rest of the
   line late until its next gap: overrun of 0.3 s or more on 34 lines in 23 cue
   songs (Decision 14, row 43).
-  Triage 2026-12-15: timing cluster.
+  Triage 2026-12-18: Large, cue-align cluster.
 
 ## Cue rescue by the heard words (on `dev`)
 
@@ -171,40 +127,20 @@ which read the stats of the three cut rules and stay on the tag.
   hears nothing there, and the line's cue-aimed retry timed three of five words
   before its window ended. Lines 35 to 37 are word for word the same in the old
   and new `.ass`.
-  Triage 2026-12-15: timing cluster.
+  Triage 2026-12-18: Large, cue-rescue cluster.
 - **Quit Playing Games line 1 is still 4 s late.** The first pass was right;
   one of its words is 1.72 s from where the transcriber heard it, so the line is
   not confirmed (A1 needs every paired word within 1.0 s) and a one-line
   re-align moves it.
-  Triage 2026-12-15: timing cluster.
+  Triage 2026-12-18: Large, cue-rescue cluster.
 - **Rule B aims at a stretched first word after a pause.** When the first heard
   word runs on from the line before ("lone first": it starts 2 s or more before
   the second), the heard start is not the line's start. Before You Go 27 now
   shows its first word about 2.5 s early (Ken: a little early).
-  Triage 2026-12-15: timing cluster.
+  Triage 2026-12-18: Large, cue-rescue cluster.
 - **Tangled line 30 stays late.** It is heard 1.47 s before its cue, 0.03 s
   under rule B's 1.5 s threshold.
-  Triage 2026-12-15: timing cluster.
-- **If rule D or C is ever revisited.** D's three wrong moves were two lines moved
-  before the previous line's start (Takedown 33, Bring It All Back 52) and one
-  twin's audio in a run the transcriber only seemed to hear in full (Closer 45).
-  C gave no audible gain in eight listens, and for 22 of its 96 tries on the
-  library the stretch ended at a twin the cue test rejects (row 15, finding 4).
-  Triage 2026-12-15: parked (guidance for the timing cluster).
-- **Rule B measures the singing end against the next line's unmoved cue.** A
-  line heard early can have its window and aimed span stretch back over its own
-  cue position; one heard late past the next cue's start gets no singing end at
-  all. Confirmation still refuses a result on the cue position, so the cost is a
-  rule B miss, not a wrong line. Fixing it reopens the ruled "the next line's
-  cue stays where it is" (review of the landed set, Results log row 22,
-  finding 5).
-  Triage 2026-12-15: timing cluster (reopens a ruling).
-- **The heard match splits duet lines by order, not by voice.** `heard_lines`
-  matches the whole song in line order, so where two cues overlap and share
-  words, one line can take the other singer's words, and rule B could then move
-  a right line. Needs a match that knows lines overlap; wait for a duet that
-  shows it (row 22, finding 9).
-  Triage 2026-12-15: timing cluster (wait for a duet that shows it).
+  Triage 2026-12-18: Large, cue-rescue cluster.
 
 ## Backing vocal lines (on `dev`)
 
@@ -224,7 +160,7 @@ listening sheets are in its `plans/backing-vocal-lines/probes/`).
   Not ruled as a change. The candidate: do not keep a group on consistency
   alone when it leads its line (13 inline groups are kept on consistency; this
   is the one found worse).
-  Triage 2026-12-15: backing cluster.
+  Triage 2026-12-18: Large, backing cluster.
 - **An echo the aligner cannot find can cost its line a good retry.** Takedown
   2:46, `I'ma take it down (oh, da-da-da, down, ooh)`: the first pass puts the
   line 4.3 s before its cue, on `dev` as well, where the words come back clean
@@ -240,7 +176,7 @@ listening sheets are in its `plans/backing-vocal-lines/probes/`).
   such a retry on the lead's words when only the echo overruns; or give a
   clean line a retry when it sits seconds off its cue and the transcript hears
   it on the cue, which fixes the line on `dev` too.
-  Triage 2026-12-15: backing cluster.
+  Triage 2026-12-18: Large, backing cluster.
 - **An echo on its cue can show over the next line's early first word.** The
   first pass can start a line's first word at the previous line's end, well
   before its own cue, and the end snap holds it to the second word. Where an
@@ -253,7 +189,7 @@ listening sheets are in its `plans/backing-vocal-lines/probes/`).
   candidate: the line after an added line starts no earlier than the echo's
   end, or is a doubted start for the onset snap; either moves an old line's
   first word and needs a replay.
-  Triage 2026-12-15: backing cluster.
+  Triage 2026-12-18: Large, backing cluster.
 - **A group after a dialogue dash or song star is dropped as unplaced.**
   `srt_cues._group_at` gives up on a group when the text before it has no
   letter, which also catches a mark the cleaner removes ("- (hey) go",
@@ -265,7 +201,8 @@ listening sheets are in its `plans/backing-vocal-lines/probes/`).
   is unplaced, and a dropped group leaves its line as it is today. Fix: place
   the group from the cleaner's own output, not a check before it (stage 2
   review, findings 4 and 9).
-  Triage 2026-12-15: backing cluster (cleanup, with the next entry: one parse).
+  Triage 2026-12-18: Medium, one refactor with the next entry (Ken 2026-12-18: waived from the
+  pipeline rule; a library replay must show no output change).
 - **The stage reads the sheet twice.** `srt_cues.sheet_parens` parses and
   cleans the sheet again after `cue_spans_from_srt` has, and works out again
   which cues are lines. Both use the same cleaning helpers, so their line ids
@@ -273,4 +210,4 @@ listening sheets are in its `plans/backing-vocal-lines/probes/`).
   would put inline groups into the wrong line with no error. Fix: one function
   that returns the lines, spans and groups from a single parse (stage 2
   review, finding 8).
-  Triage 2026-12-15: backing cluster (cleanup, with the entry above).
+  Triage 2026-12-18: Medium, with the entry above.

@@ -30,7 +30,8 @@ Agreed with Ken 2026-12-15.
    Small entries, a few commits on `dev`; each commit deletes the entries it fixes.
 4. **Order:** data loss first, whatever the area; then Small bugs Ken hits, by area;
    then cleanup a third copy has earned; then the research clusters, each as one themed
-   Large plan (cue align and rescue, backing vocals, search ranking, Chinese timing),
+   Large plan (cue align, cue rescue, stacked lines, backing vocals, search ranking,
+   Chinese timing),
    never entry by entry; `future.md`, ruled items and the Windows test notes stay parked.
 5. **Entries waiting on Ken's decision** (marked "Ken waits on ...") are batched and put
    to him together, not built around.
