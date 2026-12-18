@@ -101,7 +101,8 @@ that queued them is already closed; 7.1f).
 
 ## Open branches (on origin)
 
-None.
+- `worker_lifecycle`: the pipeline.md entry "Three copies of the model-worker lifecycle";
+  spec and three Phase 1 build commits as of 2026-12-18 (`plans/worker-lifecycle.md`).
 
 ## Test suite (Windows box)
 

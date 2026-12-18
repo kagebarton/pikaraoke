@@ -12,7 +12,8 @@ From the `library_tools` real-world run, 2026-10-20. Record: `library-tools.md`.
   the last line"). Nothing after the last line bounds the extension. Likely
   the end-side blind spot (extension onto another voice) recorded on
   `archive/edge_snap_refine`. Record: `lyric-source-lists.md` Results row 21.
-  Triage 2026-12-15: timing cluster (with edge snap).
+  Triage 2026-12-18: Large, cue-align cluster (shares the survey of real final holds
+  with alignment.md's "The last line's window has no hold cap").
 
 ## Chinese timing (on `dev`; plan on `archive/chinese_build`)
 
@@ -26,30 +27,32 @@ unbuilt on purpose. Record: `plans/chinese-timing-build.md` on `archive/chinese_
   base worker handle in `_ipc`, each worker keeping only its job messages.
   Touches the whisper and stem workers, whose tests have three known failures
   on the Windows box (Test suite, below); its own commit.
-  Triage 2026-12-15: Large (concurrency); spec on branch `worker_lifecycle`.
+  Triage 2026-12-18: Large, in build on branch `worker_lifecycle`; deleted when it lands.
 - **The English-caption hole.** A Chinese song the language trigger misses that has a
   manual English caption is timed as English, with the translation as its lyrics (龍捲風
   was the case; the probe's GATE ZS read). The caption gate has no language check (the
   Jay Chou case, 龍捲風, from the 2026-10-20 run, is the same hole). Ruling 25.
-  Triage 2026-12-15: parked (Ruling 25).
+  Triage 2026-12-18: Large, Chinese timing cluster (the fix needs a language check the
+  trigger lacks: a routing design question).
 - **No "Other" or Hokkien choice.** The language pick is Mandarin or Cantonese, two
   choices; a song in another Chinese language, Hokkien for one, has no honest answer.
   Ruling 14.
-  Triage 2026-12-15: parked (Ruling 14).
-- **Lyric-fit routing as the Chinese set grows.** Ken: revisit the miss rate (Chinese
-  songs the trigger misses, which then wait for a pick) once the Chinese library is
-  larger. Nothing built. Ruling 11.
-  Triage 2026-12-15: parked (Ruling 11).
-- **Share of song time in long sweeps, as a failure flag.** The flag today is a held line
-  (a long sweep) plus the CTC confidence score. The share of a song's time spent in long
-  sweeps is not built; revisit it when more failures appear. Ruling 29.
-  Triage 2026-12-15: parked (Ruling 29).
-- **The end snap can run a short shout over a held backing voice on to the next line.**
-  The snap reads the held voice as a held note and extends the end to the next line's
-  bound. 22 of 24 calls were better with it on; the two worse are #3 (Jay Chou) lines
-  53-54. Not a per-character problem (哼 is only the case heard), so no character list.
-  Revisit with more Chinese songs. Ruling 36.
-  Triage 2026-12-15: parked (Ruling 36).
+  Triage 2026-12-18: Large, Chinese timing cluster, parked (feature: no timing route to
+  send such a song to).
+- **Revisit when the Chinese library grows.** Three calls Ken put off until there are more
+  Chinese songs; nothing built for any:
+  - *Lyric-fit routing* (ruling 11): the trigger's miss rate (Chinese songs it misses,
+    which then wait for a pick).
+  - *Share of song time in long sweeps, as a failure flag* (ruling 29). The flag today is
+    a held line (a long sweep) plus the CTC confidence score; revisit when more failures
+    appear.
+  - *The end snap can run a short shout over a held backing voice on to the next line*
+    (ruling 36). The snap reads the held voice as a held note and extends the end to the
+    next line's bound. 22 of 24 calls were better with it on; the two worse are #3 (Jay
+    Chou) lines 53-54. Not a per-character problem (哼 is only the case heard), so no
+    character list.
+
+  Triage 2026-12-18: Chinese timing cluster, parked.
 - **No LRCLIB timing route for Chinese songs.** The English route (`archive/lrclib_fit_pick`,
   reviving `archive/lrclib_auto_timing`) fits LRCLIB records to the transcriber's heard words
   and times the song by cue align from the passing record. It was never tried on a Chinese
@@ -68,7 +71,9 @@ unbuilt on purpose. Record: `plans/chinese-timing-build.md` on `archive/chinese_
   Chinese song has shown yet. A record picked as text on `archive/lrclib_lyrics` already has its line
   stamps, so only the clock-fit check would be needed there. First step if pursued: an offline
   per-character fit of those LRCLIB records on the 16 songs (offset and speed found or not).
-  Large (alignment pipeline). Not ruled. Raised 2026-12-15.
+  Not ruled. Raised 2026-12-15.
+  Triage 2026-12-18: Large, Chinese timing cluster, parked until a Chinese song's lines
+  wander (no case yet).
 
 ## LRCLIB timing picked at download
 
@@ -80,10 +85,11 @@ unbuilt on purpose. Record: `plans/chinese-timing-build.md` on `archive/chinese_
   after the block's first line starts. Not the pick order (a video-matching record's fit puts
   every line at the same clip time to within about a second) and not the aligner's `NoneType`
   failure (a new bundle's `aligner_failed` stat lists those): SexyBack's one failure
-  was line 78. Why these blocks were re-paced instead of placed from the singing is not shown;
-  same family as "A re-paced line can start before the previous line's end". Not ruled beyond
+  was line 78. Why these blocks were re-paced instead of placed from the singing is not shown.
+  alignment.md's "A re-paced line can start before the previous line's end" was dropped
+  2026-12-18 as accepted for single fill lines; these are whole blocks. Not ruled beyond
   shipping. Record: `plans/lrclib-fit-pick.md` on tag `archive/lrclib_fit_pick`, Results rows 21-24.
-  Triage 2026-12-15: timing cluster.
+  Triage 2026-12-18: Large, cue-align cluster.
 - **A line the record stamps late stays late (Who You Are 1:49, Here We Go 0:03).** Ken (2026-11-18): "1:48
   late line, otherwise good". Line 21 ("'Cause everything inside me screams") is shown at
   109.6 s, the record's own stamp (01:49.54); the transcriber hears its first word at 106.1 s
@@ -99,16 +105,5 @@ unbuilt on purpose. Record: `plans/chinese-timing-build.md` on `archive/chinese_
   line, so both are lit at once. No rescue step touched it (it is in none of the bundle's repace
   id lists). Record: `plans/regen-lrclib-auto.md` on tag `archive/regen_lrclib_auto`, Results rows
   7 and 9.
-  Triage 2026-12-15: timing cluster.
-- **Echo lines beside the lead overlap it on screen (Rolling in the Deep).** Ken
-  (2026-11-18): the echoes overlap the main lines and are "more or less correct"; he asks
-  whether the aligner handles overlapping lines badly. Its bundle: 45 backing groups, 32 kept,
-  of those 20 by consistency alone (timed from where the same text was heard earlier), 9 heard
-  and 3 vocable. An echo sung over the lead is mostly not among the transcriber's words, so its
-  time is inferred, not heard; that is the likely reason, not measured. It is the keep rule as
-  ruled (Decision 36 shows an automatic pick's backing vocals like a manual pick's), not new to
-  the automatic pick. A pair that overlaps on screen is also listed under "Backing vocal lines"
-  ("An echo on its cue can show over the next line's early first word"). Not ruled; no echo
-  seen placed wrong. Record: Results row 24 and row 23's disk read.
-  Triage 2026-12-15: backing cluster.
-
+  Triage 2026-12-18: Large, cue-rescue cluster (the transcriber hears the line earlier; the
+  heard-aimed move was not kept).
