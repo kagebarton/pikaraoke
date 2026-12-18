@@ -4,8 +4,8 @@ The worker drives a spawned subprocess that loads a Melband-Roformer model;
 none of that is touched here. Instead these tests mock the subprocess and use
 real in-process ``Pipe``s to pin the robustness logic this commit absorbs:
 
-- ``StemWorker.separate``'s state machine: OOM auto-restart, death mid-wait,
-  and the ``ok``/``cancelled``/``error`` result-tag dispatch.
+- ``StemWorker.separate``'s job message and its ``ok``/``cancelled`` answers
+  (the handle's lifecycle is tested in test_worker_ipc.py).
 - ``_ipc`` cancel forwarding and pipe draining.
 - the per-chunk forward pre-hook, including the re-raise when audio-separator
   swallows ``_CancelledInsideDemix`` and returns ``[]``.
@@ -32,6 +32,7 @@ from pikaraoke.pipeline.context import (
     StageContext,
 )
 from pikaraoke.pipeline.stages.stem_separation import StemSeparationStage
+from pikaraoke.pipeline.workers import _ipc, stem_worker
 from pikaraoke.pipeline.workers._ipc import (
     WORKER_CONTEXT,
     WorkerDiedError,
@@ -47,27 +48,6 @@ from pikaraoke.pipeline.workers.stem_worker import (
 )
 
 _LOG = logging.getLogger("test_stem_worker")
-
-
-def _worker_with_fakes(*, alive=True, result=("ok", "/o/v.wav", "/o/i.wav")):
-    """A StemWorker with its subprocess + IPC channels replaced by mocks."""
-    w = StemWorker(temp_dir="/tmp")
-    proc = MagicMock()
-    proc.is_alive.return_value = alive
-    proc.pid = 1234
-    w._process = proc
-
-    rq = MagicMock()
-    rq.poll.return_value = True  # result is immediately available
-    rq.recv.return_value = result
-    w._result_recv = rq
-
-    w._job_send = MagicMock()
-    w._cancel_send = MagicMock()
-    cancel_recv = MagicMock()
-    cancel_recv.poll.return_value = False  # nothing to drain
-    w._cancel_recv = cancel_recv
-    return w, proc, rq
 
 
 class TestIpcPrimitives:
@@ -109,73 +89,119 @@ class TestIpcPrimitives:
         assert recv.poll(0) is False
 
 
+class FakeProcess:
+    """A thread standing in for the spawned subprocess."""
+
+    pid = 1234
+    exitcode = None
+
+    def __init__(self, target, args, daemon):
+        self._thread = threading.Thread(target=self._run, args=(target, args), daemon=True)
+
+    @staticmethod
+    def _run(target, args):
+        try:
+            target(*args)
+        except (EOFError, OSError):  # the handle closed the pipes: a real subprocess would end
+            pass
+
+    def start(self):
+        self._thread.start()
+
+    def is_alive(self):
+        return self._thread.is_alive()
+
+    def join(self, timeout=None):
+        self._thread.join(timeout)
+
+    def kill(self):
+        pass
+
+
+class FakeContext:
+    def Process(self, target, args, daemon):  # noqa: N802 - the multiprocessing spelling
+        return FakeProcess(target, args, daemon)
+
+
+@pytest.fixture
+def worker_with():
+    """A started StemWorker whose subprocess answers each job with ``reply``.
+
+    ``seen`` collects the jobs the subprocess received.
+    """
+    workers = []
+
+    def make(reply):
+        seen: list = []
+
+        def main(job_recv, result_send, cancel_recv, *entry_args):
+            result_send.send(("ready",))
+            while (item := job_recv.recv()) is not None:
+                seen.append(item)
+                result_send.send(reply)
+
+        worker = StemWorker(temp_dir="/tmp")
+        with (
+            patch.object(_ipc, "WORKER_CONTEXT", FakeContext()),
+            patch.object(stem_worker, "_worker_main", main),
+        ):
+            worker.start()
+        workers.append(worker)
+        return worker, seen
+
+    yield make
+    for w in workers:
+        w.stop()
+
+
 class TestStemWorkerSeparate:
-    """The main-process side of separate(): restart + death + tag dispatch."""
+    """The job StemWorker sends and how it names the answers (lifecycle: test_worker_ipc.py)."""
 
-    def test_ok_returns_stem_paths_and_sends_job(self):
-        w, _proc, _rq = _worker_with_fakes(result=("ok", "/o/v.wav", "/o/i.wav"))
-        out = w.separate(Path("/in/x.wav"), Path("/o"))
+    def test_ok_returns_stem_paths_and_sends_job(self, worker_with):
+        worker, seen = worker_with(("ok", "/o/v.wav", "/o/i.wav"))
+
+        out = worker.separate(Path("/in/x.wav"), Path("/o"))
+
         assert out == (Path("/o/v.wav"), Path("/o/i.wav"))
-        w._job_send.send.assert_called_once_with(("/in/x.wav", "/o", None))
+        assert seen == [("/in/x.wav", "/o", None)]
 
-    def test_model_override_travels_in_job_tuple(self):
+    def test_model_override_travels_in_job_tuple(self, worker_with):
         # A model_name override (e.g. the de-reverb roformer) rides in the
         # job tuple's third slot; the default job sends None there.
-        w, _proc, _rq = _worker_with_fakes(result=("ok", "/o/v.wav", "/o/i.wav"))
-        out = w.separate(Path("/in/x.wav"), Path("/o"), model_name="dereverb.ckpt")
-        assert out == (Path("/o/v.wav"), Path("/o/i.wav"))
-        w._job_send.send.assert_called_once_with(("/in/x.wav", "/o", "dereverb.ckpt"))
+        worker, seen = worker_with(("ok", "/o/v.wav", "/o/i.wav"))
 
-    def test_cancelled_tag_raises_worker_cancelled(self):
-        w, _proc, _rq = _worker_with_fakes(result=("cancelled",))
+        worker.separate(Path("/in/x.wav"), Path("/o"), model_name="dereverb.ckpt")
+
+        assert seen == [("/in/x.wav", "/o", "dereverb.ckpt")]
+
+    def test_cancelled_tag_raises_worker_cancelled(self, worker_with):
+        worker, _ = worker_with(("cancelled",))
+
         with pytest.raises(WorkerCancelledError):
-            w.separate(Path("/in/x.wav"), Path("/o"))
+            worker.separate(Path("/in/x.wav"), Path("/o"))
 
-    def test_error_tag_raises_runtimeerror_with_message(self):
-        w, _proc, _rq = _worker_with_fakes(result=("error", "boom"))
-        with pytest.raises(RuntimeError, match="boom"):
-            w.separate(Path("/in/x.wav"), Path("/o"))
+    def test_start_waits_for_the_model_and_a_load_that_dies_raises(self):
+        def dies(job_recv, result_send, cancel_recv, *entry_args):
+            result_send.close()
 
-    def test_separate_without_process_raises_worker_died(self):
-        w = StemWorker(temp_dir="/tmp")  # never started
-        with pytest.raises(WorkerDiedError, match="not running"):
-            w.separate(Path("/in/x.wav"), Path("/o"))
+        with (
+            patch.object(_ipc, "WORKER_CONTEXT", FakeContext()),
+            patch.object(stem_worker, "_worker_main", dies),
+        ):
+            with pytest.raises(WorkerDiedError, match="Stem worker"):
+                StemWorker(temp_dir="/tmp").start()
 
-    def test_dead_subprocess_is_restarted_before_next_job(self):
-        # OOM exit leaves a dead subprocess; the next separate() must restart
-        # it (fresh CUDA context) rather than block on a torn-down pipe.
-        w, _dead, _rq = _worker_with_fakes(alive=False)
+    def test_the_subprocess_args_follow_the_entry_point_signature(self):
+        worker = StemWorker(
+            temp_dir="/t",
+            log_level=logging.DEBUG,
+            model_dir="/m",
+            model_name="x.ckpt",
+            pty_slave_path="/dev/pts/2",
+        )
 
-        fresh_proc = MagicMock()
-        fresh_proc.is_alive.return_value = True
-        fresh_proc.pid = 999
-        fresh_rq = MagicMock()
-        fresh_rq.poll.return_value = True
-        fresh_rq.recv.return_value = ("ok", "/o/v.wav", "/o/i.wav")
-
-        def fake_start():
-            w._process = fresh_proc
-            w._result_recv = fresh_rq
-            w._job_send = MagicMock()
-
-        with patch.object(w, "start", side_effect=fake_start) as start_mock:
-            out = w.separate(Path("/in/x.wav"), Path("/o"))
-        start_mock.assert_called_once()
-        assert out == (Path("/o/v.wav"), Path("/o/i.wav"))
-
-    def test_process_death_mid_wait_raises_worker_died(self):
-        w, proc, rq = _worker_with_fakes()
-        rq.poll.return_value = False  # result never arrives
-        proc.is_alive.side_effect = [True, False]  # alive at entry, dead in loop
-        with pytest.raises(WorkerDiedError, match="died during separation"):
-            w.separate(Path("/in/x.wav"), Path("/o"))
-
-    def test_cancel_event_path_still_completes(self):
-        # Passing a cancel_event spawns the forwarder thread; an un-triggered
-        # event must not disturb a normal separation.
-        w, _proc, _rq = _worker_with_fakes(result=("ok", "/o/v.wav", "/o/i.wav"))
-        out = w.separate(Path("/in/x.wav"), Path("/o"), cancel_event=threading.Event())
-        assert out == (Path("/o/v.wav"), Path("/o/i.wav"))
+        assert worker.entry_args() == ("/t", logging.DEBUG, "/m", "x.ckpt", "/dev/pts/2")
+        assert worker.entry_point() is stem_worker._worker_main
 
 
 # --- Worker-subprocess helpers: cancel hook + stem identification ----------

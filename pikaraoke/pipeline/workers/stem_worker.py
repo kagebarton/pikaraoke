@@ -53,16 +53,14 @@ import logging
 import os
 import sys
 import threading
-from multiprocessing import Pipe
+from collections.abc import Callable
 from multiprocessing.connection import Connection
-from multiprocessing.process import BaseProcess
 from pathlib import Path
 
 from pikaraoke.pipeline.workers._ipc import (
-    WORKER_CONTEXT,
+    ModelWorker,
     WorkerDiedError,
     drain_pipe,
-    forward_cancel,
     redirect_stdio_to_pty,
 )
 
@@ -71,6 +69,8 @@ logger = logging.getLogger(__name__)
 DEFAULT_MODEL_NAME = "mel_band_roformer_karaoke_aufr33_viperx_sdr_10.1956.ckpt"
 DEFAULT_MODEL_DIR = str(Path(__file__).resolve().parents[3] / "models")
 SEPARATION_FORMAT = "wav"
+# Load time of the roformer checkpoint from a cold disk; the CTC worker's figure.
+STEM_LOAD_TIMEOUT_SEC = 120
 
 
 class WorkerCancelledError(Exception):
@@ -80,7 +80,7 @@ class WorkerCancelledError(Exception):
 __all__ = ["WorkerCancelledError", "WorkerDiedError", "StemWorker"]
 
 
-class StemWorker:
+class StemWorker(ModelWorker):
     """Persistent subprocess with per-chunk cancellation support.
 
     Unlike the production StemWorker (which can only cancel between
@@ -88,6 +88,10 @@ class StemWorker:
     audio-separator's model forward pass so separation can be aborted
     between chunks without killing the process or reloading the model.
     """
+
+    name = "Stem worker"
+    load_timeout = STEM_LOAD_TIMEOUT_SEC
+    cancelled_error = WorkerCancelledError
 
     def __init__(
         self,
@@ -97,54 +101,27 @@ class StemWorker:
         model_name: str = DEFAULT_MODEL_NAME,
         pty_slave_path: str | None = None,
     ) -> None:
+        super().__init__()
         self._temp_dir = temp_dir
         self._log_level = log_level
         self._model_dir = model_dir
         self._model_name = model_name
         self._pty_slave_path = pty_slave_path
-        self._process: BaseProcess | None = None
-        self._job_send: Connection | None = None
-        self._job_recv: Connection | None = None
-        self._result_recv: Connection | None = None
-        self._result_send: Connection | None = None
-        self._cancel_send: Connection | None = None
-        self._cancel_recv: Connection | None = None
 
-    def start(self) -> None:
-        """Spawn the subprocess with fresh IPC channels."""
-        self._close_all_connections()
+    def entry_point(self) -> Callable:
+        return _worker_main
 
-        job_recv, job_send = Pipe(duplex=False)
-        self._job_send = job_send
-        self._job_recv = job_recv
-
-        result_recv, result_send = Pipe(duplex=False)
-        self._result_recv = result_recv
-        self._result_send = result_send
-
-        cancel_recv, cancel_send = Pipe(duplex=False)
-        self._cancel_send = cancel_send
-        self._cancel_recv = cancel_recv
-
-        self._process = WORKER_CONTEXT.Process(
-            target=_worker_main,
-            args=(
-                self._job_recv,
-                self._result_send,
-                self._cancel_recv,
-                self._temp_dir,
-                self._log_level,
-                self._model_dir,
-                self._model_name,
-                self._pty_slave_path,
-            ),
-            daemon=True,
+    def entry_args(self) -> tuple:
+        return (
+            self._temp_dir,
+            self._log_level,
+            self._model_dir,
+            self._model_name,
+            self._pty_slave_path,
         )
-        self._process.start()
-        logger.info("Stem worker started (PID %d)", self._process.pid)
 
-    def is_alive(self) -> bool:
-        return self._process is not None and self._process.is_alive()
+    def _answer(self, msg: tuple) -> tuple[Path, Path]:
+        return Path(msg[1]), Path(msg[2])
 
     def separate(
         self,
@@ -167,127 +144,7 @@ class StemWorker:
                 the next default job pays no load latency. None runs the
                 default model.
         """
-        proc = self._process
-
-        if proc is None:
-            raise WorkerDiedError("Stem worker is not running")
-
-        # Auto-restart if the subprocess died between jobs (e.g. it exited
-        # after an OOM). The job that triggered the death still failed, but
-        # subsequent jobs get a fresh subprocess with a clean CUDA context
-        # rather than blocking forever on a torn-down pipe.
-        if not proc.is_alive():
-            logger.warning(
-                "Stem worker subprocess (PID %s) is not alive; restarting before next job",
-                proc.pid,
-            )
-            self.start()
-            proc = self._process
-            if proc is None:
-                raise WorkerDiedError("Stem worker failed to restart")
-
-        rq = self._result_recv
-        js = self._job_send
-
-        if rq is None or js is None:
-            raise WorkerDiedError("Stem worker IPC channels are not available")
-
-        # Clear any stale cancel signal from a prior job's leaked
-        # cancel-forwarder daemon thread before starting this job. Only
-        # before the job: after it, the child's own drain races ours.
-        if self._cancel_recv is not None:
-            drain_pipe(self._cancel_recv)
-
-        js.send((str(wav_path), str(output_dir), model_name))
-
-        # Forward threading.Event → cancel Pipe via a daemon thread
-        forwarder_done: threading.Event | None = None
-        if cancel_event is not None and self._cancel_send is not None:
-            forwarder_done = threading.Event()
-            threading.Thread(
-                target=forward_cancel,
-                args=(cancel_event, self._cancel_send, forwarder_done),
-                daemon=True,
-            ).start()
-
-        # Block until result
-        try:
-            while True:
-                if rq.poll(0.5):
-                    msg = rq.recv()
-                    break
-                if not proc.is_alive():
-                    raise WorkerDiedError("Stem worker died during separation")
-        finally:
-            if forwarder_done is not None:
-                forwarder_done.set()
-
-        tag = msg[0]
-        if tag == "ok":
-            return Path(msg[1]), Path(msg[2])
-        if tag == "cancelled":
-            raise WorkerCancelledError("Separation cancelled between chunks (model still loaded)")
-        raise RuntimeError(f"Stem worker error: {msg[1]}")
-
-    def kill(self) -> None:
-        """SIGKILL the subprocess and discard IPC channels."""
-        if self._process is not None and self._process.is_alive():
-            try:
-                self._process.kill()
-            except OSError:
-                pass
-            try:
-                self._process.join(timeout=3)
-            except OSError:
-                pass
-        self._process = None
-        self._close_all_connections()
-
-    def stop(self) -> None:
-        """Graceful shutdown: send sentinel, join, fall back to kill."""
-        if self._process is None or not self._process.is_alive():
-            return
-        js = self._job_send
-        if js is not None:
-            try:
-                js.send(None)
-            except OSError:
-                pass
-        try:
-            self._process.join(timeout=10)
-        except OSError:
-            pass
-        if self._process is not None and self._process.is_alive():
-            try:
-                self._process.kill()
-            except OSError:
-                pass
-            try:
-                self._process.join(timeout=3)
-            except OSError:
-                pass
-        self._close_all_connections()
-
-    def _close_all_connections(self) -> None:
-        for conn in (
-            self._job_send,
-            self._job_recv,
-            self._result_recv,
-            self._result_send,
-            self._cancel_send,
-            self._cancel_recv,
-        ):
-            if conn is not None:
-                try:
-                    conn.close()
-                except OSError:
-                    pass
-        self._job_send = None
-        self._job_recv = None
-        self._result_recv = None
-        self._result_send = None
-        self._cancel_send = None
-        self._cancel_recv = None
+        return self._run_job((str(wav_path), str(output_dir), model_name), cancel_event)
 
 
 # ============================================================================
@@ -321,7 +178,7 @@ def _worker_main(
 ) -> None:
     """Entry point for the stem worker subprocess.
 
-    Loads the audio-separator model, then loops on job_recv. Each job is
+    Loads the audio-separator model, sends ("ready",), then loops on job_recv. Each job is
     (wav_path, output_dir, model_name) — model_name None runs the default
     model; an override swaps models for the job (default restored right
     after). For each job, it registers a forward pre-hook on
@@ -372,6 +229,7 @@ def _worker_main(
     separator.load_model(model_filename=model_name)
     _clear_gpu_cache()
     worker_log.info("Audio separator model loaded — ready for jobs")
+    result_send.send(("ready",))
 
     # The model currently on the GPU. None means a swap died halfway
     # (old model dropped, new load failed); the next job re-loads.
