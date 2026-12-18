@@ -749,6 +749,24 @@ def test_the_dialog_script_never_offers_captions_for_a_chinese_song():
     assert "video_title: d.title" in code
 
 
+def test_the_dialog_says_a_genius_outage_instead_of_showing_an_empty_list():
+    """/lyrics_search's 503 reaches the guest on both searches: the title's and the typed one.
+
+    The Repair and needs-a-pick pages read the server's message the same way, with the shared
+    "Search failed. Try again." as the fallback.
+    """
+    template = os.path.join(os.path.dirname(pikaraoke.__file__), "templates", "search.html")
+    with open(template, encoding="utf-8") as f:
+        code = f.read()
+
+    assert code.count("libraryPages.errorOf(xhr, TEXT.searchFailed)") == 2
+    assert 'd.geniusError = found.error || "";' in code
+    assert 'id="lyrics-genius-error"' in code
+    # An outage is not "found nothing": neither the empty line nor the title-none note says so.
+    assert '$("#lyrics-empty").toggleClass("is-hidden", offers || !!d.geniusError);' in code
+    assert 'else if (!typed && !d.geniusError) shown["title-none"] = true;' in code
+
+
 @patch("pikaraoke.routes.search.get_karaoke_instance")
 def test_a_show_more_card_carries_its_channel_too(mock_get, client):
     results = _filler(30) + [_result("Late Song", "lateaaaaaaa", channel="Late Channel")]

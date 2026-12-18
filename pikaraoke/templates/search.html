@@ -496,7 +496,7 @@
 .lyrics-label-row strong { color: #fff; }
 #modal-js-example .info-tip-btn { margin: -8px -4px -8px -6px; }
 #modal-js-example .lyrics-hint { display: block; margin-bottom: 4px; font-size: 13px; color: var(--dark-text-sub); }
-#lyrics-empty { display: flex; align-items: center; min-height: 44px; margin: 0; font-size: var(--lyrics-dropdown-font-size); color: var(--dark-warning); }
+#lyrics-empty, #lyrics-genius-error { display: flex; align-items: center; min-height: 44px; margin: 0; font-size: var(--lyrics-dropdown-font-size); color: var(--dark-warning); }
 #lyrics-search-none { margin: 4px 0 0; font-size: 13px; color: var(--dark-warning); }
 /* "Search for other lyrics…" is an outline: it is the quieter way, beside Queue. */
 #lyrics-search-open {
@@ -919,6 +919,7 @@ function isCurrent(d) {
 var TEXT = {
   checkingCaptions: {{ _("Checking YouTube for captions…") | tojson }},
   searchingGenius: {{ _("Searching Genius for lyrics…") | tojson }},
+  searchFailed: {{ _("Search failed. Try again.") | tojson }},
   chooseLyrics: {{ _("Choose the lyrics") | tojson }},
   groupYouTube: {{ _("YouTube") | tojson }},
   youtubeCaptions: {{ _("YouTube captions (recommended)") | tojson }},
@@ -983,7 +984,9 @@ function resetDialog() {
   $("#lyrics-wait").addClass("is-hidden").text("");
   $("#lyrics-caption-view, #lyrics-list-view, #lyrics-other").addClass("is-hidden");
   $("#lyrics-select-wrap").removeClass("is-hidden");
-  $("#lyrics-empty, #lyrics-custom-search, #lyrics-search-none").addClass("is-hidden");
+  $("#lyrics-empty, #lyrics-genius-error, #lyrics-custom-search, #lyrics-search-none").addClass(
+    "is-hidden"
+  );
   $("#lyrics-search-open").removeClass("is-hidden");
   $("#lyrics-dropdown").empty().prop("disabled", false);
   $("#lyrics-custom-input").val("");
@@ -1080,7 +1083,9 @@ function renderList(d) {
   var offers = listOffers(d);
   var boxOpen = d.searchOpen || !offers;
   $("#lyrics-select-wrap").toggleClass("is-hidden", !offers);
-  $("#lyrics-empty").toggleClass("is-hidden", offers);
+  // A Genius outage is said so, not shown as "found nothing".
+  $("#lyrics-empty").toggleClass("is-hidden", offers || !!d.geniusError);
+  $("#lyrics-genius-error").text(d.geniusError).toggleClass("is-hidden", !d.geniusError);
   $("#lyrics-custom-search").toggleClass("is-hidden", !boxOpen);
   $("#lyrics-search-open").toggleClass("is-hidden", boxOpen);
   $("#lyrics-search-none").toggleClass("is-hidden", !d.searchNone);
@@ -1092,7 +1097,7 @@ function renderList(d) {
   else if (isChinese(d)) shown.chinese = true;
   // A typed search that found only LRCLIB rows has no Genius line to explain.
   if (d.genius.hits.length) shown[typed ? "typed-hits" : "title-hits"] = true;
-  else if (!typed) shown["title-none"] = true;
+  else if (!typed && !d.geniusError) shown["title-none"] = true;
   if (!offers) shown.empty = true;
   $("#lyrics-list-view .info-tip-line").each(function () {
     $(this).toggleClass("is-hidden", !shown[$(this).data("note")]);
@@ -1210,6 +1215,7 @@ function askTitleLyrics(d) {
   function held(found) {
     if (!isCurrent(d)) return;
     d.genius = { hits: found.hits, preselect: found.preselect, source: "title" };
+    d.geniusError = found.error || "";
     // A Chinese video with no hit Genius is sure of may still have lyrics on LRCLIB.
     if (found.preselect === null && d.chinese) {
       askLrclibLyrics(d, { video_title: d.title }, function (rows) {
@@ -1228,8 +1234,8 @@ function askTitleLyrics(d) {
       typed: sessionStorage.getItem("pikaraoke_search_term") || "",
     },
     success: held,
-    error: function () {
-      held({ hits: [], preselect: null });
+    error: function (xhr) {
+      held({ hits: [], preselect: null, error: libraryPages.errorOf(xhr, TEXT.searchFailed) });
     },
   });
 }
@@ -1291,17 +1297,19 @@ function doCustomLyricsSearch() {
   d.searchNone = false;
   d.lrclibPending = false;
   renderLyrics();
-  var answers = { hits: [], rows: [] };
+  var answers = { hits: [], rows: [], error: "" };
   var unanswered = d.chinese ? 2 : 1;
   function oneAnswered() {
     if (--unanswered || !isCurrent(d) || typedSeq !== d.typedSeq) return;
     d.searching = false;
     if (answers.hits.length || answers.rows.length) {
       d.genius = { hits: answers.hits, preselect: null, source: "typed" };
+      d.geniusError = answers.error;
       d.lrclib = answers.rows;
       d.filled = false;
     } else {
-      d.searchNone = true;
+      d.geniusError = answers.error;
+      d.searchNone = !answers.error;
     }
     renderLyrics();
   }
@@ -1319,7 +1327,10 @@ function doCustomLyricsSearch() {
       answers.hits = found.hits;
       oneAnswered();
     },
-    error: oneAnswered,
+    error: function (xhr) {
+      answers.error = libraryPages.errorOf(xhr, TEXT.searchFailed);
+      oneAnswered();
+    },
   });
 }
 
@@ -1670,6 +1681,7 @@ function openPreviewModal($li) {
     searching: false, // a typed search is running
     searchOpen: false, // the typed-search box is open
     searchNone: false, // the last typed search found nothing
+    geniusError: "", // why the last Genius search gave nothing, when it failed instead of finding none
     typedSeq: 0, // the latest typed search wins
     sent: false, // Queue was tapped
     view: "captions", // captions | list: what shows once the caption has passed
@@ -1855,6 +1867,7 @@ $(document).on("click.search", ".search_result_items_select", function () {
 						<select id="lyrics-dropdown"></select>
 					</div>
 					<p id="lyrics-empty" class="is-hidden">{% trans %}No lyrics found for this video.{% endtrans %}</p>
+					<p id="lyrics-genius-error" class="is-hidden" role="alert"></p>
 					<button id="lyrics-search-open" type="button" class="button is-fullwidth mt-3">
 						<span class="icon"><i class="icon icon-search-1"></i></span>
 						<span>{% trans %}Search for other lyrics…{% endtrans %}</span>

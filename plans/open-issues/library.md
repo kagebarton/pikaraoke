@@ -4,11 +4,6 @@ Part of `plans/open-issues.md`; the rules for entries are there.
 
 ## Library tools: small, unruled
 
-- **The search page's lyrics dialog shows a Genius outage as no list.** `/lyrics_search` now
-  answers 503 when Genius fails with nothing found (the ladder stops at the first failure); the
-  Repair and needs-a-pick pages say the search failed, but `search.html`'s `error:` handlers
-  still hold an empty list, so a guest sees captions only, with no "Genius is not answering".
-  Triage 2026-12-16: Small, low.
 - **A rename only a library scan sees drops the song from the needs-a-pick
   list.** The list (`~/.pikaraoke/library_tools/state.json`) is keyed by path;
   app renames and deletes update it (`song_renamed`, `song_deleted`), but a
