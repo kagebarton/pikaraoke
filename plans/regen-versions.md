@@ -150,4 +150,6 @@ file.
 
 ## Commits
 
-None yet.
+- 951a645e Phase 1: version stats in History
+- 0d811397 Phase 2: restore_version, the pin, scan_folder skip, edit-words keep
+- 2fab6508 Phase 2: Restore route and History button

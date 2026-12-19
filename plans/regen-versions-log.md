@@ -67,3 +67,58 @@ LRCLIB skip marker `.lrc`); the DB `songs` table holds `language` and nothing el
 lyrics. `SCHEMA_VERSION` = 12 (`alignment_capture.py`). Backups: 145 folders, 115 MB.
 Kickapoo's 11-12 backup holds `.json`, `.ass`, `.lrc`, `.srt`, `.srt.generated`; live has
 those plus `lyrics/...lrclib-auto.srt`.
+
+## 2. 2026-12-19: Phase 1, version stats in History (Sonnet 5.5)
+
+Commit 951a645e. `library_status.alignment_fields(bundle)` is the one bundle reader for
+method, line_count, lines_timed, unsure_lines and the cue-align fields; `song_status` and
+`song_history` both call it, and `_guessed(...)` holds the formula `SongStatus.guessed` uses.
+`HistoryEntry` lost `lines_timed` and gained `method`, `guessed`, `words`. History rows show
+`_timed_text` (the tile's percent and note) plus `_timed_change` against the next older
+version. Tests: 710 pass in `test_library_status.py` + `test_library_routes.py`; joint,
+cue-align and ctc bundles give the same method/line_count/guessed/words in `song_history` as
+in `song_status`.
+
+**Guessed:** the change line shows only guessed lines and words, "+9 guessed, −2 words", and
+nothing when both are equal or either version has no line count. A ctc song's noun is
+"unsure", as on the tile. Words are compared as the sum of missing and guessed words across
+schema versions, though the two measures differ (older bundles can only count missing words).
+The new strings are not yet in `messages.pot` or the translations (no extraction run).
+
+## 3. 2026-12-19: Phase 2, restore with pin (Sonnet 5.5)
+
+Commits 0d811397 (library: pin, restore, scan, edit-words keep) and 2fab6508 (route, History
+button). Full suite 6448 pass.
+
+New: `pikaraoke/lib/version_pin.py` (`Pin`, `read_pin`, `write_pin`, `clear_pin`; the pin is
+`alignment_debug/<stem>.restored`, JSON `{captured_at, backup}`; it has no dependencies, so
+`alignment_capture` can import it). `pikaraoke/lib/library_restore.py` (`restore_version`,
+`RestoreError`). `library_regen.song_text_files(folder, stem, base)` (public wrapper over
+`_text_files` + `_owned_in`), `scan_folder` default skips a pinned song, `RegenJob.keeps_pin`.
+`alignment_capture.write_bundle` clears the pin after writing. `POST /song_info/restore`
+`{song, backup}` under `song_held_for_change`: 403 guest, 400 bad song/backup, 409 held.
+
+Restore order: validate `backup` (a direct child of `regen_backups/` holding this song's
+bundle) -> `backup_text_folders(folder, [stem])` -> delete the song's owned files in the four
+folders -> copy the backup's owned files -> write the pin. A failed delete/copy puts the song
+back from the step-1 backup (a failure while putting back is logged, files stay in that
+backup) and raises `RestoreError`.
+
+**Guessed:**
+- The pin ends in `write_bundle`, so every run that writes a bundle ends it (CLI included),
+  and a failed or cancelled run leaves it. Edit words re-writes the pin after a successful
+  run (`RegenJob.keeps_pin`, `processing_manager._process_regen`), per the spec's assumption.
+- The web bulk run's default ("stale" = `songs_in_list("behind")`) does not look at the pin
+  yet; only `scan_folder` (the CLI) does. Phase 3 changes `behind`. Until then a restored v11
+  song is still offered by the web default run.
+- Refusal text is rename's ("...can't be renamed or deleted") because the hold's messages are
+  shared; a restore of a playing song says that.
+- Two restores in the same UTC second share a backup folder and the second overwrites the
+  first's files (`backup_text_folders` names folders to the second). Not guarded; the
+  production profile has one admin.
+- The restore keeps the DB `language`, and the backup's own `.restored` marker is copied back
+  then overwritten by the new pin.
+- Confirm text is a native `window.confirm`; the Restore button is disabled under the same
+  condition as Rename (busy or a rename refusal). New strings are not in `messages.pot`.
+- A restore needs a bundle in the backup folder; a version listed without one cannot exist
+  (History lists by bundle), so no extra case.
