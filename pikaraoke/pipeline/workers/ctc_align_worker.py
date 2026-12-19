@@ -18,16 +18,13 @@ import sys
 import threading
 import time
 from collections.abc import Callable
-from multiprocessing import Pipe
 from multiprocessing.connection import Connection
 from pathlib import Path
 from typing import TYPE_CHECKING
 
 from pikaraoke.pipeline.workers._ipc import (
-    WORKER_CONTEXT,
-    WorkerDiedError,
+    ModelWorker,
     drain_pipe,
-    forward_cancel,
     redirect_stdio_to_pty,
 )
 from pikaraoke.pipeline.workers.whisper_worker import AlignmentCancelledError
@@ -173,12 +170,15 @@ def decode_16k_mono(path: str) -> "np.ndarray":
 # ============================================================================
 
 
-class CtcAlignWorker:
+class CtcAlignWorker(ModelWorker):
     """One language's CTC model in a subprocess.
 
     ``start()`` loads the model and blocks until it is ready; ``align()`` times a list of units
     against a vocal stem; ``stop()`` ends the process (its memory goes back to the card).
     """
+
+    load_timeout = CTC_LOAD_TIMEOUT_SEC
+    cancelled_error = AlignmentCancelledError
 
     def __init__(
         self,
@@ -188,105 +188,19 @@ class CtcAlignWorker:
         pty_slave_path: str | None = None,
         log_level: int = logging.INFO,
     ) -> None:
+        super().__init__()
         self.language = language
+        self.name = f"CTC worker ({language})"
         self._folder = folder
         self._frame_s = frame_s
         self._pty_slave_path = pty_slave_path
         self._log_level = log_level
-        self._process = None
-        self._job_send: Connection | None = None
-        self._result_recv: Connection | None = None
-        self._cancel_send: Connection | None = None
-        self._cancel_recv: Connection | None = None
-        self._ends: list[Connection] = []
 
-    # ------------------------------------------------------------------
-    # Subprocess lifecycle
-    # ------------------------------------------------------------------
+    def entry_point(self) -> Callable:
+        return _worker_main
 
-    def start(self) -> None:
-        """Spawn the subprocess with fresh IPC channels, wait until the model is loaded.
-
-        Raises:
-            WorkerDiedError: If the subprocess dies during model load.
-            TimeoutError: If the subprocess doesn't become ready in time.
-        """
-        self._close_all_connections()
-        job_recv, self._job_send = Pipe(duplex=False)
-        self._result_recv, result_send = Pipe(duplex=False)
-        self._cancel_recv, self._cancel_send = Pipe(duplex=False)
-        self._ends = [self._job_send, self._result_recv, self._cancel_send]
-        self._ends += [job_recv, result_send, self._cancel_recv]
-        self._process = WORKER_CONTEXT.Process(
-            target=_worker_main,
-            args=(
-                job_recv,
-                result_send,
-                self._cancel_recv,
-                str(self._folder),
-                self._frame_s,
-                self._log_level,
-                self._pty_slave_path,
-            ),
-            daemon=True,
-        )
-        self._process.start()
-        logger.info("CTC worker (%s) subprocess started (PID %d)", self.language, self._process.pid)
-
-        deadline = time.monotonic() + CTC_LOAD_TIMEOUT_SEC
-        while True:
-            if self._result_recv.poll(0.5):
-                try:
-                    msg = self._result_recv.recv()
-                except EOFError:
-                    raise WorkerDiedError(
-                        f"CTC worker pipe closed during model load "
-                        f"(exit={self._process.exitcode})"
-                    )
-                if msg == ("ready",):
-                    logger.info("CTC worker (%s) ready", self.language)
-                    return
-                raise RuntimeError(f"Unexpected boot message: {msg}")
-            if not self._process.is_alive():
-                raise WorkerDiedError(
-                    f"CTC worker died during model load (exit={self._process.exitcode})"
-                )
-            if time.monotonic() > deadline:
-                self.kill()
-                raise TimeoutError("CTC worker did not become ready in time")
-
-    def stop(self) -> None:
-        """Graceful shutdown: send the sentinel, join, fall back to kill."""
-        if self._process is None or not self._process.is_alive():
-            self._close_all_connections()
-            return
-        if self._job_send is not None:
-            try:
-                self._job_send.send(None)
-            except OSError:
-                pass
-        try:
-            self._process.join(timeout=10)
-        except OSError:
-            pass
-        self.kill()
-
-    def kill(self) -> None:
-        """SIGKILL the subprocess if it is still running and discard its IPC channels."""
-        if self._process is not None and self._process.is_alive():
-            try:
-                self._process.kill()
-                self._process.join(timeout=3)
-            except OSError:
-                pass
-        self._close_all_connections()
-
-    def is_alive(self) -> bool:
-        return self._process is not None and self._process.is_alive()
-
-    # ------------------------------------------------------------------
-    # Inference
-    # ------------------------------------------------------------------
+    def entry_args(self) -> tuple:
+        return (str(self._folder), self._frame_s, self._log_level, self._pty_slave_path)
 
     def align(
         self,
@@ -304,56 +218,7 @@ class CtcAlignWorker:
             WorkerDiedError: If the subprocess dies during the job.
             RuntimeError: If the subprocess reports an error (out of memory included).
         """
-        proc, job_send, results = self._process, self._job_send, self._result_recv
-        if proc is None or job_send is None or results is None:
-            raise WorkerDiedError("CTC worker is not running")
-        if not proc.is_alive():
-            raise WorkerDiedError(f"CTC worker died between jobs (exit={proc.exitcode})")
-
-        if self._cancel_recv is not None:
-            drain_pipe(self._cancel_recv)  # a stale cancel from an earlier job
-        job_send.send(("align", str(vocal_path), units))
-
-        forwarder_done: threading.Event | None = None
-        if cancel_event is not None and self._cancel_send is not None:
-            forwarder_done = threading.Event()
-            threading.Thread(
-                target=forward_cancel,
-                args=(cancel_event, self._cancel_send, forwarder_done),
-                daemon=True,
-            ).start()
-        try:
-            while True:
-                if results.poll(0.5):
-                    try:
-                        msg = results.recv()
-                    except EOFError:
-                        raise WorkerDiedError(
-                            f"CTC worker pipe closed during job (exit={proc.exitcode})"
-                        )
-                    break
-                if not proc.is_alive():
-                    raise WorkerDiedError(f"CTC worker died during job (exit={proc.exitcode})")
-        finally:
-            if forwarder_done is not None:
-                forwarder_done.set()
-            if self._cancel_recv is not None:
-                drain_pipe(self._cancel_recv)
-
-        if msg[0] == "ok":
-            return msg[1]
-        if msg[0] == "cancelled":
-            raise AlignmentCancelledError("CTC align cancelled (model still loaded)")
-        raise RuntimeError(f"CTC worker error: {msg[1]}")
-
-    def _close_all_connections(self) -> None:
-        for conn in self._ends:
-            try:
-                conn.close()
-            except OSError:
-                pass
-        self._ends = []
-        self._job_send = self._result_recv = self._cancel_send = self._cancel_recv = None
+        return self._run_job(("align", str(vocal_path), units), cancel_event)
 
 
 # ============================================================================

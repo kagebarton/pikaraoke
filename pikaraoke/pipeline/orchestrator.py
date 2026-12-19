@@ -58,9 +58,10 @@ class PipelineOrchestrator:
     def start(self) -> None:
         """Spawn workers (idempotent). Driver calls this once before any run.
 
-        Both workers are started eagerly so GPU OOM surfaces at startup
-        rather than mid-queue on a subsequent song.  ``_workers_started`` is
-        set *before* spawning so that if the second worker fails to start
+        Both workers are started eagerly, each blocking until its model is
+        loaded, so a model that fails to load (GPU OOM included) surfaces at
+        startup rather than mid-queue on a subsequent song.
+        ``_workers_started`` is set *before* spawning so that if the second worker fails to start
         (the OOM this eager start exists to surface), a follow-up ``stop()``
         still tears down the worker that did start instead of leaking it.
         """
