@@ -13,6 +13,20 @@ Part of `plans/open-issues.md`; the rules for entries are there.
   run state. Not ruled. Record: `plans/auto-crop-black-bars.md` on
   `archive/auto_crop_bars`, 2026-12-13 conversation.
   Triage 2026-12-15: parked (Medium: the list moves into the DB); fold in if renames outside the app become common.
+- **A backup's files are judged for ownership by the library as it is now.** `song_text_files`
+  (restore, rename's backup move) asks `_owned_in(folder, [stem])`, which counts only the songs
+  on disk today. A sibling whose name starts with this song's stem (`Song---X.live` beside
+  `Song---X`), deleted after a backup was taken, has files in that backup that now look like
+  the song's own: a restore copies them back in and a rename carries them along. Needs a
+  deleted sibling and a restore or rename of the other song; the files are inert leftovers.
+  Not ruled. Record: Phase 2 `/code-review high`, 2026-12-19.
+- **A pin is cleared when the run's bundle write succeeds, even if the run then fails.** Edit
+  words on a restored song re-writes the pin only after a run that finishes (`keeps_pin` in
+  `_process_regen`); a run that writes its bundle and then errors or is cancelled has
+  already cleared it (`write_bundle`) and puts the lyric files back, so the song stays on its
+  restored version but a default bulk run may offer it again. Re-pin from the `finally`, or
+  clear the pin from the end of a finished run instead of from `write_bundle`. Not ruled.
+  Record: Phase 2 `/code-review high`, 2026-12-19.
 - **The background library scans use one core.** `BarSweep` (landed, tag `archive/auto_crop_bars`)
   scans one song at a time and runs its 15 ffmpeg windows one after another with
   `-threads 1`, so the first whole-library pass took about 15 minutes on a 16-core box.
