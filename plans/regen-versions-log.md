@@ -157,3 +157,33 @@ says "restored"; a failed report keeps the pin; an unwritable pin does not skip 
 - The Song file row's refusal text (shown by the page beside Rename) is still rename's;
   Restore's button shares the disabled condition, not the message. New strings are not in
   `messages.pot`.
+
+## 5. 2026-12-19: Phase 3, Restored state and the bulk summary (Sonnet 5.5)
+
+Commit 1a97a0b3. Full suite 6477 pass.
+
+`SongStatus.restored` (the pin's `captured_at`) and `older_code` (schema behind, pinned or not);
+`category` is `"restored"` for any pinned song, ahead of `behind`, so the `behind` list and count
+drop it. `SONG_LISTS["restored"]`; the Processing library tab has a Restored row (subline
+"Restored version of <date>"). Song Info shows a Restored tag with the version's date above the
+tiles; the Lyrics tile still says behind/up to date from `older_code`. `_Run.restored` counts the
+pinned songs on older code that a stale run left out, saved with the run; the run page shows
+"N songs are left out: you restored a version of each". The finished Processing row shows
+"More guessed lines than before: X → Y" (`row["worse"]`) beside "Looks poor", from
+`library_status.guessed_before_and_after`.
+
+**Guessed:**
+- The worse mark is on every finished row with an older backed-up version, not only a bulk run's
+  (a single Regenerate, Repair or Edit words gets it too); the tracker reads it at completion, with
+  no run bookkeeping to carry a backup name.
+- "The bundle it replaced" is the version in the newest `regen_backups/` folder holding one, not
+  the next older by date: after a restore the replaced version is older than ones the run skipped.
+  Same folder the spec names for a bulk run, since every regen backs up before it writes.
+- The restored count is only for a stale run, and counts pinned songs on older code (the ones the
+  run would have taken). Reprocess all and Reset include pinned songs and clear their pin, as
+  forced runs; the spec's "default bulk run" is read as the stale one. The CLI default already
+  skips pins (Phase 2).
+- The count is taken when the run opens, not re-read, so a song restored afterwards is left out of
+  the run by `song_restored` but not added to the count.
+- The worse mark is on the Processing page row only, not the run page (a run page is the preview
+  before anything runs). New strings are not in `messages.pot`.
