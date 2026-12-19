@@ -27,6 +27,11 @@ Part of `plans/open-issues.md`; the rules for entries are there.
   restored version but a default bulk run may offer it again. Re-pin from the `finally`, or
   clear the pin from the end of a finished run instead of from `write_bundle`. Not ruled.
   Record: Phase 2 `/code-review high`, 2026-12-19.
+- **No preview of a backed-up version.** History's Restore puts a version back and pins the song;
+  to hear an older version without keeping it, restore it, listen, then restore the one that was
+  current (it is in a fresh backup). Ruled out of scope 2026-12-19 (restore is for undoing a bad
+  regen, which is rare); build a preview only if A/B-ing versions becomes common. Record:
+  `plans/regen-versions.md` ruling 8 on `archive/regen_versions`.
 - **The background library scans use one core.** `BarSweep` (landed, tag `archive/auto_crop_bars`)
   scans one song at a time and runs its 15 ffmpeg windows one after another with
   `-threads 1`, so the first whole-library pass took about 15 minutes on a 16-core box.

@@ -96,7 +96,7 @@ Entries live in one file per area under `plans/open-issues/`. Read only the file
 
 ## Out of scope by design (web plan D9)
 
-Restoring from a backup; regenerating non-video songs (`.mp3`, CDG `.zip`);
+Regenerating non-video songs (`.mp3`, CDG `.zip`);
 regenerating the translation catalogue for the new strings; keeping the
 processing queue across a restart (queued regen jobs are lost, and the bulk run
 that queued them is already closed; 7.1f).
