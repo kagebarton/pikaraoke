@@ -175,3 +175,27 @@ landing.
 
 Seen at GATE A, not this branch's: `'NoneType' object has no attribute 'language'` in whisper
 slice-align degrades lines on the Adele song on `dev` too. Add a `pipeline.md` entry on landing.
+
+## 2026-12-18: fix commit for review findings 1-8 (Sonnet)
+
+Commit 206087a3. Tests: worker files 77 passed with `-x`; full `pytest -q` 6531 passed (121 s);
+pre-commit clean (pycln dropped one unused import in `test_whisper_worker.py`, the four worker
+test files re-run after).
+
+| # | Done |
+|---|------|
+| 1 | `ModelWorker._started` set when a start reaches ready, cleared by `stop()`. `_run_job` restarts when the handle is None or dead and `_started` is set; a never-started or stopped worker still raises "not running". Tests: a restart that times out, then the next job restarts and answers; a stopped worker raises. |
+| 2 | `start()` kills on any failure while waiting (death, timeout, unexpected boot message), so pipes close and the handle clears. Test: a bad boot message leaves no process and closed pipes. |
+| 3 | `stop()` now always ends in `kill()`, so a dead process's handle clears too. |
+| 4 | `TestIpcPrimitives` moved to `test_worker_ipc.py`; stem's duplicate load-dies test deleted. |
+| 5 | Stop test's fake records what it receives; asserts the `None` sentinel. |
+| 6 | "both workers" comment now "all three workers". |
+| 7 | `FakeProcess` and `FakeContext` live in `tests/unit/worker_fakes.py`; the four test files import them. The per-file `serve` and `worker_with` fixtures stay: their entry-point signatures differ. |
+| 8 | Main-app fast-fail: a cancel event already set after any restart check raises the worker's cancelled error, nothing sent (was only after a restart). Message is now "<name> job cancelled before it was sent". Tests: set before the job, set after a restart. Subprocess-side drain not touched; goes to `open-issues/pipeline.md`. |
+
+**Guessed:** (a) `stop()` means stopped: a later job raises instead of restarting, so the GPU room's
+deliberate stops are not undone by a stray call; the spec was silent. (b) `_started` is set only
+once a start reaches ready, so a first start that fails at boot still raises "not running" on a
+job, not a surprise load. (c) `start()` catches `Exception`, kills, re-raises, rather than
+listing the three failure types. (d) The fast-fail check moved out of the restart branch to cover
+every job; the restart-specific message is gone.
