@@ -36,6 +36,26 @@ out worse, and let Ken put an older version back and keep it.
 8. **Preview out.** Restore, listen, restore back. Logged in open issues at landing.
 9. **Gate song: Kickapoo** (see Gate A).
 
+## Rulings after Gate A (Ken, 2026-12-19)
+
+Gate A steps 1-3 passed; step 3 showed the stats ranked Kickapoo's 11-12 version best
+(98%, 1 guessed) while by ear it has the worst misses (0:36, 2:59 about 3-4 s early):
+lines timed confidently but wrong, which guessed-line stats can't see.
+
+10. **The need is undoing a bad regen, and it is rare.** Restore + pin stay as a safety
+    net; comparing versions by stats is not a goal.
+11. **Keep stats, drop verdicts.** History rows keep the plain per-version stats (same
+    numbers as Song Info's tile). Remove the "+N guessed" change line (Phase 1) and the
+    "More guessed lines than before" worse mark on finished rows (Phase 3), with their
+    helpers, strings and tests. This supersedes rulings 6 and the change-line part of
+    Phase 1.
+12. **Empty stale run says why.** When no songs are behind but pinned songs on older code
+    are left out, still refuse, with "No songs are behind; N restored songs are left out."
+    (singular for 1). A unit test covers the left-out count on a run that opens (a second,
+    unpinned behind song).
+13. **Step 5 by Ken, with an A/B.** Ken restores the 26 Nov version from History and
+    listens at 0:36 and 2:59. No re-gate for the cuts: Self-Review covers them.
+
 ## Assumptions (Ken can overrule)
 
 - Restore is refused exactly when rename is, and runs under the same hold:
@@ -130,6 +150,12 @@ On Kickapoo (`Tenacious D - Kickapoo---hvvjiE4AdUI`):
 4. A default bulk run (dry run is enough) skips it, counted as restored.
 5. Restore the version that was current before step 2; Song Info matches today's
    (LRCLIB cue-align), and the Restored tag stays (it is a restore too) until a regen.
+
+## Phase 4: cuts after Gate A (rulings 11, 12)
+
+- One commit: remove the History change line and the worse mark; the empty-stale-run
+  message and its test. Delete what they superseded (no dead helpers). Self-Review.
+- Then land per `feature-process` and retire the branch.
 
 ## Review lines
 
