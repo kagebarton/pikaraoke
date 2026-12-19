@@ -46,6 +46,7 @@ from pikaraoke.lib.srt_slice_fit import (
     TOO_LONG,
     SliceFit,
 )
+from pikaraoke.lib.version_pin import read_pin
 from pikaraoke.lib.word_edit import EDIT_LINE_MAX_CHARS, STALE_MESSAGE
 from pikaraoke.routes.library import library_bp
 from pikaraoke.routes.song_info import _card_text, _lrc_card, _slice_card, song_info_bp
@@ -1278,6 +1279,75 @@ class TestLanguageSetting:
         env.add_song("A---aaaaaaaaaaa.mp4", chinese_genius_bundle())
 
         assert self.post(env, str(env.folder / "elsewhere.mp4"), "zh").status_code == 400
+
+
+class TestRestoreRoute:
+    BACKUP = "20261019T175506Z"
+
+    def song_with_backup(self, env) -> str:
+        stem = "A---aaaaaaaaaaa"
+        song = env.add_song(f"{stem}.mp4", poor_genius_bundle())
+        write_bundle(
+            env.folder,
+            stem,
+            root=env.folder / "regen_backups" / self.BACKUP,
+            captured_at="2026-09-21T10:00:00+00:00",
+            **poor_genius_bundle(),
+        )
+        return song
+
+    def restore(self, env, song, backup=BACKUP):
+        return env.client.post("/song_info/restore", json={"song": song, "backup": backup})
+
+    def test_a_backup_row_offers_restore_and_the_current_one_does_not(self, env):
+        history = text(env.page(self.song_with_backup(env))).split('id="tab-history"')[1]
+
+        assert history.count('class="button si-btn restore"') == 1
+        assert f'data-folder="{self.BACKUP}"' in history
+
+    def test_restoring_pins_the_song_to_that_version(self, env):
+        song = self.song_with_backup(env)
+
+        response = self.restore(env, song)
+
+        assert response.get_json() == {"success": True}
+        pin = read_pin(env.folder, "A---aaaaaaaaaaa")
+        assert (pin.captured_at, pin.backup) == ("2026-09-21T10:00:00+00:00", self.BACKUP)
+
+    def test_a_guest_cannot(self, env):
+        song = self.song_with_backup(env)
+        env.admin = False
+
+        assert self.restore(env, song).status_code == 403
+        assert read_pin(env.folder, "A---aaaaaaaaaaa") is None
+
+    @pytest.mark.parametrize("body", [{}, {"backup": "x"}, {"song": "nope", "backup": "x"}, [1]])
+    def test_a_missing_song_or_backup_is_rejected(self, env, body):
+        self.song_with_backup(env)
+
+        response = env.client.post("/song_info/restore", json=body)
+
+        assert response.status_code == 400
+        assert response.get_json()["success"] is False
+
+    def test_a_backup_that_is_not_there_is_refused_with_a_message(self, env):
+        song = self.song_with_backup(env)
+
+        response = self.restore(env, song, backup="../elsewhere")
+
+        assert response.status_code == 400
+        assert response.get_json()["success"] is False
+        assert read_pin(env.folder, "A---aaaaaaaaaaa") is None
+
+    def test_a_song_a_job_has_is_refused_and_nothing_changes(self, env):
+        song = self.song_with_backup(env)
+        env.processing.get_active_job.return_value = song
+
+        response = self.restore(env, song)
+
+        assert response.status_code == 409
+        assert read_pin(env.folder, "A---aaaaaaaaaaa") is None
+        assert [p.name for p in (env.folder / "regen_backups").iterdir()] == [self.BACKUP]
 
 
 class TestRegenerateRoute:
