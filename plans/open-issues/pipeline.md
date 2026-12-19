@@ -14,20 +14,26 @@ From the `library_tools` real-world run, 2026-10-20. Record: `library-tools.md`.
   `archive/edge_snap_refine`. Record: `lyric-source-lists.md` Results row 21.
   Triage 2026-12-18: Large, cue-align cluster (shares the survey of real final holds
   with alignment.md's "The last line's window has no hold cap").
+- **A cancel set before a job starts is lost inside the subprocess.** The main app now
+  refuses to send a job whose cancel is already set (`ModelWorker._run_job`), but a cancel
+  forwarded just after the job is sent can still land before the subprocess's own pre-job
+  `drain_pipe(cancel_recv)` and be discarded, so the job runs to the end (whisper
+  `_whisper_worker_main_inner`, CTC `_serve`, stem `_worker_main`; the same on `dev` before
+  the refactor). The cause is the subprocess drain; a fix is a job-numbered cancel or draining
+  only what predates the job message. Found in the worker_lifecycle review (finding 8, log on
+  `archive/worker_lifecycle`).
+  Triage 2026-12-18: Worthwhile, pipeline concurrency, so Large; the window needs a cancel
+  within milliseconds of a job start.
+- **Whisper slice-align logs `'NoneType' object has no attribute 'language'`.** Seen at GATE A
+  of worker_lifecycle on the Adele song, on `dev` too: the windowed slice-align degrades the
+  affected lines. Not diagnosed; start from the log line in a fresh run of that song.
+  Triage 2026-12-18: unsized until diagnosed; Large if it touches the alignment pipeline.
 
 ## Chinese timing (on `dev`; plan on `archive/chinese_build`)
 
 Review findings from `27a30ccd..5ca58bec` (2026-12-09) first, then what the build left
 unbuilt on purpose. Record: `plans/chinese-timing-build.md` on `archive/chinese_build`.
 
-- **Three copies of the model-worker lifecycle.** `CtcAlignWorker`'s start,
-  stop, kill, job loop and pipe handling repeat `WhisperWorker`'s and
-  `StemWorker`'s almost line for line; only the PTY redirect is shared
-  (`_ipc`). CLAUDE.md asks for one at the third copy; the plan left it. Fix: a
-  base worker handle in `_ipc`, each worker keeping only its job messages.
-  Touches the whisper and stem workers, whose tests have three known failures
-  on the Windows box (Test suite, below); its own commit.
-  Triage 2026-12-18: Large, in build on branch `worker_lifecycle`; deleted when it lands.
 - **The English-caption hole.** A Chinese song the language trigger misses that has a
   manual English caption is timed as English, with the translation as its lyrics (龍捲風
   was the case; the probe's GATE ZS read). The caption gate has no language check (the
