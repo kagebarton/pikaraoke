@@ -87,6 +87,7 @@ from pikaraoke.lib.srt_slice_fit import (
     heard_streams,
 )
 from pikaraoke.lib.stem_loudness import StemLoudness, stem_paths
+from pikaraoke.lib.version_pin import Pin, write_pin
 from pikaraoke.lib.word_edit import WordsCleaned, WordSheet
 from tests.unit.movie_slices import (
     CLIP_S,
@@ -223,6 +224,7 @@ class TestSongsInList:
         assert len(names("all")) == 4
         assert tools.overview() == {
             "behind": 1,
+            "restored": 0,
             "poor": 1,
             "no_lyrics": 1,
             "caption": 0,
@@ -2902,6 +2904,48 @@ class TestOpenRun:
             "unprocessed": "unprocessed",
             "no_id": "unprocessed",
         }
+
+    @staticmethod
+    def pin(folder, key):
+        write_pin(folder, STEMS[key], Pin("2026-11-12T00:00:00Z", "20261201T000000Z"))
+
+    def test_a_stale_run_leaves_out_a_restored_song_and_counts_it(self, tmp_path, monkeypatch):
+        paths = bulk_library(tmp_path)
+        self.pin(tmp_path, "unlined")  # on older code, so a stale run would have taken it
+        self.pin(tmp_path, "current")  # on current code: never in a stale run, so not counted
+        answer_captions(monkeypatch, {})
+        tools, _ = make_tools(tmp_path, list(paths.values()))
+
+        tools.open_run("stale")
+        finish_checks(tools)
+
+        assert groups(tools) == {"behind": "reuse"}
+        assert tools.run_view()["restored"] == 1
+
+    @pytest.mark.parametrize("mode", ["all", "reset"])
+    def test_a_run_of_every_song_includes_a_restored_song(self, tmp_path, monkeypatch, mode):
+        paths = bulk_library(tmp_path)
+        self.pin(tmp_path, "unlined")
+        answer_captions(monkeypatch, {})
+        tools, _ = make_tools(tmp_path, list(paths.values()))
+
+        tools.open_run(mode)
+        finish_checks(tools)
+
+        assert "unlined" in groups(tools)
+        assert tools.run_view()["restored"] == 0
+
+    def test_the_restored_count_survives_a_restart(self, tmp_path, monkeypatch):
+        paths = bulk_library(tmp_path)
+        self.pin(tmp_path, "unlined")
+        answer_captions(monkeypatch, {})
+        tools, _ = make_tools(tmp_path, list(paths.values()))
+        tools.open_run("stale")
+        finish_checks(tools)
+
+        restarted, _ = make_tools(tmp_path, list(paths.values()))
+
+        assert restarted.run_view()["restored"] == 1
 
     def test_a_check_that_crashes_counts_as_one_that_could_not_run(
         self, tmp_path, monkeypatch, caplog

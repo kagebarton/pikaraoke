@@ -46,7 +46,7 @@ from pikaraoke.lib.srt_slice_fit import (
     TOO_LONG,
     SliceFit,
 )
-from pikaraoke.lib.version_pin import read_pin
+from pikaraoke.lib.version_pin import Pin, read_pin, write_pin
 from pikaraoke.lib.word_edit import EDIT_LINE_MAX_CHARS, STALE_MESSAGE
 from pikaraoke.routes import song_info
 from pikaraoke.routes.library import library_bp
@@ -1332,6 +1332,16 @@ class TestRestoreRoute:
         assert history.count('class="button si-btn restore"') == 1
         assert f'data-folder="{self.BACKUP}"' in history
 
+    def test_song_info_tags_a_restored_song_with_its_version_date(self, env):
+        song = self.song_with_backup(env)
+
+        before = text(env.page(song))
+        self.restore(env, song)
+        after = text(env.page(song))
+
+        assert "was put back by hand" not in before
+        assert "The version of 21 Sep 2026 was put back by hand" in after
+
     def test_restoring_pins_the_song_to_that_version(self, env):
         song = self.song_with_backup(env)
 
@@ -1986,6 +1996,7 @@ class TestOverviewRoute:
 
         assert counts == {
             "behind": 0,
+            "restored": 0,
             "poor": 1,
             "no_lyrics": 0,
             "caption": 1,
@@ -2066,6 +2077,16 @@ class TestSongListsRoute:
             "Not processed",
         ]
         assert Path(song).exists()
+
+    def test_a_restored_song_is_on_its_own_list_with_the_date_of_its_version(self, env):
+        env.add_song("A---aaaaaaaaaaa.mp4", {**caption_bundle(), "schema_version": 9})
+        write_pin(env.folder, "A---aaaaaaaaaaa", Pin("2026-11-12T08:00:00Z", "20261201T000000Z"))
+
+        assert [row["subline"] for row in song_list(env, "restored")] == [
+            "Restored version of 12 Nov 2026"
+        ]
+        assert song_list(env, "behind") == []
+        assert [row["subline"] for row in song_list(env, "all")] == ["Restored"]
 
     def test_an_empty_list_has_no_rows(self, env):
         env.add_song("A---aaaaaaaaaaa.mp4", caption_bundle())

@@ -56,6 +56,8 @@
       checkFailed: {{ _("Caption check failed: YouTube didn't answer.") | tojson }},
       failedOne: {{ _("%(n)s caption check failed: YouTube didn't answer.", n='{n}') | tojson }},
       failedMany: {{ _("%(n)s caption checks failed: YouTube didn't answer.", n='{n}') | tojson }},
+      restoredOne: {{ _('%(n)s song is left out: you restored a version of it. Regenerate it to replace that version.', n='{n}') | tojson }},
+      restoredMany: {{ _('%(n)s songs are left out: you restored a version of each. Regenerate one to replace that version.', n='{n}') | tojson }},
       recheckFailed: {{ _('Could not check the captions again.') | tojson }},
       pickedGenius: {{ _('Genius: %(title)s · %(artist)s', title='{title}', artist='{artist}') | tojson }},
       keptPick: {{ _('Keeps its current Genius pick') | tojson }},
@@ -153,6 +155,11 @@
       $('#lr-recheck').prop('disabled', state.sending);
     }
 
+    function renderRestoredNote(run) {
+      var note = $('#lr-restored').toggleClass('is-hidden', !run.restored);
+      note.text(fill(run.restored === 1 ? T.restoredOne : T.restoredMany, { n: run.restored }));
+    }
+
     function picksLeft(run) {
       return run.to_pick - run.picked > 0;
     }
@@ -176,6 +183,7 @@
       var run = state.run;
       renderCheckBox(run);
       renderFailedBox(run);
+      renderRestoredNote(run);
       var groups = $('#lr-groups').empty();
       $.each(GROUPS, function (i, group) {
         var songs = $.grep(run.songs, function (song) { return song.group === group; });
@@ -263,6 +271,8 @@
     <span class="lr-warn lr-failed-text"></span>
     <button type="button" id="lr-recheck" class="button">{% trans %}Check again{% endtrans %}</button>
   </div>
+
+  <p id="lr-restored" class="lr-muted is-hidden"></p>
 
   <div id="lr-groups"></div>
 

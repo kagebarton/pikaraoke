@@ -10,6 +10,7 @@ import pytest
 
 from pikaraoke.lib import library_status, lrclib
 from pikaraoke.lib.alignment_capture import SCHEMA_VERSION
+from pikaraoke.lib.version_pin import Pin, write_pin
 
 VID = "dQw4w9WgXcQ"
 
@@ -51,6 +52,26 @@ class TestCategory:
         path.parent.mkdir()
         path.write_text("{}", encoding="utf-8")
         assert library_status.song_status(video).category == "behind"
+
+    @pytest.mark.parametrize("version", [SCHEMA_VERSION, SCHEMA_VERSION - 1])
+    def test_a_pinned_song_is_restored_whatever_its_version(self, tmp_path, version):
+        video = make_video(tmp_path)
+        write_bundle(tmp_path, video.stem, schema_version=version)
+        write_pin(tmp_path, video.stem, Pin("2026-11-12T00:00:00Z", "20261201T000000Z"))
+
+        status = library_status.song_status(video)
+
+        assert status.category == "restored"
+        assert status.restored == "2026-11-12T00:00:00Z"
+        assert status.older_code == (version < SCHEMA_VERSION)
+
+    def test_a_song_with_no_pin_is_not_restored(self, tmp_path):
+        video = make_video(tmp_path)
+        write_bundle(tmp_path, video.stem, schema_version=SCHEMA_VERSION - 1)
+
+        status = library_status.song_status(video)
+
+        assert (status.category, status.restored, status.older_code) == ("behind", None, True)
 
     def test_karaoke_file_without_a_bundle_is_no_lyrics(self, tmp_path):
         video = make_video(tmp_path)
@@ -899,6 +920,7 @@ class TestOverview:
         assert [s.path.name for s in statuses] == sorted(s.path.name for s in statuses)
         assert library_status.overview_counts(statuses) == {
             "behind": 1,
+            "restored": 0,
             "poor": 1,
             "no_lyrics": 1,
             "caption": 0,
@@ -910,6 +932,17 @@ class TestOverview:
             "no_timed_source": 0,
             "all": 5,
         }
+
+    def test_a_restored_song_is_counted_as_restored_and_not_as_behind(self, tmp_path):
+        pinned = make_video(tmp_path, f"A---{VID}")
+        write_bundle(tmp_path, pinned.stem, schema_version=SCHEMA_VERSION - 1)
+        write_pin(tmp_path, pinned.stem, Pin("2026-11-12T00:00:00Z", "20261201T000000Z"))
+        behind = make_video(tmp_path, "B---abcdefghijk")
+        write_bundle(tmp_path, behind.stem, schema_version=SCHEMA_VERSION - 1)
+
+        counts = library_status.overview_counts(library_status.library_statuses(tmp_path))
+
+        assert (counts["restored"], counts["behind"], counts["all"]) == (1, 1, 2)
 
     def test_counts_by_lyric_source(self, tmp_path):
         for stem, origin, method in (
@@ -933,6 +966,7 @@ class TestOverview:
 
         assert counts == {
             "behind": 0,
+            "restored": 0,
             "poor": 0,
             "no_lyrics": 0,
             "caption": 2,
@@ -1134,6 +1168,68 @@ PLAIN_SOURCES = [
     "lyrics/Song.lrclib.srt",
     "lyrics/Song.custom.txt",
 ]
+
+
+class TestGuessedBeforeAndAfter:
+    """The worse mark: a run that left more guessed lines than the version it replaced."""
+
+    @staticmethod
+    def version(root, video, captured_at, guessed):
+        write_bundle(
+            root,
+            video.stem,
+            captured_at=captured_at,
+            **summary(line_count=20, lines_timed=20 - guessed),
+        )
+
+    def test_more_guessed_lines_than_the_replaced_version(self, tmp_path):
+        video = make_video(tmp_path)
+        self.version(
+            tmp_path / "regen_backups" / "20261201T000000Z", video, "2026-11-01T00:00:00Z", 2
+        )
+        self.version(tmp_path, video, "2026-12-01T00:00:00Z", 5)
+
+        assert library_status.guessed_before_and_after(video) == (2, 5)
+
+    @pytest.mark.parametrize("now", [2, 1])
+    def test_equal_or_fewer_is_no_mark(self, tmp_path, now):
+        video = make_video(tmp_path)
+        self.version(
+            tmp_path / "regen_backups" / "20261201T000000Z", video, "2026-11-01T00:00:00Z", 2
+        )
+        self.version(tmp_path, video, "2026-12-01T00:00:00Z", now)
+
+        assert library_status.guessed_before_and_after(video) is None
+
+    def test_no_older_version_is_no_mark(self, tmp_path):
+        video = make_video(tmp_path)
+        self.version(tmp_path, video, "2026-12-01T00:00:00Z", 5)
+
+        assert library_status.guessed_before_and_after(video) is None
+
+    def test_no_bundle_is_no_mark(self, tmp_path):
+        assert library_status.guessed_before_and_after(make_video(tmp_path)) is None
+
+    def test_the_replaced_version_is_the_newest_backup_not_the_next_by_date(self, tmp_path):
+        """A restored version is older than versions the run skipped: it is what the run replaced."""
+        video = make_video(tmp_path)
+        backups = tmp_path / "regen_backups"
+        self.version(
+            backups / "20261201T000000Z", video, "2026-12-01T00:00:00Z", 9
+        )  # before the restore
+        self.version(
+            backups / "20261215T000000Z", video, "2026-11-01T00:00:00Z", 1
+        )  # restored, then regen
+        self.version(tmp_path, video, "2026-12-16T00:00:00Z", 3)
+
+        assert library_status.guessed_before_and_after(video) == (1, 3)
+
+    def test_a_version_without_a_line_count_is_no_mark(self, tmp_path):
+        video = make_video(tmp_path)
+        write_bundle(tmp_path / "regen_backups" / "20261201T000000Z", video.stem)
+        self.version(tmp_path, video, "2026-12-01T00:00:00Z", 5)
+
+        assert library_status.guessed_before_and_after(video) is None
 
 
 class TestEditedSheet:
