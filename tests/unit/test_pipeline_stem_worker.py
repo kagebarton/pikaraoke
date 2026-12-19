@@ -6,7 +6,6 @@ real in-process ``Pipe``s to pin the robustness logic this commit absorbs:
 
 - ``StemWorker.separate``'s job message and its ``ok``/``cancelled`` answers
   (the handle's lifecycle is tested in test_worker_ipc.py).
-- ``_ipc`` cancel forwarding and pipe draining.
 - the per-chunk forward pre-hook, including the re-raise when audio-separator
   swallows ``_CancelledInsideDemix`` and returns ``[]``.
 - the vocal/instrumental stem-ID heuristic.
@@ -33,12 +32,7 @@ from pikaraoke.pipeline.context import (
 )
 from pikaraoke.pipeline.stages.stem_separation import StemSeparationStage
 from pikaraoke.pipeline.workers import _ipc, stem_worker
-from pikaraoke.pipeline.workers._ipc import (
-    WORKER_CONTEXT,
-    WorkerDiedError,
-    drain_pipe,
-    forward_cancel,
-)
+from pikaraoke.pipeline.workers._ipc import WorkerDiedError
 from pikaraoke.pipeline.workers.stem_worker import (
     StemWorker,
     WorkerCancelledError,
@@ -46,81 +40,9 @@ from pikaraoke.pipeline.workers.stem_worker import (
     _run_separation_unpatched,
     _separate_with_cancel_check,
 )
+from tests.unit.worker_fakes import FakeContext
 
 _LOG = logging.getLogger("test_stem_worker")
-
-
-class TestIpcPrimitives:
-    """The shared spawn/forward/drain helpers both workers depend on."""
-
-    def test_worker_context_is_spawn(self):
-        # fork-after-CUDA is unsafe; both workers must spawn.
-        assert WORKER_CONTEXT.get_start_method() == "spawn"
-
-    def test_forward_cancel_sends_one_byte_after_event(self):
-        recv, send = Pipe()
-        event = threading.Event()
-        event.set()
-        forward_cancel(event, send, threading.Event())  # done unset; sends the byte
-        assert recv.recv() == 1
-
-    def test_forward_cancel_swallows_broken_pipe(self):
-        _recv, send = Pipe()
-        send.close()
-        event = threading.Event()
-        event.set()
-        forward_cancel(event, send, threading.Event())  # must not raise on a closed pipe
-
-    def test_forward_cancel_exits_when_job_done(self):
-        # A job that completes without cancelling sets ``done``; the forwarder
-        # must exit without sending, rather than strand a thread blocked on the
-        # never-fired cancel event for the life of the process.
-        recv, send = Pipe()
-        done = threading.Event()
-        done.set()
-        forward_cancel(threading.Event(), send, done)
-        assert recv.poll(0) is False
-
-    def test_drain_pipe_empties_pending_messages(self):
-        recv, send = Pipe()
-        send.send("a")
-        send.send("b")
-        drain_pipe(recv)
-        assert recv.poll(0) is False
-
-
-class FakeProcess:
-    """A thread standing in for the spawned subprocess."""
-
-    pid = 1234
-    exitcode = None
-
-    def __init__(self, target, args, daemon):
-        self._thread = threading.Thread(target=self._run, args=(target, args), daemon=True)
-
-    @staticmethod
-    def _run(target, args):
-        try:
-            target(*args)
-        except (EOFError, OSError):  # the handle closed the pipes: a real subprocess would end
-            pass
-
-    def start(self):
-        self._thread.start()
-
-    def is_alive(self):
-        return self._thread.is_alive()
-
-    def join(self, timeout=None):
-        self._thread.join(timeout)
-
-    def kill(self):
-        pass
-
-
-class FakeContext:
-    def Process(self, target, args, daemon):  # noqa: N802 - the multiprocessing spelling
-        return FakeProcess(target, args, daemon)
 
 
 @pytest.fixture
@@ -179,17 +101,6 @@ class TestStemWorkerSeparate:
 
         with pytest.raises(WorkerCancelledError):
             worker.separate(Path("/in/x.wav"), Path("/o"))
-
-    def test_start_waits_for_the_model_and_a_load_that_dies_raises(self):
-        def dies(job_recv, result_send, cancel_recv, *entry_args):
-            result_send.close()
-
-        with (
-            patch.object(_ipc, "WORKER_CONTEXT", FakeContext()),
-            patch.object(stem_worker, "_worker_main", dies),
-        ):
-            with pytest.raises(WorkerDiedError, match="Stem worker"):
-                StemWorker(temp_dir="/tmp").start()
 
     def test_the_subprocess_args_follow_the_entry_point_signature(self):
         worker = StemWorker(
