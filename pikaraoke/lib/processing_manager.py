@@ -40,6 +40,7 @@ from pikaraoke.lib.metadata_parser import extract_video_id
 from pikaraoke.lib.preference_manager import PreferenceManager
 from pikaraoke.lib.process_terminal import ProcessTerminal
 from pikaraoke.lib.song_manager import SongManager
+from pikaraoke.lib.version_pin import read_pin, write_pin
 from pikaraoke.pipeline.config import PipelineConfig
 from pikaraoke.pipeline.context import (
     CancelToken,
@@ -713,6 +714,7 @@ class ProcessingManager:
         logging.info(f"Regen started ({regen.label}): {job.song_path.name}", extra=LIFECYCLE_EXTRA)
         # Taken before anything is changed; a file that can't be read fails the job here.
         files_before = snapshot_lyric_files(job.song_path, reset=regen.reset)
+        pin = read_pin(job.song_path.parent, job.song_path.stem) if regen.keeps_pin else None
         # Holds the reused-lyrics .txt for the run; the orchestrator validates
         # that the path exists, so it must outlive the job.
         lyrics_dir = Path(
@@ -743,6 +745,8 @@ class ProcessingManager:
             # Set before reporting: a failure while reporting a finished run must
             # not throw its new .lrc away.
             ran = ctx is not None
+            if ran and pin:  # the run's new bundle ended the pin; the edit keeps it
+                write_pin(job.song_path.parent, job.song_path.stem, pin)
             if ctx is not None:
                 self._report_complete(song_path, ctx)
         finally:

@@ -5,6 +5,7 @@ import json
 import numpy as np
 
 from pikaraoke.lib.alignment_capture import build_bundle, write_bundle
+from pikaraoke.lib.version_pin import Pin, read_pin, write_pin
 
 
 def test_write_bundle_coerces_numpy_scalars(tmp_path):
@@ -62,3 +63,15 @@ def test_build_bundle_keeps_cue_inputs_and_writes_numpy_words(tmp_path):
     assert loaded["cue_inputs"]["realigns"][0]["words"][0]["start"] == 6.0
     assert loaded["cue_inputs"]["realigns"][1]["words"] is None
     assert build_bundle(**kwargs)["cue_inputs"] is None
+
+
+def test_write_bundle_ends_the_songs_pin_and_leaves_another_songs(tmp_path):
+    """A restore pins a song; the run that rewrites its bundle is the one that ends it."""
+    pin = Pin("2026-11-01T00:00:00Z", "20261101T000000Z")
+    write_pin(tmp_path, "Song---dQw4w9WgXcQ", pin)
+    write_pin(tmp_path, "Song---dQw4w9WgXcQ.live", pin)
+
+    write_bundle(tmp_path / "Song---dQw4w9WgXcQ.mp4", {"schema_version": 12})
+
+    assert read_pin(tmp_path, "Song---dQw4w9WgXcQ") is None
+    assert read_pin(tmp_path, "Song---dQw4w9WgXcQ.live") == pin

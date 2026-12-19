@@ -17,6 +17,7 @@ from pikaraoke.lib import library_regen as lr
 from pikaraoke.lib import lrc_auto_timing
 from pikaraoke.lib.alignment_capture import SCHEMA_VERSION
 from pikaraoke.lib.stem_loudness import stem_paths
+from pikaraoke.lib.version_pin import Pin, write_pin
 from pikaraoke.lib.youtube_dl import ASR_JSON3_SUFFIX, VideoLookup
 from pikaraoke.pipeline.config import PipelineConfig
 
@@ -205,6 +206,34 @@ class TestScanFolder:
         (tmp_path / "notes.txt").write_text("x", encoding="utf-8")
         jobs = lr.scan_folder(tmp_path, include_all=True)
         assert jobs == []
+
+
+class TestScanFolderPin:
+    """A song the admin restored to an older version is left alone until a regen is forced."""
+
+    def _pinned_stale(self, folder: Path) -> None:
+        _touch_video(folder, "restored")
+        _write_bundle(folder, "restored", {"schema_version": SCHEMA_VERSION - 1})
+        write_pin(folder, "restored", Pin("2026-11-01T00:00:00Z", "20261101T000000Z"))
+
+    def test_the_default_run_skips_it(self, tmp_path):
+        self._pinned_stale(tmp_path)
+
+        assert lr.scan_folder(tmp_path, include_all=False) == []
+
+    def test_a_run_over_everything_takes_it(self, tmp_path):
+        self._pinned_stale(tmp_path)
+
+        assert [j.song_path.stem for j in lr.scan_folder(tmp_path, include_all=True)] == [
+            "restored"
+        ]
+
+    def test_a_selected_song_runs(self, tmp_path):
+        self._pinned_stale(tmp_path)
+
+        jobs = lr.scan_folder(tmp_path, include_all=False, songs=[tmp_path / "restored.mp4"])
+
+        assert [j.stale_reason for j in jobs] == ["selected"]
 
 
 class TestScanFolderSelection:
