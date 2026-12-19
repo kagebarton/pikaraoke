@@ -150,3 +150,28 @@ since those were made by older code. (3) Rows 5 to 7 ran on cached stems to keep
 short; rows 2 and 3 cover the full path. (4) The 15 min idle was kept between rows and before
 the branch session, but not before the two `dev` cross-checks (a 3 min and a 20 s run, GPU 36 to
 53 C).
+
+## 2026-12-18: review, /code-review high 77474ca0..6bad7d8b (Opus)
+
+GATE A read with Ken: rows 1-7 pass as logged. Review over `_ipc`, the three workers,
+`orchestrator.start()` docstring and their tests; three finder angles per the spec's Review
+section; production profile as in CLAUDE.md.
+
+Findings, as triaged (fix list for the Sonnet fix commit):
+
+| # | Where | Finding | Triage |
+|---|-------|---------|--------|
+| 1 | `_ipc.py` `_run_job` (~199) | A load that times out calls `kill()`, which clears `_process`; the next job then raises "not running" instead of restarting. New for stem (its `start()` used to return at once). Also a restart timing out inside a song fails every later call in it. | Easy: restart when the handle is None but the worker has started before; keep "not running" for a never-started worker |
+| 2 | `_ipc.py` start | Subprocess dying during load leaves the pipes open; an unexpected boot message does not kill the subprocess | Easy |
+| 3 | `_ipc.py` stop | `stop()` on a dead process closes the pipes but keeps the handle | Easy: clear the handle there too |
+| 4 | tests | A duplicate test; `TestIpcPrimitives` sits in `test_pipeline_stem_worker.py`, belongs in `test_worker_ipc.py` | Easy |
+| 5 | tests | Stop-sentinel test never checks the fake received the sentinel | Easy: fake records it |
+| 6 | code comment | Stale "both workers" comment | Easy |
+| 7 | tests | Fake targets and fixture repeated across four test files | Worthwhile, test-only: move to a shared helper in the fix commit |
+| 8 | `_run_job` + subprocess job loops | Lost cancel at job start: a cancel already set when the job is sent is forwarded at once, then the subprocess's own pre-job drain (whisper line ~392, CTC and stem alike) eats it, so the job runs to the end. Present on `dev` too. | Worthwhile: main-app fast-fail now (cancel set before send raises the cancelled error, nothing sent); subprocess drain change is outside "main-app side only", log in `plans/open-issues/pipeline.md` naming the subprocess drain as its cause |
+
+From open issues: none; the "Three copies of the model-worker lifecycle" entry is deleted on
+landing.
+
+Seen at GATE A, not this branch's: `'NoneType' object has no attribute 'language'` in whisper
+slice-align degrades lines on the Adele song on `dev` too. Add a `pipeline.md` entry on landing.
