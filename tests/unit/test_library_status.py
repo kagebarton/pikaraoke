@@ -1170,68 +1170,6 @@ PLAIN_SOURCES = [
 ]
 
 
-class TestGuessedBeforeAndAfter:
-    """The worse mark: a run that left more guessed lines than the version it replaced."""
-
-    @staticmethod
-    def version(root, video, captured_at, guessed):
-        write_bundle(
-            root,
-            video.stem,
-            captured_at=captured_at,
-            **summary(line_count=20, lines_timed=20 - guessed),
-        )
-
-    def test_more_guessed_lines_than_the_replaced_version(self, tmp_path):
-        video = make_video(tmp_path)
-        self.version(
-            tmp_path / "regen_backups" / "20261201T000000Z", video, "2026-11-01T00:00:00Z", 2
-        )
-        self.version(tmp_path, video, "2026-12-01T00:00:00Z", 5)
-
-        assert library_status.guessed_before_and_after(video) == (2, 5)
-
-    @pytest.mark.parametrize("now", [2, 1])
-    def test_equal_or_fewer_is_no_mark(self, tmp_path, now):
-        video = make_video(tmp_path)
-        self.version(
-            tmp_path / "regen_backups" / "20261201T000000Z", video, "2026-11-01T00:00:00Z", 2
-        )
-        self.version(tmp_path, video, "2026-12-01T00:00:00Z", now)
-
-        assert library_status.guessed_before_and_after(video) is None
-
-    def test_no_older_version_is_no_mark(self, tmp_path):
-        video = make_video(tmp_path)
-        self.version(tmp_path, video, "2026-12-01T00:00:00Z", 5)
-
-        assert library_status.guessed_before_and_after(video) is None
-
-    def test_no_bundle_is_no_mark(self, tmp_path):
-        assert library_status.guessed_before_and_after(make_video(tmp_path)) is None
-
-    def test_the_replaced_version_is_the_newest_backup_not_the_next_by_date(self, tmp_path):
-        """A restored version is older than versions the run skipped: it is what the run replaced."""
-        video = make_video(tmp_path)
-        backups = tmp_path / "regen_backups"
-        self.version(
-            backups / "20261201T000000Z", video, "2026-12-01T00:00:00Z", 9
-        )  # before the restore
-        self.version(
-            backups / "20261215T000000Z", video, "2026-11-01T00:00:00Z", 1
-        )  # restored, then regen
-        self.version(tmp_path, video, "2026-12-16T00:00:00Z", 3)
-
-        assert library_status.guessed_before_and_after(video) == (1, 3)
-
-    def test_a_version_without_a_line_count_is_no_mark(self, tmp_path):
-        video = make_video(tmp_path)
-        write_bundle(tmp_path / "regen_backups" / "20261201T000000Z", video.stem)
-        self.version(tmp_path, video, "2026-12-01T00:00:00Z", 5)
-
-        assert library_status.guessed_before_and_after(video) is None
-
-
 class TestEditedSheet:
     """A song's lyrics are an edited sheet when the sheet its run read says so by its suffix."""
 

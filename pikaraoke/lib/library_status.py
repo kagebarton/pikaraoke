@@ -444,24 +444,3 @@ def song_history(song: Path) -> list[HistoryEntry]:
             )
         )
     return sorted(entries, key=lambda e: e.captured_at, reverse=True)
-
-
-def guessed_before_and_after(song: Path) -> tuple[int, int] | None:
-    """``(before, after)`` guessed lines when a run left the song with more than the version it
-    replaced, else None.
-
-    The replaced version is the one in the newest backup folder holding a bundle: every regen
-    backs up before it writes, so that folder was made for this run. The next entry by date is
-    not the one: after a restore, the version a run replaces is older than the ones it skipped.
-    """
-    entries = song_history(song)
-    if not entries or entries[0].backup is not None:
-        return None
-    backed_up = [e for e in entries[1:] if e.backup is not None]
-    if not backed_up:
-        return None
-    before = max(backed_up, key=lambda e: e.backup).guessed
-    after = entries[0].guessed
-    if before is None or after is None or after <= before:
-        return None
-    return before, after

@@ -8,6 +8,7 @@ fake over a dict of songs, and LRCLIB's network calls are patched.
 
 import json
 import os
+import re
 import shutil
 import subprocess
 import threading
@@ -2730,6 +2731,52 @@ class TestOpenRun:
 
         assert groups(tools) == {"behind": "reuse"}
         assert tools.run_view()["restored"] == 1
+
+    def test_the_left_out_count_covers_every_restored_song_on_older_code(
+        self, tmp_path, monkeypatch
+    ):
+        paths = bulk_library(tmp_path)
+        self.pin(tmp_path, "unlined")
+        self.pin(tmp_path, "behind")
+        # a third song on older code that is not restored keeps the run open
+        extra = make_video(tmp_path, "Third---ccccccccccc")
+        genius_bundle(tmp_path, extra.stem, schema_version=SCHEMA_VERSION - 1)
+        answer_captions(monkeypatch, {})
+        tools, _ = make_tools(tmp_path, [*paths.values(), str(extra)])
+
+        tools.open_run("stale")
+        finish_checks(tools)
+
+        assert tools.run_view()["restored"] == 2
+
+    @pytest.mark.parametrize(
+        ("pinned", "message"),
+        [
+            (["behind"], "No songs are behind; 1 restored song is left out."),
+            (["behind", "unlined"], "No songs are behind; 2 restored songs are left out."),
+        ],
+    )
+    def test_a_stale_run_with_only_restored_songs_behind_says_why_it_will_not_open(
+        self, tmp_path, pinned, message
+    ):
+        paths = bulk_library(tmp_path)
+        if "unlined" not in pinned:
+            (tmp_path / "alignment_debug" / f"{STEMS['unlined']}.json").unlink()
+        for key in pinned:
+            self.pin(tmp_path, key)
+        tools, _ = make_tools(tmp_path, list(paths.values()))
+
+        with pytest.raises(RegenError, match=re.escape(message)):
+            tools.open_run("stale")
+
+    def test_a_library_with_nothing_behind_and_nothing_restored_has_no_stale_run(self, tmp_path):
+        paths = bulk_library(tmp_path)
+        for key in ("behind", "unlined"):
+            (tmp_path / "alignment_debug" / f"{STEMS[key]}.json").unlink()
+        tools, _ = make_tools(tmp_path, list(paths.values()))
+
+        with pytest.raises(RegenError, match="There are no songs for this run"):
+            tools.open_run("stale")
 
     @pytest.mark.parametrize("mode", ["all", "reset"])
     def test_a_run_of_every_song_includes_a_restored_song(self, tmp_path, monkeypatch, mode):
