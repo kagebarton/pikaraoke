@@ -12,7 +12,7 @@ from typing import Any
 from pikaraoke.lib.download_manager import DownloadManager
 from pikaraoke.lib.events import EventSystem
 from pikaraoke.lib.library_regen import RegenJob
-from pikaraoke.lib.library_status import song_status
+from pikaraoke.lib.library_status import guessed_before_and_after, song_status
 from pikaraoke.lib.metadata_parser import extract_video_id
 from pikaraoke.lib.processing_manager import ProcessingManager
 from pikaraoke.lib.song_manager import SongManager
@@ -60,6 +60,9 @@ class PipelineItem:
         # many of its lines have no word timing.
         self.guessed: int | None = None
         self.line_count: int | None = None
+        # Set at completion when the run left more guessed lines than the version it replaced:
+        # (before, after).
+        self.worse: tuple[int, int] | None = None
         # Set at completion: the run timed an admin's word edit of its cue sheet.
         self.lyric_edited: bool = False
 
@@ -548,7 +551,7 @@ class PipelineTracker:
     def _on_processing_complete(self, data: dict[str, Any]) -> None:
         song_path = data["song_path"]
         lyric_method = data.get("lyric_method")
-        poor, edited = self._finished_status(song_path)  # reads the new bundle; outside the lock
+        poor, edited, worse = self._finished_status(song_path)  # reads bundles; outside the lock
         with self._lock:
             item = self._find_unfinished(song_path)
             if item is not None:
@@ -561,6 +564,7 @@ class PipelineTracker:
                 item.lyric_edited = edited
                 if poor is not None:
                     item.guessed, item.line_count = poor
+                item.worse = worse
         self._notify_change()
 
     def _on_processing_cancelled(self, song_path: str) -> None:
@@ -624,11 +628,15 @@ class PipelineTracker:
                 logging.debug("pipeline_tracker on_change callback failed", exc_info=True)
 
     @staticmethod
-    def _finished_status(song_path: str) -> tuple[tuple[int, int] | None, bool]:
-        """``(poor, edited)`` for a song whose run just finished, from its new bundle.
+    def _finished_status(
+        song_path: str,
+    ) -> tuple[tuple[int, int] | None, bool, tuple[int, int] | None]:
+        """``(poor, edited, worse)`` for a song whose run just finished, from its new bundle.
 
         ``poor`` is ``(guessed, line_count)`` when the song looks poor, else None.
         ``edited`` is whether the run timed an admin's word edit of its cue sheet.
+        ``worse`` is ``(before, after)`` guessed lines when the run left more than the version
+        it replaced, else None.
 
         Never raises: an exception from an event handler would reach the
         manager and fail a job that had just succeeded.
@@ -637,10 +645,10 @@ class PipelineTracker:
             # poor and guessed do arithmetic on the bundle's counts, so they stay inside too
             status = song_status(Path(song_path))
             poor = (status.guessed, status.line_count) if status.poor else None
-            return poor, status.edited
+            return poor, status.edited, guessed_before_and_after(Path(song_path))
         except (OSError, ValueError, TypeError, AttributeError) as e:
             logging.warning("Could not read the bundle of %s: %s", song_path, e)
-            return None, False
+            return None, False, None
 
     def _delete_song(self, song_path: str) -> None:
         """Delete song file from library. Must be called outside _lock."""
@@ -736,6 +744,7 @@ class PipelineTracker:
             "edited": item.lyric_edited,
             "guessed": item.guessed,
             "line_count": item.line_count,
+            "worse": list(item.worse) if item.worse else None,
             "finished_ago_s": (
                 time.time() - item.finished_at if item.finished_at is not None else None
             ),

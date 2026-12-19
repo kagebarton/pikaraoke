@@ -48,6 +48,7 @@
 .si-tabs li + li { margin-top: 0; }
 .si-tabs a { min-height: 44px; font-weight: 700; }
 .si-tabs li.is-active a { color: var(--dark-text-primary); border-bottom-color: var(--dark-link); }
+.si-restored { margin-top: 14px; font-size: 14px; }
 .si-tiles { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-top: 14px; }
 .si-tile { background: var(--dark-bg-secondary); border-radius: 8px; padding: 10px; display: flex; flex-direction: column; gap: 2px; min-height: 86px; box-sizing: border-box; }
 .si-tile .si-muted { color: var(--dark-text-sub); }

@@ -143,6 +143,7 @@
     {% endcall %}</div>
     <div>
       {{ tool_row('behind', _('Behind current version'), _('Made on older code'), 'warn') }}
+      {{ tool_row('restored', _('Restored'), _('An older version put back')) }}
       {{ tool_row('poor', _('Looks poor'), _('Many lines guessed'), 'bad') }}
       {{ tool_row('no_lyrics', _('No lyrics'), _('Words from what is heard')) }}
       {{ tool_row('all', _('All songs'), _('The whole library')) }}
@@ -301,6 +302,7 @@ var T = {
   elapsedM: {{ _('%(m)s min %(s)s s', m='{m}', s='{s}') | tojson }},
   elapsedH: {{ _('%(h)s h %(m)s min', h='{h}', m='{m}') | tojson }},
   guessed: {{ _('%(guessed)s of %(n)s lines guessed', guessed='{guessed}', n='{n}') | tojson }},
+  worse: {{ _('More guessed lines than before: %(before)s → %(after)s', before='{before}', after='{after}') | tojson }},
   lyricSources: {{ lyric_sources | tojson }},
   lyricSourcesEdited: {{ lyric_sources_edited | tojson }},
   lyricNone: {{ _('No lyrics') | tojson }},
@@ -546,6 +548,9 @@ function doneLine(row) {
   if (row.guessed != null) {
     html += ' · <span class="pr-warn">' + escapeHtml(fill(T.guessed, { guessed: row.guessed, n: row.line_count })) + '</span>';
   }
+  if (row.worse) {
+    html += ' · <span class="pr-warn">' + escapeHtml(fill(T.worse, { before: row.worse[0], after: row.worse[1] })) + '</span>';
+  }
   return { strip: 'green', html: html };
 }
 
@@ -632,7 +637,7 @@ function stateKeyOf(row, extra) {
   return [
     row.group, row.position, row.download_status, row.processing_status, row.processing_phase,
     row.song_path, row.song, row.artist, row.user, row.label, row.error_message,
-    (row.actions || []).join(','), row.lyric_method, row.edited, row.guessed,
+    (row.actions || []).join(','), row.lyric_method, row.edited, row.guessed, row.worse,
     row.state, row.reason, row.source, row.finished_ago_s == null ? '' : fmtAgo(row.finished_ago_s),
     state.expanded[key] ? 1 : 0, state.confirming[key] || '', extra || ''
   ].join('|');

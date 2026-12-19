@@ -230,6 +230,10 @@
 <p class="mt-4">{% trans %}Lyrics tools work on video songs only.{% endtrans %}</p>
 {% else %}
 
+{% if restored_date %}
+<p class="si-restored"><span class="tag is-info is-light is-rounded">{% trans %}Restored{% endtrans %}</span> {% trans date=restored_date %}The version of {{ date }} was put back by hand. A regeneration of this song replaces it.{% endtrans %}</p>
+{% endif %}
+
 <div class="si-tiles">
   {% for tile in tiles %}
   <div class="si-tile{% if tile.warn %} is-warn{% endif %}">

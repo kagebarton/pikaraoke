@@ -31,6 +31,7 @@ from pikaraoke.lib.lyric_origins import (
     MOVIE_ORIGIN,
 )
 from pikaraoke.lib.metadata_parser import extract_youtube_id
+from pikaraoke.lib.version_pin import Pin, read_pin
 
 logger = logging.getLogger(__name__)
 
@@ -42,7 +43,9 @@ POOR_GUESSED_SHARE = 0.15
 class SongStatus:
     path: Path
     youtube_id: str | None
-    category: str  # "current" | "behind" | "no_lyrics" | "not_processed"
+    # "current" | "behind" | "restored" | "no_lyrics" | "not_processed"; a pinned song is
+    # "restored" whatever its version.
+    category: str
     schema_version: int | None
     # bundle lyrics.origin: "srt" | "genius" | "custom" | "movie_srt" | "lrclib_srt" | "lrclib_auto_srt"
     origin: str | None
@@ -76,6 +79,7 @@ class SongStatus:
     # Chinese lines with a long sweep or that the model is unsure of: shown, but may not match
     # the song.
     unsure_lines: int = 0
+    restored: str | None = None  # captured_at of the version the admin put back (its pin)
 
     @property
     def guessed(self) -> int | None:
@@ -84,6 +88,11 @@ class SongStatus:
         it holds a long sweep, its units' mean score is low, or the model timed none of its
         units (ruling 34): the text probably does not fit the singing."""
         return _guessed(self.line_count, self.lines_timed, self.cue_lines, self.unsure_lines)
+
+    @property
+    def older_code(self) -> bool:
+        """Made on code older than the current version, whether or not the admin pinned it."""
+        return self.schema_version is not None and self.schema_version < SCHEMA_VERSION
 
     @property
     def poor(self) -> bool:
@@ -127,6 +136,7 @@ def song_status(song: Path) -> SongStatus:
         )
 
     version = bundle.get("schema_version", 0)
+    pin = read_pin(song.parent, song.stem)
     lyrics = bundle.get("lyrics") or {}
     joint = bundle.get("joint_stats") or {}
     decisions = bundle.get("pipeline_decisions") or {}
@@ -139,7 +149,7 @@ def song_status(song: Path) -> SongStatus:
     return SongStatus(
         path=song,
         youtube_id=extract_youtube_id(str(song)),
-        category="behind" if version < SCHEMA_VERSION else "current",
+        category=_category(version, pin),
         schema_version=version,
         origin=origin,
         edited=is_edited(lyrics.get("source_path")),
@@ -159,8 +169,15 @@ def song_status(song: Path) -> SongStatus:
         chinese_lyrics=is_chinese_text("\n".join(lyrics.get("lines") or ())),
         long_sweeps=len(ctc.get("long_sweeps") or ()),
         unshown_lines=len(ctc.get("unshown_lines") or ()),
+        restored=pin.captured_at if pin else None,
         **alignment_fields(bundle),
     )
+
+
+def _category(version: int, pin: Pin | None) -> str:
+    if pin:
+        return "restored"
+    return "behind" if version < SCHEMA_VERSION else "current"
 
 
 def alignment_fields(bundle: dict) -> dict:
@@ -345,6 +362,7 @@ def library_statuses(folder: Path) -> list[SongStatus]:
 # The by-source lists go by what the last run used, so a song can be on several lists.
 SONG_LISTS: dict[str, Callable[[SongStatus], bool]] = {
     "behind": lambda s: s.category == "behind",
+    "restored": lambda s: s.category == "restored",
     "poor": lambda s: s.poor,
     "no_lyrics": lambda s: s.category == "no_lyrics",
     "caption": lambda s: s.origin == "srt",
@@ -426,3 +444,24 @@ def song_history(song: Path) -> list[HistoryEntry]:
             )
         )
     return sorted(entries, key=lambda e: e.captured_at, reverse=True)
+
+
+def guessed_before_and_after(song: Path) -> tuple[int, int] | None:
+    """``(before, after)`` guessed lines when a run left the song with more than the version it
+    replaced, else None.
+
+    The replaced version is the one in the newest backup folder holding a bundle: every regen
+    backs up before it writes, so that folder was made for this run. The next entry by date is
+    not the one: after a restore, the version a run replaces is older than the ones it skipped.
+    """
+    entries = song_history(song)
+    if not entries or entries[0].backup is not None:
+        return None
+    backed_up = [e for e in entries[1:] if e.backup is not None]
+    if not backed_up:
+        return None
+    before = max(backed_up, key=lambda e: e.backup).guessed
+    after = entries[0].guessed
+    if before is None or after is None or after <= before:
+        return None
+    return before, after

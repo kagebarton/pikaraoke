@@ -241,7 +241,7 @@ def _origin_name(status: SongStatus, origin: str | None) -> str:
 def _lyrics_tile(status: SongStatus) -> Tile:
     if status.schema_version is None:
         sub = ""
-    elif status.category == "behind":
+    elif status.older_code:
         sub = _("behind (v%(v)d)") % {"v": status.schema_version}
     else:
         sub = _("up to date")
@@ -498,7 +498,7 @@ def _route_text(status: SongStatus) -> str | None:
     return None
 
 
-def _date(captured_at: str) -> str:
+def version_date(captured_at: str) -> str:
     try:
         when = datetime.fromisoformat(captured_at.replace("Z", "+00:00"))
     except ValueError:
@@ -547,7 +547,7 @@ def _versions(history: list[HistoryEntry]) -> list[Version]:
             lrclib_text += " " + (_("added") if older_lrclib is None else _("changed"))
         versions.append(
             Version(
-                date=_date(entry.captured_at),
+                date=version_date(entry.captured_at),
                 current=entry.backup is None,
                 genius=genius_text,
                 genius_changed=older is not None and _pick(entry) != _pick(older),
@@ -601,6 +601,7 @@ def song_info():
         duration=_mmss(status.media_duration_s) if status.media_duration_s else None,
         video=video,
         tiles=_tiles(status),
+        restored_date=version_date(status.restored) if status.restored else None,
         source=_("Genius lyrics") if genius_row else _source_name(status),
         genius_row=genius_row,
         lrclib_pick=_lrclib_pick(status),

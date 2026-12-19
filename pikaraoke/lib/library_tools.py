@@ -374,6 +374,8 @@ class _Run:
 
     mode: str
     entries: dict[str, _Entry]
+    # Songs a stale run left out because the admin restored a version of them.
+    restored: int = 0
     # Set when the run is discarded or queued: a caption check's retry pause ends at once.
     closed: threading.Event = field(default_factory=threading.Event)
 
@@ -415,7 +417,7 @@ class _Run:
 
     def to_json(self) -> dict:
         songs = {p: {"check": e.check, "pick": e.pick} for p, e in self.entries.items()}
-        return {"mode": self.mode, "songs": songs}
+        return {"mode": self.mode, "restored": self.restored, "songs": songs}
 
 
 class LibraryTools:
@@ -1033,7 +1035,15 @@ class LibraryTools:
             rows = self.songs_in_list("behind" if mode == "stale" else "all")
             if not rows:
                 raise RegenError("There are no songs for this run.")
-            self._run = _Run(mode, {path: self._entry(path, status) for path, status in rows})
+            # A stale run leaves a pinned song out, but says so.
+            restored = (
+                sum(s.older_code for _path, s in self.songs_in_list("restored"))
+                if mode == "stale"
+                else 0
+            )
+            self._run = _Run(
+                mode, {path: self._entry(path, status) for path, status in rows}, restored
+            )
             self._save()
             self._start_checks()
 
@@ -1064,6 +1074,7 @@ class LibraryTools:
                 "to_pick": len(deciding),
                 "picked": sum(e.pick is not None for e in deciding),
                 "failed": sum(e.check_failed for e in run.entries.values()),
+                "restored": run.restored,
                 "queueable": sum(s["group"] != "skip" for s in songs),
                 "songs": songs,
             }
@@ -1972,7 +1983,9 @@ class LibraryTools:
                 elsewhere,
                 self._folder,
             )
-        return _Run(saved["mode"], entries) if entries else None
+        restored = saved.get("restored")
+        restored = restored if isinstance(restored, int) and restored > 0 else 0
+        return _Run(saved["mode"], entries, restored) if entries else None
 
     def _load_needs_pick(self, state: dict) -> dict[str, _NeedsPick]:
         """The songs an earlier session left waiting for a pick, still in this library on disk."""

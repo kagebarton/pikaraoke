@@ -1483,6 +1483,66 @@ class TestPoorSongNumbers:
         assert (row["guessed"], row["line_count"]) == (None, None)
 
 
+class TestWorseThanBefore:
+    """A finished row says when the run left more guessed lines than the version it replaced."""
+
+    @staticmethod
+    def write(root, stem, captured_at, line_count, lines_with_words):
+        path = root / "alignment_debug" / f"{stem}.json"
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(
+            json.dumps(
+                {
+                    "schema_version": 11,
+                    "captured_at": captured_at,
+                    "output_summary": {
+                        "line_count": line_count,
+                        "lines_with_words": lines_with_words,
+                    },
+                }
+            ),
+            encoding="utf-8",
+        )
+
+    def finish(self, tmp_path, before_timed, now_timed):
+        stem = "Song---abcdefghijk"
+        (tmp_path / f"{stem}.mp4").write_bytes(b"")
+        backup = tmp_path / "regen_backups" / "20261201T000000Z"
+        self.write(backup, stem, "2026-11-01T00:00:00Z", 20, before_timed)
+        self.write(tmp_path, stem, "2026-12-01T00:00:00Z", 20, now_timed)
+        tracker = _make_tracker()
+        path = str(tmp_path / f"{stem}.mp4")
+        _announce_processing(tracker, path)
+        tracker._events.emit("processing_complete", {"song_path": path, "lyric_method": None})
+        [row] = tracker.get_status()
+        return row
+
+    def test_more_guessed_lines_than_the_replaced_version_is_marked(self, tmp_path):
+        row = self.finish(tmp_path, before_timed=19, now_timed=18)
+
+        assert row["worse"] == [1, 2]
+        assert row["guessed"] is None  # a poor song is a separate mark
+
+    def test_the_mark_sits_beside_looks_poor(self, tmp_path):
+        row = self.finish(tmp_path, before_timed=19, now_timed=12)
+
+        assert (row["worse"], row["guessed"]) == ([1, 8], 8)
+
+    @pytest.mark.parametrize("now_timed", [19, 20])
+    def test_equal_or_fewer_guessed_lines_is_no_mark(self, tmp_path, now_timed):
+        assert self.finish(tmp_path, before_timed=19, now_timed=now_timed)["worse"] is None
+
+    def test_a_song_with_no_older_version_is_no_mark(self, tmp_path):
+        path = TestPoorSongNumbers.song_with_bundle(tmp_path, line_count=20, lines_with_words=12)
+        tracker = _make_tracker()
+        _announce_processing(tracker, path)
+
+        tracker._events.emit("processing_complete", {"song_path": path, "lyric_method": None})
+        [row] = tracker.get_status()
+
+        assert row["worse"] is None
+
+
 class TestEditedLyrics:
     """A finished row says whether its run timed an admin's word edit, as Song Info does."""
 
