@@ -1012,7 +1012,7 @@ class LibraryTools:
         text = edited_srt(sheet, original, lines)
         job = self._song_job(song_path)
         job.plan = sheet_plan(job.song_path, sheet.kind, text)
-        self._queue(job, reset=False, label="Edit words")
+        self._queue(job, reset=False, label="Edit words", keeps_pin=True)
 
     def open_run(self, mode: str) -> None:
         """Open a bulk run (``stale``, ``all`` or ``reset``) over the library's video songs.
@@ -1734,7 +1734,7 @@ class LibraryTools:
         elif lrclib_id is not None:
             plan.lrclib_record = self._lrclib_record(lrclib_id)
 
-    def _queue(self, job: SongJob, *, reset: bool, label: str) -> None:
+    def _queue(self, job: SongJob, *, reset: bool, label: str, keeps_pin: bool = False) -> None:
         """Back up the song's files, then queue its regen job."""
         song = job.song_path
         try:
@@ -1742,7 +1742,9 @@ class LibraryTools:
         except OSError as e:
             logger.error("Backup before queueing %s failed: %s", song.name, e)
             raise RegenError(f"Could not back up this song's lyric files: {e}") from e
-        if not self._processing.enqueue_regen(RegenJob(job, reset=reset, label=label)):
+        if not self._processing.enqueue_regen(
+            RegenJob(job, reset=reset, label=label, keeps_pin=keeps_pin)
+        ):
             raise RegenError(BUSY_MESSAGE)
         self._leave_run(str(song))
 

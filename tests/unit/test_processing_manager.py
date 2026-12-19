@@ -27,6 +27,7 @@ from pikaraoke.lib.processing_manager import (
     _ActiveJob,
 )
 from pikaraoke.lib.song_list import SongList
+from pikaraoke.lib.version_pin import Pin, clear_pin, read_pin, write_pin
 from pikaraoke.pipeline.config import PipelineConfig
 from pikaraoke.pipeline.context import (
     CancelToken,
@@ -1258,6 +1259,28 @@ class TestProcessRegen:
 
         sm.set_pipeline_state.assert_called_once_with(path, "ready")
         assert done == [{"song_path": path, "lyric_method": "genius+joint"}]
+
+    @pytest.mark.parametrize("keeps_pin", [True, False])
+    def test_only_an_edit_of_the_restored_version_keeps_its_pin_through_the_run(
+        self, events, preferences, mock_orchestrator, tmp_path, prepared, keeps_pin
+    ):
+        regen = _regen_job(tmp_path)
+        regen.keeps_pin = keeps_pin
+        stem = regen.song.song_path.stem
+        pin = Pin("2026-11-01T00:00:00Z", "20261101T000000Z")
+        write_pin(tmp_path, stem, pin)
+        ctx = MagicMock(spec=StageContext)
+        ctx.artifacts = {}
+
+        def run_and_write_bundle():
+            clear_pin(tmp_path, stem)  # what the run's new bundle does
+            return ctx
+
+        mock_orchestrator.join.side_effect = run_and_write_bundle
+
+        self._run(events, preferences, mock_orchestrator, tmp_path, regen)
+
+        assert read_pin(tmp_path, stem) == (pin if keeps_pin else None)
 
     def test_a_failed_regen_leaves_pipeline_state_as_it_was(
         self, events, preferences, mock_orchestrator, tmp_path, prepared

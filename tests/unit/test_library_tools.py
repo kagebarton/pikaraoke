@@ -785,6 +785,7 @@ class TestEditWords:
         processing.enqueue_regen.assert_called_once()
         regen = processing.enqueue_regen.call_args.args[0]
         assert (regen.label, regen.reset, regen.song.song_path) == ("Edit words", False, video)
+        assert regen.keeps_pin  # an edit of a restored version stays that version's
         plan = regen.song.plan
         assert (plan.kind, plan.lyrics_path, plan.seed) == (
             "seed",
