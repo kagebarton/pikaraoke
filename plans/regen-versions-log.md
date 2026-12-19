@@ -122,3 +122,38 @@ backup) and raises `RestoreError`.
   condition as Rename (busy or a rename refusal). New strings are not in `messages.pot`.
 - A restore needs a bundle in the backup folder; a version listed without one cannot exist
   (History lists by bundle), so no extra case.
+
+
+## 4. 2026-12-19: Phase 2 review fixes (Sonnet 5.5)
+
+From the Phase 2 `/code-review high` (e2269206..2fab6508).
+
+- **Critical, fixed:** the restore route did not drop the song from the open web run, so
+  `queue_run` could regenerate a just-pinned song. `LibraryTools.song_restored(song)` (a public
+  wrapper over `_leave_run`, as `song_renamed` is for rename) is called by the route after a
+  successful restore only.
+- **Easy, fixed:** `restore_version` refuses backup `""`, `"."` and `".."` (`".."` named the
+  library folder itself, which holds the current bundle). The refusal test is parametrized with
+  `"."` and `".."`.
+- **Folded in:** `_process_regen` reports the run before it writes the pin back, in a `try/finally`,
+  so a pin that can't be written does not skip the report and a failed report does not lose the
+  pin. `song_change_refusal`, `busy_text` and `song_held_for_change` take `restoring`; a refused
+  restore says "a version can't be restored" (playing, in the queue, processing). `song_files`
+  and `backup_files` call `song_text_files`.
+- **Logged in `plans/open-issues/library.md`:** backup ownership judged by the current library
+  (a since-deleted sibling's files); the pin cleared when a run writes its bundle and then
+  fails.
+
+Tests: 1668 pass across the touched files with `-x`. New: `song_restored` drops the song from
+the run and `queue_run` skips it; the route calls it on success only; a playing song's refusal
+says "restored"; a failed report keeps the pin; an unwritable pin does not skip the report.
+
+**Guessed:**
+- The second open-issues entry is worded from the code, not the review's text: the run clears
+  the pin when it writes its bundle, and an Edit-words run that fails afterwards does not
+  re-write it. If the review meant a different failure, correct the entry.
+- `backup_files` now rebuilds the ownership test per backup folder (one directory scan each)
+  instead of once; rename is the only caller.
+- The Song file row's refusal text (shown by the page beside Rename) is still rename's;
+  Restore's button shares the disabled condition, not the message. New strings are not in
+  `messages.pot`.
