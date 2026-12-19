@@ -187,3 +187,22 @@ pinned songs on older code that a stale run left out, saved with the run; the ru
   the run by `song_restored` but not added to the count.
 - The worse mark is on the Processing page row only, not the run page (a run page is the preview
   before anything runs). New strings are not in `messages.pot`.
+
+## 6. 2026-12-19: Gate A step 5 and Phase 4, cuts (Sonnet 5.5)
+
+**Gate A step 5 (Ken):** restored Kickapoo's 26 Nov version from History and A/B'd 0:36 and 2:59.
+Result: passed.
+
+Commit 707af5ff. Full suite 6468 pass (was 6477; the cut tests are gone, three stale-run tests added).
+
+Removed: the History change line (`_timed_change`, `timed_change`, its template span and test) and the
+worse mark (`guessed_before_and_after`, `PipelineItem.worse`, the row's `worse` key, the Processing
+string and its tests). `open_run` now computes the restored count first; with no songs behind and
+restored songs left out it refuses with "No songs are behind; N restored song(s) is/are left out."
+Tests: singular and plural refusal, the plain "no songs" refusal, and the left-out count (2) on a run
+that opens with a third, unpinned behind song. The existing 1-count test already covered a run with a
+second behind song.
+
+**Guessed:**
+- The refusal text is plain English in `RegenError`, like its neighbours, not gettext.
+- History keeps `HistoryEntry.words` and `guessed`: the plain per-version stats still use them.
