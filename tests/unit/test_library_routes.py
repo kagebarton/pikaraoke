@@ -1314,6 +1314,27 @@ class TestRestoreRoute:
         pin = read_pin(env.folder, "A---aaaaaaaaaaa")
         assert (pin.captured_at, pin.backup) == ("2026-09-21T10:00:00+00:00", self.BACKUP)
 
+    def test_a_restored_song_leaves_the_open_run_and_a_refused_one_does_not(self, env):
+        song = self.song_with_backup(env)
+        env.k.library_tools.song_restored = MagicMock()
+
+        env.processing.get_active_job.return_value = song
+        self.restore(env, song)
+        env.k.library_tools.song_restored.assert_not_called()
+
+        env.processing.get_active_job.return_value = None
+        self.restore(env, song)
+        env.k.library_tools.song_restored.assert_called_once_with(song)
+
+    def test_a_song_on_the_tv_is_refused_in_restore_terms(self, env):
+        song = self.song_with_backup(env)
+        env.k.playback_controller.now_playing_filename = song
+
+        message = self.restore(env, song).get_json()["error"]
+
+        assert "restored" in message
+        assert "renamed" not in message
+
     def test_a_guest_cannot(self, env):
         song = self.song_with_backup(env)
         env.admin = False

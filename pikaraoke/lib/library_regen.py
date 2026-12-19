@@ -998,7 +998,7 @@ def song_files(song: Path) -> list[Path]:
     ``song`` need not exist yet: asking about a new name lists what that name
     would take over.
     """
-    owned = _text_files(song.parent, _owned_in(song.parent, [song.stem]))
+    owned = song_text_files(song.parent, song.stem)
     for stem_dir in STEM_DIRS:
         stem_file = song.parent / stem_dir / f"{song.stem}---{stem_dir}.m4a"
         if stem_file.is_file():
@@ -1015,8 +1015,11 @@ def backup_files(song: Path) -> list[Path]:
     root = song.parent / BACKUP_ROOT
     if not root.is_dir():
         return []
-    owned_by_song = _owned_in(song.parent, [song.stem])
-    return [f for backup in sorted(root.iterdir()) for f in _text_files(backup, owned_by_song)]
+    return [
+        f
+        for backup in sorted(root.iterdir())
+        for f in song_text_files(song.parent, song.stem, base=backup)
+    ]
 
 
 def backup_text_folders(folder: Path, stems: list[str] | None = None) -> Path | None:

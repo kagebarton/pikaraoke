@@ -3803,6 +3803,16 @@ class TestRunFollowsTheLibrary:
         assert paths["unlined"] not in {s["song"] for s in tools.run_view()["songs"]}
         assert tools.run_view()["to_pick"] == 0  # its pick went with it; the run can queue
 
+    def test_a_restored_song_leaves_the_run(self, tmp_path, monkeypatch):
+        tools, processing, paths = open_run(tmp_path, monkeypatch, "stale", RUN_ANSWERS)
+
+        tools.song_restored(paths["behind"])
+
+        assert paths["behind"] not in {s["song"] for s in tools.run_view()["songs"]}
+        tools.queue_run()
+        queued = {call.args[0].song.song_path for call in processing.enqueue_regen.call_args_list}
+        assert Path(paths["behind"]) not in queued
+
 
 # ---------------------------------------------------------------------------
 # After a download: the caption check and the needs-a-pick list

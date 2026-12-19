@@ -745,10 +745,12 @@ class ProcessingManager:
             # Set before reporting: a failure while reporting a finished run must
             # not throw its new .lrc away.
             ran = ctx is not None
-            if ran and pin:  # the run's new bundle ended the pin; the edit keeps it
-                write_pin(job.song_path.parent, job.song_path.stem, pin)
-            if ctx is not None:
-                self._report_complete(song_path, ctx)
+            try:
+                if ctx is not None:
+                    self._report_complete(song_path, ctx)
+            finally:
+                if ran and pin:  # the run's new bundle ended the pin; the edit keeps it
+                    write_pin(job.song_path.parent, job.song_path.stem, pin)
         finally:
             shutil.rmtree(lyrics_dir, ignore_errors=True)
             if not ran:
