@@ -669,13 +669,14 @@ def restore():
     backup = body.get("backup") if isinstance(body, dict) else None
     if song is None or not isinstance(backup, str):
         return _error(_("Not a song in the library"), 400)
-    with song_held_for_change(k, song) as refusal:
+    with song_held_for_change(k, song, restoring=True) as refusal:
         if refusal:
             return _error(refusal, 409)
         try:
             restore_version(Path(song).parent, Path(song).stem, backup)
         except RestoreError as e:
             return _error(str(e), 400)
+        k.library_tools.song_restored(song)
     return jsonify({"success": True})
 
 

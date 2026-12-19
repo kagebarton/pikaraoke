@@ -554,6 +554,10 @@ class LibraryTools:
             if entry is not None or in_run:
                 self._save()
 
+    def song_restored(self, song_path: str) -> None:
+        """Drop a restored song from the open run: the admin chose its version over a regen's."""
+        self._leave_run(song_path)
+
     def attention_rows(self, tracked: set[str]) -> list[dict]:
         """Songs that need the admin and have no job row, for the Attention list.
 
@@ -1680,9 +1684,10 @@ class LibraryTools:
         self._leave_run(song_path)
 
     def _leave_run(self, song_path: str) -> None:
-        """Drop a song from the open run: it was deleted, or a repair has just queued its pick.
+        """Drop a song from the open run: it was deleted or restored, or a repair queued its pick.
 
-        Left in, the run would queue its old path or replay a pick the repair replaced.
+        Left in, the run would queue its old path, replay a pick the repair replaced, or
+        regenerate a song the admin just pinned to a version.
         """
         with self._state_lock:
             if self._run is not None and self._run.entries.pop(song_path, None) is not None:

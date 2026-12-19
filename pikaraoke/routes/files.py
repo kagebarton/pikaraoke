@@ -42,9 +42,11 @@ def library_song(k, song: object) -> str | None:
     return raw if raw in k.song_manager.songs else None
 
 
-def song_change_refusal(k, song_path: str, deleting: bool = False) -> str | None:
-    """Why a song can't be renamed (or, ``deleting``, deleted) right now, as a sentence
-    without the path, or None.
+def song_change_refusal(
+    k, song_path: str, deleting: bool = False, restoring: bool = False
+) -> str | None:
+    """Why a song can't be renamed (or, ``deleting``, deleted; ``restoring``, restored) right now,
+    as a sentence without the path, or None.
 
     The song on the TV has left the queue, so playing is checked first. A song being
     processed or queued for processing has files a running job is about to write; the admin
@@ -53,40 +55,51 @@ def song_change_refusal(k, song_path: str, deleting: bool = False) -> str | None
     the old name. A processed song listed for its language is renamed with its pick.
     """
     if k.playback_controller.now_playing_filename == song_path:
+        if restoring:
+            # MSG: Message shown after trying to restore an older version of the song that is playing.
+            return _("This song is playing now, so a version can't be restored")
         # MSG: Message shown after trying to rename or delete the song that is playing.
         return _("This song is playing now, so it can't be renamed or deleted")
     if k.queue_manager.is_song_in_queue(song_path):
+        if restoring:
+            # MSG: Message shown after trying to restore an older version of a song in the queue.
+            return _("This song is in the queue, so a version can't be restored")
         # MSG: Message shown after trying to rename or delete a song that is in the queue.
         return _("This song is in the queue, so it can't be renamed or deleted")
     if k.library_tools.is_busy(song_path):
-        return busy_text()
+        return busy_text(restoring)
     if not deleting and k.library_tools.pick_blocks_rename(song_path):
         # MSG: Message shown after trying to rename a song that is waiting for a lyrics pick.
         return _("This song is waiting for a lyrics pick, so it can't be renamed")
     return None
 
 
-def busy_text() -> str:
+def busy_text(restoring: bool = False) -> str:
     """The refusal for a song a job has, for pages that learn of the job after they load."""
+    if restoring:
+        # MSG: Message shown after trying to restore an older version of a song that is processing.
+        return _("This song is processing, so a version can't be restored")
     # MSG: Message shown after trying to rename or delete a song that is still processing.
     return _("This song is processing, so it can't be renamed or deleted")
 
 
 @contextmanager
-def song_held_for_change(k, song_path: str, deleting: bool = False) -> Iterator[str | None]:
-    """Hold a song's files while a rename or delete runs; yields why it can't, or None.
+def song_held_for_change(
+    k, song_path: str, deleting: bool = False, restoring: bool = False
+) -> Iterator[str | None]:
+    """Hold a song's files while a rename, delete or restore runs; yields why it can't, or None.
 
     The hold refuses a song a job has and keeps the loudness sweep and any job
     off the files until the change is done (``ProcessingManager.hold``).
     """
-    if refusal := song_change_refusal(k, song_path, deleting):
+    if refusal := song_change_refusal(k, song_path, deleting, restoring):
         yield refusal + ": " + song_path
         return
     with k.processing_manager.hold(song_path) as held:
         if held:
             yield None
         elif k.library_tools.is_busy(song_path):
-            yield busy_text() + ": " + song_path
+            yield busy_text(restoring) + ": " + song_path
         else:  # the loudness sweep, or another rename or delete, has it
             # MSG: Message shown when another task has a song's files. Followed by the song path
             in_use = _("This song's files are in use right now; try again in a moment")

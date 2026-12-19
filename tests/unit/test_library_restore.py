@@ -136,7 +136,9 @@ def test_a_failed_copy_puts_the_current_files_back_and_leaves_no_pin(library):
     assert read_pin(library, STEM) is None
 
 
-@pytest.mark.parametrize("backup", ["../regen_backups", "nope", "", "20261101T000000Z/.."])
+@pytest.mark.parametrize(
+    "backup", ["../regen_backups", "nope", "", ".", "..", "20261101T000000Z/.."]
+)
 def test_a_backup_that_is_not_a_folder_of_regen_backups_is_refused(library, backup):
     before = tree(library)
 

@@ -36,7 +36,7 @@ def restore_version(folder: Path, stem: str, backup: str) -> None:
     """
     source = folder / BACKUP_ROOT / backup
     # The name comes from the browser: only a direct child of regen_backups/ is a backup.
-    if Path(backup).name != backup or not source.is_dir():
+    if backup in ("", ".", "..") or Path(backup).name != backup or not source.is_dir():
         raise RestoreError("That version's backup is gone.")
     bundle = read_bundle(source, stem)
     if bundle is None or not bundle.get("captured_at"):
