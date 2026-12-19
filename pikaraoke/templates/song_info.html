@@ -329,7 +329,7 @@
         {% if v.current %}<span class="tag is-success is-light">{% trans %}Current{% endtrans %}</span>{% else %}<span class="tag is-light">{% trans %}Backup{% endtrans %}</span>{% endif %}
       </div>
       <div class="si-kv"><span class="si-k">{% trans %}Picks{% endtrans %}</span><span><span{% if v.genius_changed %} class="si-chg"{% endif %}>{{ v.genius }}</span>{% if v.lrclib %}; <span{% if v.lrclib_changed %} class="si-chg"{% endif %}>{{ v.lrclib }}</span>{% endif %}</span></div>
-      <div class="si-kv"><span class="si-k">{% trans %}Timed{% endtrans %}</span><span>{{ v.timed }}</span></div>
+      <div class="si-kv"><span class="si-k">{% trans %}Timed{% endtrans %}</span><span>{{ v.timed }}{% if v.timed_change %} <span class="si-chg">{{ v.timed_change }}</span>{% endif %}</span></div>
       <div class="si-kv"><span class="si-k">{% trans %}Version{% endtrans %}</span><span>{{ v.schema }}</span></div>
       {% if v.folder %}<div class="si-kv"><span class="si-k">{% trans %}Folder{% endtrans %}</span><code>{{ v.folder }}</code></div>{% endif %}
     </div>

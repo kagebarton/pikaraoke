@@ -130,6 +130,7 @@ class Version:
     lrclib: str | None
     lrclib_changed: bool
     timed: str
+    timed_change: str | None
     schema: str
     folder: str | None
 
@@ -252,17 +253,38 @@ def _lyrics_tile(status: SongStatus) -> Tile:
     return Tile(_("Lyrics"), _source_name(status), sub)
 
 
-def _timed_tile(status: SongStatus) -> Tile:
-    if not status.line_count or status.lines_timed is None:
-        return Tile(_("Timed"), "—", "")
-    percent = round(100 * (status.line_count - status.guessed) / status.line_count)
-    sub = (_("%(n)d unsure") if status.method == "ctc" else _("%(n)d guessed")) % {
-        "n": status.guessed
-    }
-    words = (status.words_missing or 0) + (status.words_guessed or 0)
+def _timed_text(
+    method: str | None, line_count: int | None, guessed: int | None, words: int
+) -> tuple[str, str]:
+    """The Timed percentage and its note, for the tile and for a History version alike."""
+    if not line_count or guessed is None:
+        return "—", ""
+    sub = (_("%(n)d unsure") if method == "ctc" else _("%(n)d guessed")) % {"n": guessed}
     if words:
         sub += " · " + ngettext("%(num)d word", "%(num)d words", words)
-    return Tile(_("Timed"), f"{percent}%", sub, warn=status.poor or bool(status.words_missing))
+    return f"{round(100 * (line_count - guessed) / line_count)}%", sub
+
+
+def _timed_tile(status: SongStatus) -> Tile:
+    words = (status.words_missing or 0) + (status.words_guessed or 0)
+    value, sub = _timed_text(status.method, status.line_count, status.guessed, words)
+    return Tile(_("Timed"), value, sub, warn=status.poor or bool(status.words_missing))
+
+
+def _timed_change(entry: HistoryEntry, older: HistoryEntry | None) -> str | None:
+    """How a version's guessed lines and words differ from the next older one's; None when
+    there is no older version, or nothing differs."""
+    if older is None or entry.guessed is None or older.guessed is None:
+        return None
+    noun = _("unsure") if entry.method == "ctc" else _("guessed")
+    parts = []
+    if entry.guessed != older.guessed:
+        parts.append(f"{entry.guessed - older.guessed:+d} {noun}")
+    if entry.words != older.words:
+        delta = entry.words - older.words
+        sign = "+" if delta > 0 else "−"
+        parts.append(sign + ngettext("%(num)d word", "%(num)d words", abs(delta)))
+    return ", ".join(parts) or None
 
 
 def _lrclib_tile(status: SongStatus) -> Tile:
@@ -540,12 +562,13 @@ def _versions(history: list[HistoryEntry]) -> list[Version]:
                 genius_changed=older is not None and _pick(entry) != _pick(older),
                 lrclib=lrclib_text,
                 lrclib_changed=lrclib_changed,
-                timed=(
-                    _("%(timed)d of %(n)d lines")
-                    % {"timed": entry.lines_timed, "n": entry.line_count}
-                    if entry.line_count is not None and entry.lines_timed is not None
-                    else "—"
+                timed=" · ".join(
+                    filter(
+                        None,
+                        _timed_text(entry.method, entry.line_count, entry.guessed, entry.words),
+                    )
                 ),
+                timed_change=_timed_change(entry, older),
                 schema=f"v{entry.schema_version}" if entry.schema_version is not None else "—",
                 folder=entry.backup,
             )

@@ -991,9 +991,26 @@ class TestSongInfoHistory:
         assert "20261019T175506Z" in history
         assert "20260921T170629Z" in history
         assert f">v{SCHEMA_VERSION}<" in history and ">v10<" in history and ">v8<" in history
-        assert "51 of 89 lines" in history
+        assert "57% · 38 guessed" in history
         tabs = html.split('id="tab-history"')[0]
         assert "A version saved in several backups is listed once" in tabs  # the History tab's (i)
+
+    def test_a_version_notes_how_its_guessed_lines_changed_from_the_next_older_one(self, env):
+        stem = "A---aaaaaaaaaaa"
+        song = env.add_song(f"{stem}.mp4", poor_genius_bundle())  # 38 guessed
+        better = poor_genius_bundle(output_summary={"line_count": 89, "lines_with_words": 60})
+        write_bundle(
+            env.folder,
+            stem,
+            root=env.folder / "regen_backups" / "20261019T175506Z",
+            captured_at="2026-09-21T10:00:00+00:00",
+            **better,
+        )
+
+        history = text(env.page(song)).split('id="tab-history"')[1]
+
+        assert 'class="si-chg">+9 guessed' in history  # 38 now against 29 before
+        assert history.count("si-chg") == 1  # the oldest version has nothing to compare
 
     def test_a_version_notes_what_it_added(self, env):
         history = text(env.page(self.song_with_backups(env))).split('id="tab-history"')[1]
