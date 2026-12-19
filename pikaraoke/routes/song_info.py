@@ -136,7 +136,6 @@ class Version:
     lrclib: str | None
     lrclib_changed: bool
     timed: str
-    timed_change: str | None
     schema: str
     folder: str | None
 
@@ -275,22 +274,6 @@ def _timed_tile(status: SongStatus) -> Tile:
     words = (status.words_missing or 0) + (status.words_guessed or 0)
     value, sub = _timed_text(status.method, status.line_count, status.guessed, words)
     return Tile(_("Timed"), value, sub, warn=status.poor or bool(status.words_missing))
-
-
-def _timed_change(entry: HistoryEntry, older: HistoryEntry | None) -> str | None:
-    """How a version's guessed lines and words differ from the next older one's; None when
-    there is no older version, or nothing differs."""
-    if older is None or entry.guessed is None or older.guessed is None:
-        return None
-    noun = _("unsure") if entry.method == "ctc" else _("guessed")
-    parts = []
-    if entry.guessed != older.guessed:
-        parts.append(f"{entry.guessed - older.guessed:+d} {noun}")
-    if entry.words != older.words:
-        delta = entry.words - older.words
-        sign = "+" if delta > 0 else "−"
-        parts.append(sign + ngettext("%(num)d word", "%(num)d words", abs(delta)))
-    return ", ".join(parts) or None
 
 
 def _lrclib_tile(status: SongStatus) -> Tile:
@@ -574,7 +557,6 @@ def _versions(history: list[HistoryEntry]) -> list[Version]:
                         _timed_text(entry.method, entry.line_count, entry.guessed, entry.words),
                     )
                 ),
-                timed_change=_timed_change(entry, older),
                 schema=f"v{entry.schema_version}" if entry.schema_version is not None else "—",
                 folder=entry.backup,
             )

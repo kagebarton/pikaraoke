@@ -1085,14 +1085,19 @@ class LibraryTools:
             if self._run is not None:
                 raise RegenError("A run is already open.")
             rows = self.songs_in_list("behind" if mode == "stale" else "all")
-            if not rows:
-                raise RegenError("There are no songs for this run.")
             # A stale run leaves a pinned song out, but says so.
             restored = (
                 sum(s.older_code for _path, s in self.songs_in_list("restored"))
                 if mode == "stale"
                 else 0
             )
+            if not rows:
+                if restored:
+                    raise RegenError(
+                        f"No songs are behind; {restored} restored "
+                        f"{'song is' if restored == 1 else 'songs are'} left out."
+                    )
+                raise RegenError("There are no songs for this run.")
             self._run = _Run(
                 mode, {path: self._entry(path, status) for path, status in rows}, restored
             )
