@@ -22,6 +22,7 @@ from pikaraoke.pipeline.workers.ctc_align_worker import (
     unit_tokens,
 )
 from pikaraoke.pipeline.workers.whisper_worker import AlignmentCancelledError
+from tests.unit.worker_fakes import FakeContext
 
 FRAME_S = 0.02
 
@@ -170,40 +171,6 @@ class TestSpans:
 # Parent side: the job it sends and how it names the answers (the lifecycle is in
 # test_worker_ipc.py), with a thread for the subprocess
 # ---------------------------------------------------------------------------
-
-
-class FakeProcess:
-    """Runs the worker's entry point's stand-in on a thread, as ``WORKER_CONTEXT.Process`` would."""
-
-    pid = 4242
-    exitcode = None
-
-    def __init__(self, target, args, daemon):
-        self._thread = threading.Thread(target=self._run, args=(target, args), daemon=True)
-
-    @staticmethod
-    def _run(target, args):
-        try:
-            target(*args)
-        except (EOFError, OSError):  # the handle closed the pipes: a real subprocess would end
-            pass
-
-    def start(self):
-        self._thread.start()
-
-    def is_alive(self):
-        return self._thread.is_alive()
-
-    def join(self, timeout=None):
-        self._thread.join(timeout)
-
-    def kill(self):
-        pass
-
-
-class FakeContext:
-    def Process(self, target, args, daemon):  # noqa: N802 - the multiprocessing spelling
-        return FakeProcess(target, args, daemon)
 
 
 def serve(reply):

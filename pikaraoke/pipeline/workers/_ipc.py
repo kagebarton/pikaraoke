@@ -26,7 +26,7 @@ logger = logging.getLogger(__name__)
 # Always use 'spawn' for worker subprocesses. fork-after-CUDA is
 # unsafe: any prior torch.cuda.* call in the parent (intentional or
 # not) leaves the child with a duplicated, broken CUDA context.
-# Using a dedicated context here ensures both workers are immune
+# Using a dedicated context here ensures all three workers are immune
 # regardless of what the parent process does.
 WORKER_CONTEXT = mp.get_context("spawn")
 
@@ -106,6 +106,7 @@ class ModelWorker:
         self._cancel_send: Connection | None = None
         self._cancel_recv: Connection | None = None
         self._ends: list[Connection] = []
+        self._started = False  # has started once and not been stopped: a dead handle restarts
 
     def entry_point(self) -> Callable:
         """The subprocess's ``main(job_recv, result_send, cancel_recv, *entry_args)``."""
@@ -146,28 +147,31 @@ class ModelWorker:
 
         try:
             msg = self._await_message("model load", time.monotonic() + self.load_timeout)
-        except TimeoutError:
+            if msg != ("ready",):
+                raise RuntimeError(f"Unexpected boot message: {msg}")
+        except Exception:
             self.kill()
             raise
-        if msg != ("ready",):
-            raise RuntimeError(f"Unexpected boot message: {msg}")
+        self._started = True
         logger.info("%s ready", self.name)
 
     def stop(self) -> None:
-        """Graceful shutdown: send the sentinel, join, fall back to kill."""
-        if self._process is None or not self._process.is_alive():
-            self._close_all_connections()
-            return
-        if self._job_send is not None:
+        """Graceful shutdown: send the sentinel, join, fall back to kill.
+
+        A stopped worker stays stopped: the next job raises instead of restarting it.
+        """
+        if self._process is not None and self._process.is_alive():
+            if self._job_send is not None:
+                try:
+                    self._job_send.send(None)
+                except OSError:
+                    pass
             try:
-                self._job_send.send(None)
+                self._process.join(timeout=10)
             except OSError:
                 pass
-        try:
-            self._process.join(timeout=10)
-        except OSError:
-            pass
         self.kill()
+        self._started = False
 
     def kill(self) -> None:
         """SIGKILL the subprocess if it is still running and discard its pipes and handle."""
@@ -190,25 +194,28 @@ class ModelWorker:
     def _run_job(self, job: tuple, cancel_event: threading.Event | None) -> Any:
         """Send ``job`` and wait for its answer, restarting a dead subprocess first.
 
+        A subprocess that was started and then died or was killed (a load timeout, an out of
+        memory) restarts here; one never started, or stopped, raises.
+
         Raises:
-            ``cancelled_error``: On ``("cancelled",)``, or when ``cancel_event`` was already set
-                by the time a restart finished (nothing is sent).
+            ``cancelled_error``: On ``("cancelled",)``, or when ``cancel_event`` is already set
+                by the time the job would be sent (nothing is sent).
             WorkerDiedError: If the subprocess is not running or dies during the job.
             RuntimeError: On ``("error", message)``.
         """
-        if self._process is None:
+        if self._process is None and not self._started:
             raise WorkerDiedError(f"{self.name} is not running")
-        if not self._process.is_alive():
+        if self._process is None or not self._process.is_alive():
             logger.warning(
                 "%s subprocess (PID %s) is not alive; restarting before next job",
                 self.name,
-                self._process.pid,
+                self._process.pid if self._process else None,
             )
             self.start()
-            if cancel_event is not None and cancel_event.is_set():
-                raise self.cancelled_error(f"Cancelled during {self.name} restart")
-        if self._job_send is None or self._cancel_recv is None:
-            raise WorkerDiedError(f"{self.name} is not running")
+        # The subprocess drains the cancel pipe when it takes a job, which would eat a cancel
+        # forwarded at once for an event that is already set.
+        if cancel_event is not None and cancel_event.is_set():
+            raise self.cancelled_error(f"{self.name} job cancelled before it was sent")
 
         drain_pipe(self._cancel_recv)  # a stale cancel from an earlier job
         self._job_send.send(job)
