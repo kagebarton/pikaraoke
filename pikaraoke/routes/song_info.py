@@ -25,6 +25,7 @@ from pikaraoke.lib.library_regen import (
     is_edited_kind,
     repair_source,
 )
+from pikaraoke.lib.library_restore import RestoreError, restore_version
 from pikaraoke.lib.library_status import HistoryEntry, SongStatus, length_gap_s
 from pikaraoke.lib.library_tools import (
     REPAIR_SOURCES,
@@ -68,7 +69,12 @@ from pikaraoke.lib.srt_slice_fit import (
     unheard_runs,
 )
 from pikaraoke.lib.word_edit import EDIT_LINE_MAX_CHARS, WordsCleaned, WordSheet
-from pikaraoke.routes.files import busy_text, library_song, song_change_refusal
+from pikaraoke.routes.files import (
+    busy_text,
+    library_song,
+    song_change_refusal,
+    song_held_for_change,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -649,6 +655,27 @@ def regenerate():
         k.library_tools.regenerate(song)
     except RegenError as e:
         return _error(str(e), 400)
+    return jsonify({"success": True})
+
+
+@song_info_bp.route("/song_info/restore", methods=["POST"])
+def restore():
+    """Put a History version back (``backup``: its regen_backups folder) and pin the song."""
+    if not is_admin():
+        return _error(_("Admin only"), 403)
+    k = get_karaoke_instance()
+    song = posted_song(k)
+    body = request.get_json(silent=True)
+    backup = body.get("backup") if isinstance(body, dict) else None
+    if song is None or not isinstance(backup, str):
+        return _error(_("Not a song in the library"), 400)
+    with song_held_for_change(k, song) as refusal:
+        if refusal:
+            return _error(refusal, 409)
+        try:
+            restore_version(Path(song).parent, Path(song).stem, backup)
+        except RestoreError as e:
+            return _error(str(e), 400)
     return jsonify({"success": True})
 
 

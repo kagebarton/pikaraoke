@@ -103,7 +103,7 @@
       }
     });
 
-    var lyricControls = '#regenerate, #regen-go, #regen-cancel, #regen-lang button, #repair, #edit-words';
+    var lyricControls = '#regenerate, #regen-go, #regen-cancel, #regen-lang button, #repair, #edit-words, .restore';
 
     {# One done path for a plain regen and a language retime: both queue the same regen. #}
     function queued(answer) {
@@ -142,6 +142,15 @@
       post({{ url_for("song_info.regenerate") | tojson }}, {},
         {{ _('Could not queue the regeneration.') | tojson }}, queued);
     }
+
+    $('.restore').on('click', function () {
+      {# MSG: Confirmation before Song Info puts an older version back from History. #}
+      if (!window.confirm({{ _('Restore this version? The current version is backed up first.') | tojson }})) {
+        return;
+      }
+      post({{ url_for("song_info.restore") | tojson }}, { backup: $(this).attr('data-folder') },
+        {{ _('Could not restore the version.') | tojson }}, function () { window.location.reload(); });
+    });
 
     {% if regen_language %}
     var songLanguage = {{ language | tojson }};
@@ -331,7 +340,8 @@
       <div class="si-kv"><span class="si-k">{% trans %}Picks{% endtrans %}</span><span><span{% if v.genius_changed %} class="si-chg"{% endif %}>{{ v.genius }}</span>{% if v.lrclib %}; <span{% if v.lrclib_changed %} class="si-chg"{% endif %}>{{ v.lrclib }}</span>{% endif %}</span></div>
       <div class="si-kv"><span class="si-k">{% trans %}Timed{% endtrans %}</span><span>{{ v.timed }}{% if v.timed_change %} <span class="si-chg">{{ v.timed_change }}</span>{% endif %}</span></div>
       <div class="si-kv"><span class="si-k">{% trans %}Version{% endtrans %}</span><span>{{ v.schema }}</span></div>
-      {% if v.folder %}<div class="si-kv"><span class="si-k">{% trans %}Folder{% endtrans %}</span><code>{{ v.folder }}</code></div>{% endif %}
+      {% if v.folder %}<div class="si-kv"><span class="si-k">{% trans %}Folder{% endtrans %}</span><code>{{ v.folder }}</code></div>
+      <button type="button" class="button si-btn restore" data-folder="{{ v.folder }}"{% if busy or rename_refusal %} disabled{% endif %}>{% trans %}Restore{% endtrans %}</button>{% endif %}
     </div>
     {% endfor %}
   </div>
