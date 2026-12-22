@@ -4495,6 +4495,32 @@ class TestPlaylistLanguage:
 
         assert languages == {arrived: "yue"}
 
+    def test_a_new_request_forgets_what_a_failed_download_left(self, download):
+        languages = self.with_languages(download)
+        download.tools.add_playlist(
+            [{"id": "aaaaaaaaaaa", "title": "周杰倫 晴天", "language": "yue"}], []
+        )
+        download.tools.forget_playlist("aaaaaaaaaaa")
+        write_choice("aaaaaaaaaaa", {"mode": "srt"})
+        arrived = str(make_video(download.folder, "周杰倫 晴天---aaaaaaaaaaa"))
+
+        download.tools.on_song_downloaded(arrived)
+
+        assert languages == {}
+        [row] = [r for r in listed(download.tools) if r["song_path"] == arrived]
+        assert row["source"] == "download"
+
+    def test_a_playlist_add_without_a_language_clears_the_old_one(self, download):
+        languages = self.with_languages(download)
+        video = {"id": "aaaaaaaaaaa", "title": "周杰倫 晴天"}
+        download.tools.add_playlist([{**video, "language": "yue"}], [])
+        download.tools.add_playlist([video], [])
+        arrived = str(make_video(download.folder, "周杰倫 晴天---aaaaaaaaaaa"))
+
+        download.tools.on_song_downloaded(arrived)
+
+        assert languages == {}
+
 
 class TestPickLyrics:
     def test_a_genius_pick_writes_the_choice_file_and_queues_the_song(self, download):

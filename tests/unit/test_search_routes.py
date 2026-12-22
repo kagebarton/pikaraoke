@@ -2,7 +2,7 @@
 
 import json
 from pathlib import Path
-from unittest.mock import MagicMock, patch
+from unittest.mock import MagicMock, call, patch
 
 import pytest
 import werkzeug
@@ -689,6 +689,18 @@ class TestDownload:
         _post_download(client)
 
         delete_choice.assert_called_once_with(OWNED_ID)
+
+    @pytest.mark.parametrize("queued", [True, False])
+    def test_only_a_download_it_queued_forgets_the_playlist_marks(self, queued, client):
+        """A video already waiting is still the playlist's download."""
+        k = _get_karaoke(client.application)
+        k.download_manager.queue_download.return_value = queued
+
+        _post_download(client)
+
+        assert k.library_tools.forget_playlist.call_args_list == (
+            [call(OWNED_ID)] if queued else []
+        )
 
     def test_unowned_video_keeps_its_lyric_choice(self, client, delete_choice):
         _post_download(client)
