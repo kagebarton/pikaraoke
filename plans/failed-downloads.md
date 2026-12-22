@@ -80,3 +80,24 @@ Then one `/code-review medium 743abed8..HEAD` by Opus in a fresh session, then l
   is placed, as a song that failed processing does today.
 - A download that lands when its song is already queued under another row drops the held row and
   logs it: the tap is long answered.
+
+## Build notes (Claude Sonnet 5.6, 2026-12-22)
+
+Commits 1-3: `bd7166d6`, `d84deb73`, `5f631a21`. Check run on the VM, screenshots in
+`.claude/ui-check/failed_downloads/` (untracked; the stand-in app and check script are in its
+`scripts/`). Waiting on Ken. Full suite: 6635 passed with `opencc` supplied from a scratch folder;
+the `pik` env lacks it, and 11 lyrics-search tests fail there without it.
+
+**Guessed** (the plan was silent):
+
+- Rows are matched by video ID, or by the link itself when it has none (a mistyped link is accepted
+  by the page, and its failed row would otherwise stay "downloading").
+- The reason under the dialog's button keeps the red line a refusal already used; Advanced's notice
+  stays red too.
+- With "Add to queue" unticked the reply stays `{"status": "ok"}`.
+- A tap whose video has a failed row by then (it failed between the two calls) is answered by that
+  row's singer, as for a downloading one.
+- `queue_download` lost its `enqueue` argument (and the event its key): nothing read it any more.
+  `DownloadManager.is_waiting` takes the same ID-or-link key.
+- Former messages log at their old level ("Clear queue" at error); quit, shutdown and reboot, which
+  logged nothing, log at info.
