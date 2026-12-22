@@ -19,7 +19,7 @@ song shows now (inline in their line, a paren-only cue as a row of its own) and 
 save keeps them as typed; a group the regen could never place comes back through the
 Cleaned flow. Record: `plans/edit-words-backing.md` on tag `archive/edit_words_backing`.
 Since 2026-12-22 an edited sheet's regen keeps every group, heard or not:
-`plans/backing-hand-edit.md` on `backing_hand_edit`.
+`plans/backing-hand-edit.md` on `archive/backing_hand_edit`.
 
 ## Cue align windows (on `dev`)
 
@@ -201,7 +201,7 @@ listening sheets are in its `plans/backing-vocal-lines/probes/`).
   any other row (`overlap`). The end snap stops a line's last word at the next line's
   start (`onset_snap.snap_line_ends`, `line_bound`), so the lead's held note is not
   run out past the echo's start. The library had 2 overlapping caption cues and
-  LRCLIB none (review of branch `backing_hand_edit`, 2026-12-22); not seen on screen.
+  LRCLIB none (review of branch `archive/backing_hand_edit`, 2026-12-22); not seen on screen.
   Candidate: skip such rows when taking the bound.
 - **A group after a dialogue dash or song star is dropped as unplaced.**
   `srt_cues._group_at` gives up on a group when the text before it has no
