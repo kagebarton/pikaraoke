@@ -31,9 +31,3 @@ def setup_socket_events(socketio):
             reason: Reason for ending the song (e.g., 'complete', 'error').
         """
         get_karaoke_instance().playback_controller.end_song(reason)
-
-    @socketio.on("clear_notification")
-    def clear_notification() -> None:
-        """Handle clear_notification WebSocket event to dismiss notifications."""
-        k = get_karaoke_instance()
-        k.reset_now_playing_notification()

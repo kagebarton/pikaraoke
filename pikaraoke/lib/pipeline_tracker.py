@@ -16,7 +16,7 @@ from pikaraoke.lib.library_status import song_status
 from pikaraoke.lib.metadata_parser import extract_video_id
 from pikaraoke.lib.processing_manager import ProcessingManager
 from pikaraoke.lib.song_manager import SongManager
-from pikaraoke.lib.youtube_dl import video_id_from_url
+from pikaraoke.lib.youtube_dl import video_id_from_url, video_key
 
 
 class PipelineItem:
@@ -362,38 +362,50 @@ class PipelineTracker:
             return item.song_path if _deletes_at_once(item) else None
 
     def dismiss(self, item_id: str) -> bool:
-        """Drop a finished row from the list. Never touches files."""
+        """Drop a finished row from the list. Never touches files.
+
+        A failed download's queue row goes with it (``download_cancelled``).
+        """
         with self._lock:
             item = self._find_item(item_id)
             if item is None or not item.is_terminal:
                 return False
             removed = self._remove_item(item_id)
         if removed:
+            if item.download_status == "error":
+                self._events.emit("download_cancelled", {"url": item.url})
             self._notify_change()
         return removed
 
     def retry(self, item_id: str) -> bool:
         """Run a failed item again.
 
-        A ``regen`` item queues its job again as a new row; any other item
-        goes back to ``waiting`` with its error cleared and is queued for
-        processing. False when the item isn't a failed one with a song path,
-        or the song is already queued or its files are in use (the item fails
-        again, saying so).
+        A failed download is downloaded again, as a new row: its queue row, if it
+        still has one, waits again (QueueHold), and no new one is made. A
+        ``regen`` item queues its job again as a new row; any other item goes
+        back to ``waiting`` with its error cleared and is queued for processing.
+        False when the item isn't a failed one, or the video is already waiting
+        to download, or the song is already queued or its files are in use (the
+        item fails again, saying so).
         """
         with self._lock:
             item = self._find_item(item_id)
-            if item is None or item.processing_status != "error" or item.song_path is None:
+            if item is None or item.processing_status != "error":
+                return False
+            download_failed = item.download_status == "error"
+            if not download_failed and item.song_path is None:
                 return False
             song_path = item.song_path
             regen_job = item.regen_job  # only regen rows carry one
-            if regen_job is None:
+            if not download_failed and regen_job is None:
                 item.processing_status = "waiting"
                 item.processing_phase = None
                 item.error_message = None
                 item.finished_at = None
 
         # Outside the lock: queueing emits events that this tracker handles.
+        if download_failed:
+            return self._download_manager.queue_download(item.url, user=item.user, title=item.title)
         if regen_job is not None:
             return self._processing_manager.enqueue_regen(regen_job)
         queued = self._processing_manager.enqueue(song_path)
@@ -432,7 +444,14 @@ class PipelineTracker:
             url=data["video_url"],
             user=data["user"],
         )
+        key = video_key(item.url)
         with self._lock:
+            # A video downloading again replaces the row its failed download left
+            self._items = [
+                i
+                for i in self._items
+                if not (i.download_status == "error" and video_key(i.url) == key)
+            ]
             self._items.append(item)
         self._notify_change()
 
@@ -710,8 +729,10 @@ class PipelineTracker:
             # Dismiss drops a finished row and touches no file.
             if item.is_terminal:
                 actions.append("dismiss")
-            # Retry: processing failed on a song that is in the library.
-            if item.processing_status == "error" and item.song_path:
+            # Retry: the download failed, or processing failed on a song in the library.
+            if item.processing_status == "error" and (
+                item.song_path or item.download_status == "error"
+            ):
                 actions.append("retry")
             # Pick: the song has no usable caption; its lyrics need choosing.
             if item.processing_status == "needs_pick":

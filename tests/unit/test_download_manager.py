@@ -1,5 +1,6 @@
 """Unit tests for download_manager module."""
 
+import logging
 import threading
 from unittest.mock import MagicMock, patch
 
@@ -78,35 +79,30 @@ class TestDownloadManagerQueueDownload:
     """Tests for DownloadManager.queue_download method."""
 
     @patch("flask_babel._", side_effect=lambda x: x)
-    def test_queue_download_first_item(self, mock_gettext, download_manager, events):
-        """Test queueing first download shows 'starting' message and emits event."""
-        notifications = []
-        events.on("notification", lambda msg, *args: notifications.append(msg))
+    def test_queue_download_first_item(self, mock_gettext, download_manager, caplog):
+        """Test queueing first download logs that it is starting."""
+        caplog.set_level(logging.INFO)
 
         download_manager.queue_download("https://youtube.com/watch?v=test", user="TestUser")
 
         assert download_manager.download_queue.qsize() == 1
-        assert len(notifications) == 1
-        assert "Download starting" in notifications[0]
+        assert "Download starting" in caplog.text
 
     @patch("flask_babel._", side_effect=lambda x: x)
-    def test_queue_download_with_pending(self, mock_gettext, download_manager, events):
-        """Test queueing when items are pending shows queue position."""
-        notifications = []
-        events.on("notification", lambda msg, *args: notifications.append(msg))
+    def test_queue_download_with_pending(self, mock_gettext, download_manager, caplog):
+        """Test queueing when items are pending logs the queue position."""
+        caplog.set_level(logging.INFO)
 
         download_manager._is_downloading = True  # Simulate active download
 
         download_manager.queue_download("https://youtube.com/watch?v=test", user="TestUser")
 
-        assert len(notifications) == 1
-        assert "Download queued" in notifications[0]
+        assert "Download queued (#2)" in caplog.text
 
     @patch("flask_babel._", side_effect=lambda x: x)
-    def test_queue_download_with_title(self, mock_gettext, download_manager, events):
-        """Test queueing with custom title uses title in message."""
-        notifications = []
-        events.on("notification", lambda msg, *args: notifications.append(msg))
+    def test_queue_download_with_title(self, mock_gettext, download_manager, caplog):
+        """Test queueing with custom title uses title in the log line."""
+        caplog.set_level(logging.INFO)
 
         download_manager.queue_download(
             "https://youtube.com/watch?v=test",
@@ -114,22 +110,19 @@ class TestDownloadManagerQueueDownload:
             user="TestUser",
         )
 
-        assert len(notifications) == 1
-        assert "My Custom Title" in notifications[0]
+        assert "My Custom Title" in caplog.text
 
     @patch("flask_babel._", side_effect=lambda x: x)
     def test_queue_download_stores_request_data(self, mock_gettext, download_manager):
         """Test that queue stores all request data."""
         download_manager.queue_download(
             "https://youtube.com/watch?v=test123",
-            enqueue=True,
             user="TestUser",
             title="Test Song",
         )
 
         item = download_manager.download_queue.get_nowait()
         assert item["video_url"] == "https://youtube.com/watch?v=test123"
-        assert item["enqueue"] is True
         assert item["user"] == "TestUser"
         assert item["title"] == "Test Song"
 
@@ -188,11 +181,10 @@ class TestDownloadManagerExecuteDownload:
     @patch("subprocess.Popen")
     @patch("pikaraoke.lib.download_manager.build_ytdl_download_command")
     def test_execute_download_success(
-        self, mock_build_cmd, mock_popen, mock_gettext, download_manager, song_manager, events
+        self, mock_build_cmd, mock_popen, mock_gettext, download_manager, song_manager, caplog
     ):
         """Test successful download execution."""
-        notifications = []
-        events.on("notification", lambda msg, *args: notifications.append(msg))
+        caplog.set_level(logging.INFO)
 
         mock_build_cmd.return_value = ["yt-dlp", "-o", "/songs/", "url"]
 
@@ -213,8 +205,8 @@ class TestDownloadManagerExecuteDownload:
         assert rc == 0
         song_manager.songs.find_by_id.assert_called_once_with("/songs", "abc12345678")
         # add_if_valid is no longer called directly; a "song_downloaded" event is emitted instead
-        assert any("Downloaded" in n for n in notifications)
-        assert not any("Error downloading" in n for n in notifications)
+        assert "Downloaded: Title" in caplog.text
+        assert "Error downloading" not in caplog.text
 
     @pytest.mark.parametrize(
         "output, expected",
@@ -271,11 +263,9 @@ class TestDownloadManagerExecuteDownload:
     @patch("subprocess.Popen")
     @patch("pikaraoke.lib.download_manager.build_ytdl_download_command")
     def test_execute_download_failure(
-        self, mock_build_cmd, mock_popen, mock_gettext, download_manager, events
+        self, mock_build_cmd, mock_popen, mock_gettext, download_manager, caplog
     ):
         """Test download failure is handled without retry."""
-        notifications = []
-        events.on("notification", lambda msg, cat="info": notifications.append((msg, cat)))
 
         mock_build_cmd.return_value = ["yt-dlp", "url"]
 
@@ -287,20 +277,17 @@ class TestDownloadManagerExecuteDownload:
         rc = download_manager._execute_download("url", "Title")
 
         assert rc == 1
-        # Should have "Error downloading" message with danger category
-        assert any("Error downloading" in msg and cat == "danger" for msg, cat in notifications)
+        assert "Error downloading song: Title" in caplog.text
 
     @patch("flask_babel._", side_effect=lambda x: x)
     @patch("subprocess.Popen")
     @patch("pikaraoke.lib.download_manager.build_ytdl_download_command")
     def test_user_cancel_suppresses_error_toast(
-        self, mock_build_cmd, mock_popen, mock_gettext, download_manager, events
+        self, mock_build_cmd, mock_popen, mock_gettext, download_manager, events, caplog
     ):
         """A user cancel kills yt-dlp, so the process exits non-zero — but that
-        must surface as silence, not the danger toast / download_error a genuine
+        must surface as silence, not the error / download_error a genuine
         failure raises."""
-        notifications = []
-        events.on("notification", lambda msg, cat="info": notifications.append((msg, cat)))
         download_errors = []
         events.on("download_error", lambda data: download_errors.append(data))
 
@@ -321,7 +308,7 @@ class TestDownloadManagerExecuteDownload:
         rc = download_manager._execute_download("url", "Title")
 
         assert rc == 1
-        assert not any(cat == "danger" for _msg, cat in notifications)
+        assert not any(r.levelno >= logging.ERROR for r in caplog.records)
         assert download_errors == []
         assert download_manager._cancelling is False  # flag consumed for the next run
 
@@ -336,14 +323,14 @@ class TestDownloadManagerExecuteDownload:
         download_manager,
         song_manager,
         events,
+        caplog,
     ):
         """A successful download whose file can't be found ends the tracker row and any held slot."""
         errors = []
         events.on("download_error", errors.append)
         downloaded = []
         events.on("song_downloaded", downloaded.append)
-        toasts = []
-        events.on("notification", lambda msg, level="info": toasts.append((msg, level)))
+        caplog.set_level(logging.INFO)
 
         mock_build_cmd.return_value = ["yt-dlp", "url"]
 
@@ -360,8 +347,8 @@ class TestDownloadManagerExecuteDownload:
 
         assert errors == [{"url": url, "error": "Downloaded file not found"}]
         assert downloaded == []
-        assert ("Error downloading song: Title", "danger") in toasts
-        assert not any("Downloaded:" in msg for msg, _level in toasts)
+        assert "Error downloading song: Title" in caplog.text
+        assert "Downloaded:" not in caplog.text
 
 
 class TestDownloadManagerSpecialCharacters:
@@ -691,7 +678,7 @@ class TestCancelPendingDownload:
 
     @staticmethod
     def _request(url):
-        return {"video_url": url, "enqueue": True, "user": "User", "title": "Title"}
+        return {"video_url": url, "user": "User", "title": "Title"}
 
     def test_cancel_queued_item_drops_it_without_recording_skip(self, download_manager):
         """A queued cancel is satisfied by the queue rebuild alone; the URL must
@@ -786,22 +773,32 @@ class TestCancelPendingDownload:
         assert keep_url in executed
         assert cancel_url not in download_manager._cancelled_urls, "skip must discard (no leak)"
 
-    def test_a_crashing_download_says_so_and_ends_its_row(self, download_manager, events):
-        """An exception in the worker is a failed download: a danger toast and download_error,
-        so a held queue slot is freed."""
+    def test_a_crashing_download_says_so_and_ends_its_row(self, download_manager, events, caplog):
+        """An exception in the worker is a failed download: an error in the log and
+        download_error, so a held queue slot hears of it."""
         errors = []
         events.on("download_error", errors.append)
-        toasts = []
-        events.on("notification", lambda msg, level="info": toasts.append((msg, level)))
         url = "https://www.youtube.com/watch?v=dQw4w9WgXcQ"
 
         with patch.object(download_manager, "_execute_download", side_effect=RuntimeError("boom")):
             download_manager.start()
-            download_manager.queue_download(url, enqueue=True, user="Alice", title="Title")
+            download_manager.queue_download(url, user="Alice", title="Title")
             download_manager.download_queue.join()
 
         assert errors == [{"url": url, "error": "boom"}]
-        assert ("Error downloading song: Title", "danger") in toasts
+        assert "Error downloading song: Title" in caplog.text
+
+    def test_a_retry_from_the_failures_own_event_is_not_refused(self, download_manager, events):
+        url = "https://www.youtube.com/watch?v=dQw4w9WgXcQ"
+        download_manager.active_url = url
+        retried = []
+        events.on(
+            "download_error", lambda data: retried.append(download_manager.queue_download(url))
+        )
+
+        download_manager._report_download_failure(url, "Title", "boom")
+
+        assert retried == [True]
 
     def test_a_crash_with_no_message_is_named_and_logged_with_its_traceback(
         self, download_manager, events, caplog
@@ -812,7 +809,7 @@ class TestCancelPendingDownload:
 
         with patch.object(download_manager, "_execute_download", side_effect=KeyError()):
             download_manager.start()
-            download_manager.queue_download(url, enqueue=True, user="Alice", title="Title")
+            download_manager.queue_download(url, user="Alice", title="Title")
             download_manager.download_queue.join()
 
         assert errors == [{"url": url, "error": "KeyError"}]

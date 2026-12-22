@@ -469,8 +469,7 @@ class LibraryTools:
         events.on("pick_needed", self._on_pick_needed)
         events.on("song_deleted", self._on_song_deleted)
         events.on("processing_skipped", self._forget_needs_pick)
-        events.on("download_error", self._on_download_failed)
-        events.on("download_cancelled", self._on_download_failed)
+        events.on("download_cancelled", self._on_download_cancelled)
 
     @staticmethod
     def is_video(song_path: str) -> bool:
@@ -1625,12 +1624,14 @@ class LibraryTools:
             waiting.add(video_id)
             with self._state_lock:
                 self._playlist_ids.add(video_id)
-                if language is not None:
+                if language is None:
+                    self._playlist_languages.pop(video_id, None)
+                else:
                     self._playlist_languages[video_id] = language
             if language is not None:
                 chinese_models.request_download(language)
             self._download_manager.queue_download(
-                url, enqueue=False, user=PLAYLIST_USER, title=pick_text(video.get("title")) or None
+                url, user=PLAYLIST_USER, title=pick_text(video.get("title")) or None
             )
             downloads += 1
         processing = listed = 0
@@ -1726,17 +1727,22 @@ class LibraryTools:
     def _on_processing_complete(self, data: dict) -> None:
         self._forget_needs_pick(data["song_path"])
 
-    def _on_download_failed(self, data: dict) -> None:
-        """A download failed or was cancelled: forget it came from a playlist, and its language.
+    def _on_download_cancelled(self, data: dict) -> None:
+        """A download was cancelled: forget it came from a playlist, and its language.
 
-        Left behind, both would attach to a later download of the same video.
+        A failed download keeps them, for its retry.
         """
         link = classify_url(data["url"])
-        if link is None or link[0] != "video":
-            return
+        if link is not None and link[0] == "video":
+            self.forget_playlist(link[1])
+
+    def forget_playlist(self, video_id: str | None) -> None:
+        """Drop a video's playlist source and language: left behind, both would attach to a
+        later download of it that is not the playlist's.
+        """
         with self._state_lock:
-            self._playlist_ids.discard(link[1])
-            self._playlist_languages.pop(link[1], None)
+            self._playlist_ids.discard(video_id)
+            self._playlist_languages.pop(video_id, None)
 
     @staticmethod
     def _caption_plan(job: SongJob) -> Plan:

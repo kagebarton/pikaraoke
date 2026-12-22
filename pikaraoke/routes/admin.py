@@ -2,6 +2,7 @@
 
 import dataclasses
 import datetime
+import logging
 import os
 import subprocess
 import threading
@@ -121,7 +122,7 @@ def quit():
         # MSG: Message shown after quitting pikaraoke.
         msg = _("Exiting pikaraoke now!")
         flash(msg, "is-danger")
-        k.send_notification(msg, "danger")
+        logging.info(msg)
         th = threading.Thread(target=delayed_halt, args=[0, k])
         th.start()
     else:
@@ -138,7 +139,7 @@ def shutdown():
         # MSG: Message shown after shutting down the system.
         msg = _("Shutting down system now!")
         flash(msg, "is-danger")
-        k.send_notification(msg, "danger")
+        logging.info(msg)
         th = threading.Thread(target=delayed_halt, args=[1, k])
         th.start()
     else:
@@ -155,7 +156,7 @@ def reboot():
         # MSG: Message shown after rebooting the system.
         msg = _("Rebooting system now!")
         flash(msg, "is-danger")
-        k.send_notification(msg, "danger")
+        logging.info(msg)
         th = threading.Thread(target=delayed_halt, args=[2, k])
         th.start()
     else:

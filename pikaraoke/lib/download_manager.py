@@ -21,7 +21,9 @@ from pikaraoke.lib.youtube_dl import (
     build_ytdl_download_command,
     download_auto_en_subs,
     parse_view_count,
+    single_video_url,
     video_id_from_url,
+    video_key,
 )
 
 
@@ -48,7 +50,7 @@ class DownloadManager:
         """Initialize the download manager.
 
         Args:
-            events: Event system for notifications and broadcasts.
+            events: Event system for broadcasts.
             preferences: Configuration manager for persistent settings.
             song_manager: Manager for song library operations.
             download_path: Directory where downloads are saved.
@@ -75,7 +77,7 @@ class DownloadManager:
         # Held to check-and-add in queue_download and to move a request from the shadow list
         # to active_url, so a video is never in neither place or in both.
         self._lock = Lock()
-        self._cancelling: bool = False  # Suppress the error toast for a user-killed download
+        self._cancelling: bool = False  # Suppress the error for a user-killed download
         self._worker_thread: Thread | None = None
         self._is_downloading: bool = False  # Track if a download is currently in progress
 
@@ -85,24 +87,24 @@ class DownloadManager:
         self._worker_thread.start()
         logging.debug("Download queue worker started")
 
-    def is_waiting(self, video_id: str | None) -> bool:
-        """Whether a video is queued to download or downloading now."""
-        with self._lock:
-            return self._has_video(video_id)
+    def is_waiting(self, key: str) -> bool:
+        """Whether a video is queued to download or downloading now.
 
-    def _has_video(self, video_id: str | None) -> bool:
+        ``key`` is its video ID, or the link itself for one with none (``video_key``).
+        """
+        with self._lock:
+            return self._has_video(key)
+
+    def _has_video(self, key: str) -> bool:
         """``is_waiting`` for a caller already holding ``_lock``."""
-        if video_id is None:
-            return False
         urls = [job["video_url"] for job in self.pending_downloads]
         if self.active_url:
             urls.append(self.active_url)
-        return any(video_id_from_url(url) == video_id for url in urls)
+        return any(video_key(url) == key for url in urls)
 
     def queue_download(
         self,
         video_url: str,
-        enqueue: bool = False,
         user: str = "Pikaraoke",
         title: str | None = None,
     ) -> bool:
@@ -113,30 +115,24 @@ class DownloadManager:
 
         Args:
             video_url: YouTube or canonical Bilibili video link.
-            enqueue: Whether to hold a playback-queue slot for the song.
             user: Username to attribute the download to.
             title: Display title (defaults to URL if not provided).
 
         Returns:
             True when the video was queued, False when it was already waiting.
         """
-        from flask_babel import _
-
-        # Strip playlist parameter to avoid downloading entire playlists
-        if "&list=" in video_url:
-            video_url = video_url.split("&list=")[0]
+        video_url = single_video_url(video_url)
 
         displayed_title = title if title else video_url
 
         download_data = {
             "video_url": video_url,
-            "enqueue": enqueue,
             "user": user,
             "title": title,
         }
 
         with self._lock:
-            if self._has_video(video_id_from_url(video_url)):
+            if self._has_video(video_key(video_url)):
                 logging.info("Download already waiting, not queued again: %s", video_url)
                 return False
             # Items ahead: in the queue plus the one downloading now
@@ -145,24 +141,14 @@ class DownloadManager:
             self.pending_downloads.append(download_data)
 
         if pending_count > 0:
-            # MSG: Message shown when download is added to queue (not first in line)
-            self._events.emit(
-                "notification",
-                _("Download queued (#%d): %s") % (pending_count + 1, displayed_title),
-            )
+            logging.info("Download queued (#%d): %s", pending_count + 1, displayed_title)
         else:
-            # MSG: Message shown when download is added and will start immediately
-            self._events.emit("notification", _("Download starting: %s") % displayed_title)
+            logging.info("Download starting: %s", displayed_title)
 
         # Emit download_queued event for pipeline tracker
         self._events.emit(
             "download_queued",
-            {
-                "video_url": video_url,
-                "enqueue": enqueue,
-                "user": user,
-                "title": displayed_title,
-            },
+            {"video_url": video_url, "user": user, "title": displayed_title},
         )
         return True
 
@@ -216,8 +202,6 @@ class DownloadManager:
         Returns:
             Return code from the download process (0 = success).
         """
-        from flask_babel import _
-
         displayed_title = title if title else video_url
 
         # A fresh download starts un-cancelled; a user cancel during the run below
@@ -225,8 +209,7 @@ class DownloadManager:
         # as a deliberate stop rather than a download error.
         self._cancelling = False
 
-        # MSG: Message shown when download actually starts (after waiting in queue)
-        self._events.emit("notification", _("Downloading video: %s") % displayed_title)
+        logging.info("Downloading video: %s", displayed_title)
 
         cmd = build_ytdl_download_command(
             video_url,
@@ -256,7 +239,7 @@ class DownloadManager:
             if self._cancelling:
                 # The user cancelled: this non-zero rc is from our own process
                 # kill, not a real failure, so stay quiet instead of flashing a
-                # spurious danger toast / download_error.
+                # spurious error / download_error.
                 self._cancelling = False
                 logging.info("Download cancelled by user: %s", displayed_title)
             else:
@@ -272,8 +255,7 @@ class DownloadManager:
                 logging.warning("No video ID available to find downloaded song")
 
             if song_path:
-                # MSG: Message shown after the download is completed
-                self._events.emit("notification", _("Downloaded: %s") % displayed_title, "success")
+                logging.info("Downloaded: %s", displayed_title)
                 # Move subtitle into subtitles/ BEFORE emitting song_downloaded,
                 # so the processing pipeline can find it for alignment.
                 self._move_downloaded_subtitle(song_path)
@@ -292,13 +274,10 @@ class DownloadManager:
         return rc
 
     def _report_download_failure(self, video_url: str, title: str | None, error: str) -> None:
-        """Tell the user a download failed and free whatever was waiting on it."""
-        from flask_babel import _
-
-        # MSG: Message shown when a song fails to download
-        self._events.emit(
-            "notification", _("Error downloading song: ") + (title or video_url), "danger"
-        )
+        """Log a failed download and tell whatever was waiting on it."""
+        logging.error("Error downloading song: %s", title or video_url)
+        # No longer waiting before anyone hears of it, or a quick Retry is refused as downloading
+        self.active_url = None
         self._events.emit("download_error", {"url": video_url, "error": error})
 
     def cancel_active_download(self, target_url: str | None = None) -> None:
@@ -328,7 +307,7 @@ class DownloadManager:
 
         if self._active_process is not None:
             # Flag the kill so the worker's non-zero rc is read as a deliberate
-            # cancel (no danger toast) rather than a download failure.
+            # cancel (no error) rather than a download failure.
             self._cancelling = True
             try:
                 self._active_process.kill()

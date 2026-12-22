@@ -92,7 +92,6 @@ def _mock_karaoke():
     k.youtubedl_version = "2024.01.01"
     k.is_transpose_enabled = True
     k.is_raspberry_pi = False
-    k.hide_notifications = False
     k.hide_clock = False
     k.hide_url = False
     k.hide_now_playing_overlay = False
@@ -213,7 +212,6 @@ _GROUPS = {
     ],
     "subtitles": ["subtitle_delay", "subtitle_scale", "subtitle_pos_offset"],
     "display": [
-        "hide_notifications",
         "hide_clock",
         "auto_crop_bars",
         "hide_url",
@@ -242,7 +240,7 @@ def test_info_every_preference_appears_once_in_its_group(get_info):
     for group, card in zip(cards[::2], cards[1::2]):
         assert re.findall(r'data-pref="(\w+)"', card) == _GROUPS[group]
     assert cards[::2] == list(_GROUPS)
-    assert len(re.findall(r'data-pref="', settings)) == 26
+    assert len(re.findall(r'data-pref="', settings)) == 25
     assert 'class="si-card ip-group" data-pill="audio"' in settings  # Audio is open on load
 
 

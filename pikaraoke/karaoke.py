@@ -8,8 +8,6 @@ import time
 from pathlib import Path
 from typing import Any
 
-from flask_babel import _
-
 from pikaraoke.lib.bar_sweep import BarSweep
 from pikaraoke.lib.download_manager import DownloadManager
 from pikaraoke.lib.events import EventSystem
@@ -75,7 +73,6 @@ class Karaoke:
     popularity: PopularityFiller
     bar_sweep: BarSweep
 
-    now_playing_notification: str | None = None
     _volume: float  # backing field; access via .volume property
 
     base_path: str = os.path.dirname(__file__)
@@ -106,7 +103,6 @@ class Karaoke:
         url: str | None = None,
         youtubedl_proxy: str | None = None,
         # Preference parameters (defaults from PreferenceManager.DEFAULTS)
-        hide_notifications: bool | None = None,
         hide_now_playing_overlay: bool | None = None,
         hide_url: bool | None = None,
         high_quality: bool | None = None,
@@ -129,7 +125,6 @@ class Karaoke:
             download_path: Directory for downloaded songs. If None, falls back
                 to config.ini download_path, then the platform default.
             hide_url: Hide URL and QR code on splash screen.
-            hide_notifications: Disable notification popups.
             high_quality: Download higher quality videos (up to 1080p).
             volume: Default volume level (0.0 to 1.0).
             normalize_audio: Apply loudness normalization.
@@ -241,8 +236,7 @@ class Karaoke:
         pct = max(0, min(100, int(self.volume * 100)))
         self.mpv_controller.set_system_volume(pct)
 
-        # Event bridging: the coordinator wires manager events to the UI (SocketIO/notifications).
-        self.events.on("notification", self.log_and_send)
+        # Event bridging: the coordinator wires manager events to the UI (SocketIO).
         self.events.on(
             "queue_update",
             lambda: self.socketio.emit("queue_update", namespace="/") if self.socketio else None,
@@ -321,6 +315,7 @@ class Karaoke:
             events=self.events,
             library_tools=self.library_tools,
             song_manager=self.song_manager,
+            download_manager=self.download_manager,
         )
         # After the tracker and the queue hold: their song_downloaded handlers run
         # first (handlers run in registration order), so the tracker row and the
@@ -365,7 +360,7 @@ class Karaoke:
             )
 
     def _apply_scan_result(self, result: ScanResult) -> None:
-        """Update SongList, emit notifications and start the loudness sweep after a scan.
+        """Update SongList and start the loudness sweep after a scan.
 
         Both the cold start scan and the background sync end here, so the sweep
         cannot be skipped by whichever path a start takes.
@@ -381,14 +376,12 @@ class Karaoke:
                 ]
                 if count
             ]
-            self.events.emit("notification", f"Library updated: {', '.join(parts)}", "success")
+            logging.info(f"Library updated: {', '.join(parts)}")
 
         if result.halt is not None:
-            self.events.emit(
-                "notification",
+            logging.error(
                 f"Song scan removed nothing: {result.halt.value}. "
-                f"Song folder: {self.download_path}",
-                "danger",
+                f"Song folder: {self.download_path}"
             )
             return
 
@@ -500,46 +493,6 @@ class Karaoke:
             output += f"  {key}: {value}\n"
         logging.debug("\n\n" + output)
 
-    def send_notification(self, message: str, color: str = "primary") -> None:
-        """Send a notification to the web interface.
-
-        Args:
-            message: Notification message text.
-            color: Bulma color class (primary, warning, success, danger).
-        """
-        # Color should be bulma compatible: primary, warning, success, danger
-        hide_notifications = self.preferences.get_or_default("hide_notifications")
-        if not hide_notifications:
-            # don't allow new messages to clobber existing commands, one message at a time
-            # other commands have a higher priority
-            if self.now_playing_notification != None:
-                return
-            self.now_playing_notification = message + "::is-" + color
-            # Emit notification via SocketIO for event-driven architecture
-            if self.socketio:
-                self.socketio.emit("notification", self.now_playing_notification, namespace="/")
-
-    def log_and_send(self, message: str, category: str = "info") -> None:
-        """Log a message and send it as a notification.
-
-        Args:
-            message: Message to log and display.
-            category: Message category (info, success, warning, danger).
-        """
-        # Category should be one of: info, success, warning, danger
-        if category == "success":
-            logging.info(message)
-            self.send_notification(message, "success")
-        elif category == "warning":
-            logging.warning(message)
-            self.send_notification(message, "warning")
-        elif category == "danger":
-            logging.error(message)
-            self.send_notification(message, "danger")
-        else:
-            logging.info(message)
-            self.send_notification(message, "primary")
-
     def transpose_current(self, semitones: int) -> None:
         """Live pitch change on current song (no restart, no re-enqueue).
 
@@ -549,8 +502,8 @@ class Karaoke:
         if not self.playback_controller.is_playing:
             logging.warning("Cannot transpose: no song currently playing")
             return
-        self.log_and_send(
-            _("Transposing by %s semitones: %s") % (semitones, self.playback_controller.now_playing)
+        logging.info(
+            "Transposing by %s semitones: %s", semitones, self.playback_controller.now_playing
         )
         self.playback_controller.set_pitch(semitones)
         self.update_now_playing_socket()
@@ -574,7 +527,7 @@ class Karaoke:
             self.mpv_controller.set_system_volume(pct)
 
     def volume_change(self, vol_level: float) -> bool:
-        """Set system volume level, log, and notify clients.
+        """Set system volume level, log, and tell the pages.
 
         Args:
             vol_level: Volume level (0.0 to 1.0).
@@ -583,7 +536,7 @@ class Karaoke:
             True after setting volume.
         """
         self.volume = vol_level  # property setter applies to system volume
-        self.log_and_send(_("Volume: %s") % int(vol_level * 100))
+        logging.info("Volume: %s", int(vol_level * 100))
         self.update_now_playing_socket()
         return True
 
@@ -595,7 +548,7 @@ class Karaoke:
         """
         self.subtitle_delay = delay
         self.playback_controller.set_subtitle_delay(delay)
-        self.log_and_send(_("Subtitle delay: %s seconds") % delay)
+        logging.info("Subtitle delay: %s seconds", delay)
         self.update_now_playing_socket()
 
     def set_vocal_volume(self, volume: float) -> None:
@@ -605,8 +558,7 @@ class Karaoke:
             volume: Vocal volume level (0.0 to 1.0).
         """
         self.playback_controller.set_vocal_volume(volume)
-        # MSG: Message shown on the TV when the original vocals level changes
-        self.log_and_send(_("Original vocals: %s%%") % int(volume * 100))
+        logging.info("Original vocals: %s%%", int(volume * 100))
         self.update_now_playing_socket()
 
     def set_sub_mode(self, mode: str) -> None:
@@ -616,16 +568,7 @@ class Karaoke:
             mode: One of 'karaoke', 'srt', 'off'.
         """
         self.playback_controller.set_sub_mode(mode)
-        mode_labels = {
-            # MSG: Lyric style where each word lights up as it is sung
-            "karaoke": _("Karaoke"),
-            # MSG: Lyric style that shows the song's words a whole line at a time
-            "srt": _("Subtitles"),
-            # MSG: Lyric style that shows no words
-            "off": _("Off"),
-        }
-        # MSG: Message shown on the TV when the lyric style changes. %s is Karaoke, Subtitles or Off
-        self.log_and_send(_("Lyrics: %s") % mode_labels.get(mode, mode))
+        logging.info("Lyrics: %s", mode)
         self.update_now_playing_socket()
 
     def restart(self) -> bool:
@@ -649,10 +592,6 @@ class Karaoke:
     def handle_run_loop(self) -> None:
         """Handle one iteration of the main run loop with a sleep interval."""
         time.sleep(self.loop_interval / 1000)
-
-    def reset_now_playing_notification(self) -> None:
-        """Clear the current notification."""
-        self.now_playing_notification = None
 
     def reset_now_playing(self) -> None:
         """Reset all now playing state to defaults."""
@@ -781,7 +720,7 @@ class Karaoke:
                 singer.sub_mode,
             )
             if not result.success and result.error:
-                self.log_and_send(result.error, "danger")
+                logging.error(result.error)
         if result is None or not result.success:
             timeline.song_cleared()
         # This countdown is spent: the song after this one gets its own

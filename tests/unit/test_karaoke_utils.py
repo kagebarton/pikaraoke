@@ -329,15 +329,3 @@ class TestStop:
         mock_karaoke.stop()
 
         assert mock_karaoke.running is False
-
-
-class TestResetNowPlayingNotification:
-    """Tests for the reset_now_playing_notification method."""
-
-    def test_reset_notification(self, mock_karaoke):
-        """Test that notification is reset to None."""
-        mock_karaoke.now_playing_notification = "Some notification"
-
-        mock_karaoke.reset_now_playing_notification()
-
-        assert mock_karaoke.now_playing_notification is None

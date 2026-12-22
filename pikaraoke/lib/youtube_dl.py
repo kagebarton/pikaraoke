@@ -101,6 +101,16 @@ def video_id_from_url(url: str) -> str | None:
     return link.file_id if link else None
 
 
+def single_video_url(url: str) -> str:
+    """``url`` without its playlist parameter, so one video downloads and not the whole list."""
+    return url.split("&list=")[0]
+
+
+def video_key(url: str) -> str:
+    """What makes two links the same download: the video ID, or the link itself when it has none."""
+    return video_id_from_url(url) or url
+
+
 def upgrade_youtubedl() -> str:
     """Upgrade yt-dlp to the latest version.
 

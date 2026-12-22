@@ -95,16 +95,29 @@ class QueueManager:
             return index != -1 and not hides_song(self.queue[index], mode)
 
     def is_user_limited(self, user: str) -> bool:
-        """Check if a user has reached their queue limit."""
+        """Check if a user has reached their queue limit.
+
+        A failed song doesn't count, since it can't play; a retry of it may take the user over.
+        """
         limit = self._preferences.get_or_default("limit_user_songs_by")
         if limit == 0 or user in RESERVED_NAMES:
             return False
 
         now_playing_user = self._get_now_playing_user() if self._get_now_playing_user else None
-        count = sum(1 for item in self.queue if item["user"] == user) + (
-            1 if now_playing_user == user else 0
+        queued = sum(
+            1 for item in self.queue if item["user"] == user and item.get("waiting") != "failed"
         )
+        count = queued + (1 if now_playing_user == user else 0)
         return count >= int(limit)
+
+    def over_limit_message(self, user: str) -> str | None:
+        """What a download's tap is told when ``user`` is at the song limit, else None."""
+        if not self.is_user_limited(user):
+            return None
+        limit = self._preferences.get_or_default("limit_user_songs_by")
+        # MSG: Shown under the download button when the guest is at the song limit: the song still
+        # downloads, but takes no place in the queue. %s is the limit.
+        return _("Added to the library only. You're at the limit of %s songs in the queue.") % limit
 
     def _resolve_title(self, song_path: str) -> str:
         """Get a display title from a song path."""
@@ -164,7 +177,7 @@ class QueueManager:
 
         `waiting` holds the slot for a song that is not ready to play yet
         ("download", "processing" or "pick"; QueueHold also sets "failed" on a song
-        whose processing failed); see QueueHold. `title` overrides the title
+        whose download or processing failed); see QueueHold. `title` overrides the title
         derived from the path, for a held song whose path is still a URL.
         `random_pick` adds a random pick: paused and held until start_random releases it, and
         marked for good (until it plays) so re-roll and the hide setting can tell it from a
@@ -196,21 +209,11 @@ class QueueManager:
             queue_item["held_random"] = True
             queue_item["random_pick"] = True
         if add_to_front:
-            # MSG: Message shown after the song is added to the top of the queue
-            self._events.emit(
-                "notification",
-                _("%s added to top of queue: %s") % (user, queue_item["title"]),
-                "info",
-            )
+            logging.info("%s added to top of queue: %s", user, title)
             self.queue.insert(0, queue_item)
         else:
             if log_action:
-                # MSG: Message shown after the song is added to the queue
-                self._events.emit(
-                    "notification",
-                    _("%s added to the queue: %s") % (user, queue_item["title"]),
-                    "info",
-                )
+                logging.info("%s added to the queue: %s", user, title)
             if self._preferences.get_or_default("enable_fair_queue"):
                 insert_pos = self._calculate_fair_queue_position(user)
                 self.queue.insert(insert_pos, queue_item)
@@ -333,8 +336,7 @@ class QueueManager:
 
     def queue_clear(self) -> None:
         """Clear all songs from the queue and skip current song."""
-        # MSG: Message shown after the queue is cleared
-        self._events.emit("notification", _("Clear queue"), "danger")
+        logging.error("Clear queue")
         with self.lock:
             self.queue = []
         # The events go out with the queue lock free: play_file holds the playback lock while
@@ -490,9 +492,6 @@ class QueueManager:
                 item["paused"] = paused
                 item.pop("held_random", None)
             logging.info(f"All songs for {user} {'paused' if paused else 'unpaused'}")
-            # MSG: Shown when a user pauses/unpauses all their queued songs
-            msg = _("%s paused their songs") % user if paused else _("%s is back") % user
-            self._events.emit("notification", msg, "info")
             self._events.emit("queue_update")
             self._events.emit("now_playing_update")
             return True
