@@ -287,8 +287,10 @@ def download(form):
         return owned
 
     # Queue the download (processed serially by the download worker); a video already waiting
-    # is left as the first tap queued it.
-    k.download_manager.queue_download(song, user, title)
+    # is left as the first tap queued it. A new request is its own download, not what is left of
+    # a failed playlist one.
+    if k.download_manager.queue_download(song, user, title):
+        k.library_tools.forget_playlist(video_id)
 
     if not queue:
         return jsonify({"status": "ok"})

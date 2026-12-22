@@ -1624,7 +1624,9 @@ class LibraryTools:
             waiting.add(video_id)
             with self._state_lock:
                 self._playlist_ids.add(video_id)
-                if language is not None:
+                if language is None:
+                    self._playlist_languages.pop(video_id, None)
+                else:
                     self._playlist_languages[video_id] = language
             if language is not None:
                 chinese_models.request_download(language)
@@ -1728,15 +1730,19 @@ class LibraryTools:
     def _on_download_cancelled(self, data: dict) -> None:
         """A download was cancelled: forget it came from a playlist, and its language.
 
-        Left behind, both would attach to a later download of the same video. A failed download
-        keeps them, for its retry.
+        A failed download keeps them, for its retry.
         """
         link = classify_url(data["url"])
-        if link is None or link[0] != "video":
-            return
+        if link is not None and link[0] == "video":
+            self.forget_playlist(link[1])
+
+    def forget_playlist(self, video_id: str | None) -> None:
+        """Drop a video's playlist source and language: left behind, both would attach to a
+        later download of it that is not the playlist's.
+        """
         with self._state_lock:
-            self._playlist_ids.discard(link[1])
-            self._playlist_languages.pop(link[1], None)
+            self._playlist_ids.discard(video_id)
+            self._playlist_languages.pop(video_id, None)
 
     @staticmethod
     def _caption_plan(job: SongJob) -> Plan:
