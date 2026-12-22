@@ -29,6 +29,11 @@ windows, matched no repeat, and dropped both from the TV and from the page.
 - No schema bump: no song becomes "behind". An edited song changes only when it is regenerated.
 - An unheard group inside a line is aligned with its line, like any kept group. If it pulls the lead
   words off, that is a finding for the gate, not something to build around now.
+- A group-only row kept only as `edited` (nothing heard for it) is shown on its cue and never
+  looked for elsewhere. The rescue also leaves it out of the heard match and the runs of
+  identical lines, so a row repeating its lead cannot take the lead's heard words or split a
+  run: the other lines are matched as without it. A row with a group kept on evidence, and a
+  group inside a line, behave as before.
 
 ## Commits
 
