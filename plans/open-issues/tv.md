@@ -27,8 +27,3 @@ six open-issues commits as `17af9173`..`5fe32977`; 5243 passed). Retired as
   Triage 2026-12-15: Medium, wave 2 (own branch: the cache touches every preference read).
   Ken 2026-12-22: the cache only if the faster reels need it on the TV box (one frame's six reads
   took 0.7 ms on the VM).
-- **The random-song reels step instead of scrolling.** The overlay thread draws at most 20 frames a
-  second (`STEP_S`, 50 ms, chosen for fades), and a reel starts at 6 names a second, so each frame
-  moves it about 0.3 of a slot. Not the `config.ini` reads.
-  Ken 2026-12-22: 30 frames a second while the reels spin; fades and everything else keep `STEP_S`.
-  Small; Ken checks it on the TV.

@@ -292,6 +292,18 @@ class TestReels:
 
             assert frame.animating is True
 
+    def test_only_a_reveal_still_counting_has_spinning_reels(self):
+        def spinning(elapsed, up_next=None, mode=ScreenMode.IDLE):
+            timeline = TimelineSnapshot("q1", self.COUNTDOWN - elapsed, self.COUNTDOWN)
+            queue = QueueView(up_next=up_next or self.hidden())
+            return compute_layers(state(queue, timeline=timeline, mode=mode)).spinning
+
+        assert spinning(0.0) and spinning(REVEAL_S - 0.1)
+        assert not spinning(REVEAL_S)  # the hold on the real lines
+        assert not spinning(1.0, up_next=next_song())
+        assert not spinning(1.0, mode=ScreenMode.PLAYING)
+        assert not compute_layers(state(QueueView(up_next=self.hidden()))).spinning
+
 
 class TestCountdown:
     def layer(self, timeline, song_countdown=8, queue=None):

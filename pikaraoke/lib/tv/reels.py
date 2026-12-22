@@ -12,6 +12,8 @@ HOLD_S = 5.0  # then the real lines stay up this long before the song starts
 # A hidden pick's whole countdown, whatever ``song_countdown`` is
 REVEAL_COUNTDOWN_S = REVEAL_S + HOLD_S
 REEL_RATE = 6.0  # names a second as a reel starts
+# Seconds between frames while a reel spins: at the fades' STEP_S it visibly steps
+REEL_FRAME_S = 1 / 30
 
 
 def stop_times(count: int) -> list[float]:

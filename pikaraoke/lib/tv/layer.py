@@ -39,3 +39,4 @@ class Layer:
 class Frame:
     layers: tuple[Layer, ...]
     animating: bool = False  # something moves on its own, so the next frame comes soon
+    spinning: bool = False  # a reel scrolls, so it comes sooner still

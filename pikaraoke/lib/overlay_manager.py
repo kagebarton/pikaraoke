@@ -15,6 +15,7 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING, Callable, Sequence
 
 from pikaraoke.lib.tv.layer import STEP_S, Layer
+from pikaraoke.lib.tv.reels import REEL_FRAME_S
 from pikaraoke.lib.tv.screens import compute_layers, qr_placement
 from pikaraoke.lib.tv.state import OverlayState
 
@@ -28,7 +29,8 @@ OSD_ID = 1
 
 # Opacity moves in STEP_S steps, so a 400 ms fade is 8 steps and 8 resends. The first step is
 # drawn on the frame the ramp starts, so a fade answers at once and the last step lands 350 ms in.
-# A frame comes every STEP_S while something is moving, and every _IDLE_S while nothing is.
+# A frame comes every STEP_S while something is moving, every REEL_FRAME_S while a reel spins, and
+# every _IDLE_S while nothing moves.
 _IDLE_S = 0.25
 # _qr_placed after a failed send: matches no placement, so the next frame sends again.
 _QR_UNSENT = (-1, -1, -1)
@@ -131,6 +133,7 @@ class OverlayManager:
 
     def __init__(self, mpv: MpvController, clock: Callable[[], float] = time.monotonic) -> None:
         self._mpv = mpv
+        self._clock = clock
         self._animator = Animator(clock)
         self._provider: Callable[[], OverlayState] | None = None
         self._thread: threading.Thread | None = None
@@ -181,10 +184,11 @@ class OverlayManager:
             self._invalidated = True
         self.wake()
 
-    def render_frame(self) -> bool:
-        """Draw one frame. True while something is still moving, so the next one comes soon."""
+    def render_frame(self) -> float:
+        """Draw one frame. Returns the seconds to wait before the next one."""
         if self._provider is None:
-            return False
+            return _IDLE_S
+        started = self._clock()
         state = self._provider()
         frame = compute_layers(state)
         text, fading = self._animator.frame(frame.layers)
@@ -199,7 +203,10 @@ class OverlayManager:
                 self._last_sent = ""
 
         self._apply_qr(state, force)
-        return frame.animating or fading
+        if frame.spinning:
+            # Less what this frame took, which on top of the wait would hold the reels under 30
+            return max(0.0, REEL_FRAME_S - (self._clock() - started))
+        return STEP_S if frame.animating or fading else _IDLE_S
 
     def _apply_qr(self, state: OverlayState, force: bool) -> None:
         """Redraw the QR bitmap only when its place, size or visibility changes.
@@ -217,10 +224,10 @@ class OverlayManager:
         while not self._stopping.is_set():
             self._wake.clear()  # before the frame, so a wake during it brings the next one at once
             try:
-                animating = self.render_frame()
+                wait_s = self.render_frame()
                 self._last_error = None
             except Exception as exc:  # the thread must outlive any one bad frame
-                animating = False
+                wait_s = _IDLE_S
                 # Repeats are told apart by type and raise site, not message, so a failure that
                 # names a changing value is still logged once rather than on every frame.
                 where = traceback.extract_tb(exc.__traceback__)[-1]
@@ -228,4 +235,4 @@ class OverlayManager:
                 if key != self._last_error:
                     log.exception("TV overlay frame failed")
                 self._last_error = key
-            self._wake.wait(timeout=STEP_S if animating else _IDLE_S)
+            self._wake.wait(timeout=wait_s)

@@ -35,6 +35,7 @@ from pikaraoke.lib.tv.layer import CANVAS_H, CANVAS_W, Z_SCREEN, Layer
 from pikaraoke.lib.tv.queue_view import QueueRow, Reveal
 from pikaraoke.lib.tv.reels import (
     REVEAL_COUNTDOWN_S,
+    REVEAL_S,
     reel_items,
     reel_position,
     reel_window,
@@ -72,6 +73,13 @@ def counting(state: OverlayState) -> bool:
         and timeline.countdown_key == up_next.key
         and timeline.countdown_left > 0
     )
+
+
+def reels_spinning(state: OverlayState) -> bool:
+    """Whether a hidden pick's reveal is scrolling; the last reel stops at ``REVEAL_S``."""
+    if not counting(state) or state.queue.up_next.reveal is None:
+        return False
+    return state.timeline.countdown_s - state.timeline.countdown_left < REVEAL_S
 
 
 def inter_song_layers(state: OverlayState, *, show_footer: bool) -> list[Layer]:
