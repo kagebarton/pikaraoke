@@ -42,6 +42,10 @@ SRT_STYLE = {
     "sub-margin-y": 100,
 }
 
+# The karaoke sweep runs this far ahead of the timed words, so a singer sees each one coming.
+# Applied at playback only: the .ass files and the pipeline keep the true timing.
+KARAOKE_SWEEP_LEAD_S = 0.1
+
 log = logging.getLogger(__name__)
 
 # One `xrandr --listmonitors` row: " 1: +HDMI-A-0 1920/521x1080/293+0+0  HDMI-A-0",
@@ -602,7 +606,8 @@ class MpvController:
     ) -> None:
         """Atomic: update state, remove current sub, add new, apply delay.
 
-        Invariant: sub_delay is 0.0 for any mode != 'srt'.
+        Invariant: with a subtitle file showing, sub_delay is -KARAOKE_SWEEP_LEAD_S for
+        'karaoke' and the user's delay for 'srt'; otherwise it is 0.0.
 
         Args:
             mode: One of 'karaoke', 'srt', 'off'.
@@ -611,8 +616,7 @@ class MpvController:
                 replaces whatever mpv picked by itself. With no file to add,
                 the track is deselected anyway: mpv selects a video's embedded
                 track on its own, which would show in any mode.
-            subtitle_delay: Delay to apply when mode is 'srt'. Ignored for
-                other modes (delay is reset to 0.0).
+            subtitle_delay: The user's delay, applied only when mode is 'srt'.
         """
         prev_mode = self._current_sub_mode
         self._current_sub_mode = mode
@@ -633,7 +637,7 @@ class MpvController:
                 self.apply_srt_style()
                 self._player.sub_delay = float(subtitle_delay)
             else:
-                self._player.sub_delay = 0.0
+                self._player.sub_delay = -KARAOKE_SWEEP_LEAD_S
             self._apply_subtitle_style()
         else:
             self._player.sub_delay = 0.0
@@ -648,13 +652,13 @@ class MpvController:
 
     @_safe
     def set_subtitle_delay(self, seconds: float) -> None:
-        """Set subtitle delay on the running player.
+        """Store the user's subtitle delay, applying it now if SRT is showing.
 
-        Delay is meaningful only in 'srt' mode; _apply_subtitle_mode
-        enforces delay=0 for other modes.
+        The delay is for SRT only; writing it in karaoke mode would cancel the sweep lead.
         """
         self._subtitle_delay = float(seconds)
-        self._player.sub_delay = float(seconds)
+        if self._current_sub_mode == "srt":
+            self._player.sub_delay = float(seconds)
 
     @_safe
     def set_subtitle_style(self, scale: float, pos_offset: float) -> None:
