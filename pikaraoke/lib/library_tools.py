@@ -469,8 +469,7 @@ class LibraryTools:
         events.on("pick_needed", self._on_pick_needed)
         events.on("song_deleted", self._on_song_deleted)
         events.on("processing_skipped", self._forget_needs_pick)
-        events.on("download_error", self._on_download_failed)
-        events.on("download_cancelled", self._on_download_failed)
+        events.on("download_cancelled", self._on_download_cancelled)
 
     @staticmethod
     def is_video(song_path: str) -> bool:
@@ -1726,10 +1725,11 @@ class LibraryTools:
     def _on_processing_complete(self, data: dict) -> None:
         self._forget_needs_pick(data["song_path"])
 
-    def _on_download_failed(self, data: dict) -> None:
-        """A download failed or was cancelled: forget it came from a playlist, and its language.
+    def _on_download_cancelled(self, data: dict) -> None:
+        """A download was cancelled: forget it came from a playlist, and its language.
 
-        Left behind, both would attach to a later download of the same video.
+        Left behind, both would attach to a later download of the same video. A failed download
+        keeps them, for its retry.
         """
         link = classify_url(data["url"])
         if link is None or link[0] != "video":

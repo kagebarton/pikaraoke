@@ -558,7 +558,7 @@ class TestProcessingPage:
 
         for words in (
             "Downloading",
-            "Download failed: dismiss",
+            "Download failed: retry or dismiss",
             "Processing failed: retry or delete",
             "Processing failed: retry",
             "No usable caption: pick lyrics",

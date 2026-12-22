@@ -1499,6 +1499,22 @@ class TestQueueManagerHelpers:
         qm.enqueue("/songs/song2---def.mp4", "LimitedUser")
         assert qm.is_user_limited("LimitedUser") is True
 
+    @pytest.mark.parametrize("waiting,limited", [("failed", False), ("download", True)])
+    def test_a_failed_song_does_not_count_toward_the_limit(
+        self, waiting, limited, preferences, events
+    ):
+        preferences.set("limit_user_songs_by", 1)
+        qm = QueueManager(
+            preferences=preferences,
+            events=events,
+            get_now_playing_user=lambda: None,
+            filename_from_path=extract_title,
+        )
+
+        qm.enqueue("/songs/song1---abc.mp4", "LimitedUser", waiting=waiting)
+
+        assert qm.is_user_limited("LimitedUser") is limited
+
     def test_is_user_limited_includes_now_playing(self, preferences, events):
         """is_user_limited should count currently playing song."""
         preferences.set("limit_user_songs_by", 2)

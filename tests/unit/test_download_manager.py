@@ -790,6 +790,18 @@ class TestCancelPendingDownload:
         assert errors == [{"url": url, "error": "boom"}]
         assert "Error downloading song: Title" in caplog.text
 
+    def test_a_retry_from_the_failures_own_event_is_not_refused(self, download_manager, events):
+        url = "https://www.youtube.com/watch?v=dQw4w9WgXcQ"
+        download_manager.active_url = url
+        retried = []
+        events.on(
+            "download_error", lambda data: retried.append(download_manager.queue_download(url))
+        )
+
+        download_manager._report_download_failure(url, "Title", "boom")
+
+        assert retried == [True]
+
     def test_a_crash_with_no_message_is_named_and_logged_with_its_traceback(
         self, download_manager, events, caplog
     ):

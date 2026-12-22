@@ -101,6 +101,11 @@ def video_id_from_url(url: str) -> str | None:
     return link.file_id if link else None
 
 
+def video_key(url: str) -> str:
+    """What makes two links the same download: the video ID, or the link itself when it has none."""
+    return video_id_from_url(url) or url
+
+
 def upgrade_youtubedl() -> str:
     """Upgrade yt-dlp to the latest version.
 

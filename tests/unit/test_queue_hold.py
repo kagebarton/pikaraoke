@@ -1,16 +1,20 @@
 """Unit tests for QueueHold: a searched song's queue slot from the click until it is ready."""
 
 import threading
+from types import SimpleNamespace
 from unittest.mock import MagicMock
 
 import pytest
 
+from pikaraoke.lib.download_manager import DownloadManager
 from pikaraoke.lib.events import EventSystem
+from pikaraoke.lib.pipeline_tracker import PipelineTracker
 from pikaraoke.lib.preference_manager import PreferenceManager
 from pikaraoke.lib.queue_hold import QueueHold
 from pikaraoke.lib.queue_manager import QueueManager
 
 URL = "https://www.youtube.com/watch?v=abc12345678"
+SHORT_URL = "https://youtu.be/abc12345678"
 SONG = "/songs/New Song---abc12345678.mp4"
 
 
@@ -517,26 +521,159 @@ class TestQueueLock:
         assert item["waiting"] is None
 
 
+def fail(events, url=URL):
+    events.emit("download_error", {"url": url, "error": "boom"})
+
+
 class TestDownloadFailed:
-    @pytest.mark.parametrize("event", ["download_error", "download_cancelled"])
-    def test_a_failed_or_cancelled_download_removes_the_item_quietly(
-        self, event, hold, queue_manager, events, logged, caplog
+    def test_a_failed_download_keeps_its_row_marked_failed(
+        self, hold, queue_manager, events, queue_events
     ):
         click(events)
-        caplog.clear()
+        [item] = queue_manager.queue
+        del queue_events[:]
 
-        payload = {"url": URL, "error": "boom"} if event == "download_error" else {"url": URL}
-        events.emit(event, payload)
+        fail(events)
+
+        assert queue_manager.queue == [item]
+        assert (item["file"], item["waiting"]) == (URL, "failed")
+        assert queue_events == ["queue_update", "now_playing_update"]
+
+    @pytest.mark.parametrize("failed_first", [False, True])
+    def test_a_cancelled_download_removes_the_item(self, failed_first, hold, queue_manager, events):
+        click(events)
+        if failed_first:
+            fail(events)
+
+        events.emit("download_cancelled", {"url": URL})
 
         assert queue_manager.queue == []
-        assert logged() == []
 
-    def test_another_urls_failure_leaves_the_item_alone(self, hold, queue_manager, events):
+    @pytest.mark.parametrize("event", ["download_error", "download_cancelled"])
+    def test_the_video_is_matched_whatever_form_its_link_takes(
+        self, event, hold, queue_manager, events
+    ):
         click(events)
 
-        events.emit("download_error", {"url": "https://www.youtube.com/watch?v=zzz11111111"})
+        events.emit(event, {"url": SHORT_URL, "error": "boom"})
 
-        assert [i["file"] for i in queue_manager.queue] == [URL]
+        assert [i["waiting"] for i in queue_manager.queue] in ([], ["failed"])
+
+    @pytest.mark.parametrize("enqueue,user", [(False, "Alice"), (True, "Alice"), (True, "Bob")])
+    def test_asked_for_again_the_row_waits_again_under_its_first_singer(
+        self, enqueue, user, hold, queue_manager, events
+    ):
+        queue_manager.enqueue("/songs/First---aaa11111111.mp4", "Cy")
+        click(events)
+        queue_manager.enqueue("/songs/Last---ccc11111111.mp4", "Cy")
+        item = queue_manager.queue[1]
+        fail(events)
+
+        events.emit(
+            "download_queued",
+            {"video_url": SHORT_URL, "enqueue": enqueue, "user": user, "title": "Other"},
+        )
+
+        assert queue_manager.queue[1] is item
+        assert len(queue_manager.queue) == 3
+        assert (item["file"], item["waiting"]) == (SHORT_URL, "download")
+        assert (item["user"], item["title"]) == ("Alice", "New Song")
+
+    def test_a_link_with_no_video_id_is_matched_as_it_stands(self, hold, queue_manager, events):
+        url = "https://www.youtube.com/watch?v=abc"
+        events.emit(
+            "download_queued", {"video_url": url, "enqueue": True, "user": "Alice", "title": "T"}
+        )
+
+        fail(events, url)
+
+        assert [(i["file"], i["waiting"]) for i in queue_manager.queue] == [(url, "failed")]
+
+    def test_another_videos_failure_leaves_the_item_alone(self, hold, queue_manager, events):
+        click(events)
+
+        fail(events, "https://www.youtube.com/watch?v=zzz11111111")
+
+        assert [(i["file"], i["waiting"]) for i in queue_manager.queue] == [(URL, "download")]
+
+    def test_a_song_that_failed_processing_is_left_to_its_processing(
+        self, hold, queue_manager, events
+    ):
+        item = hold_item(queue_manager, "failed")
+
+        events.emit("download_cancelled", {"url": URL})
+        click(events, enqueue=False)
+
+        assert queue_manager.queue == [item]
+        assert (item["file"], item["waiting"]) == (SONG, "failed")
+
+
+class TestFailedDownloadOnBothPages:
+    """The real download manager and tracker, with yt-dlp faked: fail once, then land."""
+
+    @pytest.fixture
+    def rig(self, queue_manager, events, preferences):
+        downloads = DownloadManager(events, preferences, MagicMock(), "/songs")
+        tracker = PipelineTracker(downloads, MagicMock(), MagicMock(), events)
+        QueueHold(queue_manager, events, MagicMock(), MagicMock())
+        attempts = iter(
+            [
+                lambda url, title: downloads._report_download_failure(url, title, "boom"),
+                lambda url, title: events.emit("song_downloaded", SONG),
+            ]
+        )
+        # A real download outlasts the call that queued it, so each attempt waits to be let go
+        go = threading.Semaphore(0)
+
+        def execute(url, title):
+            assert go.acquire(timeout=5)
+            next(attempts)(url, title)
+
+        def finish():
+            go.release()
+            downloads.download_queue.join()
+
+        downloads._execute_download = execute
+        downloads.start()
+
+        queue_manager.enqueue("/songs/First---aaa11111111.mp4", "Bob")
+        downloads.queue_download(URL, enqueue=True, user="Alice", title="New Song")
+        queue_manager.enqueue("/songs/Last---ccc11111111.mp4", "Cy")
+        finish()
+        [row] = tracker._items
+        assert [i["waiting"] for i in queue_manager.queue] == [None, "failed", None]
+        return SimpleNamespace(tracker=tracker, row=row, finish=finish)
+
+    def test_a_retry_lands_in_the_same_place(self, rig, queue_manager):
+        assert rig.tracker.retry(rig.row.id) is True
+        rig.finish()
+
+        assert [(i["file"], i["user"]) for i in queue_manager.queue] == [
+            ("/songs/First---aaa11111111.mp4", "Bob"),
+            (SONG, "Alice"),
+            ("/songs/Last---ccc11111111.mp4", "Cy"),
+        ]
+        [row] = rig.tracker._items
+        assert (row.user, row.download_status) == ("Alice", "complete")
+
+    def test_dismissing_the_processing_row_removes_the_queue_row(self, rig, queue_manager):
+        assert rig.tracker.dismiss(rig.row.id) is True
+
+        assert rig.tracker._items == []
+        assert [i["user"] for i in queue_manager.queue] == ["Bob", "Cy"]
+
+    def test_after_only_the_queue_row_is_dismissed_a_retry_is_for_the_library(
+        self, rig, queue_manager
+    ):
+        queue_manager.queue_edit(URL, "delete")
+        assert rig.tracker._items == [rig.row]
+
+        assert rig.tracker.retry(rig.row.id) is True
+        rig.finish()
+
+        assert [i["user"] for i in queue_manager.queue] == ["Bob", "Cy"]
+        [row] = rig.tracker._items
+        assert row.download_status == "complete"
 
 
 class TestWiringOrder:
