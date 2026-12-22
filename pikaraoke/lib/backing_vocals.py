@@ -184,6 +184,16 @@ class Backed:
         """The ids, in the new list, of the lines added for a cue of only a group."""
         return [new for new, old in enumerate(self.old_line_ids) if old is None]
 
+    def edited_line_ids(self, verdicts: Sequence[Verdict]) -> list[int]:
+        """The added lines shown only because the sheet was edited: no group of theirs was
+        kept on evidence, so the transcript says nothing about where they are sung."""
+        evidenced = {
+            self.placed[(v.cue, v.group)].line_id
+            for v in verdicts
+            if v.kept and v.verdict != "edited"
+        }
+        return [lid for lid in self.added_line_ids if lid not in evidenced]
+
     def old_texts(
         self, display_lines: Sequence[str], align_lines: Sequence[str]
     ) -> tuple[list[str], list[str]]:
