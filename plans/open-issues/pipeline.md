@@ -19,6 +19,49 @@ From the `library_tools` real-world run, 2026-10-20. Record: `library-tools.md`.
   last line's: Over The Moon 19.71, Paradise 18.59, We Don't Talk About Bruno 17.48, Defying
   Gravity (`AoON1CyhQAM`) 13.46, Will I 13.11, Gravity 11.85, Goodbye Until Tomorrow 11.12,
   Prince Ali 10.77. Control for a real long note: I Will Always Love You (5.82).
+  Ken's listen of those eight, given 2026-12-22, as written:
+  - Over The Moon, lyrics don't match the mostly dialog at the end
+  - Paradise, slow crawl, somes in early and last a long time since there's a lot of applause and
+    screaming at the end
+  - We Don't Talk About Bruno, the very last line is dialog from the movie that isn't in this music
+    video, the last sung line was fine timing wise
+  - Defying Gravity (the AoON1CyhQAM one), the lyrics doesn't have the adlibs at the end, so the
+    last "down" is stretched over the whole section
+  - Will I, alignment loses sync on overlapping lines in the final section
+  - Gravity, last line is fine
+  - Goodbye Until Tomorrow, the 2 goodbyes at the end are actually sung at the same time, the 2nd
+    of which is timed correctly
+  - Prince Ali, Ali stretches over the crowd noise at the end, it ends around 3:48
+
+  The control, I Will Always Love You (Whitney Houston), as written: "whitney actually doesn't
+  have a slow crawl at the end, even though it should".
+
+  Read against the songs' bundles and stems, 2026-12-22 (Ken's 15-song copy `pik-probe` on the
+  Windows D: share; the main library was not connected, so no library-wide count):
+  - The crawl proper is three songs: Paradise (285.36-304.05), Prince Ali (221.76-235.45) and
+    Defying Gravity (202.72-222.23, joint route, no captions). `snap_line_ends` stops only at a
+    fall in level, and crowd or ad-libs hold the level up.
+  - Not this fault: Gravity's and Goodbye Until Tomorrow's long extensions are real notes inside
+    the song (lines 29 and 33). Bruno moved to movie subtitles on 2026-11-26 and no longer
+    crawls. Over The Moon and Will I have wrong lyrics or lost sync at the end.
+  - Extension length does not separate them (Gravity's real note 12.03 s, Defying Gravity's false
+    one 13.46). Distance past the caption's end (cue end + offset) nearly does: Paradise 16.47,
+    Prince Ali 10.73, Will I line 27 9.27; Gravity 4.06, Goodbye 3.79, Into the Unknown 3.46;
+    Whitney line 12 5.04, stopped by the next line. Real final notes can pass any such cap:
+    Whitney about 11 s, Pocahontas 11.5 s (row 14 of `cue-align-windows.md`).
+  - Pitch separates the crowd from a note (pYIN, share of voiced frames per second): Gravity's
+    and Whitney's held notes 1.00 on a steady note, Prince Ali 0.00 throughout, Paradise 0.00
+    from 290 s but for one second at 302, Defying Gravity 0.00-0.60 over 209-222. This is new
+    evidence since the 2026-09-21 ruling against a voicing rule (`archive/edge_snap_refine`, 7a).
+  - Whitney is a different fault: the last "you" is timed 256.58-258.08, before a breath
+    (257.4-258.4), and the note Ken hears as "you" runs about 258.4-269.5. Same kind as Pocahontas
+    "wind" (alignment.md).
+
+  Ken 2026-12-22, after that reading: build nothing, for the crawls or for Whitney. Parked until
+  more songs show it. If it comes back, the design he was shown: the last line's end stops 4 s
+  past its caption (without captions, past the aligned word's end) unless a steady note is still
+  held; and a last word before a breath moves onto a steady note that starts within about 1 s.
+  Estimated ends: Paradise 291.6, Prince Ali 228.7 (Ken: about 3:48), Defying Gravity 212.8.
 - **A cancel set before a job starts is lost inside the subprocess.** The main app now
   refuses to send a job whose cancel is already set (`ModelWorker._run_job`), but a cancel
   forwarded just after the job is sent can still land before the subprocess's own pre-job

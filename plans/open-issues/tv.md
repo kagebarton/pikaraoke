@@ -26,4 +26,5 @@ six open-issues commits as `17af9173`..`5fe32977`; 5243 passed). Retired as
   of `7d491fb7..71c6eeda`, finding 5.
   Triage 2026-12-15: Medium, wave 2 (own branch: the cache touches every preference read).
   Ken 2026-12-22: the cache only if the faster reels need it on the TV box (one frame's six reads
-  took 0.7 ms on the VM).
+  took 0.7 ms on the VM). Reels checked on the TV 2026-12-22: more than acceptable, so they do not
+  need it.
