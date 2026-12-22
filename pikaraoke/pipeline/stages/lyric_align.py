@@ -214,6 +214,9 @@ class LyricAlignStage(BaseStage):
             ctx.artifacts.pop("ytasr", None)
 
         if cue_spans:
+            # Imported here: library_regen imports this stage.
+            from pikaraoke.lib.library_regen import is_edited
+
             # SRT: cue-anchored windowed align driven by the uploader cues.
             # With a kept backing vocal the song's lines are the sheet's plus it, and the
             # parentheses and the bundle below go by those.
@@ -231,6 +234,7 @@ class LyricAlignStage(BaseStage):
                 align_lines,
                 cue_spans,
                 self._sheet_parens(lyrics_path, ctx.artifacts.get("lyrics_origin")),
+                keep_all_parens=is_edited(lyrics_path),
             )
             capture_method_used = "cue_align"
         else:
@@ -888,6 +892,8 @@ class LyricAlignStage(BaseStage):
         align_lines: list[str],
         cue_spans: list[tuple[float, float]],
         parens: list[ParenCue],
+        *,
+        keep_all_parens: bool,
     ) -> tuple[list[dict], list[dict], dict, np.ndarray | None, dict, tuple[list[str], list[str]]]:
         """Cue-anchored windowed align for SRT songs — uploader cues drive it.
 
@@ -898,7 +904,8 @@ class LyricAlignStage(BaseStage):
         library; this method only wires I/O and the audio duration.
 
         ``parens`` are the sheet's parenthetical groups; the transcript decides which are
-        sung, and those join the song's lines (:func:`cue_align.align_song`).
+        sung, and those join the song's lines, as do all of them with ``keep_all_parens``,
+        for an edited sheet (:func:`cue_align.align_song`).
 
         Returns ``(line_objects, transcribe_words, stats, env, cue_inputs, lines)`` — the
         gate's transcribe words, which the rescue weighs against the cues, the edge snap
@@ -955,6 +962,7 @@ class LyricAlignStage(BaseStage):
             progress=progress,
             heard_words=transcribe_words,
             parens=parens,
+            keep_all_parens=keep_all_parens,
         )
         if dereverb_stats is not None:
             stats["dereverb"] = dereverb_stats

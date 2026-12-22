@@ -426,6 +426,14 @@ class TestOpeningRows:
         ]
         assert spans == [(1.0, 3.5), (3.5, 4.0), (4.0, 6.25), (7.0, 9.5)]
 
+    def test_a_group_kept_only_because_the_sheet_is_edited_is_shown(self):
+        record = {"backing": {"groups": [verdict(4, 0, "inline", "edited")]}}
+        lines = ["Moon over the river", "Carry me home", "Down by (not heard) the old mill"]
+
+        shown, _ = sheet_rows(BACKED_SRT, "srt", self.bundle(lines, **record))
+
+        assert shown == lines
+
     @pytest.mark.parametrize(
         "bundle",
         [

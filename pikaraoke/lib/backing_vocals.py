@@ -4,9 +4,10 @@ showing the parentheses a line's display text carries.
 Caption and LRC sheets put backing vocals in parentheses ("(oh, oh, oh)") beside stage
 directions ("(upbeat music)"). The cue cleaners delete both; :func:`judge` tells them apart by
 the transcript: a group is kept when the transcriber heard its words inside its cue's time
-window. The rule, its pad and its vocable list are the ones measured and ruled at GATE A of
-``plans/backing-vocal-lines.md`` (``none +vocables +consist``); the constants below are copied
-from the measuring script, not re-derived.
+window, and every group of an edited sheet, which the admin has seen. The rule, its pad and
+its vocable list are the ones measured and ruled at GATE A of ``plans/backing-vocal-lines.md``
+(``none +vocables +consist``); the constants below are copied from the measuring script, not
+re-derived.
 
 Pure functions over the sheet's groups (:func:`pikaraoke.lib.srt_cues.sheet_parens`) and the
 transcript, so the aligner never sees a parenthesis: :func:`with_backing` joins the kept words
@@ -54,10 +55,10 @@ _VOCABLE_CLASSES = {
 }
 _CLASS_OF = {word: name for name, words in _VOCABLE_CLASSES.items() for word in words.split()}
 
-# Verdicts that show the group. The rest drop it: ``quote`` (a title card), ``not_heard``,
-# ``unplaced`` (inline, no place in its line) and ``overlap`` (a paren-only cue over another
-# line's time).
-KEPT_VERDICTS = frozenset({"heard", "vocable", "consistency"})
+# Verdicts that show the group; ``edited`` is a group of an edited sheet the evidence would
+# drop. The rest drop it: ``quote`` (a title card), ``not_heard``, ``unplaced`` (inline, no
+# place in its line) and ``overlap`` (a paren-only cue over another line's time).
+KEPT_VERDICTS = frozenset({"heard", "vocable", "consistency", "edited"})
 
 
 @dataclass(frozen=True)
@@ -81,6 +82,7 @@ def judge(
     line_spans: Sequence[tuple[float, float]],
     heard_words: Sequence[dict],
     offset: float,
+    keep_all: bool = False,
 ) -> list[Verdict]:
     """A verdict for every group of ``cues``, in sheet order.
 
@@ -98,6 +100,10 @@ def judge(
     Then, as measured, and never evidence for a repeat: an inline group with no place in its line
     is ``unplaced``, and a paren-only cue over another line's cue time is ``overlap``, where
     "another line" is one of ``line_spans`` or a paren-only cue kept earlier in the sheet.
+
+    ``keep_all`` is for an edited sheet: the admin has seen every group in it, so one dropped
+    above that has a word and a place is kept as ``edited``. The others keep their verdict,
+    so the bundle still says which were heard.
     """
     transcript = _transcript_tokens(heard_words)
     by_cue: list[list[Verdict]] = []
@@ -136,6 +142,13 @@ def judge(
                 verdicts = [replace(v, verdict="overlap") if v.kept else v for v in verdicts]
             else:
                 taken.append(cue.span)
+        if keep_all:
+            verdicts = [
+                replace(v, verdict="edited")
+                if not v.kept and group.at is not None and _tokens(group.text)
+                else v
+                for group, v in zip(cue.groups, verdicts)
+            ]
         out.extend(verdicts)
     return out
 

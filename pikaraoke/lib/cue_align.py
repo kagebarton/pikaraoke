@@ -47,8 +47,9 @@ Approach:
    re-sections the whole song on offset-shifted cues when the fitted lead
    exceeds the slice pad -- past that, every section window provably clips its
    leading words.
-4. Backing vocals ("(oh, oh)" in a caption or LRC sheet) the transcriber heard join
-   the song's lines after the first pass (:func:`pikaraoke.lib.backing_vocals.judge`):
+4. Backing vocals ("(oh, oh)" in a caption or LRC sheet) the transcriber heard, and every
+   one in an edited sheet, join the song's lines after the first pass
+   (:func:`pikaraoke.lib.backing_vocals.judge`):
    the words of an inline group go into their line and its section is aligned again,
    and a cue that is only a group becomes a line with no words, which the rescue times
    as it times any line the section align could not.
@@ -1463,6 +1464,7 @@ def align_song(
     progress: Callable[[list[Section]], Iterable[Section]] | None = None,
     heard_words: list[dict] | None = None,
     parens: Sequence[ParenCue] = (),
+    keep_all_parens: bool = False,
 ) -> tuple[list[dict], dict, dict, tuple[list[str], list[str]]]:
     """Windowed-align one song from its 1:1 per-line cue spans.
 
@@ -1488,7 +1490,8 @@ def align_song(
     the lead the first pass gives today's lines, and is told which are the added ones, which
     it never looks for where the transcriber heard them (:func:`repace_bad_lines`). Without
     ``parens`` or ``heard_words``, or with nothing kept, every step and every aligner call is
-    as without them.
+    as without them. ``keep_all_parens`` keeps the groups the transcript would drop too, for
+    an edited sheet (:func:`pikaraoke.lib.backing_vocals.judge`).
     All GPU/ffmpeg I/O lives behind ``slice_align``, so this stays pure and
     ``test_cue_align`` can drive it with a stub aligner. Display is injected the
     same way: ``progress`` wraps the per-pass section list (e.g. ``tqdm``) so
@@ -1523,7 +1526,9 @@ def align_song(
     )
 
     verdicts = (
-        judge(parens, cue_spans, heard_words, offset) if parens and heard_words is not None else []
+        judge(parens, cue_spans, heard_words, offset, keep_all_parens)
+        if parens and heard_words is not None
+        else []
     )
     backed = (
         with_backing(display_lines, align_lines, cue_spans, parens, verdicts)
