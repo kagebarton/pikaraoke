@@ -22,15 +22,11 @@ six open-issues commits as `17af9173`..`5fe32977`; 5243 passed). Retired as
   Random well-known songs add two more read sites: `Karaoke._count_down` reads `random_hide` on
   every 0.1 s poll, and `QueueManager.already_queued_message` reads it with the queue lock held
   (from `enqueue`, once per song a deal adds, and `QueueHold._on_song_downloaded`), the stall
-  `toggle_pause_user`'s comment says to avoid. The same cache fixes both. Also: `get` catches
-  only `NoOptionError` and `ValueError`, so a hand edit that breaks the file's syntax
-  (`DuplicateOptionError`, `MissingSectionHeaderError`) raises from every read, and from
-  `_count_down` that ends the run loop (`run()` catches only `KeyboardInterrupt`). The cache
-  would keep the last good parse. Record: `/code-review` of `7d491fb7..71c6eeda`, findings 5
-  and 6.
-  Triage 2026-12-15: Medium, wave 2 (own branch: the cache touches every preference read; also stops a hand-broken `config.ini` ending the run loop).
-  Ken 2026-12-22: Small now: a broken file is logged and the last good settings stay in use. The
-  cache only if the faster reels need it on the TV box (one frame's six reads took 0.7 ms on the VM).
+  `toggle_pause_user`'s comment says to avoid. The same cache fixes both. Record: `/code-review`
+  of `7d491fb7..71c6eeda`, finding 5.
+  Triage 2026-12-15: Medium, wave 2 (own branch: the cache touches every preference read).
+  Ken 2026-12-22: the cache only if the faster reels need it on the TV box (one frame's six reads
+  took 0.7 ms on the VM).
 - **The random-song reels step instead of scrolling.** The overlay thread draws at most 20 frames a
   second (`STEP_S`, 50 ms, chosen for fades), and a reel starts at 6 names a second, so each frame
   moves it about 0.3 of a slot. Not the `config.ini` reads.
