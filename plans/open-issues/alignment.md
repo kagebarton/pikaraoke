@@ -196,6 +196,13 @@ listening sheets are in its `plans/backing-vocal-lines/probes/`).
   end, or is a doubted start for the onset snap; either moves an old line's
   first word and needs a replay.
   Triage 2026-12-18: Large, backing cluster.
+- **An edited sheet's row over its lead cuts the lead's held last word short.** A
+  group-only row kept only as `edited` may sit over its lead's cue time, which drops
+  any other row (`overlap`). The end snap stops a line's last word at the next line's
+  start (`onset_snap.snap_line_ends`, `line_bound`), so the lead's held note is not
+  run out past the echo's start. The library had 2 overlapping caption cues and
+  LRCLIB none (review of branch `backing_hand_edit`, 2026-12-22); not seen on screen.
+  Candidate: skip such rows when taking the bound.
 - **A group after a dialogue dash or song star is dropped as unplaced.**
   `srt_cues._group_at` gives up on a group when the text before it has no
   letter, which also catches a mark the cleaner removes ("- (hey) go",
