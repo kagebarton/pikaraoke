@@ -21,7 +21,9 @@ from pikaraoke.lib.youtube_dl import (
     build_ytdl_download_command,
     download_auto_en_subs,
     parse_view_count,
+    single_video_url,
     video_id_from_url,
+    video_key,
 )
 
 
@@ -85,24 +87,24 @@ class DownloadManager:
         self._worker_thread.start()
         logging.debug("Download queue worker started")
 
-    def is_waiting(self, video_id: str | None) -> bool:
-        """Whether a video is queued to download or downloading now."""
-        with self._lock:
-            return self._has_video(video_id)
+    def is_waiting(self, key: str) -> bool:
+        """Whether a video is queued to download or downloading now.
 
-    def _has_video(self, video_id: str | None) -> bool:
+        ``key`` is its video ID, or the link itself for one with none (``video_key``).
+        """
+        with self._lock:
+            return self._has_video(key)
+
+    def _has_video(self, key: str) -> bool:
         """``is_waiting`` for a caller already holding ``_lock``."""
-        if video_id is None:
-            return False
         urls = [job["video_url"] for job in self.pending_downloads]
         if self.active_url:
             urls.append(self.active_url)
-        return any(video_id_from_url(url) == video_id for url in urls)
+        return any(video_key(url) == key for url in urls)
 
     def queue_download(
         self,
         video_url: str,
-        enqueue: bool = False,
         user: str = "Pikaraoke",
         title: str | None = None,
     ) -> bool:
@@ -113,28 +115,24 @@ class DownloadManager:
 
         Args:
             video_url: YouTube or canonical Bilibili video link.
-            enqueue: Whether to hold a playback-queue slot for the song.
             user: Username to attribute the download to.
             title: Display title (defaults to URL if not provided).
 
         Returns:
             True when the video was queued, False when it was already waiting.
         """
-        # Strip playlist parameter to avoid downloading entire playlists
-        if "&list=" in video_url:
-            video_url = video_url.split("&list=")[0]
+        video_url = single_video_url(video_url)
 
         displayed_title = title if title else video_url
 
         download_data = {
             "video_url": video_url,
-            "enqueue": enqueue,
             "user": user,
             "title": title,
         }
 
         with self._lock:
-            if self._has_video(video_id_from_url(video_url)):
+            if self._has_video(video_key(video_url)):
                 logging.info("Download already waiting, not queued again: %s", video_url)
                 return False
             # Items ahead: in the queue plus the one downloading now
@@ -150,12 +148,7 @@ class DownloadManager:
         # Emit download_queued event for pipeline tracker
         self._events.emit(
             "download_queued",
-            {
-                "video_url": video_url,
-                "enqueue": enqueue,
-                "user": user,
-                "title": displayed_title,
-            },
+            {"video_url": video_url, "user": user, "title": displayed_title},
         )
         return True
 

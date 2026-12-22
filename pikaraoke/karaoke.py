@@ -315,6 +315,7 @@ class Karaoke:
             events=self.events,
             library_tools=self.library_tools,
             song_manager=self.song_manager,
+            download_manager=self.download_manager,
         )
         # After the tracker and the queue hold: their song_downloaded handlers run
         # first (handlers run in registration order), so the tracker row and the

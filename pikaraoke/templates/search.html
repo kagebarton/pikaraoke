@@ -756,9 +756,19 @@
 			return queue ? enqueueFile(filePath) : Promise.resolve(ANSWERS["in-library"]);
 		}
 
-		// The one /download call. Resolves the answer to show: queued or added (a download was
-		// accepted, with the box ticked or not), or useLibraryCopy's when the library already has
-		// the video. Rejects with the message to show.
+		// What an accepted download shows. With the box ticked the reply says whether the guest has
+		// a place in the queue; without one, its message says why, on "Already queued" when another
+		// guest has the song in the queue and on an amber "Added" at the song limit.
+		function downloadAnswer(data, queue) {
+			if (!queue) return ANSWERS.added;
+			if (data.queued) return ANSWERS.queued;
+			return $.extend({ message: data.message },
+				data.already_queued ? ANSWERS["already-queued"] : ANSWERS["library-only"]);
+		}
+
+		// The one /download call. Resolves the answer to show: downloadAnswer's for an accepted
+		// download, or useLibraryCopy's when the library already has the video. Rejects with the
+		// message to show.
 		function requestDownload(songUrl, songTitle, queue) {
 			return new Promise(function (resolve, reject) {
 				$.ajax({
@@ -773,7 +783,7 @@
 					}),
 					success: function (data) {
 						if (data && data.status === "in_library") resolve(useLibraryCopy(data.song_path, queue));
-						else resolve(queue ? ANSWERS.queued : ANSWERS.added);
+						else resolve(downloadAnswer(data, queue));
 					},
 					error: function (xhr) {
 						console.warn("Download failed:", xhr && xhr.responseText ? xhr.responseText : "network error");
@@ -955,6 +965,7 @@ var TEXT = {
 var ANSWERS = {
   queued: { tone: "is-success", icon: "icon-ok", label: TEXT.queued, bare: true },
   added: { tone: "", icon: "icon-ok", label: TEXT.added, bare: true },
+  "library-only": { tone: "is-warning", icon: "", label: TEXT.added },
   "in-library": { tone: "", icon: "icon-folder-open-empty", label: TEXT.inLibrary },
   "already-queued": { tone: "is-warning", icon: "", label: TEXT.alreadyQueued },
   failed: { tone: "is-danger", icon: "", label: "!" },
@@ -1354,7 +1365,8 @@ $(document).on("click.search", "#lyrics-other", function () {
 // answered. Everything sent is taken at the tap, the queue box included, so a dialog that closes
 // before the answer still sends what was tapped; the list is held still so it keeps showing it.
 // A message (a failure's, or the queue's own "no") goes in the line under Queue; the page's notice
-// sits under the dialog's backdrop, so it serves only once the dialog is gone.
+// sits under the dialog's backdrop, so it serves only once the dialog is gone. An answer with a
+// message leaves the dialog open, to be read and closed by the guest.
 function showSendMessage(d, message) {
   if (isCurrent(d)) $("#lyrics-send-error").text(message).removeClass("is-hidden");
   else showNotification(message, "is-danger");
@@ -1387,7 +1399,7 @@ $(document).on("click.search", "#lyrics-queue-btn", function () {
         if (answer.message) showSendMessage(d, answer.message);
         if (!isCurrent(d)) return;
         showAnswer($btn, answer, false);
-        fadeOutPreviewModal(d, 1000);
+        if (!answer.message) fadeOutPreviewModal(d, 1000);
       },
       function (message) {
         showSendMessage(d, message);

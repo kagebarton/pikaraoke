@@ -831,7 +831,7 @@ class TestEnqueuePipelineGate:
         mock_karaoke.song_manager.filename_from_path.return_value = "Test Song"
         mock_karaoke.queue_manager = queue_manager
         mock_karaoke.queue_hold = QueueHold(
-            queue_manager, events, library_tools, mock_karaoke.song_manager
+            queue_manager, events, library_tools, mock_karaoke.song_manager, MagicMock()
         )
         mock_get_instance.return_value = mock_karaoke
 

@@ -1629,7 +1629,7 @@ class LibraryTools:
             if language is not None:
                 chinese_models.request_download(language)
             self._download_manager.queue_download(
-                url, enqueue=False, user=PLAYLIST_USER, title=pick_text(video.get("title")) or None
+                url, user=PLAYLIST_USER, title=pick_text(video.get("title")) or None
             )
             downloads += 1
         processing = listed = 0

@@ -198,7 +198,7 @@ def _karaoke(tmp_path, songs, *, states=None, busy=(), picking=()):
         path for path, state in pipeline.items() if state in wanted
     ]
     k.library_tools = library_tools
-    k.queue_hold = QueueHold(queue_manager, events, library_tools, k.song_manager)
+    k.queue_hold = QueueHold(queue_manager, events, library_tools, k.song_manager, MagicMock())
     return k
 
 

@@ -5341,11 +5341,11 @@ class TestAddPlaylist:
         assert [(c.args, c.kwargs) for c in self.queued(tools)] == [
             (
                 ("https://www.youtube.com/watch?v=aaaaaaaaaaa",),
-                {"enqueue": False, "user": "Playlist", "title": "First"},
+                {"user": "Playlist", "title": "First"},
             ),
             (
                 ("https://www.youtube.com/watch?v=bbbbbbbbbbb",),
-                {"enqueue": False, "user": "Playlist", "title": "Second"},
+                {"user": "Playlist", "title": "Second"},
             ),
         ]
 

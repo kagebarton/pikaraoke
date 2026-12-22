@@ -1,4 +1,4 @@
-"""Holds a searched song's queue slot from the click until the song is ready to play.
+"""Holds a searched song's queue slot from the tap until the song is ready to play.
 
 Invariant: a held item's ``file`` is a URL until its download lands, and ``waiting`` is
 cleared only once ``file`` is a library path, so the run loop never pops a URL.
@@ -12,14 +12,23 @@ the same events as any held item.
 from __future__ import annotations
 
 import logging
-from typing import Any
+from typing import Any, NamedTuple
 
+from pikaraoke.lib.download_manager import DownloadManager
 from pikaraoke.lib.events import EventSystem
 from pikaraoke.lib.library_tools import LibraryTools
 from pikaraoke.lib.metadata_parser import extract_video_id
 from pikaraoke.lib.queue_manager import QueueManager
 from pikaraoke.lib.song_manager import SongManager
 from pikaraoke.lib.youtube_dl import video_key
+
+
+class SlotAnswer(NamedTuple):
+    """What a tap that asked to queue a downloading video is told."""
+
+    queued: bool = True
+    message: str = ""
+    already_queued: bool = False
 
 
 class QueueHold:
@@ -31,11 +40,13 @@ class QueueHold:
         events: EventSystem,
         library_tools: LibraryTools,
         song_manager: SongManager,
+        download_manager: DownloadManager,
     ) -> None:
         self._queue_manager = queue_manager
         self._events = events
         self._library_tools = library_tools
         self._song_manager = song_manager
+        self._download_manager = download_manager
         events.on("download_queued", self._on_download_queued)
         events.on("song_downloaded", self._on_song_downloaded)
         events.on("needs_pick", self._on_needs_pick)
@@ -48,6 +59,44 @@ class QueueHold:
         events.on("song_deleted", self._drop)
         events.on("download_error", self._on_download_error)
         events.on("download_cancelled", self._on_download_cancelled)
+
+    def hold_download(self, video_url: str, user: str, title: str) -> SlotAnswer:
+        """Give a tap that asked to queue a downloading video its slot.
+
+        Call it after ``queue_download``, whatever that answered: a video already downloading
+        without a slot gets one, and a row the video already has stays with its first singer.
+        """
+        key = video_key(video_url)
+        with self._queue_manager.lock:
+            item = self._download_row(key, "download", "failed")
+            if item is not None:
+                if item["user"] == user:
+                    return SlotAnswer()
+                refusal = self._queue_manager.already_queued_message(item["file"], item["title"])
+                return SlotAnswer(False, refusal, already_queued=True)
+            refusal = self._queue_manager.over_limit_message(user)
+            if refusal:
+                return SlotAnswer(False, refusal)
+            self._queue_manager.enqueue(video_url, user, waiting="download", title=title)
+        self._catch_up(video_url, key)
+        return SlotAnswer()
+
+    def _catch_up(self, video_url: str, key: str) -> None:
+        """Bring a row just made for a download up to date, if the download ended first.
+
+        Its event then found no row. Read outside the queue lock, which stays a leaf.
+        """
+        # Asked before the song list is read: a download lists its song before it stops waiting
+        waiting = self._download_manager.is_waiting(key)
+        # The song list, not find_by_id, which can match a part-written file
+        song_path = next(
+            (path for path in self._song_manager.songs if extract_video_id(path) == key), None
+        )
+        if song_path:
+            self._on_song_downloaded(song_path)
+            self.settle(song_path)
+        elif not waiting:
+            self._on_download_error({"url": video_url})
 
     def waiting_for(self, song_path: str) -> str | None:
         """What a library song that is not ready is still waiting on: "pick", "processing" or None.
@@ -137,22 +186,13 @@ class QueueHold:
         self._queue_manager.queue_edit(item["file"], "delete")
 
     def _on_download_queued(self, data: dict[str, Any]) -> None:
+        """A video asked for again, by Retry or by a tap: its failed row waits again in place."""
         with self._queue_manager.lock:
             item = self._download_row(video_key(data["video_url"]), "failed")
             if item is not None:
-                # Asked for again, by Retry or by a tap: the row waits again where it is
                 item["file"] = data["video_url"]
                 item["waiting"] = "download"
                 self._changed()
-                return
-        if not data["enqueue"]:
-            return
-        success, message = self._queue_manager.enqueue(
-            data["video_url"], data["user"], waiting="download", title=data["title"]
-        )
-        if not success:
-            # The download still runs, as a library-only one.
-            logging.warning(message)
 
     def _on_song_downloaded(self, song_path: str) -> None:
         with self._queue_manager.lock:

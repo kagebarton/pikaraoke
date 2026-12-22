@@ -16,6 +16,7 @@ from pikaraoke.lib.bilibili import BilibiliLinkError
 from pikaraoke.lib.genius import GeniusClient, GeniusHit, GeniusUnavailable
 from pikaraoke.lib.genius_query import Found, ladder, parse
 from pikaraoke.lib.library_regen import CaptionCheck
+from pikaraoke.lib.queue_hold import SlotAnswer
 from pikaraoke.routes.search import search_bp
 
 # ---------------------------------------------------------------------------
@@ -671,6 +672,7 @@ class TestDownload:
     def _karaoke(self, client):
         with patch("pikaraoke.routes.search.get_karaoke_instance") as mock_get_k:
             mock_get_k.return_value = _get_karaoke(client.application)
+            mock_get_k.return_value.queue_hold.hold_download.return_value = SlotAnswer()
             yield
 
     @pytest.fixture(autouse=True)
@@ -767,10 +769,40 @@ class TestDownload:
         resp = _post_download(client, queue=queue)
 
         assert resp.status_code == 200
-        assert resp.get_json() == {"status": "ok"}
-        k.download_manager.queue_download.assert_called_once_with(
-            OWNED_URL, queue, "Ken", "A Title"
-        )
+        k.download_manager.queue_download.assert_called_once_with(OWNED_URL, "Ken", "A Title")
+        if queue:
+            k.queue_hold.hold_download.assert_called_once_with(OWNED_URL, "Ken", "A Title")
+            assert resp.get_json() == {
+                "status": "ok",
+                "queued": True,
+                "message": "",
+                "already_queued": False,
+            }
+        else:
+            k.queue_hold.hold_download.assert_not_called()
+            assert resp.get_json() == {"status": "ok"}
+
+    def test_a_refused_slot_is_relayed_with_its_reason(self, client):
+        k = _get_karaoke(client.application)
+        k.queue_hold.hold_download.return_value = SlotAnswer(False, "Taken", True)
+
+        resp = _post_download(client)
+
+        assert resp.get_json() == {
+            "status": "ok",
+            "queued": False,
+            "message": "Taken",
+            "already_queued": True,
+        }
+        k.download_manager.queue_download.assert_called_once()
+
+    def test_a_playlist_link_downloads_and_holds_the_one_video(self, client):
+        k = _get_karaoke(client.application)
+
+        _post_download(client, url=f"{OWNED_URL}&list=PLabc123")
+
+        k.download_manager.queue_download.assert_called_once_with(OWNED_URL, "Ken", "A Title")
+        k.queue_hold.hold_download.assert_called_once_with(OWNED_URL, "Ken", "A Title")
 
     def test_a_pasted_bilibili_link_reaches_the_queue_as_the_canonical_link(self, client):
         k = _get_karaoke(client.application)
@@ -781,9 +813,9 @@ class TestDownload:
 
         resp = _post_download(client, url=pasted, queue=True)
 
-        assert resp.get_json() == {"status": "ok"}
+        assert resp.get_json()["status"] == "ok"
         k.download_manager.queue_download.assert_called_once_with(
-            "https://www.bilibili.com/video/BV1Jj411c7zG?p=2", True, "Ken", "A Title"
+            "https://www.bilibili.com/video/BV1Jj411c7zG?p=2", "Ken", "A Title"
         )
 
     def test_a_b23_share_is_resolved_before_the_library_check(self, client):
@@ -834,7 +866,7 @@ class TestDownload:
 
         resp = _post_download(client, url="https://example.com/video")
 
-        assert resp.get_json() == {"status": "ok"}
+        assert resp.get_json()["status"] == "ok"
         k.download_manager.queue_download.assert_called_once()
 
 

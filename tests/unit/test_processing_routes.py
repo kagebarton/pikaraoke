@@ -781,7 +781,7 @@ class TestCancelAnnouncesWaitingJob:
             preferences=PreferenceManager(config_file_path=str(tmp_path / "config.ini")),
             events=tracker._events,
         )
-        QueueHold(queue_manager, tracker._events, MagicMock(), MagicMock())
+        QueueHold(queue_manager, tracker._events, MagicMock(), MagicMock(), MagicMock())
         item = _announce_processing(tracker)
         tracker._processing_manager.pending_jobs = [LIB_PATH]
         tracker.get_status()  # derives "pending"
@@ -1174,7 +1174,7 @@ class TestRetry:
         assert tracker.retry(item.id) is tracker._download_manager.queue_download.return_value
 
         tracker._download_manager.queue_download.assert_called_once_with(
-            item.url, enqueue=False, user="Alice", title="New"
+            item.url, user="Alice", title="New"
         )
         tracker._processing_manager.enqueue.assert_not_called()
 
