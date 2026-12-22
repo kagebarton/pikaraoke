@@ -18,6 +18,7 @@ from pikaraoke.lib.mpv_controller import (
     _RB_FULLMIX,
     _RB_NONVOCAL,
     _RB_VOCAL,
+    KARAOKE_SWEEP_LEAD_S,
     MpvController,
     _tv_screen_index,
 )
@@ -111,9 +112,43 @@ def test_restart_seeks_zero_and_unpauses(controller):
 
 
 def test_set_subtitle_delay_sets_property_and_state(controller):
+    controller._current_sub_mode = "srt"
     controller.set_subtitle_delay(0.4)
     assert controller._subtitle_delay == 0.4
     assert controller._player.sub_delay == 0.4
+
+
+@pytest.fixture
+def subtitled(controller, tmp_path):
+    """A controller holding both subtitle files, with a user delay set."""
+    paths = {"ass": tmp_path / "song.ass", "srt": tmp_path / "song.srt"}
+    for path in paths.values():
+        path.touch()
+    controller._available_subs = {kind: str(path) for kind, path in paths.items()}
+    controller._subtitle_delay = 0.4
+    return controller
+
+
+@pytest.mark.parametrize(
+    "mode, delay", [("karaoke", -KARAOKE_SWEEP_LEAD_S), ("srt", 0.4), ("off", 0.0)]
+)
+def test_sub_delay_per_subtitle_mode(subtitled, mode, delay):
+    subtitled.set_sub_mode(mode)
+    assert subtitled._player.sub_delay == delay
+
+
+def test_karaoke_without_a_file_has_no_delay(controller):
+    controller.set_sub_mode("karaoke")
+    assert controller._player.sub_delay == 0.0
+
+
+def test_set_subtitle_delay_in_karaoke_keeps_the_sweep_lead(subtitled):
+    subtitled.set_sub_mode("karaoke")
+    subtitled.set_subtitle_delay(1.5)
+    assert subtitled._player.sub_delay == -KARAOKE_SWEEP_LEAD_S
+
+    subtitled.set_sub_mode("srt")
+    assert subtitled._player.sub_delay == 1.5
 
 
 def test_set_subtitle_style_scale_and_position(controller):
