@@ -46,7 +46,7 @@ In this order. Each entry named here carries its ruling as a `Ken 2026-12-22` li
 
 1. **Done 2026-12-22.** Small run 10: a broken `config.ini` and the 30-a-second reels (tv.md).
 2. **Medium:** failed downloads keep their queue row, and a refused slot is explained (phone-ui.md).
-3. **Medium:** a hand-edited backing group always stays (alignment.md).
+3. **Done 2026-12-22.** Medium: a hand-edited backing group always stays (alignment.md).
 4. **Large:** cue align, two targets: the last-line crawl (pipeline.md) and the late repeated
    words (alignment.md). It starts with a listen to the songs named in the crawl's entry.
 

@@ -81,6 +81,11 @@ unbuilt on purpose. Record: `plans/chinese-timing-build.md` on `archive/chinese_
   Not ruled. Raised 2026-12-15.
   Triage 2026-12-18: Large, Chinese timing cluster, parked until a Chinese song's lines
   wander (no case yet).
+- **Edit words takes a backing group on a Chinese song and the regen drops it silently.** A
+  caption or LRCLIB sheet's page accepts a typed (group), but the Chinese route never reads
+  parentheses, so it is on neither the TV nor the page after the regen. Candidate: clean it
+  away on save, as for movie subtitles. Left out of `plans/backing-hand-edit.md` on
+  `backing_hand_edit` (Ken 2026-12-22, ruling 3).
 
 ## LRCLIB timing picked at download
 
