@@ -75,3 +75,8 @@ needs a catalog regen after landing (Haiku chore).
    from the caption, make the edit again, and look again.
 2. Any caption or LRCLIB song with a group inside a line: change the group to words that are not
    sung, save. The group shows, and the rest of that line still lands on the singing.
+
+## Gate result (Ken, 2026-12-22, GPU box)
+
+Passed. The edits show on the TV and on Edit words. The Price Tag line with made-up words lands on
+time; the made-up words rush.
