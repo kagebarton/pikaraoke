@@ -10,9 +10,8 @@ a retry, a lyrics pick, or the song's deletion settles it through the same event
 
 from __future__ import annotations
 
+import logging
 from typing import Any
-
-from flask_babel import _
 
 from pikaraoke.lib.events import EventSystem
 from pikaraoke.lib.library_tools import LibraryTools
@@ -141,7 +140,7 @@ class QueueHold:
         )
         if not success:
             # The download still runs, as a library-only one.
-            self._events.emit("notification", message, "warning")
+            logging.warning(message)
 
     def _on_song_downloaded(self, song_path: str) -> None:
         with self._queue_manager.lock:
@@ -151,7 +150,7 @@ class QueueHold:
             refusal = self._queue_manager.already_queued_message(song_path, item["title"])
             if refusal:
                 self._remove(item)
-                self._events.emit("notification", refusal, "warning")
+                logging.warning(refusal)
                 return
             # file first, then waiting: the item stays unplayable throughout
             item["file"] = song_path
@@ -182,9 +181,7 @@ class QueueHold:
                 return
             item["waiting"] = "failed"
             self._changed()
-            self._events.emit(
-                "notification", _("%s couldn't be processed") % item["title"], "danger"
-            )
+            logging.error("%s couldn't be processed", item["title"])
 
     def _drop(self, song_path: str) -> None:
         with self._queue_manager.lock:
@@ -193,5 +190,5 @@ class QueueHold:
                 self._remove(item)
 
     def _on_download_failed(self, data: dict[str, Any]) -> None:
-        """A failed or cancelled download frees its slot; the download side has told the user."""
+        """A failed or cancelled download frees its slot; the download side has logged it."""
         self._drop(data["url"])

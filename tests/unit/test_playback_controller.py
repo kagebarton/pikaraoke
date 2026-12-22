@@ -1,5 +1,6 @@
 """Unit tests for playback_controller module."""
 
+import logging
 import shutil
 from pathlib import Path
 from types import SimpleNamespace
@@ -379,25 +380,25 @@ class TestPlaybackControllerSkip:
         mock_mpv.stop.assert_called_once()
         assert pc.timeline.snapshot().since_ending is None  # end_song cleared it
 
-    def test_a_second_skip_during_the_fade_does_nothing(self, pc, mock_mpv, threads, sleeps):
-        notices = []
-        pc.events.on("notification", lambda *args: notices.append(args))
+    def test_a_second_skip_during_the_fade_does_nothing(
+        self, pc, mock_mpv, threads, sleeps, caplog
+    ):
+        caplog.set_level(logging.INFO)
 
         assert pc.skip() is True
         assert pc.skip() is False
         threads[0].run()
 
         assert len(threads) == 1
-        assert len(notices) == 1
+        assert sum(r.getMessage().startswith("Skip:") for r in caplog.records) == 1
         mock_mpv.stop.assert_called_once()
 
-    def test_skipping_by_the_queue_says_nothing(self, pc, threads):
-        notices = []
-        pc.events.on("notification", lambda *args: notices.append(args))
+    def test_skipping_by_the_queue_says_nothing(self, pc, threads, caplog):
+        caplog.set_level(logging.INFO)
 
         pc.skip(log_action=False)
 
-        assert notices == []
+        assert "Skip:" not in caplog.text
         assert len(threads) == 1
 
     def test_a_song_that_ends_on_its_own_during_the_fade_ends_once(
@@ -516,15 +517,19 @@ class TestPlaybackControllerPause:
 
     @patch("flask_babel._", side_effect=lambda x: x)
     def test_pause_reports_mpv_state_after_restart_while_paused(
-        self, mock_gettext, test_prefs, mock_mpv
+        self, mock_gettext, test_prefs, mock_mpv, caplog
     ):
         """Regression: restart unpaused mpv but not the controller's own copy, so
         the next pause said "Resume" and every later push had the icon inverted.
         """
         events = EventSystem()
-        notes: list[str] = []
+        caplog.set_level(logging.INFO)
         pushed: list[bool] = []
-        events.on("notification", lambda msg, level: notes.append(msg))
+
+        def last_word() -> str:
+            words = [r.getMessage().split(":")[0] for r in caplog.records]
+            return [word for word in words if word in ("Pause", "Resume")][-1]
+
         filename_fn = lambda x, remove_youtube_id=True: x
 
         pc = PlaybackController(test_prefs, events, filename_fn, mock_mpv)
@@ -537,11 +542,11 @@ class TestPlaybackControllerPause:
         mock_mpv.restart.side_effect = restart
 
         pc.set_paused(True)
-        assert (pushed[-1], notes[-1].split(":")[0]) == (True, "Pause")
+        assert (pushed[-1], last_word()) == (True, "Pause")
 
         pc.restart()
         pc.set_paused(True)
-        assert (pushed[-1], notes[-1].split(":")[0]) == (True, "Pause")
+        assert (pushed[-1], last_word()) == (True, "Pause")
 
     def test_pause_when_not_playing(self, test_prefs, mock_mpv):
         """Test pause when nothing is playing."""

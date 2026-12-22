@@ -263,7 +263,6 @@ def test_preference_manager_defaults_exist():
     """Test that DEFAULTS dictionary contains all expected preferences."""
     expected_keys = {
         "hide_url",
-        "hide_notifications",
         "high_quality",
         "song_countdown",
         "volume",
@@ -299,7 +298,6 @@ def test_preference_manager_defaults_types():
 
     # Boolean preferences
     assert isinstance(defaults["hide_url"], bool)
-    assert isinstance(defaults["hide_notifications"], bool)
     assert isinstance(defaults["high_quality"], bool)
     assert isinstance(defaults["normalize_audio"], bool)
     assert isinstance(defaults["hide_now_playing_overlay"], bool)

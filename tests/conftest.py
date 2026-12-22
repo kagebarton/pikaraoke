@@ -118,7 +118,6 @@ class MockKaraoke:
         self.mpv_controller.is_running = True
         self.volume = 0.85
         self.running = True
-        self.now_playing_notification = None
         self.subtitle_delay = 0
         self.temp_dir = ""
         self.processing_manager = MagicMock()
@@ -129,7 +128,6 @@ class MockKaraoke:
         self.preferences.set("enable_fair_queue", True)
 
         # Wire event handlers (mirrors karaoke.py wiring)
-        self.events.on("notification", self.log_and_send)
         self.events.on(
             "queue_update",
             lambda: self._socketio.emit("queue_update", namespace="/") if self._socketio else None,
@@ -178,13 +176,10 @@ class MockKaraoke:
     # Bind the real methods to our mock class
     get_now_playing = Karaoke.get_now_playing
     reset_now_playing = Karaoke.reset_now_playing
-    send_notification = Karaoke.send_notification
-    log_and_send = Karaoke.log_and_send
     update_now_playing_socket = Karaoke.update_now_playing_socket
     volume_change = Karaoke.volume_change
     restart = Karaoke.restart
     stop = Karaoke.stop
-    reset_now_playing_notification = Karaoke.reset_now_playing_notification
     run = Karaoke.run
     _count_down = Karaoke._count_down
     _start_next_song = Karaoke._start_next_song

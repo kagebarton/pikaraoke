@@ -330,11 +330,7 @@ class PlaybackController:
         if reason:
             logging.info(f"Reason: {reason}")
             if reason not in ("complete", "skip"):
-                self.events.emit(
-                    "notification",
-                    _("Song ended abnormally: %s") % reason,
-                    "danger",
-                )
+                logging.error("Song ended abnormally: %s", reason)
 
         # 1. Clear PC state before any render observes it
         self.reset_now_playing()
@@ -368,7 +364,7 @@ class PlaybackController:
         one that lands as the song ends on its own, does nothing.
 
         Args:
-            log_action: Whether to log and notify about the skip.
+            log_action: Whether to log the skip.
 
         Returns:
             True if the skip began, False if nothing was playing or a skip already runs.
@@ -381,7 +377,7 @@ class PlaybackController:
         if token is None:
             return False
         if log_action:
-            self.events.emit("notification", _("Skip: %s") % self.now_playing, "info")
+            logging.info("Skip: %s", self.now_playing)
         self.mpv.tick_overlays()
         threading.Thread(
             target=self._fade_out_and_end, args=(token,), name="skip-fade", daemon=True
@@ -425,10 +421,10 @@ class PlaybackController:
             return True
         if paused:
             self.timeline.paused()
-            self.events.emit("notification", _("Pause: %s") % self.now_playing, "info")
+            logging.info("Pause: %s", self.now_playing)
         else:
             self.timeline.resumed()
-            self.events.emit("notification", _("Resume: %s") % self.now_playing, "info")
+            logging.info("Resume: %s", self.now_playing)
         self.mpv.tick_overlays()  # an end fade runs on at once, not at the next idle frame
         self.events.emit("now_playing_update")
         return True

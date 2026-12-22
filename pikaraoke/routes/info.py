@@ -66,7 +66,6 @@ def info():
         is_pi=k.is_raspberry_pi,
         is_linux=is_linux,
         volume=int(k.preferences.get_or_default("volume") * 100),
-        hide_notifications=k.hide_notifications,
         hide_clock=k.hide_clock,
         auto_crop_bars=k.preferences.get_or_default("auto_crop_bars"),
         hide_url=k.hide_url,

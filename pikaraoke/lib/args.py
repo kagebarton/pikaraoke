@@ -173,12 +173,6 @@ def parse_pikaraoke_args() -> argparse.Namespace:
         required=False,
     )
     parser.add_argument(
-        "--hide-notifications",
-        action="store_true",
-        help="Hide notifications from the splash screen.",
-        required=False,
-    )
-    parser.add_argument(
         "--hide-clock",
         action="store_true",
         help="Hide the digital clock overlay.",

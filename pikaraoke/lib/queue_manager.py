@@ -196,21 +196,11 @@ class QueueManager:
             queue_item["held_random"] = True
             queue_item["random_pick"] = True
         if add_to_front:
-            # MSG: Message shown after the song is added to the top of the queue
-            self._events.emit(
-                "notification",
-                _("%s added to top of queue: %s") % (user, queue_item["title"]),
-                "info",
-            )
+            logging.info("%s added to top of queue: %s", user, title)
             self.queue.insert(0, queue_item)
         else:
             if log_action:
-                # MSG: Message shown after the song is added to the queue
-                self._events.emit(
-                    "notification",
-                    _("%s added to the queue: %s") % (user, queue_item["title"]),
-                    "info",
-                )
+                logging.info("%s added to the queue: %s", user, title)
             if self._preferences.get_or_default("enable_fair_queue"):
                 insert_pos = self._calculate_fair_queue_position(user)
                 self.queue.insert(insert_pos, queue_item)
@@ -333,8 +323,7 @@ class QueueManager:
 
     def queue_clear(self) -> None:
         """Clear all songs from the queue and skip current song."""
-        # MSG: Message shown after the queue is cleared
-        self._events.emit("notification", _("Clear queue"), "danger")
+        logging.error("Clear queue")
         with self.lock:
             self.queue = []
         # The events go out with the queue lock free: play_file holds the playback lock while
@@ -490,9 +479,6 @@ class QueueManager:
                 item["paused"] = paused
                 item.pop("held_random", None)
             logging.info(f"All songs for {user} {'paused' if paused else 'unpaused'}")
-            # MSG: Shown when a user pauses/unpauses all their queued songs
-            msg = _("%s paused their songs") % user if paused else _("%s is back") % user
-            self._events.emit("notification", msg, "info")
             self._events.emit("queue_update")
             self._events.emit("now_playing_update")
             return True
