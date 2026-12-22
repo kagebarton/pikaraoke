@@ -94,7 +94,7 @@ def get(env, path, *, admin):
         return app.test_client().get(path)
 
 
-LISTS = ("behind", "poor", "no_lyrics", "all") + (
+LISTS = ("behind", "restored", "poor", "no_lyrics", "all") + (
     "caption",
     "movie",
     "lrc",
@@ -176,6 +176,7 @@ class TestProcessingPage:
 
         expected = {
             "behind": ("Behind current version", "Made on older code"),
+            "restored": ("Restored", "An older version put back"),
             "poor": ("Looks poor", "Many lines guessed"),
             "no_lyrics": ("No lyrics", "Words from what is heard"),
             "all": ("All songs", "The whole library"),

@@ -9,6 +9,7 @@ import pytest
 from pikaraoke.lib.events import EventSystem
 from pikaraoke.lib.karaoke_database import KaraokeDatabase
 from pikaraoke.lib.song_manager import SongManager, split_title
+from pikaraoke.lib.version_pin import Pin, read_pin, write_pin
 
 
 def _native(path: Path) -> str:
@@ -368,6 +369,16 @@ class TestRename:
         sm.rename(_native(song), "New---abc")
         assert (library / sub / ("New---abc" + tail)).read_text() == f"{sub}{tail}"
         assert not old.exists()
+
+    def test_a_restore_pin_moves_with_the_song(self, library, sm):
+        song = _add_song(sm, library, "Old---abc")
+        pin = Pin("2026-11-01T00:00:00Z", "20261101T000000Z")
+        write_pin(library, "Old---abc", pin)
+
+        sm.rename(_native(song), "New---abc")
+
+        assert read_pin(library, "New---abc") == pin
+        assert read_pin(library, "Old---abc") is None
 
     def test_returns_new_path(self, library, sm):
         song = _add_song(sm, library, "Old---abc")

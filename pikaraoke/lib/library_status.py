@@ -31,6 +31,7 @@ from pikaraoke.lib.lyric_origins import (
     MOVIE_ORIGIN,
 )
 from pikaraoke.lib.metadata_parser import extract_youtube_id
+from pikaraoke.lib.version_pin import Pin, read_pin
 
 logger = logging.getLogger(__name__)
 
@@ -42,7 +43,9 @@ POOR_GUESSED_SHARE = 0.15
 class SongStatus:
     path: Path
     youtube_id: str | None
-    category: str  # "current" | "behind" | "no_lyrics" | "not_processed"
+    # "current" | "behind" | "restored" | "no_lyrics" | "not_processed"; a pinned song is
+    # "restored" whatever its version.
+    category: str
     schema_version: int | None
     # bundle lyrics.origin: "srt" | "genius" | "custom" | "movie_srt" | "lrclib_srt" | "lrclib_auto_srt"
     origin: str | None
@@ -79,6 +82,7 @@ class SongStatus:
     lyrics_lrclib: dict | None = (
         None  # lyrics.lrclib_lyrics: the record a custom sheet's text came from: {id, edited}
     )
+    restored: str | None = None  # captured_at of the version the admin put back (its pin)
 
     @property
     def guessed(self) -> int | None:
@@ -86,10 +90,12 @@ class SongStatus:
         cue-align song also spaced evenly across their caption. A Chinese line counts too when
         it holds a long sweep, its units' mean score is low, or the model timed none of its
         units (ruling 34): the text probably does not fit the singing."""
-        if self.line_count is None or self.lines_timed is None:
-            return None
-        paced = self.cue_lines["paced"] if self.cue_lines else 0
-        return self.line_count - self.lines_timed + paced + self.unsure_lines
+        return _guessed(self.line_count, self.lines_timed, self.cue_lines, self.unsure_lines)
+
+    @property
+    def older_code(self) -> bool:
+        """Made on code older than the current version, whether or not the admin pinned it."""
+        return self.schema_version is not None and self.schema_version < SCHEMA_VERSION
 
     @property
     def poor(self) -> bool:
@@ -133,8 +139,8 @@ def song_status(song: Path) -> SongStatus:
         )
 
     version = bundle.get("schema_version", 0)
+    pin = read_pin(song.parent, song.stem)
     lyrics = bundle.get("lyrics") or {}
-    summary = bundle.get("output_summary") or {}
     joint = bundle.get("joint_stats") or {}
     decisions = bundle.get("pipeline_decisions") or {}
     method = decisions.get("method_used")
@@ -143,11 +149,10 @@ def song_status(song: Path) -> SongStatus:
     ctc = bundle.get("ctc") or {}
     # The Chinese route never consults LRCLIB.
     state = "n/a" if method == "ctc" else _lrclib_state(lrc, origin, lyrics, fill)
-    cue_fields = _cue_fields(bundle) if method == "cue_align" else {}
     return SongStatus(
         path=song,
         youtube_id=extract_youtube_id(str(song)),
-        category="behind" if version < SCHEMA_VERSION else "current",
+        category=_category(version, pin),
         schema_version=version,
         origin=origin,
         edited=is_edited(lyrics.get("source_path")),
@@ -162,18 +167,51 @@ def song_status(song: Path) -> SongStatus:
         lrc_match=lrc_match,
         lrclib_auto=decisions.get("lrclib_auto") or None,
         ytasr_used=bool(lyrics.get("ytasr")),
-        method=method,
-        line_count=summary.get("line_count"),
-        lines_timed=summary.get("lines_with_words"),
         timed_by=_timed_by(joint) if method == "joint" else None,
         media_duration_s=bundle.get("media_duration_s"),
         captured_at=bundle.get("captured_at"),
         chinese_lyrics=is_chinese_text("\n".join(lyrics.get("lines") or ())),
         long_sweeps=len(ctc.get("long_sweeps") or ()),
         unshown_lines=len(ctc.get("unshown_lines") or ()),
-        unsure_lines=len(_unsure_lines(ctc, lyrics.get("lines"))),
-        **cue_fields,
+        restored=pin.captured_at if pin else None,
+        **alignment_fields(bundle),
     )
+
+
+def _category(version: int, pin: Pin | None) -> str:
+    if pin:
+        return "restored"
+    return "behind" if version < SCHEMA_VERSION else "current"
+
+
+def alignment_fields(bundle: dict) -> dict:
+    """The :class:`SongStatus` fields the Timed numbers come from, read from the bundle alone.
+
+    Song Info's status and each History version take them from here, so a version's numbers are
+    the ones its page would show were it current.
+    """
+    summary = bundle.get("output_summary") or {}
+    method = (bundle.get("pipeline_decisions") or {}).get("method_used")
+    fields = {
+        "method": method,
+        "line_count": summary.get("line_count"),
+        "lines_timed": summary.get("lines_with_words"),
+        "unsure_lines": len(
+            _unsure_lines(bundle.get("ctc") or {}, (bundle.get("lyrics") or {}).get("lines"))
+        ),
+    }
+    if method == "cue_align":
+        fields.update(_cue_fields(bundle))
+    return fields
+
+
+def _guessed(
+    line_count: int | None, lines_timed: int | None, cue_lines: dict | None, unsure_lines: int
+) -> int | None:
+    if line_count is None or lines_timed is None:
+        return None
+    paced = cue_lines["paced"] if cue_lines else 0
+    return line_count - lines_timed + paced + unsure_lines
 
 
 def _unsure_lines(ctc: dict, lyric_lines: list[str] | None) -> set[int]:
@@ -328,6 +366,7 @@ def library_statuses(folder: Path) -> list[SongStatus]:
 # The by-source lists go by what the last run used, so a song can be on several lists.
 SONG_LISTS: dict[str, Callable[[SongStatus], bool]] = {
     "behind": lambda s: s.category == "behind",
+    "restored": lambda s: s.category == "restored",
     "poor": lambda s: s.poor,
     "no_lyrics": lambda s: s.category == "no_lyrics",
     "caption": lambda s: s.origin == "srt",
@@ -354,8 +393,10 @@ class HistoryEntry:
     genius: dict | None
     lines: tuple[str, ...]  # lyrics.lines: what tells two custom versions apart
     lrclib: dict | None
+    method: str | None
     line_count: int | None
-    lines_timed: int | None
+    guessed: int | None  # as SongStatus.guessed, for this version's bundle
+    words: int  # words shown with guessed timing, or missing from the screen (cue-align)
     backup: str | None  # backup folder name; None for the current bundle
     lyrics_lrclib: dict | None = None  # lyrics.lrclib_lyrics, as on SongStatus
 
@@ -385,7 +426,7 @@ def song_history(song: Path) -> list[HistoryEntry]:
             continue
         seen.add(captured_at)
         lyrics = bundle.get("lyrics") or {}
-        summary = bundle.get("output_summary") or {}
+        fields = alignment_fields(bundle)
         entries.append(
             HistoryEntry(
                 captured_at=captured_at,
@@ -396,8 +437,15 @@ def song_history(song: Path) -> list[HistoryEntry]:
                 lyrics_lrclib=lyrics.get("lrclib_lyrics") or None,
                 lines=tuple(lyrics.get("lines") or ()),
                 lrclib=_lrclib_match(lyrics),
-                line_count=summary.get("line_count"),
-                lines_timed=summary.get("lines_with_words"),
+                method=fields["method"],
+                line_count=fields["line_count"],
+                guessed=_guessed(
+                    fields["line_count"],
+                    fields["lines_timed"],
+                    fields.get("cue_lines"),
+                    fields["unsure_lines"],
+                ),
+                words=(fields.get("words_missing") or 0) + (fields.get("words_guessed") or 0),
                 backup=backup,
             )
         )

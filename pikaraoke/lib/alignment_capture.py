@@ -22,6 +22,8 @@ from typing import Any
 
 import numpy as np
 
+from pikaraoke.lib.version_pin import clear_pin
+
 logger = logging.getLogger(__name__)
 
 
@@ -291,6 +293,7 @@ def write_bundle(song_path: Path, bundle: dict[str, Any]) -> Path:
         encoding="utf-8",
     )
     tmp.replace(out)
+    clear_pin(song_path.parent, song_path.stem)  # a new bundle is no longer the restored version
     return out
 
 

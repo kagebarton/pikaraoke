@@ -27,6 +27,7 @@ from pikaraoke.lib.processing_manager import (
     _ActiveJob,
 )
 from pikaraoke.lib.song_list import SongList
+from pikaraoke.lib.version_pin import Pin, clear_pin, read_pin, write_pin
 from pikaraoke.pipeline.config import PipelineConfig
 from pikaraoke.pipeline.context import (
     CancelToken,
@@ -1258,6 +1259,88 @@ class TestProcessRegen:
 
         sm.set_pipeline_state.assert_called_once_with(path, "ready")
         assert done == [{"song_path": path, "lyric_method": "genius+joint"}]
+
+    @pytest.mark.parametrize("keeps_pin", [True, False])
+    def test_only_an_edit_of_the_restored_version_keeps_its_pin_through_the_run(
+        self, events, preferences, mock_orchestrator, tmp_path, prepared, keeps_pin
+    ):
+        regen = _regen_job(tmp_path)
+        regen.keeps_pin = keeps_pin
+        stem = regen.song.song_path.stem
+        pin = Pin("2026-11-01T00:00:00Z", "20261101T000000Z")
+        write_pin(tmp_path, stem, pin)
+        ctx = MagicMock(spec=StageContext)
+        ctx.artifacts = {}
+
+        def run_and_write_bundle():
+            clear_pin(tmp_path, stem)  # what the run's new bundle does
+            return ctx
+
+        mock_orchestrator.join.side_effect = run_and_write_bundle
+
+        self._run(events, preferences, mock_orchestrator, tmp_path, regen)
+
+        assert read_pin(tmp_path, stem) == (pin if keeps_pin else None)
+
+    def test_a_pin_that_cannot_be_written_does_not_skip_the_report(
+        self, events, preferences, mock_orchestrator, tmp_path, prepared
+    ):
+        regen = _regen_job(tmp_path)
+        regen.keeps_pin = True
+        write_pin(tmp_path, regen.song.song_path.stem, Pin("2026-11-01T00:00:00Z", "b"))
+        ctx = MagicMock(spec=StageContext)
+        ctx.artifacts = {}
+        mock_orchestrator.join.return_value = ctx
+
+        with (
+            patch.object(pm, "write_pin", side_effect=OSError("read-only")),
+            patch.object(pm.ProcessingManager, "_report_complete") as report,
+        ):
+            self._run(events, preferences, mock_orchestrator, tmp_path, regen)
+
+        report.assert_called_once()
+
+    def test_a_failed_report_does_not_lose_the_pin(
+        self, events, preferences, mock_orchestrator, tmp_path, prepared
+    ):
+        regen = _regen_job(tmp_path)
+        regen.keeps_pin = True
+        stem = regen.song.song_path.stem
+        pin = Pin("2026-11-01T00:00:00Z", "b")
+        write_pin(tmp_path, stem, pin)
+        ctx = MagicMock(spec=StageContext)
+        ctx.artifacts = {}
+
+        def run_and_write_bundle():
+            clear_pin(tmp_path, stem)
+            return ctx
+
+        mock_orchestrator.join.side_effect = run_and_write_bundle
+
+        with patch.object(pm.ProcessingManager, "_report_complete", side_effect=RuntimeError("x")):
+            self._run(events, preferences, mock_orchestrator, tmp_path, regen)
+
+        assert read_pin(tmp_path, stem) == pin
+
+    @pytest.mark.parametrize("error", [RuntimeError("boom"), PipelineCancelled()])
+    def test_a_run_that_stops_after_its_bundle_keeps_the_pin(
+        self, events, preferences, mock_orchestrator, tmp_path, prepared, error
+    ):
+        regen = _regen_job(tmp_path)
+        regen.keeps_pin = True
+        stem = regen.song.song_path.stem
+        pin = Pin("2026-11-01T00:00:00Z", "b")
+        write_pin(tmp_path, stem, pin)
+
+        def write_bundle_then_stop():
+            clear_pin(tmp_path, stem)
+            raise error
+
+        mock_orchestrator.join.side_effect = write_bundle_then_stop
+
+        self._run(events, preferences, mock_orchestrator, tmp_path, regen)
+
+        assert read_pin(tmp_path, stem) == pin
 
     def test_a_failed_regen_leaves_pipeline_state_as_it_was(
         self, events, preferences, mock_orchestrator, tmp_path, prepared

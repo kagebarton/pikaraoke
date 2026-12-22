@@ -14,6 +14,7 @@ from pikaraoke.lib.library_regen import RegenError
 from pikaraoke.lib.library_status import SONG_LISTS, SongStatus
 from pikaraoke.lib.song_manager import split_title
 from pikaraoke.lib.source_names import qualified_name
+from pikaraoke.routes.song_info import version_date
 
 _ = flask_babel.gettext
 ngettext = flask_babel.ngettext
@@ -44,6 +45,8 @@ def _joint_subline(status: SongStatus) -> str:
 def _subline(name: str, status: SongStatus) -> str:
     if name == "behind":
         return _("Version %(v)d") % {"v": status.schema_version}
+    if name == "restored":
+        return _("Restored version of %(date)s") % {"date": version_date(status.restored)}
     if name == "poor":
         return _("%(guessed)d of %(n)d lines guessed") % {
             "guessed": status.guessed,
@@ -55,6 +58,8 @@ def _subline(name: str, status: SongStatus) -> str:
         return _("Cue align")
     if name in ("genius", "custom", "no_timed_source"):
         return _joint_subline(status)
+    if status.category == "restored":
+        return _("Restored")
     if status.category == "behind":
         return _("Behind (v%(v)d)") % {"v": status.schema_version}
     if status.category == "current":

@@ -384,6 +384,8 @@ class _Run:
 
     mode: str
     entries: dict[str, _Entry]
+    # Songs a stale run left out because the admin restored a version of them.
+    restored: int = 0
     # Set when the run is discarded or queued: a caption check's retry pause ends at once.
     closed: threading.Event = field(default_factory=threading.Event)
 
@@ -425,7 +427,7 @@ class _Run:
 
     def to_json(self) -> dict:
         songs = {p: {"check": e.check, "pick": e.pick} for p, e in self.entries.items()}
-        return {"mode": self.mode, "songs": songs}
+        return {"mode": self.mode, "restored": self.restored, "songs": songs}
 
 
 class LibraryTools:
@@ -553,6 +555,10 @@ class LibraryTools:
                 }
             if entry is not None or in_run:
                 self._save()
+
+    def song_restored(self, song_path: str) -> None:
+        """Drop a restored song from the open run: the admin chose its version over a regen's."""
+        self._leave_run(song_path)
 
     def attention_rows(self, tracked: set[str]) -> list[dict]:
         """Songs that need the admin and have no job row, for the Attention list.
@@ -1064,7 +1070,7 @@ class LibraryTools:
         text = edited_srt(sheet, original, lines)
         job = self._song_job(song_path)
         job.plan = sheet_plan(job.song_path, sheet.kind, text)
-        self._queue(job, reset=False, label="Edit words")
+        self._queue(job, reset=False, label="Edit words", keeps_pin=True)
 
     def open_run(self, mode: str) -> None:
         """Open a bulk run (``stale``, ``all`` or ``reset``) over the library's video songs.
@@ -1079,9 +1085,22 @@ class LibraryTools:
             if self._run is not None:
                 raise RegenError("A run is already open.")
             rows = self.songs_in_list("behind" if mode == "stale" else "all")
+            # A stale run leaves a pinned song out, but says so.
+            restored = (
+                sum(s.older_code for _path, s in self.songs_in_list("restored"))
+                if mode == "stale"
+                else 0
+            )
             if not rows:
+                if restored:
+                    raise RegenError(
+                        f"No songs are behind; {restored} restored "
+                        f"{'song is' if restored == 1 else 'songs are'} left out."
+                    )
                 raise RegenError("There are no songs for this run.")
-            self._run = _Run(mode, {path: self._entry(path, status) for path, status in rows})
+            self._run = _Run(
+                mode, {path: self._entry(path, status) for path, status in rows}, restored
+            )
             self._save()
             self._start_checks()
 
@@ -1112,6 +1131,7 @@ class LibraryTools:
                 "to_pick": len(deciding),
                 "picked": sum(e.pick is not None for e in deciding),
                 "failed": sum(e.check_failed for e in run.entries.values()),
+                "restored": run.restored,
                 "queueable": sum(s["group"] != "skip" for s in songs),
                 "songs": songs,
             }
@@ -1680,9 +1700,10 @@ class LibraryTools:
         self._leave_run(song_path)
 
     def _leave_run(self, song_path: str) -> None:
-        """Drop a song from the open run: it was deleted, or a repair has just queued its pick.
+        """Drop a song from the open run: it was deleted or restored, or a repair queued its pick.
 
-        Left in, the run would queue its old path or replay a pick the repair replaced.
+        Left in, the run would queue its old path, replay a pick the repair replaced, or
+        regenerate a song the admin just pinned to a version.
         """
         with self._state_lock:
             if self._run is not None and self._run.entries.pop(song_path, None) is not None:
@@ -1800,7 +1821,7 @@ class LibraryTools:
         elif lrclib_id is not None:
             plan.lrclib_record = self._lrclib_record(lrclib_id)
 
-    def _queue(self, job: SongJob, *, reset: bool, label: str) -> None:
+    def _queue(self, job: SongJob, *, reset: bool, label: str, keeps_pin: bool = False) -> None:
         """Back up the song's files, then queue its regen job."""
         song = job.song_path
         try:
@@ -1808,7 +1829,9 @@ class LibraryTools:
         except OSError as e:
             logger.error("Backup before queueing %s failed: %s", song.name, e)
             raise RegenError(f"Could not back up this song's lyric files: {e}") from e
-        if not self._processing.enqueue_regen(RegenJob(job, reset=reset, label=label)):
+        if not self._processing.enqueue_regen(
+            RegenJob(job, reset=reset, label=label, keeps_pin=keeps_pin)
+        ):
             raise RegenError(BUSY_MESSAGE)
         self._leave_run(str(song))
 
@@ -2031,7 +2054,9 @@ class LibraryTools:
                 elsewhere,
                 self._folder,
             )
-        return _Run(saved["mode"], entries) if entries else None
+        restored = saved.get("restored")
+        restored = restored if isinstance(restored, int) and restored > 0 else 0
+        return _Run(saved["mode"], entries, restored) if entries else None
 
     def _load_needs_pick(self, state: dict) -> dict[str, _NeedsPick]:
         """The songs an earlier session left waiting for a pick, still in this library on disk."""

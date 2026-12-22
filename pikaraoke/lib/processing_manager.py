@@ -40,6 +40,7 @@ from pikaraoke.lib.metadata_parser import extract_video_id
 from pikaraoke.lib.preference_manager import PreferenceManager
 from pikaraoke.lib.process_terminal import ProcessTerminal
 from pikaraoke.lib.song_manager import SongManager
+from pikaraoke.lib.version_pin import read_pin, write_pin
 from pikaraoke.pipeline.config import PipelineConfig
 from pikaraoke.pipeline.context import (
     CancelToken,
@@ -708,11 +709,15 @@ class ProcessingManager:
         and custom sheet back as they were, and for a reset the files its wipe
         deleted: the old bundle stays, so the LRCLIB choice, the lyrics it was timed
         from and the karaoke made from it must stay with it.
+
+        With ``regen.keeps_pin`` the pin is written back however the run ends: a run
+        ends it by writing its bundle, and can still fail or be cancelled after that.
         """
         job = regen.song
         logging.info(f"Regen started ({regen.label}): {job.song_path.name}", extra=LIFECYCLE_EXTRA)
         # Taken before anything is changed; a file that can't be read fails the job here.
         files_before = snapshot_lyric_files(job.song_path, reset=regen.reset)
+        pin = read_pin(job.song_path.parent, job.song_path.stem) if regen.keeps_pin else None
         # Holds the reused-lyrics .txt for the run; the orchestrator validates
         # that the path exists, so it must outlive the job.
         lyrics_dir = Path(
@@ -749,6 +754,8 @@ class ProcessingManager:
             shutil.rmtree(lyrics_dir, ignore_errors=True)
             if not ran:
                 put_back_lyric_files(files_before)
+            if pin:
+                write_pin(job.song_path.parent, job.song_path.stem, pin)
 
     def _language_of(self, song_path: str) -> str | None:
         """The song's picked Chinese language, as the pipeline's stages read it."""

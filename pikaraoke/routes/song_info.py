@@ -25,6 +25,7 @@ from pikaraoke.lib.library_regen import (
     is_edited_kind,
     repair_source,
 )
+from pikaraoke.lib.library_restore import RestoreError, restore_version
 from pikaraoke.lib.library_status import HistoryEntry, SongStatus, length_gap_s
 from pikaraoke.lib.library_tools import (
     REPAIR_SOURCES,
@@ -68,7 +69,12 @@ from pikaraoke.lib.srt_slice_fit import (
     unheard_runs,
 )
 from pikaraoke.lib.word_edit import EDIT_LINE_MAX_CHARS, WordsCleaned, WordSheet
-from pikaraoke.routes.files import busy_text, library_song, song_change_refusal
+from pikaraoke.routes.files import (
+    busy_text,
+    library_song,
+    song_change_refusal,
+    song_held_for_change,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -245,24 +251,29 @@ def _origin_name(status: SongStatus, origin: str | None) -> str:
 def _lyrics_tile(status: SongStatus) -> Tile:
     if status.schema_version is None:
         sub = ""
-    elif status.category == "behind":
+    elif status.older_code:
         sub = _("behind (v%(v)d)") % {"v": status.schema_version}
     else:
         sub = _("up to date")
     return Tile(_("Lyrics"), _source_name(status), sub)
 
 
-def _timed_tile(status: SongStatus) -> Tile:
-    if not status.line_count or status.lines_timed is None:
-        return Tile(_("Timed"), "—", "")
-    percent = round(100 * (status.line_count - status.guessed) / status.line_count)
-    sub = (_("%(n)d unsure") if status.method == "ctc" else _("%(n)d guessed")) % {
-        "n": status.guessed
-    }
-    words = (status.words_missing or 0) + (status.words_guessed or 0)
+def _timed_text(
+    method: str | None, line_count: int | None, guessed: int | None, words: int
+) -> tuple[str, str]:
+    """The Timed percentage and its note, for the tile and for a History version alike."""
+    if not line_count or guessed is None:
+        return "—", ""
+    sub = (_("%(n)d unsure") if method == "ctc" else _("%(n)d guessed")) % {"n": guessed}
     if words:
         sub += " · " + ngettext("%(num)d word", "%(num)d words", words)
-    return Tile(_("Timed"), f"{percent}%", sub, warn=status.poor or bool(status.words_missing))
+    return f"{round(100 * (line_count - guessed) / line_count)}%", sub
+
+
+def _timed_tile(status: SongStatus) -> Tile:
+    words = (status.words_missing or 0) + (status.words_guessed or 0)
+    value, sub = _timed_text(status.method, status.line_count, status.guessed, words)
+    return Tile(_("Timed"), value, sub, warn=status.poor or bool(status.words_missing))
 
 
 def _lrclib_tile(status: SongStatus) -> Tile:
@@ -481,7 +492,7 @@ def _route_text(status: SongStatus) -> str | None:
     return None
 
 
-def _date(captured_at: str) -> str:
+def version_date(captured_at: str) -> str:
     try:
         when = datetime.fromisoformat(captured_at.replace("Z", "+00:00"))
     except ValueError:
@@ -534,17 +545,17 @@ def _versions(history: list[HistoryEntry]) -> list[Version]:
             lrclib_text += " " + (_("added") if older_lrclib is None else _("changed"))
         versions.append(
             Version(
-                date=_date(entry.captured_at),
+                date=version_date(entry.captured_at),
                 current=entry.backup is None,
                 genius=genius_text,
                 genius_changed=older is not None and _pick(entry) != _pick(older),
                 lrclib=lrclib_text,
                 lrclib_changed=lrclib_changed,
-                timed=(
-                    _("%(timed)d of %(n)d lines")
-                    % {"timed": entry.lines_timed, "n": entry.line_count}
-                    if entry.line_count is not None and entry.lines_timed is not None
-                    else "—"
+                timed=" · ".join(
+                    filter(
+                        None,
+                        _timed_text(entry.method, entry.line_count, entry.guessed, entry.words),
+                    )
                 ),
                 schema=f"v{entry.schema_version}" if entry.schema_version is not None else "—",
                 folder=entry.backup,
@@ -587,6 +598,7 @@ def song_info():
         duration=_mmss(status.media_duration_s) if status.media_duration_s else None,
         video=video,
         tiles=_tiles(status),
+        restored_date=version_date(status.restored) if status.restored else None,
         source=_("Genius lyrics") if genius_row else _source_name(status),
         genius_row=genius_row,
         lrclib_pick=_lrclib_pick(status),
@@ -626,6 +638,28 @@ def regenerate():
         k.library_tools.regenerate(song)
     except RegenError as e:
         return _error(str(e), 400)
+    return jsonify({"success": True})
+
+
+@song_info_bp.route("/song_info/restore", methods=["POST"])
+def restore():
+    """Put a History version back (``backup``: its regen_backups folder) and pin the song."""
+    if not is_admin():
+        return _error(_("Admin only"), 403)
+    k = get_karaoke_instance()
+    song = posted_song(k)
+    body = request.get_json(silent=True)
+    backup = body.get("backup") if isinstance(body, dict) else None
+    if song is None or not isinstance(backup, str):
+        return _error(_("Not a song in the library"), 400)
+    with song_held_for_change(k, song, restoring=True) as refusal:
+        if refusal:
+            return _error(refusal, 409)
+        try:
+            restore_version(Path(song).parent, Path(song).stem, backup)
+        except RestoreError as e:
+            return _error(str(e), 400)
+        k.library_tools.song_restored(song)
     return jsonify({"success": True})
 
 

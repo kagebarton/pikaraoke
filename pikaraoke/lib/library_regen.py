@@ -47,6 +47,7 @@ from pikaraoke.lib.metadata_parser import (
 from pikaraoke.lib.song_list import SongList
 from pikaraoke.lib.srt_provenance import clear_generated_marker, is_generated
 from pikaraoke.lib.stem_loudness import stem_paths
+from pikaraoke.lib.version_pin import read_pin
 from pikaraoke.lib.youtube_dl import (
     ASR_JSON3_SUFFIX,
     CaptionDownloadFailed,
@@ -193,7 +194,8 @@ def list_videos(folder: Path) -> list[Path]:
 def scan_folder(folder: Path, include_all: bool, songs: list[Path] | None = None) -> list[SongJob]:
     """Return jobs for the videos in scope.
 
-    Default: bundle missing or ``schema_version < SCHEMA_VERSION``.
+    Default: bundle missing or ``schema_version < SCHEMA_VERSION``, except a song pinned by a
+    restore (:mod:`~pikaraoke.lib.version_pin`): the admin chose its version over a regen's.
     ``include_all``: every video, regardless of bundle state.
     ``songs``: only these videos (from :func:`select_songs`), regardless of
     bundle state or ``include_all`` -- each job gets ``stale_reason="selected"``.
@@ -214,6 +216,8 @@ def scan_folder(folder: Path, include_all: bool, songs: list[Path] | None = None
             reason = f"v{bundle.get('schema_version', 0)}"
         else:
             continue  # current bundle — nothing to do
+        if not include_all and read_pin(folder, path.stem):
+            continue
         jobs.append(SongJob(song_path=path, bundle=bundle, stale_reason=reason))
     return jobs
 
@@ -989,13 +993,19 @@ def _text_files(base: Path, owned: Callable[[str], bool]) -> list[Path]:
     return found
 
 
+def song_text_files(folder: Path, stem: str, base: Path | None = None) -> list[Path]:
+    """The files of the song ``stem`` in ``base``'s BACKUP_DIRS, ``base`` being ``folder`` unless
+    it is one of ``folder``'s backup folders. Ownership is judged against ``folder``'s songs."""
+    return _text_files(base or folder, _owned_in(folder, [stem]))
+
+
 def song_files(song: Path) -> list[Path]:
     """Every file ``song`` owns beside it: its own entries in BACKUP_DIRS and its stems.
 
     ``song`` need not exist yet: asking about a new name lists what that name
     would take over.
     """
-    owned = _text_files(song.parent, _owned_in(song.parent, [song.stem]))
+    owned = song_text_files(song.parent, song.stem)
     for stem_dir in STEM_DIRS:
         stem_file = song.parent / stem_dir / f"{song.stem}---{stem_dir}.m4a"
         if stem_file.is_file():
@@ -1012,8 +1022,11 @@ def backup_files(song: Path) -> list[Path]:
     root = song.parent / BACKUP_ROOT
     if not root.is_dir():
         return []
-    owned_by_song = _owned_in(song.parent, [song.stem])
-    return [f for backup in sorted(root.iterdir()) for f in _text_files(backup, owned_by_song)]
+    return [
+        f
+        for backup in sorted(root.iterdir())
+        for f in song_text_files(song.parent, song.stem, base=backup)
+    ]
 
 
 def backup_text_folders(folder: Path, stems: list[str] | None = None) -> Path | None:
@@ -1154,12 +1167,14 @@ class RegenJob:
     """One song's regeneration, queued behind downloads in the processing queue.
 
     ``reset`` wipes the song's regenerable outputs first; ``label`` is the row's
-    kind word (Update, Reprocess, Reset, Repair, Regenerate).
+    kind word (Update, Reprocess, Reset, Repair, Regenerate). ``keeps_pin``: the run
+    leaves a restored song's pin (an edit of the version the admin chose).
     """
 
     song: SongJob
     reset: bool
     label: str
+    keeps_pin: bool = False
 
 
 class RegenError(Exception):

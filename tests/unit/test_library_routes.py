@@ -46,6 +46,7 @@ from pikaraoke.lib.srt_slice_fit import (
     TOO_LONG,
     SliceFit,
 )
+from pikaraoke.lib.version_pin import Pin, read_pin, write_pin
 from pikaraoke.lib.word_edit import EDIT_LINE_MAX_CHARS, STALE_MESSAGE
 from pikaraoke.routes import song_info
 from pikaraoke.routes.library import library_bp
@@ -991,7 +992,7 @@ class TestSongInfoHistory:
         assert "20261019T175506Z" in history
         assert "20260921T170629Z" in history
         assert f">v{SCHEMA_VERSION}<" in history and ">v10<" in history and ">v8<" in history
-        assert "51 of 89 lines" in history
+        assert "57% · 38 guessed" in history
         tabs = html.split('id="tab-history"')[0]
         assert "A version saved in several backups is listed once" in tabs  # the History tab's (i)
 
@@ -1288,6 +1289,106 @@ class TestLanguageSetting:
         env.add_song("A---aaaaaaaaaaa.mp4", chinese_genius_bundle())
 
         assert self.post(env, str(env.folder / "elsewhere.mp4"), "zh").status_code == 400
+
+
+class TestRestoreRoute:
+    BACKUP = "20261019T175506Z"
+
+    def song_with_backup(self, env) -> str:
+        stem = "A---aaaaaaaaaaa"
+        song = env.add_song(f"{stem}.mp4", poor_genius_bundle())
+        write_bundle(
+            env.folder,
+            stem,
+            root=env.folder / "regen_backups" / self.BACKUP,
+            captured_at="2026-09-21T10:00:00+00:00",
+            **poor_genius_bundle(),
+        )
+        return song
+
+    def restore(self, env, song, backup=BACKUP):
+        return env.client.post("/song_info/restore", json={"song": song, "backup": backup})
+
+    def test_a_backup_row_offers_restore_and_the_current_one_does_not(self, env):
+        history = text(env.page(self.song_with_backup(env))).split('id="tab-history"')[1]
+
+        assert history.count('class="button si-btn restore"') == 1
+        assert f'data-folder="{self.BACKUP}"' in history
+
+    def test_song_info_tags_a_restored_song_with_its_version_date(self, env):
+        song = self.song_with_backup(env)
+
+        before = text(env.page(song))
+        self.restore(env, song)
+        after = text(env.page(song))
+
+        assert "was put back by hand" not in before
+        assert "The version of 21 Sep 2026 was put back by hand" in after
+
+    def test_restoring_pins_the_song_to_that_version(self, env):
+        song = self.song_with_backup(env)
+
+        response = self.restore(env, song)
+
+        assert response.get_json() == {"success": True}
+        pin = read_pin(env.folder, "A---aaaaaaaaaaa")
+        assert (pin.captured_at, pin.backup) == ("2026-09-21T10:00:00+00:00", self.BACKUP)
+
+    def test_a_restored_song_leaves_the_open_run_and_a_refused_one_does_not(self, env):
+        song = self.song_with_backup(env)
+        env.k.library_tools.song_restored = MagicMock()
+
+        env.processing.get_active_job.return_value = song
+        self.restore(env, song)
+        env.k.library_tools.song_restored.assert_not_called()
+
+        env.processing.get_active_job.return_value = None
+        self.restore(env, song)
+        env.k.library_tools.song_restored.assert_called_once_with(song)
+
+    def test_a_song_on_the_tv_is_refused_in_restore_terms(self, env):
+        song = self.song_with_backup(env)
+        env.k.playback_controller.now_playing_filename = song
+
+        message = self.restore(env, song).get_json()["error"]
+
+        assert "restored" in message
+        assert "renamed" not in message
+
+    def test_a_guest_cannot(self, env):
+        song = self.song_with_backup(env)
+        env.admin = False
+
+        assert self.restore(env, song).status_code == 403
+        assert read_pin(env.folder, "A---aaaaaaaaaaa") is None
+
+    @pytest.mark.parametrize("body", [{}, {"backup": "x"}, {"song": "nope", "backup": "x"}, [1]])
+    def test_a_missing_song_or_backup_is_rejected(self, env, body):
+        self.song_with_backup(env)
+
+        response = env.client.post("/song_info/restore", json=body)
+
+        assert response.status_code == 400
+        assert response.get_json()["success"] is False
+
+    def test_a_backup_that_is_not_there_is_refused_with_a_message(self, env):
+        song = self.song_with_backup(env)
+
+        response = self.restore(env, song, backup="../elsewhere")
+
+        assert response.status_code == 400
+        assert response.get_json()["success"] is False
+        assert read_pin(env.folder, "A---aaaaaaaaaaa") is None
+
+    def test_a_song_a_job_has_is_refused_and_nothing_changes(self, env):
+        song = self.song_with_backup(env)
+        env.processing.get_active_job.return_value = song
+
+        response = self.restore(env, song)
+
+        assert response.status_code == 409
+        assert read_pin(env.folder, "A---aaaaaaaaaaa") is None
+        assert [p.name for p in (env.folder / "regen_backups").iterdir()] == [self.BACKUP]
 
 
 class TestRegenerateRoute:
@@ -1878,6 +1979,7 @@ class TestOverviewRoute:
 
         assert counts == {
             "behind": 0,
+            "restored": 0,
             "poor": 1,
             "no_lyrics": 0,
             "caption": 1,
@@ -1958,6 +2060,16 @@ class TestSongListsRoute:
             "Not processed",
         ]
         assert Path(song).exists()
+
+    def test_a_restored_song_is_on_its_own_list_with_the_date_of_its_version(self, env):
+        env.add_song("A---aaaaaaaaaaa.mp4", {**caption_bundle(), "schema_version": 9})
+        write_pin(env.folder, "A---aaaaaaaaaaa", Pin("2026-11-12T08:00:00Z", "20261201T000000Z"))
+
+        assert [row["subline"] for row in song_list(env, "restored")] == [
+            "Restored version of 12 Nov 2026"
+        ]
+        assert song_list(env, "behind") == []
+        assert [row["subline"] for row in song_list(env, "all")] == ["Restored"]
 
     def test_an_empty_list_has_no_rows(self, env):
         env.add_song("A---aaaaaaaaaaa.mp4", caption_bundle())

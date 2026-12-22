@@ -10,6 +10,7 @@ import pytest
 
 from pikaraoke.lib import library_status, lrclib
 from pikaraoke.lib.alignment_capture import SCHEMA_VERSION
+from pikaraoke.lib.version_pin import Pin, write_pin
 
 VID = "dQw4w9WgXcQ"
 
@@ -51,6 +52,26 @@ class TestCategory:
         path.parent.mkdir()
         path.write_text("{}", encoding="utf-8")
         assert library_status.song_status(video).category == "behind"
+
+    @pytest.mark.parametrize("version", [SCHEMA_VERSION, SCHEMA_VERSION - 1])
+    def test_a_pinned_song_is_restored_whatever_its_version(self, tmp_path, version):
+        video = make_video(tmp_path)
+        write_bundle(tmp_path, video.stem, schema_version=version)
+        write_pin(tmp_path, video.stem, Pin("2026-11-12T00:00:00Z", "20261201T000000Z"))
+
+        status = library_status.song_status(video)
+
+        assert status.category == "restored"
+        assert status.restored == "2026-11-12T00:00:00Z"
+        assert status.older_code == (version < SCHEMA_VERSION)
+
+    def test_a_song_with_no_pin_is_not_restored(self, tmp_path):
+        video = make_video(tmp_path)
+        write_bundle(tmp_path, video.stem, schema_version=SCHEMA_VERSION - 1)
+
+        status = library_status.song_status(video)
+
+        assert (status.category, status.restored, status.older_code) == ("behind", None, True)
 
     def test_karaoke_file_without_a_bundle_is_no_lyrics(self, tmp_path):
         video = make_video(tmp_path)
@@ -899,6 +920,7 @@ class TestOverview:
         assert [s.path.name for s in statuses] == sorted(s.path.name for s in statuses)
         assert library_status.overview_counts(statuses) == {
             "behind": 1,
+            "restored": 0,
             "poor": 1,
             "no_lyrics": 1,
             "caption": 0,
@@ -910,6 +932,17 @@ class TestOverview:
             "no_timed_source": 0,
             "all": 5,
         }
+
+    def test_a_restored_song_is_counted_as_restored_and_not_as_behind(self, tmp_path):
+        pinned = make_video(tmp_path, f"A---{VID}")
+        write_bundle(tmp_path, pinned.stem, schema_version=SCHEMA_VERSION - 1)
+        write_pin(tmp_path, pinned.stem, Pin("2026-11-12T00:00:00Z", "20261201T000000Z"))
+        behind = make_video(tmp_path, "B---abcdefghijk")
+        write_bundle(tmp_path, behind.stem, schema_version=SCHEMA_VERSION - 1)
+
+        counts = library_status.overview_counts(library_status.library_statuses(tmp_path))
+
+        assert (counts["restored"], counts["behind"], counts["all"]) == (1, 1, 2)
 
     def test_counts_by_lyric_source(self, tmp_path):
         for stem, origin, method in (
@@ -933,6 +966,7 @@ class TestOverview:
 
         assert counts == {
             "behind": 0,
+            "restored": 0,
             "poor": 0,
             "no_lyrics": 0,
             "caption": 2,
@@ -967,7 +1001,7 @@ class TestHistory:
         assert entry.origin is None  # this bundle names none
         assert entry.genius == {"id": 7}
         assert entry.lrclib == {"id": 9}
-        assert (entry.line_count, entry.lines_timed) == (10, 8)
+        assert (entry.line_count, entry.guessed) == (10, 2)
 
     def test_each_version_carries_the_origin_of_its_lyrics(self, tmp_path):
         video = make_video(tmp_path)
@@ -1063,6 +1097,63 @@ class TestHistory:
 
     def test_no_bundle_anywhere_gives_no_history(self, tmp_path):
         assert library_status.song_history(make_video(tmp_path)) == []
+
+    @pytest.mark.parametrize(
+        "fields",
+        [
+            pytest.param(
+                {
+                    "pipeline_decisions": {"method_used": "joint"},
+                    **summary(line_count=20, lines_timed=17),
+                },
+                id="joint",
+            ),
+            pytest.param(
+                {
+                    "pipeline_decisions": {"method_used": "cue_align"},
+                    "joint_stats": {"repace": {"n_repaced": 2, "n_guessed_words": 5}},
+                    **summary(line_count=20, lines_timed=19),
+                },
+                id="cue_align",
+            ),
+            pytest.param(
+                {
+                    "pipeline_decisions": {"method_used": "ctc"},
+                    "lyrics": {"lines": ["你好", "世界"]},
+                    "ctc": {"long_sweeps": [{"line": 1, "unit": 0, "gap": 6.0}]},
+                    **summary(line_count=2, lines_timed=2),
+                },
+                id="ctc",
+            ),
+        ],
+    )
+    def test_a_version_has_the_numbers_song_status_gives_for_the_same_bundle(
+        self, tmp_path, fields
+    ):
+        video = make_video(tmp_path)
+        write_bundle(tmp_path, video.stem, **fields)
+
+        status = library_status.song_status(video)
+        [entry] = library_status.song_history(video)
+
+        assert (entry.method, entry.line_count, entry.guessed) == (
+            status.method,
+            status.line_count,
+            status.guessed,
+        )
+        assert entry.words == (status.words_missing or 0) + (status.words_guessed or 0)
+
+    def test_a_backup_carries_its_own_numbers(self, tmp_path):
+        video = make_video(tmp_path)
+        write_bundle(tmp_path, video.stem, **summary(line_count=20, lines_timed=17))
+        write_bundle(
+            tmp_path / "regen_backups" / "20261001T000000Z",
+            video.stem,
+            captured_at="2026-09-01T00:00:00Z",
+            **summary(line_count=20, lines_timed=19),
+        )
+
+        assert [e.guessed for e in library_status.song_history(video)] == [3, 1]
 
 
 EDITED_SHEETS = [
