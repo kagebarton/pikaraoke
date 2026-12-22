@@ -20,13 +20,6 @@ Part of `plans/open-issues.md`; the rules for entries are there.
   the song's own: a restore copies them back in and a rename carries them along. Needs a
   deleted sibling and a restore or rename of the other song; the files are inert leftovers.
   Not ruled. Record: Phase 2 `/code-review high`, 2026-12-19.
-- **A pin is cleared when the run's bundle write succeeds, even if the run then fails.** Edit
-  words on a restored song re-writes the pin only after a run that finishes (`keeps_pin` in
-  `_process_regen`); a run that writes its bundle and then errors or is cancelled has
-  already cleared it (`write_bundle`) and puts the lyric files back, so the song stays on its
-  restored version but a default bulk run may offer it again. Re-pin from the `finally`, or
-  clear the pin from the end of a finished run instead of from `write_bundle`. Not ruled.
-  Record: Phase 2 `/code-review high`, 2026-12-19.
 - **No preview of a backed-up version.** History's Restore puts a version back and pins the song;
   to hear an older version without keeping it, restore it, listen, then restore the one that was
   current (it is in a fresh backup). Ruled out of scope 2026-12-19 (restore is for undoing a bad

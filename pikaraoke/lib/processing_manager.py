@@ -709,6 +709,9 @@ class ProcessingManager:
         and custom sheet back as they were, and for a reset the files its wipe
         deleted: the old bundle stays, so the LRCLIB choice, the lyrics it was timed
         from and the karaoke made from it must stay with it.
+
+        With ``regen.keeps_pin`` the pin is written back however the run ends: a run
+        ends it by writing its bundle, and can still fail or be cancelled after that.
         """
         job = regen.song
         logging.info(f"Regen started ({regen.label}): {job.song_path.name}", extra=LIFECYCLE_EXTRA)
@@ -745,16 +748,14 @@ class ProcessingManager:
             # Set before reporting: a failure while reporting a finished run must
             # not throw its new .lrc away.
             ran = ctx is not None
-            try:
-                if ctx is not None:
-                    self._report_complete(song_path, ctx)
-            finally:
-                if ran and pin:  # the run's new bundle ended the pin; the edit keeps it
-                    write_pin(job.song_path.parent, job.song_path.stem, pin)
+            if ctx is not None:
+                self._report_complete(song_path, ctx)
         finally:
             shutil.rmtree(lyrics_dir, ignore_errors=True)
             if not ran:
                 put_back_lyric_files(files_before)
+            if pin:
+                write_pin(job.song_path.parent, job.song_path.stem, pin)
 
     def _language_of(self, song_path: str) -> str | None:
         """The song's picked Chinese language, as the pipeline's stages read it."""

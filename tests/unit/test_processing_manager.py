@@ -1322,6 +1322,26 @@ class TestProcessRegen:
 
         assert read_pin(tmp_path, stem) == pin
 
+    @pytest.mark.parametrize("error", [RuntimeError("boom"), PipelineCancelled()])
+    def test_a_run_that_stops_after_its_bundle_keeps_the_pin(
+        self, events, preferences, mock_orchestrator, tmp_path, prepared, error
+    ):
+        regen = _regen_job(tmp_path)
+        regen.keeps_pin = True
+        stem = regen.song.song_path.stem
+        pin = Pin("2026-11-01T00:00:00Z", "b")
+        write_pin(tmp_path, stem, pin)
+
+        def write_bundle_then_stop():
+            clear_pin(tmp_path, stem)
+            raise error
+
+        mock_orchestrator.join.side_effect = write_bundle_then_stop
+
+        self._run(events, preferences, mock_orchestrator, tmp_path, regen)
+
+        assert read_pin(tmp_path, stem) == pin
+
     def test_a_failed_regen_leaves_pipeline_state_as_it_was(
         self, events, preferences, mock_orchestrator, tmp_path, prepared
     ):
