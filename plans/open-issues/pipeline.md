@@ -14,6 +14,11 @@ From the `library_tools` real-world run, 2026-10-20. Record: `library-tools.md`.
   `archive/edge_snap_refine`. Record: `lyric-source-lists.md` Results row 21.
   Triage 2026-12-18: Large, cue-align cluster (shares the survey of real final holds
   with alignment.md's "The last line's window has no hold cap").
+  Ken 2026-12-22: in the cue-align plan, starting with a listen. Eight songs have an end extended
+  by over 10 s in the 2026-11-20 log, which gives the song's longest extension, not always the
+  last line's: Over The Moon 19.71, Paradise 18.59, We Don't Talk About Bruno 17.48, Defying
+  Gravity (`AoON1CyhQAM`) 13.46, Will I 13.11, Gravity 11.85, Goodbye Until Tomorrow 11.12,
+  Prince Ali 10.77. Control for a real long note: I Will Always Love You (5.82).
 - **A cancel set before a job starts is lost inside the subprocess.** The main app now
   refuses to send a job whose cancel is already set (`ModelWorker._run_job`), but a cancel
   forwarded just after the job is sent can still land before the subprocess's own pre-job
@@ -92,6 +97,8 @@ unbuilt on purpose. Record: `plans/chinese-timing-build.md` on `archive/chinese_
   2026-12-18 as accepted for single fill lines; these are whole blocks. Not ruled beyond
   shipping. Record: `plans/lrclib-fit-pick.md` on tag `archive/lrclib_fit_pick`, Results rows 21-24.
   Triage 2026-12-18: Large, cue-align cluster.
+  Ken 2026-12-22: waits for more songs (one case: 21 of 79 lines re-paced, against at most 10 of
+  119 in the 150 cue songs of the 2026-11-20 log).
 - **A line the record stamps late stays late (Who You Are 1:49, Here We Go 0:03).** Ken (2026-11-18): "1:48
   late line, otherwise good". Line 21 ("'Cause everything inside me screams") is shown at
   109.6 s, the record's own stamp (01:49.54); the transcriber hears its first word at 106.1 s
@@ -109,3 +116,4 @@ unbuilt on purpose. Record: `plans/chinese-timing-build.md` on `archive/chinese_
   7 and 9.
   Triage 2026-12-18: Large, cue-rescue cluster (the transcriber hears the line earlier; the
   heard-aimed move was not kept).
+  Ken 2026-12-22: parked; listen again after the cue-align plan.

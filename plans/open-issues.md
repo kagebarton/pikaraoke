@@ -40,6 +40,27 @@ Agreed with Ken 2026-12-15.
    before wave 2 within an area. Then the entries tagged "Ken's decision", put to him
    together. Medium and Large entries come after, each through `feature-process`.
 
+### Next work (Ken 2026-12-22)
+
+In this order. Each entry named here carries its ruling as a `Ken 2026-12-22` line.
+
+1. **Small run 10** (Sonnet): a broken `config.ini` and the 30-a-second reels (tv.md).
+2. **Medium:** failed downloads keep their queue row, and a refused slot is explained (phone-ui.md).
+3. **Medium:** a hand-edited backing group always stays (alignment.md).
+4. **Large:** cue align, two targets: the last-line crawl (pipeline.md) and the late repeated
+   words (alignment.md). It starts with a listen to the songs named in the crawl's entry.
+
+Waiting for more songs, because the library shows each in one song or none: SexyBack's blocks
+(pipeline.md), Takedown's early line (alignment.md), acts with a channel noise word (search.md).
+Unplaced ("stacked") lines (alignment.md) wait too: few songs still use the joint route.
+
+Parked: the other cue-align entries, cue rescue (listen again after 4), the rest of search
+ranking, Chinese timing, and the rename-during-sync race.
+
+Counts behind this: Ken's Windows whole-library regen log of 2026-11-20 (songs 26-241 of 241, so
+216 songs: 150 on the cue route, 66 joint), read 2026-12-22. 32 of the joint songs moved to
+LRCLIB timing on 2026-11-26. Today's bundles were not read.
+
 ### Small runs (triage done 2026-12-15)
 
 Each run is one Sonnet session on `dev`, one commit per fix (entries tagged "one fix with" or

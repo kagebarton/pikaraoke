@@ -21,6 +21,10 @@ Record: `plans/queue-hold.md` on tag `archive/queue_hold`, the manual checks row
   ruled. When pages start listening, the refusal from `queue_hold.py:151` must
   reach only the guest who asked, in neutral wording: it names a hidden random pick.
   Triage 2026-12-15: Medium, wave 1 (own short branch).
+  Ken 2026-12-22: no toasts. Three parts, Medium: a failed download keeps its queue row, marked
+  failed, as failed processing already does (today `QueueHold._on_download_failed` drops it); a
+  download refused a queue slot (over the limit, already queued) still runs, and the answer to
+  the tap says it goes to the library only and why; the dead `notification` channel is deleted.
 - **On an SPA move the new page shows before its own styles arrive.** `navigateTo`
   (`static/spa-navigation.js`) swaps in the new page's markup first, then waits for
   `loadExternalResources` (which can fetch a stylesheet such as `phone-rows.css`), and only

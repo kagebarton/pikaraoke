@@ -25,6 +25,7 @@ measurements: `plans/search-official-captions.md` on the tag.
   CJK, Cyrillic or Greek letters, so Find official on such a playlist video always says
   "No official upload found." Found landing `playlist_find_official`, 2026-12-07. Not ruled.
   Triage 2026-12-18: Large, search-ranking cluster (one plan, later).
+  Ken 2026-12-22: parked with the rest of search ranking.
 - **A "Song - Artist" title is read the wrong way round** when the query also names the
   artist: for "queen bohemian rhapsody", "Bohemian Rhapsody - Queen" credits the song name as
   the artist. Official uploads are nearly always "Artist - Song". Left by Ken 2026-11-08.
@@ -117,6 +118,8 @@ measurements: `plans/search-official-captions.md` on the tag.
   DANdism. Cleaning the query the same way fixes only the act-search test, not the lift.
   Not ruled. Record: as above, finding 4.
   Triage 2026-12-18: Large, search-ranking cluster.
+  Ken 2026-12-22: waits for a case (none of the library's 85 leading act names has a noise word).
+  Then Medium, on its own, checked against the captured searches.
 - **A Genius hit is preselected when it does not account for the whole video title.**
   GATE G found two in 63 preselects, both film or stage: a hit titled `You Will Be
   Found (Reprise)` for a video of the full song, and `Mamma Mia — Meryl Streep` for
