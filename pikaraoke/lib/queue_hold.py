@@ -4,8 +4,9 @@ Invariant: a held item's ``file`` is a URL until its download lands, and ``waiti
 cleared only once ``file`` is a library path, so the run loop never pops a URL.
 Wiring: construct it before LibraryTools' ``song_downloaded`` handler is registered, because
 that handler can emit processing events synchronously and they must find the item's path set.
-A song that fails processing stays on the queue as ``waiting == "failed"``: it never plays, and
-a retry, a lyrics pick, or the song's deletion settles it through the same events as any held item.
+A song whose download or processing fails stays on the queue as ``waiting == "failed"``: it
+never plays, and a retry, a new request, a lyrics pick, or the song's deletion settles it through
+the same events as any held item.
 """
 
 from __future__ import annotations
@@ -18,7 +19,7 @@ from pikaraoke.lib.library_tools import LibraryTools
 from pikaraoke.lib.metadata_parser import extract_video_id
 from pikaraoke.lib.queue_manager import QueueManager
 from pikaraoke.lib.song_manager import SongManager
-from pikaraoke.lib.youtube_dl import video_id_from_url
+from pikaraoke.lib.youtube_dl import video_key
 
 
 class QueueHold:
@@ -45,8 +46,8 @@ class QueueHold:
         events.on("processing_error", self._on_processing_error)
         events.on("processing_cancelled", self._drop)
         events.on("song_deleted", self._drop)
-        events.on("download_error", self._on_download_failed)
-        events.on("download_cancelled", self._on_download_failed)
+        events.on("download_error", self._on_download_error)
+        events.on("download_cancelled", self._on_download_cancelled)
 
     def waiting_for(self, song_path: str) -> str | None:
         """What a library song that is not ready is still waiting on: "pick", "processing" or None.
@@ -103,16 +104,19 @@ class QueueHold:
             None,
         )
 
-    def _held_download(self, song_path: str) -> dict[str, Any] | None:
-        """The item holding a slot for the download that produced ``song_path``."""
-        path_id = extract_video_id(song_path)
-        if not path_id:
+    def _download_row(self, key: str | None, *states: str) -> dict[str, Any] | None:
+        """The item holding a slot for the download ``key`` names, in one of ``states``.
+
+        Its ``file`` is still the link, in whatever form, so it is matched by ``video_key``. A song
+        that failed processing is ``failed`` too, but its path is no link's key.
+        """
+        if not key:
             return None
         return next(
             (
                 item
                 for item in self._queue_manager.queue
-                if item.get("waiting") == "download" and video_id_from_url(item["file"]) == path_id
+                if item.get("waiting") in states and video_key(item["file"]) == key
             ),
             None,
         )
@@ -133,6 +137,14 @@ class QueueHold:
         self._queue_manager.queue_edit(item["file"], "delete")
 
     def _on_download_queued(self, data: dict[str, Any]) -> None:
+        with self._queue_manager.lock:
+            item = self._download_row(video_key(data["video_url"]), "failed")
+            if item is not None:
+                # Asked for again, by Retry or by a tap: the row waits again where it is
+                item["file"] = data["video_url"]
+                item["waiting"] = "download"
+                self._changed()
+                return
         if not data["enqueue"]:
             return
         success, message = self._queue_manager.enqueue(
@@ -144,7 +156,7 @@ class QueueHold:
 
     def _on_song_downloaded(self, song_path: str) -> None:
         with self._queue_manager.lock:
-            item = self._held_download(song_path)
+            item = self._download_row(extract_video_id(song_path), "download")
             if item is None:
                 return
             refusal = self._queue_manager.already_queued_message(song_path, item["title"])
@@ -189,6 +201,17 @@ class QueueHold:
             if item is not None:
                 self._remove(item)
 
-    def _on_download_failed(self, data: dict[str, Any]) -> None:
-        """A failed or cancelled download frees its slot; the download side has logged it."""
-        self._drop(data["url"])
+    def _on_download_error(self, data: dict[str, Any]) -> None:
+        """A failed download keeps its slot, for a retry to bring back in place."""
+        with self._queue_manager.lock:
+            item = self._download_row(video_key(data["url"]), "download")
+            if item is not None:
+                item["waiting"] = "failed"
+                self._changed()
+
+    def _on_download_cancelled(self, data: dict[str, Any]) -> None:
+        """A cancelled download, or a dismissed failed one, frees its slot."""
+        with self._queue_manager.lock:
+            item = self._download_row(video_key(data["url"]), "download", "failed")
+            if item is not None:
+                self._remove(item)

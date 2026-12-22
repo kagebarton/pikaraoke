@@ -4464,15 +4464,14 @@ class TestPlaylistLanguage:
 
         assert languages == {}
 
-    @pytest.mark.parametrize("event", ["download_error", "download_cancelled"])
-    def test_a_download_that_never_lands_leaves_nothing_for_a_later_one(self, download, event):
+    def test_a_cancelled_download_leaves_nothing_for_a_later_one(self, download):
         """A later download of the same video, from search with its caption picked, is its
         own: not Chinese, not from the playlist."""
         languages = self.with_languages(download)
         download.tools.add_playlist(
             [{"id": "aaaaaaaaaaa", "title": "周杰倫 晴天", "language": "yue"}], []
         )
-        download.tools._events.emit(event, {"url": watch_url("aaaaaaaaaaa"), "error": "x"})
+        download.tools._events.emit("download_cancelled", {"url": watch_url("aaaaaaaaaaa")})
         write_choice("aaaaaaaaaaa", {"mode": "srt"})
         arrived = str(make_video(download.folder, "周杰倫 晴天---aaaaaaaaaaa"))
 
@@ -4481,6 +4480,20 @@ class TestPlaylistLanguage:
         assert languages == {}
         [row] = [r for r in listed(download.tools) if r["song_path"] == arrived]
         assert (row["reason"], row["source"]) == ("no_caption", "download")
+
+    def test_a_failed_download_keeps_its_language_for_the_retry(self, download):
+        languages = self.with_languages(download)
+        download.tools.add_playlist(
+            [{"id": "aaaaaaaaaaa", "title": "周杰倫 晴天", "language": "yue"}], []
+        )
+        download.tools._events.emit(
+            "download_error", {"url": watch_url("aaaaaaaaaaa"), "error": "x"}
+        )
+        arrived = str(make_video(download.folder, "周杰倫 晴天---aaaaaaaaaaa"))
+
+        download.tools.on_song_downloaded(arrived)
+
+        assert languages == {arrived: "yue"}
 
 
 class TestPickLyrics:

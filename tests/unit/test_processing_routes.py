@@ -1004,6 +1004,17 @@ class TestRowActions:
         assert "retry" not in rows[ok.id]["actions"]
 
 
+def _failed_download(tracker):
+    """A row whose download failed: it has no song."""
+    tracker._events.emit(
+        "download_queued",
+        {"video_url": "https://youtu.be/abc12345678", "user": "Alice", "title": "New"},
+    )
+    item = tracker._items[-1]
+    tracker._events.emit("download_error", {"url": item.url, "error": "boom"})
+    return item
+
+
 class TestDismiss:
     @pytest.mark.parametrize("kind", ["regen", "process"])
     @pytest.mark.parametrize("status", ["complete", "error"])
@@ -1036,6 +1047,25 @@ class TestDismiss:
 
     def test_unknown_id(self):
         assert _make_tracker().dismiss("nope") is False
+
+    def test_dismissing_a_failed_download_frees_its_queue_row(self):
+        tracker = _make_tracker()
+        cancelled = []
+        tracker._events.on("download_cancelled", cancelled.append)
+        item = _failed_download(tracker)
+
+        tracker.dismiss(item.id)
+
+        assert cancelled == [{"url": item.url}]
+
+    def test_dismissing_any_other_row_cancels_nothing(self):
+        tracker = _make_tracker()
+        cancelled = []
+        tracker._events.on("download_cancelled", cancelled.append)
+
+        tracker.dismiss(_finished(tracker, "process", "error").id)
+
+        assert cancelled == []
 
     def test_notifies_a_change(self):
         tracker = _make_tracker()
@@ -1137,6 +1167,17 @@ class TestRetry:
         tracker._processing_manager.enqueue.assert_not_called()
         tracker._processing_manager.enqueue_regen.assert_not_called()
 
+    def test_a_failed_download_is_downloaded_again_for_the_library(self):
+        tracker = _make_tracker()
+        item = _failed_download(tracker)
+
+        assert tracker.retry(item.id) is tracker._download_manager.queue_download.return_value
+
+        tracker._download_manager.queue_download.assert_called_once_with(
+            item.url, enqueue=False, user="Alice", title="New"
+        )
+        tracker._processing_manager.enqueue.assert_not_called()
+
     def test_a_retry_the_manager_refuses_reports_false(self):
         """A rename, delete or loudness measurement has the song's files."""
         tracker = _make_tracker()
@@ -1205,6 +1246,26 @@ class TestAStatusReadBeforeTheQueue:
             "active",
             "pending",
         )
+
+
+class TestDownloadingAgain:
+    def test_the_failed_row_is_replaced_whatever_form_the_new_link_takes(self):
+        tracker = _make_tracker()
+        failed = _failed_download(tracker)
+        assert tracker.get_status()[0]["actions"] == ["dismiss", "retry"]
+
+        tracker._events.emit(
+            "download_queued",
+            {
+                "video_url": "https://www.youtube.com/watch?v=abc12345678",
+                "user": "Bob",
+                "title": "New",
+            },
+        )
+
+        [row] = tracker._items
+        assert row is not failed
+        assert (row.user, row.download_status) == ("Bob", "pending")
 
 
 class TestClearFinished:

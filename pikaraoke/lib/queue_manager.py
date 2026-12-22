@@ -95,15 +95,19 @@ class QueueManager:
             return index != -1 and not hides_song(self.queue[index], mode)
 
     def is_user_limited(self, user: str) -> bool:
-        """Check if a user has reached their queue limit."""
+        """Check if a user has reached their queue limit.
+
+        A failed song doesn't count, since it can't play; a retry of it may take the user over.
+        """
         limit = self._preferences.get_or_default("limit_user_songs_by")
         if limit == 0 or user in RESERVED_NAMES:
             return False
 
         now_playing_user = self._get_now_playing_user() if self._get_now_playing_user else None
-        count = sum(1 for item in self.queue if item["user"] == user) + (
-            1 if now_playing_user == user else 0
+        queued = sum(
+            1 for item in self.queue if item["user"] == user and item.get("waiting") != "failed"
         )
+        count = queued + (1 if now_playing_user == user else 0)
         return count >= int(limit)
 
     def _resolve_title(self, song_path: str) -> str:
@@ -164,7 +168,7 @@ class QueueManager:
 
         `waiting` holds the slot for a song that is not ready to play yet
         ("download", "processing" or "pick"; QueueHold also sets "failed" on a song
-        whose processing failed); see QueueHold. `title` overrides the title
+        whose download or processing failed); see QueueHold. `title` overrides the title
         derived from the path, for a held song whose path is still a URL.
         `random_pick` adds a random pick: paused and held until start_random releases it, and
         marked for good (until it plays) so re-roll and the hide setting can tell it from a

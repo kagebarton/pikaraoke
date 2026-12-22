@@ -283,6 +283,8 @@ class DownloadManager:
     def _report_download_failure(self, video_url: str, title: str | None, error: str) -> None:
         """Log a failed download and tell whatever was waiting on it."""
         logging.error("Error downloading song: %s", title or video_url)
+        # No longer waiting before anyone hears of it, or a quick Retry is refused as downloading
+        self.active_url = None
         self._events.emit("download_error", {"url": video_url, "error": error})
 
     def cancel_active_download(self, target_url: str | None = None) -> None:
