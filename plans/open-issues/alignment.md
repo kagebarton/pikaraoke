@@ -16,23 +16,10 @@ its pick, `koroman`, are there if the question comes back.
 
 Landed 2026-12-17 from branch `edit_words_backing`: the page shows the groups the
 song shows now (inline in their line, a paren-only cue as a row of its own) and a
-save keeps them as typed for the next regen to judge again; a group the regen
-could never place comes back through the Cleaned flow. Record: `plans/edit-words-backing.md`
-on tag `archive/edit_words_backing`.
-
-- **Editing a word inside a group kept only by consistency drops it.** Can't Stop
-  The Feeling, 2026-12-17: `(I can't stop the feeling)` rows are kept because the same
-  text is heard elsewhere. Ken changed two to `(I can't stop the feelin')`; the next
-  regen judged them `not_heard` (their own windows hold nothing, and no repeat matches
-  the new text), so they left the TV and the page. Ruling 2 as written (the regen
-  judges the saved groups again); a one-word fix outside a group keeps every group
-  (gate passed on `sing` to `sang`). Not ruled as a change; the candidate is to
-  carry a consistency rescue over to an edited group.
-  Triage 2026-12-18: Large, backing cluster (Ken 2026-12-18: no Edit words cluster;
-  this and Leave the Door Open change the same consistency rule).
-  Ken 2026-12-22: a group he typed or changed by hand is always kept, heard or not; unedited
-  groups are still judged. This changes ruling 2. Medium (pipeline rule waived), before the
-  timing work; his check is a regen of Can't Stop The Feeling.
+save keeps them as typed; a group the regen could never place comes back through the
+Cleaned flow. Record: `plans/edit-words-backing.md` on tag `archive/edit_words_backing`.
+Since 2026-12-22 an edited sheet's regen keeps every group, heard or not:
+`plans/backing-hand-edit.md` on `backing_hand_edit`.
 
 ## Cue align windows (on `dev`)
 
