@@ -79,20 +79,7 @@ Entries live in one file per area under `plans/open-issues/`. Read only the file
 
 ## Ruled: own branch or plan
 
-- **LRCLIB as a lyric pick when Genius has nothing** (Ken
-  2026-12-14). 陳小春 - 獻世 (`BV1Jj411c7zG`, Cantonese) has no Genius page; LRCLIB has
-  about 30 records, Traditional, phrase lines, no credits, found by searching the Chinese
-  title. NetEase has it too (Simplified, half-lines, credit lines; new unofficial client),
-  so not that. The two differ at 力歇/力竭 and 俗/浊. List LRCLIB hits in the pick list
-  through the existing `lib/lrclib.py`; the user picks, since the LRCLIB auto-pick fits
-  whisper's words and Chinese songs skip whisper. This is ruling 17's way back
-  (`plans/chinese-character-timing.md` on `archive/chinese_karaoke`). Open for its plan:
-  only when Genius is empty or always beside it; Chinese only or every song (with transcribe
-  closed, a captionless English song with no Genius page has only custom lyrics); the pick
-  page only or the search dialog too; one row per distinct text. Ruling 3 of `regen_language`
-  (Ken 2026-12-14): Song Repair for a Chinese song then offers Genius, LRCLIB, custom lyrics
-  and the language toggle; `regen_language` only removed its transcribe option. Until then:
-  paste the LRCLIB text as custom lyrics.
+(none)
 
 ## Out of scope by design (web plan D9)
 
