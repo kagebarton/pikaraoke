@@ -405,9 +405,7 @@ class PipelineTracker:
 
         # Outside the lock: queueing emits events that this tracker handles.
         if download_failed:
-            return self._download_manager.queue_download(
-                item.url, enqueue=False, user=item.user, title=item.title
-            )
+            return self._download_manager.queue_download(item.url, user=item.user, title=item.title)
         if regen_job is not None:
             return self._processing_manager.enqueue_regen(regen_job)
         queued = self._processing_manager.enqueue(song_path)

@@ -4,27 +4,6 @@ Part of `plans/open-issues.md`; the rules for entries are there.
 
 ## Web pages (pre-existing on `dev`)
 
-Found 2026-10-27 during the `queue_hold` manual checks on the Windows box.
-Record: `plans/queue-hold.md` on tag `archive/queue_hold`, the manual checks row.
-
-- **Server messages never reach a screen.** `Karaoke.send_notification` emits
-  the socket event `notification`, and its only listener was the browser splash
-  (`static/js/splash.js`), removed by `367375cc` (2026-06-03). Every
-  `events.emit("notification", ...)` since then shows only in the console log:
-  added to the queue, download starting or failed, couldn't be processed,
-  already in the queue, the per-user limit, library updated. Toasts the pages
-  do show come from their own request's answer. Also: nothing emits
-  `clear_notification` any more, so `now_playing_notification` stays set after
-  the first message and later ones are not even sent. `queue_hold` relies on
-  these messages for every case where it drops a held slot. Recommended: own
-  small branch off `dev` after `queue_hold` lands (pages listen and toast); not
-  ruled. When pages start listening, the refusal from `queue_hold.py:151` must
-  reach only the guest who asked, in neutral wording: it names a hidden random pick.
-  Triage 2026-12-15: Medium, wave 1 (own short branch).
-  Ken 2026-12-22: no toasts. Three parts, Medium: a failed download keeps its queue row, marked
-  failed, as failed processing already does (today `QueueHold._on_download_failed` drops it); a
-  download refused a queue slot (over the limit, already queued) still runs, and the answer to
-  the tap says it goes to the library only and why; the dead `notification` channel is deleted.
 - **On an SPA move the new page shows before its own styles arrive.** `navigateTo`
   (`static/spa-navigation.js`) swaps in the new page's markup first, then waits for
   `loadExternalResources` (which can fetch a stylesheet such as `phone-rows.css`), and only

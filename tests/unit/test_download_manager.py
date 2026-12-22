@@ -117,14 +117,12 @@ class TestDownloadManagerQueueDownload:
         """Test that queue stores all request data."""
         download_manager.queue_download(
             "https://youtube.com/watch?v=test123",
-            enqueue=True,
             user="TestUser",
             title="Test Song",
         )
 
         item = download_manager.download_queue.get_nowait()
         assert item["video_url"] == "https://youtube.com/watch?v=test123"
-        assert item["enqueue"] is True
         assert item["user"] == "TestUser"
         assert item["title"] == "Test Song"
 
@@ -680,7 +678,7 @@ class TestCancelPendingDownload:
 
     @staticmethod
     def _request(url):
-        return {"video_url": url, "enqueue": True, "user": "User", "title": "Title"}
+        return {"video_url": url, "user": "User", "title": "Title"}
 
     def test_cancel_queued_item_drops_it_without_recording_skip(self, download_manager):
         """A queued cancel is satisfied by the queue rebuild alone; the URL must
@@ -784,7 +782,7 @@ class TestCancelPendingDownload:
 
         with patch.object(download_manager, "_execute_download", side_effect=RuntimeError("boom")):
             download_manager.start()
-            download_manager.queue_download(url, enqueue=True, user="Alice", title="Title")
+            download_manager.queue_download(url, user="Alice", title="Title")
             download_manager.download_queue.join()
 
         assert errors == [{"url": url, "error": "boom"}]
@@ -811,7 +809,7 @@ class TestCancelPendingDownload:
 
         with patch.object(download_manager, "_execute_download", side_effect=KeyError()):
             download_manager.start()
-            download_manager.queue_download(url, enqueue=True, user="Alice", title="Title")
+            download_manager.queue_download(url, user="Alice", title="Title")
             download_manager.download_queue.join()
 
         assert errors == [{"url": url, "error": "KeyError"}]

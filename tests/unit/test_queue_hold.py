@@ -10,7 +10,7 @@ from pikaraoke.lib.download_manager import DownloadManager
 from pikaraoke.lib.events import EventSystem
 from pikaraoke.lib.pipeline_tracker import PipelineTracker
 from pikaraoke.lib.preference_manager import PreferenceManager
-from pikaraoke.lib.queue_hold import QueueHold
+from pikaraoke.lib.queue_hold import QueueHold, SlotAnswer
 from pikaraoke.lib.queue_manager import QueueManager
 
 URL = "https://www.youtube.com/watch?v=abc12345678"
@@ -57,8 +57,16 @@ def library_tools():
 
 
 @pytest.fixture
-def hold(queue_manager, events, library_tools, song_manager):
-    return QueueHold(queue_manager, events, library_tools, song_manager)
+def downloads():
+    """The video still downloading."""
+    manager = MagicMock()
+    manager.is_waiting.return_value = True
+    return manager
+
+
+@pytest.fixture
+def hold(queue_manager, events, library_tools, song_manager, downloads):
+    return QueueHold(queue_manager, events, library_tools, song_manager, downloads)
 
 
 @pytest.fixture
@@ -78,11 +86,14 @@ def queue_events(events):
     return captured
 
 
-def click(events, enqueue=True, user="Alice", title="New Song"):
-    events.emit(
-        "download_queued",
-        {"video_url": URL, "enqueue": enqueue, "user": user, "title": title},
-    )
+def click(hold, user="Alice", title="New Song", url=URL):
+    """A tap with "Add to queue" ticked on a video that is downloading."""
+    return hold.hold_download(url, user, title)
+
+
+def announce(events, url=URL, user="Alice"):
+    """The download manager taking a video up, as queue_download does."""
+    events.emit("download_queued", {"video_url": url, "user": user, "title": "Other"})
 
 
 def hold_item(queue_manager, waiting, file=SONG, user="Alice"):
@@ -102,7 +113,7 @@ class TestWaitingFor:
         library_tools.is_waiting_for_pick.return_value = waiting_for_pick
         library_tools.is_busy.return_value = busy
 
-        hold = QueueHold(queue_manager, events, library_tools, MagicMock())
+        hold = QueueHold(queue_manager, events, library_tools, MagicMock(), MagicMock())
 
         assert hold.waiting_for(SONG) == expected
 
@@ -111,7 +122,7 @@ class TestWaitingFor:
         library_tools.is_waiting_for_pick.return_value = True
         library_tools.is_busy.return_value = True
 
-        hold = QueueHold(queue_manager, events, library_tools, MagicMock())
+        hold = QueueHold(queue_manager, events, library_tools, MagicMock(), MagicMock())
 
         assert hold.waiting_for(SONG) == "pick"
 
@@ -141,44 +152,146 @@ class TestAddOutcome:
         library_tools = MagicMock()
         library_tools.is_waiting_for_pick.return_value = waiting_for_pick
         library_tools.is_busy.return_value = busy
-        hold = QueueHold(queue_manager, events, library_tools, MagicMock())
+        hold = QueueHold(queue_manager, events, library_tools, MagicMock(), MagicMock())
 
         assert hold.add_outcome(SONG, state) == expected
 
 
-class TestDownloadQueued:
-    def test_holds_a_slot_keyed_by_the_url(self, hold, queue_manager, events):
-        click(events)
+class TestHoldDownload:
+    def test_holds_a_slot_keyed_by_the_url(self, hold, queue_manager):
+        answer = click(hold)
 
+        assert answer == SlotAnswer(queued=True, message="", already_queued=False)
         [item] = queue_manager.queue
         assert (item["file"], item["waiting"]) == (URL, "download")
         assert (item["user"], item["title"]) == ("Alice", "New Song")
 
-    def test_a_library_only_download_adds_nothing(self, hold, queue_manager, events):
-        click(events, enqueue=False)
+    def test_a_download_alone_adds_nothing(self, hold, queue_manager, events):
+        announce(events)
 
         assert queue_manager.queue == []
 
-    def test_a_user_at_their_limit_gets_the_warning_and_no_item(
-        self, hold, queue_manager, preferences, events, logged, caplog
+    @pytest.mark.parametrize("url", [URL, SHORT_URL])
+    def test_the_guests_own_row_is_a_success(self, url, hold, queue_manager):
+        click(hold)
+
+        assert click(hold, url=url) == SlotAnswer()
+        assert len(queue_manager.queue) == 1
+
+    @pytest.mark.parametrize("url", [URL, SHORT_URL])
+    def test_another_guest_is_told_it_is_already_in_the_queue(self, url, hold, queue_manager):
+        click(hold)
+
+        answer = click(hold, user="Bob", title="Other", url=url)
+
+        assert answer == SlotAnswer(False, "Song is already in the queue: New Song", True)
+        assert [i["user"] for i in queue_manager.queue] == ["Alice"]
+
+    @pytest.mark.parametrize(
+        "user,answer",
+        [
+            ("Alice", SlotAnswer()),
+            ("Bob", SlotAnswer(False, "Song is already in the queue: New Song", True)),
+        ],
+    )
+    def test_a_failed_row_asked_for_again_answers_by_its_first_singer(
+        self, user, answer, hold, queue_manager, events
+    ):
+        click(hold)
+        fail(events)
+        announce(events, SHORT_URL, user)
+
+        assert click(hold, user=user, url=SHORT_URL) == answer
+        [item] = queue_manager.queue
+        assert (item["user"], item["waiting"]) == ("Alice", "download")
+
+    def test_over_the_limit_the_song_is_for_the_library_only(
+        self, hold, queue_manager, preferences
     ):
         preferences.set("limit_user_songs_by", 1)
         queue_manager.enqueue("/songs/Other---zzz11111111.mp4", "Alice")
-        caplog.clear()
 
-        click(events)
+        answer = click(hold)
 
+        assert answer == SlotAnswer(
+            False,
+            "Added to the library only. You're at the limit of 1 songs in the queue.",
+        )
         assert [item["file"] for item in queue_manager.queue] == ["/songs/Other---zzz11111111.mp4"]
-        [(message, level)] = logged()
-        assert "limit" in message
-        assert level == "WARNING"
+
+    def test_a_failed_row_leaves_room_under_the_limit(self, hold, queue_manager, preferences):
+        preferences.set("limit_user_songs_by", 1)
+        queue_manager.enqueue("/songs/Other---zzz11111111.mp4", "Alice", waiting="failed")
+
+        assert click(hold).queued is True
+        assert len(queue_manager.queue) == 2
+
+
+class TestTheDownloadEndedFirst:
+    """The row is made after queue_download, so the download can end before it: no event comes."""
+
+    @pytest.mark.parametrize("state,waiting", [("pending", "processing"), ("ready", None)])
+    def test_a_song_that_landed_gives_the_row_its_path(
+        self, state, waiting, hold, queue_manager, song_manager, downloads
+    ):
+        downloads.is_waiting.return_value = False
+        song_manager.songs = ["/songs/Else---zzz11111111.mp4", SONG]
+        song_manager.get_pipeline_state.return_value = state
+
+        assert click(hold).queued is True
+
+        [item] = queue_manager.queue
+        assert (item["file"], item["waiting"]) == (SONG, waiting)
+        downloads.is_waiting.assert_called_once_with("abc12345678")
+
+    def test_a_download_that_failed_leaves_a_failed_row(
+        self, hold, queue_manager, song_manager, downloads
+    ):
+        downloads.is_waiting.return_value = False
+        song_manager.songs = []
+
+        click(hold)
+
+        [item] = queue_manager.queue
+        assert (item["file"], item["waiting"]) == (URL, "failed")
+
+    def test_a_download_still_running_is_left_to_its_event(self, hold, queue_manager, song_manager):
+        song_manager.songs = []
+
+        click(hold)
+
+        assert queue_manager.queue[0]["waiting"] == "download"
+
+    def test_the_two_reads_come_with_the_queue_lock_free(
+        self, hold, queue_manager, song_manager, downloads
+    ):
+        def waiting(key):
+            got = []
+
+            def probe():
+                if queue_manager.lock.acquire(timeout=0.2):
+                    got.append(True)
+                    queue_manager.lock.release()
+
+            thread = threading.Thread(target=probe)
+            thread.start()
+            thread.join()
+            assert got
+            return True
+
+        song_manager.songs = []
+        downloads.is_waiting.side_effect = waiting
+
+        click(hold)
+
+        downloads.is_waiting.assert_called_once()
 
 
 class TestSongDownloaded:
     def test_the_item_takes_the_library_path_and_waits_for_processing(
         self, hold, queue_manager, events, queue_events
     ):
-        click(events)
+        click(hold)
         del queue_events[:]
 
         events.emit("song_downloaded", SONG)
@@ -188,7 +301,7 @@ class TestSongDownloaded:
         assert queue_events == ["queue_update", "now_playing_update"]
 
     def test_a_download_nobody_holds_a_slot_for_changes_nothing(self, hold, queue_manager, events):
-        click(events)
+        click(hold)
 
         events.emit("song_downloaded", "/songs/Else---zzz11111111.mp4")
 
@@ -198,9 +311,7 @@ class TestSongDownloaded:
         self, hold, queue_manager, events
     ):
         url = "https://www.bilibili.com/video/BV1Jj411c7zG?p=2"
-        events.emit(
-            "download_queued", {"video_url": url, "enqueue": True, "user": "Alice", "title": "T"}
-        )
+        click(hold, url=url)
 
         events.emit("song_downloaded", "/songs/T---BV1Jj411c7zG.mp4")
         assert queue_manager.queue[0]["file"] == url
@@ -210,7 +321,7 @@ class TestSongDownloaded:
         assert (item["file"], item["waiting"]) == ("/songs/T---BV1Jj411c7zG_p2.mp4", "processing")
 
     def test_a_path_with_no_video_id_matches_nothing(self, hold, queue_manager, events):
-        click(events)
+        click(hold)
 
         events.emit("song_downloaded", "/songs/No Id.mp4")
 
@@ -219,7 +330,7 @@ class TestSongDownloaded:
     def test_a_song_already_in_the_queue_frees_the_held_slot(
         self, hold, queue_manager, events, logged, caplog
     ):
-        click(events)
+        click(hold)
         queue_manager.enqueue(SONG, "Bob")
         caplog.clear()
 
@@ -232,7 +343,7 @@ class TestSongDownloaded:
         self, hold, queue_manager, events, preferences, logged, caplog
     ):
         preferences.set("random_hide", "song")
-        click(events)
+        click(hold)
         queue_manager.enqueue(SONG, "Bob", random_pick=True)
         caplog.clear()
 
@@ -529,7 +640,7 @@ class TestDownloadFailed:
     def test_a_failed_download_keeps_its_row_marked_failed(
         self, hold, queue_manager, events, queue_events
     ):
-        click(events)
+        click(hold)
         [item] = queue_manager.queue
         del queue_events[:]
 
@@ -541,7 +652,7 @@ class TestDownloadFailed:
 
     @pytest.mark.parametrize("failed_first", [False, True])
     def test_a_cancelled_download_removes_the_item(self, failed_first, hold, queue_manager, events):
-        click(events)
+        click(hold)
         if failed_first:
             fail(events)
 
@@ -553,26 +664,23 @@ class TestDownloadFailed:
     def test_the_video_is_matched_whatever_form_its_link_takes(
         self, event, hold, queue_manager, events
     ):
-        click(events)
+        click(hold)
 
         events.emit(event, {"url": SHORT_URL, "error": "boom"})
 
         assert [i["waiting"] for i in queue_manager.queue] in ([], ["failed"])
 
-    @pytest.mark.parametrize("enqueue,user", [(False, "Alice"), (True, "Alice"), (True, "Bob")])
+    @pytest.mark.parametrize("user", ["Alice", "Bob"])
     def test_asked_for_again_the_row_waits_again_under_its_first_singer(
-        self, enqueue, user, hold, queue_manager, events
+        self, user, hold, queue_manager, events
     ):
         queue_manager.enqueue("/songs/First---aaa11111111.mp4", "Cy")
-        click(events)
+        click(hold)
         queue_manager.enqueue("/songs/Last---ccc11111111.mp4", "Cy")
         item = queue_manager.queue[1]
         fail(events)
 
-        events.emit(
-            "download_queued",
-            {"video_url": SHORT_URL, "enqueue": enqueue, "user": user, "title": "Other"},
-        )
+        announce(events, SHORT_URL, user)
 
         assert queue_manager.queue[1] is item
         assert len(queue_manager.queue) == 3
@@ -581,16 +689,14 @@ class TestDownloadFailed:
 
     def test_a_link_with_no_video_id_is_matched_as_it_stands(self, hold, queue_manager, events):
         url = "https://www.youtube.com/watch?v=abc"
-        events.emit(
-            "download_queued", {"video_url": url, "enqueue": True, "user": "Alice", "title": "T"}
-        )
+        click(hold, url=url)
 
         fail(events, url)
 
         assert [(i["file"], i["waiting"]) for i in queue_manager.queue] == [(url, "failed")]
 
     def test_another_videos_failure_leaves_the_item_alone(self, hold, queue_manager, events):
-        click(events)
+        click(hold)
 
         fail(events, "https://www.youtube.com/watch?v=zzz11111111")
 
@@ -602,10 +708,26 @@ class TestDownloadFailed:
         item = hold_item(queue_manager, "failed")
 
         events.emit("download_cancelled", {"url": URL})
-        click(events, enqueue=False)
+        announce(events)
 
         assert queue_manager.queue == [item]
         assert (item["file"], item["waiting"]) == (SONG, "failed")
+
+
+class TestSlotOnARunningDownload:
+    def test_a_library_only_download_takes_a_slot_from_a_later_tap(
+        self, queue_manager, events, preferences
+    ):
+        downloads = DownloadManager(events, preferences, MagicMock(), "/songs")
+        hold = QueueHold(queue_manager, events, MagicMock(), MagicMock(), downloads)
+        downloads.queue_download(URL, user="Cy", title="New Song")
+
+        assert downloads.queue_download(SHORT_URL, user="Alice", title="New Song") is False
+        assert hold.hold_download(SHORT_URL, "Alice", "New Song") == SlotAnswer()
+
+        events.emit("song_downloaded", SONG)
+        [item] = queue_manager.queue
+        assert (item["file"], item["user"], item["waiting"]) == (SONG, "Alice", "processing")
 
 
 class TestFailedDownloadOnBothPages:
@@ -615,7 +737,7 @@ class TestFailedDownloadOnBothPages:
     def rig(self, queue_manager, events, preferences):
         downloads = DownloadManager(events, preferences, MagicMock(), "/songs")
         tracker = PipelineTracker(downloads, MagicMock(), MagicMock(), events)
-        QueueHold(queue_manager, events, MagicMock(), MagicMock())
+        hold = QueueHold(queue_manager, events, MagicMock(), MagicMock(), downloads)
         attempts = iter(
             [
                 lambda url, title: downloads._report_download_failure(url, title, "boom"),
@@ -637,7 +759,8 @@ class TestFailedDownloadOnBothPages:
         downloads.start()
 
         queue_manager.enqueue("/songs/First---aaa11111111.mp4", "Bob")
-        downloads.queue_download(URL, enqueue=True, user="Alice", title="New Song")
+        downloads.queue_download(URL, user="Alice", title="New Song")
+        hold.hold_download(URL, "Alice", "New Song")
         queue_manager.enqueue("/songs/Last---ccc11111111.mp4", "Cy")
         finish()
         [row] = tracker._items
@@ -681,9 +804,9 @@ class TestWiringOrder:
         self, queue_manager, events
     ):
         """LibraryTools emits processing events synchronously from its song_downloaded handler."""
-        QueueHold(queue_manager, events, MagicMock(), MagicMock())
+        hold = QueueHold(queue_manager, events, MagicMock(), MagicMock(), MagicMock())
         events.on("song_downloaded", lambda path: events.emit("processing_skipped", path))
-        click(events)
+        click(hold)
 
         events.emit("song_downloaded", SONG)
 

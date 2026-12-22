@@ -52,6 +52,7 @@ from pikaraoke.lib.youtube_dl import (
     VIDEO_ID_RE,
     SearchResult,
     get_search_results,
+    single_video_url,
     video_id_from_url,
 )
 
@@ -261,6 +262,9 @@ def download(form):
     saved for it is deleted. A Bilibili link is made canonical first (found in the pasted text,
     a b23.tv link resolved), so the library check, the Processing row and the queue hold all see
     one form of it.
+
+    With ``queue``, the reply also says whether the guest has a queue slot (``queued``), and when
+    not why (``message``, ``already_queued``): the song downloads either way.
     """
     k = get_karaoke_instance()
     text = form["song_url"]
@@ -273,7 +277,7 @@ def download(form):
     except BilibiliLinkError as e:
         logging.info("Refused Bilibili link %r: %s", text, e)
         return jsonify({"error": _BILIBILI_REFUSALS[e.reason]()}), 400
-    song = link.url if link else text
+    song = single_video_url(link.url if link else text)
 
     video_id = video_id_from_url(song)
     if (owned := _in_library_reply(video_id)) is not None:
@@ -284,9 +288,12 @@ def download(form):
 
     # Queue the download (processed serially by the download worker); a video already waiting
     # is left as the first tap queued it.
-    k.download_manager.queue_download(song, queue, user, title)
+    k.download_manager.queue_download(song, user, title)
 
-    return jsonify({"status": "ok"})
+    if not queue:
+        return jsonify({"status": "ok"})
+    slot = k.queue_hold.hold_download(song, user, title or song)
+    return jsonify({"status": "ok", **slot._asdict()})
 
 
 def _hit_json(hit: GeniusHit, video_title: str, channel: str) -> dict:

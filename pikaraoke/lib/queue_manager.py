@@ -110,6 +110,15 @@ class QueueManager:
         count = queued + (1 if now_playing_user == user else 0)
         return count >= int(limit)
 
+    def over_limit_message(self, user: str) -> str | None:
+        """What a download's tap is told when ``user`` is at the song limit, else None."""
+        if not self.is_user_limited(user):
+            return None
+        limit = self._preferences.get_or_default("limit_user_songs_by")
+        # MSG: Shown under the download button when the guest is at the song limit: the song still
+        # downloads, but takes no place in the queue. %s is the limit.
+        return _("Added to the library only. You're at the limit of %s songs in the queue.") % limit
+
     def _resolve_title(self, song_path: str) -> str:
         """Get a display title from a song path."""
         if self._filename_from_path:
