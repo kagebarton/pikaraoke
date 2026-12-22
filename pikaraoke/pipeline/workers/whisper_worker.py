@@ -39,6 +39,7 @@ import subprocess
 import sys
 import threading
 import time
+import traceback
 import warnings
 from collections.abc import Callable
 from dataclasses import asdict
@@ -88,7 +89,7 @@ class _CancelledInsideEncoder(Exception):
 
 
 class _AlignmentFailed(Exception):
-    """stable-ts gave up on a forced alignment (``model.align`` returned None).
+    """stable-ts gave up on a forced alignment (``_align_pass`` returned None).
 
     Expected on a hard slice, so the job reports it as a one-line warning, not a traceback.
     """
@@ -508,14 +509,22 @@ def _run_with_cancel_hook(encoder_module, cancel_recv, worker_log, label, fn):
 
 
 def _align_pass(model, encoder_module, vocal_path, lyrics_text, cancel_recv, config, worker_log):
+    """``model.align()``, or None when stable-ts gives up on the audio."""
     align_kwargs = _splat(config.align)
-    return _run_with_cancel_hook(
-        encoder_module,
-        cancel_recv,
-        worker_log,
-        "align",
-        lambda: model.align(vocal_path, lyrics_text, **align_kwargs),
-    )
+    try:
+        return _run_with_cancel_hook(
+            encoder_module,
+            cancel_recv,
+            worker_log,
+            "align",
+            lambda: model.align(vocal_path, lyrics_text, **align_kwargs),
+        )
+    except AttributeError as e:
+        # stable-ts 2.19.1 does not return its give-up: align() passes the aligner's None to
+        # set_result_language(), which raises on it.
+        if traceback.extract_tb(e.__traceback__)[-1].name != "set_result_language":
+            raise
+        return None
 
 
 def _refine_pass(model, encoder_module, vocal_path, result, cancel_recv, config, worker_log):

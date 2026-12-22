@@ -24,10 +24,6 @@ From the `library_tools` real-world run, 2026-10-20. Record: `library-tools.md`.
   `archive/worker_lifecycle`).
   Triage 2026-12-18: Worthwhile, pipeline concurrency, so Large; the window needs a cancel
   within milliseconds of a job start.
-- **Whisper slice-align logs `'NoneType' object has no attribute 'language'`.** Seen at GATE A
-  of worker_lifecycle on the Adele song, on `dev` too: the windowed slice-align degrades the
-  affected lines. Not diagnosed; start from the log line in a fresh run of that song.
-  Triage 2026-12-18: unsized until diagnosed; Large if it touches the alignment pipeline.
 
 ## Chinese timing (on `dev`; plan on `archive/chinese_build`)
 

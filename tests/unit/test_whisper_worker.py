@@ -8,6 +8,7 @@ import logging
 from unittest.mock import MagicMock, patch
 
 import pytest
+from stable_whisper.alignment import set_result_language
 
 from pikaraoke.pipeline.config import WhisperModelConfig
 from pikaraoke.pipeline.workers import _ipc, whisper_worker
@@ -151,22 +152,35 @@ class TestJobs:
 
 
 class TestFailedAlignment:
+    @staticmethod
+    def _align_refine(model):
+        return _do_align_refine(
+            model,
+            MagicMock(),
+            "/tmp/vocal.wav",
+            "lyrics",
+            MagicMock(),
+            WhisperModelConfig(),
+            logging.getLogger("test"),
+            quiet=True,
+        )
+
     def test_a_failed_align_stops_before_refine_with_a_plain_error(self):
-        """stable-ts returns None for a slice it can't align; refine would raise on it."""
-        with (
-            patch("pikaraoke.pipeline.workers.whisper_worker._align_pass", return_value=None),
-            patch("pikaraoke.pipeline.workers.whisper_worker._refine_pass") as refine,
-        ):
+        """stable-ts hands a slice it can't align to set_result_language, which raises."""
+        model = MagicMock()
+        model.align.side_effect = lambda *args, **kwargs: set_result_language(
+            None, MagicMock(), "en", None
+        )
+
+        with patch("pikaraoke.pipeline.workers.whisper_worker._refine_pass") as refine:
             with pytest.raises(_AlignmentFailed, match="could not align"):
-                _do_align_refine(
-                    MagicMock(),
-                    MagicMock(),
-                    "/tmp/vocal.wav",
-                    "lyrics",
-                    MagicMock(),
-                    WhisperModelConfig(),
-                    logging.getLogger("test"),
-                    quiet=True,
-                )
+                self._align_refine(model)
 
         refine.assert_not_called()
+
+    def test_any_other_attribute_error_is_not_reported_as_a_failed_align(self):
+        model = MagicMock()
+        model.align.side_effect = AttributeError("'NoneType' object has no attribute 'language'")
+
+        with pytest.raises(AttributeError):
+            self._align_refine(model)
