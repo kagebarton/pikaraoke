@@ -67,8 +67,8 @@ logger = logging.getLogger(__name__)
 #   - joint_stats.backing: cue-align runs whose sheet has parenthetical groups
 #     and whose transcript judged them. ``groups``, one per group: ``cue``
 #     (the cue's place in the sheet), ``group``, ``kind`` (inline / paren_only),
-#     ``verdict`` (heard, vocable, consistency, quote, not_heard, unplaced,
-#     overlap), ``share``, and for a kept group its ``line_id`` and ``tokens``
+#     ``verdict`` (heard, vocable, consistency, edited, quote, not_heard,
+#     unplaced, overlap), ``share``, and for a kept group its ``line_id`` and ``tokens``
 #     [first, end) in that line's words: its align tokens less those that
 #     normalise to nothing, a lone "-" or "," (null for a dropped one). With a
 #     keep: ``old_line_ids``, each line's id before the keep (null for an added

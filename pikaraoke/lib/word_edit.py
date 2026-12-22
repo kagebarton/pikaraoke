@@ -10,7 +10,7 @@ its cleaned text, never saved as typed and shown differently.
 The cleaning deletes parenthetical groups, but a caption or LRCLIB sheet's regen reads them
 again (:mod:`pikaraoke.lib.backing_vocals`) and keeps the ones the singer sang as backing
 lines. So the page shows the groups the song shows now, in parentheses, and a save keeps
-every group the regen can place; the regen judges them afresh.
+every group the regen can place; the regen of an edited sheet shows every one of them.
 """
 
 import logging
