@@ -47,8 +47,10 @@ In this order. Each entry named here carries its ruling as a `Ken 2026-12-22` li
 1. **Done 2026-12-22.** Small run 10: a broken `config.ini` and the 30-a-second reels (tv.md).
 2. **Done 2026-12-22.** **Medium:** failed downloads keep their queue row, and a refused slot is explained.
 3. **Done 2026-12-22.** Medium: a hand-edited backing group always stays (alignment.md).
-4. **Large:** cue align, now one target: the late repeated words (alignment.md). It waits for
-   Ken's listen. The last-line crawl (pipeline.md) was read and parked 2026-12-22, nothing built.
+4. **Large:** cue align, now one target: the late repeated words (alignment.md). Ken's
+   listen is read and the design questions are ruled (in the entry). Next: Ken's "dance, dance"
+   listen, then Opus writes the plan on a new branch. The last-line crawl (pipeline.md) was
+   read and parked 2026-12-22, nothing built.
 
 Waiting for more songs, because the library shows each in one song or none: SexyBack's blocks
 (pipeline.md), Takedown's early line (alignment.md), acts with a channel noise word (search.md).

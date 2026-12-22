@@ -38,8 +38,61 @@ Heard at GATE B, not fixed:
   Triage 2026-12-18: Large, cue-align cluster.
   Ken 2026-12-22: in the cue-align plan. Late or off repeats are the commonest complaint in his
   10-song listen of 2026-11-26: King of Anything, Price Tag and Into the Unknown (row 7 of
-  `plans/regen-lrclib-auto.md` on `archive/regen_lrclib_auto`). First suspect, not shown: the two
-  token assignment rules below.
+  `plans/regen-lrclib-auto.md` on `archive/regen_lrclib_auto`). First suspect, the two token
+  assignment rules below: cleared, see the reading.
+  Ken's listen, given 2026-12-22, as written:
+  - King of Anything: "0:00 the 3rd is late, it also pushes the 4th back, in the song they are one
+    after another"; "2:19, 3rd is a little late but catches up"; "last 2 are fine" (1:31, 2:43)
+  - Price Tag: "3:35, all 4 are early, seemed like the whole line was shifter early"; "the other
+    ahhs overlap with their lines, so the way it renders now is probably about as good as it gets,
+    where the main line gets priority, and the parens get the end timing right"
+  - Into the Unknown: "0:25, it's late as you said"; "1:43, sounds like unknown stretched into the
+    ah's and pushed them late"; "2:50, it as going OK like the last price tag timestamps until
+    around 3:00 where it just loses sync altogether"; "the last 2, for overlapping lines it's ok,
+    similiar to the last price tag timestamps" (2:34, 2:42)
+
+  Read against the bundles, `.ass` files and vocal stems, 2026-12-22 (`pik-probe`, 13 cue songs of
+  the 15; read-only, nothing re-aligned). Two separate faults:
+  - **A. Lines made only of "oh"/"ah".** The aligner puts them on the wrong "oh"s, and the
+    transcriber's check passes them, since any heard "oh" confirms any other. Line starts in
+    seconds (cue = cue start + offset; stem = onset read off the vocal stem):
+
+    | Song, line | Shown | Cue | Stem | How it got there |
+    |---|---|---|---|---|
+    | King of Anything 2 | 6.80 | 4.35 | 4.40 | kept as heard (`heard_kept`) |
+    | King of Anything 3 | 8.17 | 6.20 | 6.42 | behind line 2 |
+    | King of Anything 46 | 144.02 | 143.44 | 143.55 | re-align |
+    | Into the Unknown 1 | 30.06 | 25.25 | 25.37 | section align; the repeat slack (half the 6.9 s period) let it pass |
+    | Into the Unknown 24 | 107.55 | 103.12 | masked by the lead | re-align, inside its span by 0.03 s |
+    | Into the Unknown 25 | 108.23 | 107.76 | 107.76 | re-align |
+    | Into the Unknown 49 | 183.67 | 184.70 | 184.81 | section align, half its words zero length; over by 184.54, sung to about 188 |
+    | Price Tag 71 | 214.55 | 214.55 | 215.42 | fill from the cue |
+
+    Price Tag's cue is itself early. Its four "ahh"s start at 215.42, 218.18, 220.92, 223.63 on the
+    stem, each a clear rise; the fill shows them at 214.55, 216.99, 219.43, 221.87. King of
+    Anything's lines 1, 44 and 45 are even fills and Ken did not flag them. Cue times alone would
+    move two lines that sit on the stem's rise today: I Will Always Love You 16 (cue 0.83 early)
+    and Paradise 1 (0.63 early); neither was listened to for this.
+    At 1:43 the end snap runs "unknown" to 106.57, because the echo is in the same stem.
+  - **B. The second of an adjacent repeated real word.** Shown against heard, second "baby" in Baby
+    One More Time: 30.14 / 29.66, 40.41 / 39.98, 143.73 / 143.32; the first agrees within 0.2 s.
+    Aligner minus transcriber, median over section words: adjacent repeats +0.42 (Baby One More
+    Time, n=6), +0.30 (Can't Stop the Feeling, n=24), +0.20 (Price Tag, n=17); other words in
+    those songs +0.03, +0.01, 0.00. The transcriber is a second opinion, not proof.
+
+  Ken 2026-12-22, rulings for the plan:
+  1. A is placed on the lyric source's time, then moved to where the singing clearly starts in the
+     vocal stem when that is close by.
+  2. Inside such a line the words are spread evenly, except where the stem shows one clear start
+     per word (Price Tag 71); then each word goes on its own start.
+  3. A held lead stops when an echo line starts ("unknown" at 1:43), though that cuts it short if
+     the lead really holds the note under the echo.
+  4. B is a second phase, using the transcriber's time for the repeated word when the two clearly
+     disagree. First Ken listens to "dance, dance, dance" in Can't Stop the Feeling at 1:02, 1:10
+     and 2:22: is the 2nd "dance" late?
+
+  Open for the plan: how near a stem start must be to count (Price Tag needs 0.87 s), what counts
+  as a clear start, and the lines that mix "oh" with real words. No branch or plan yet.
 - **Pocahontas "wind" is placed before the singer's pause.** The window holds
   the whole note, but both aligns put "wind" before the 1.2 s pause; the line
   has every word, so nothing flags it (Decision 12, rows 14, 57).
@@ -92,6 +145,9 @@ The rescue (review findings and decisions kept as built):
   rare one; watched at that plan's GATE B (B3, B4).
   Triage 2026-12-18: Large, cue-align cluster (the backing cluster's echo case needs it first).
   Ken 2026-12-22: in the cue-align plan, with the late repeated words.
+  Read 2026-12-22: not the cause of the late repeats. Over the guessed lines of the 13 cue songs in
+  `pik-probe` the two rules differ on three only, none in Ken's listen: Price Tag 69, Will I 14
+  and 15. Whether it stays in that plan is open.
 - **Duet ending** (row 44, finding 6): the song's last line is the last by
   index, not the latest-ending one, so an earlier line held past the last cue
   gets no tail window and the last line's tail runs over the other singer.
