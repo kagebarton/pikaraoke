@@ -101,3 +101,15 @@ the `pik` env lacks it, and 11 lyrics-search tests fail there without it.
   `DownloadManager.is_waiting` takes the same ID-or-link key.
 - Former messages log at their old level ("Clear queue" at error); quit, shutdown and reboot, which
   logged nothing, log at info.
+
+## Review (Claude Opus 5.6, `743abed8..HEAD`) and fixes (Claude Sonnet 5.6)
+
+Screenshots accepted by Ken. Three findings, all fixed:
+
+1. A failed playlist download's source and language, kept for Retry, also went to a later request for
+   the video. A queued `/download` now forgets both, and a playlist add with no language clears the
+   old one; Retry keeps both. (`03c3ff67`)
+2. `register_download` listed the song before writing its row, so a queue slot catching up in between
+   read no state and dropped the new queue row. The row is written first. (With 3.)
+3. A tap whose new row `_catch_up` removed as a duplicate was answered as queued. It now says
+   "already in the queue", or success when the queued row is the same guest's.

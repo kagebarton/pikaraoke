@@ -70,21 +70,26 @@ class QueueHold:
         with self._queue_manager.lock:
             item = self._download_row(key, "download", "failed")
             if item is not None:
-                if item["user"] == user:
-                    return SlotAnswer()
                 refusal = self._queue_manager.already_queued_message(item["file"], item["title"])
-                return SlotAnswer(False, refusal, already_queued=True)
+                return self._already_held(item, user, refusal)
             refusal = self._queue_manager.over_limit_message(user)
             if refusal:
                 return SlotAnswer(False, refusal)
             self._queue_manager.enqueue(video_url, user, waiting="download", title=title)
-        self._catch_up(video_url, key)
-        return SlotAnswer()
+        return self._catch_up(video_url, key)
 
-    def _catch_up(self, video_url: str, key: str) -> None:
+    @staticmethod
+    def _already_held(item: dict[str, Any], user: str, refusal: str) -> SlotAnswer:
+        """The answer to ``user``'s tap when ``item`` already holds the video's place."""
+        if item["user"] == user:
+            return SlotAnswer()
+        return SlotAnswer(False, refusal, already_queued=True)
+
+    def _catch_up(self, video_url: str, key: str) -> SlotAnswer:
         """Bring a row just made for a download up to date, if the download ended first.
 
-        Its event then found no row. Read outside the queue lock, which stays a leaf.
+        Its event then found no row. Returns the tap's answer. Read outside the queue lock, which
+        stays a leaf.
         """
         # Asked before the song list is read: a download lists its song before it stops waiting
         waiting = self._download_manager.is_waiting(key)
@@ -93,10 +98,12 @@ class QueueHold:
             (path for path in self._song_manager.songs if extract_video_id(path) == key), None
         )
         if song_path:
-            self._on_song_downloaded(song_path)
+            answer = self._land(song_path)
             self.settle(song_path)
-        elif not waiting:
+            return answer
+        if not waiting:
             self._on_download_error({"url": video_url})
+        return SlotAnswer()
 
     def waiting_for(self, song_path: str) -> str | None:
         """What a library song that is not ready is still waiting on: "pick", "processing" or None.
@@ -195,19 +202,28 @@ class QueueHold:
                 self._changed()
 
     def _on_song_downloaded(self, song_path: str) -> None:
+        self._land(song_path)
+
+    def _land(self, song_path: str) -> SlotAnswer:
+        """Give the landed download's row its path, unless another row already has the song.
+
+        Then the held row is dropped, and the answer is what its guest's tap is told.
+        """
         with self._queue_manager.lock:
             item = self._download_row(extract_video_id(song_path), "download")
             if item is None:
-                return
+                return SlotAnswer()
             refusal = self._queue_manager.already_queued_message(song_path, item["title"])
             if refusal:
+                queued = next(i for i in self._queue_manager.queue if i["file"] == song_path)
                 self._remove(item)
                 logging.warning(refusal)
-                return
+                return self._already_held(queued, item["user"], refusal)
             # file first, then waiting: the item stays unplayable throughout
             item["file"] = song_path
             item["waiting"] = "processing"
             self._changed()
+            return SlotAnswer()
 
     def _on_needs_pick(self, song_path: str) -> None:
         self._set_waiting(song_path, "pick")

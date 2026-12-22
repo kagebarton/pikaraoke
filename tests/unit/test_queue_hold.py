@@ -244,6 +244,26 @@ class TestTheDownloadEndedFirst:
         assert (item["file"], item["waiting"]) == (SONG, waiting)
         downloads.is_waiting.assert_called_once_with("abc12345678")
 
+    @pytest.mark.parametrize(
+        "user,answer",
+        [
+            ("Alice", SlotAnswer()),
+            ("Bob", SlotAnswer(False, "Song is already in the queue: New Song", True)),
+        ],
+    )
+    def test_a_song_that_landed_and_was_queued_meanwhile_keeps_that_row_alone(
+        self, user, answer, hold, queue_manager, song_manager, downloads
+    ):
+        downloads.is_waiting.return_value = False
+        song_manager.songs = [SONG]
+        song_manager.get_pipeline_state.return_value = "ready"
+        queue_manager.enqueue(SONG, "Alice")
+
+        assert click(hold, user=user) == answer
+
+        [item] = queue_manager.queue
+        assert (item["file"], item["user"]) == (SONG, "Alice")
+
     def test_a_download_that_failed_leaves_a_failed_row(
         self, hold, queue_manager, song_manager, downloads
     ):

@@ -529,6 +529,21 @@ class TestDBCoordination:
         mock_db.insert_songs.assert_called_once()
         mock_db.set_popularity.assert_not_called()
 
+    def test_register_download_writes_the_row_before_the_song_is_listed(self, tmp_path):
+        """A queue slot that finds the song listed reads its state."""
+        song = tmp_path / "New---xyz12345678.mp4"
+        song.write_text("fake")
+        mock_db = MagicMock()
+        sm = SongManager(str(tmp_path), db=mock_db)
+        listed_at_insert = []
+        mock_db.insert_songs.side_effect = lambda _: listed_at_insert.append(
+            _native(song) in sm.songs
+        )
+
+        sm.register_download(_native(song))
+
+        assert listed_at_insert == [False]
+
     def test_register_download_stores_the_view_count_the_download_printed(self, tmp_path):
         song = tmp_path / "New---xyz12345678.mp4"
         song.write_text("fake")
