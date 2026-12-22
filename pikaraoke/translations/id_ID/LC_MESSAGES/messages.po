@@ -6,7 +6,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version:  1.1.1\n"
 "Report-Msgid-Bugs-To: EMAIL@ADDRESS\n"
-"POT-Creation-Date: 2026-12-22 12:35-0500\n"
+"POT-Creation-Date: 2026-12-22 13:27-0500\n"
 "PO-Revision-Date: 2026-02-13 11:48+0700\n"
 "Last-Translator: birudanoranye@gmail.com\n"
 "Language: id_ID\n"
@@ -3917,10 +3917,10 @@ msgstr "Masuk"
 
 #: templates/song_edit_words.html:276
 msgid ""
-"Text in (parentheses) is kept for backing vocals, and the song shows it "
-"only where it is sung. Text in [brackets], and singer names like MARA:, "
-"are removed from lyrics. If you type them, the page shows the line "
-"without them before it saves."
+"Text in (parentheses) is kept for backing vocals and always shown. Clear "
+"it to remove it. Text in [brackets], and singer names like MARA:, are "
+"removed from lyrics. If you type them, the page shows the line without "
+"them before it saves."
 msgstr ""
 
 #: templates/song_edit_words.html:276
@@ -5488,4 +5488,14 @@ msgstr "Putar ulang"
 
 #~ msgid "Hide notifications"
 #~ msgstr "Sembunyikan notifikasi"
+
+#~ msgid ""
+#~ "Text in (parentheses) is kept for "
+#~ "backing vocals, and the song shows "
+#~ "it only where it is sung. Text "
+#~ "in [brackets], and singer names like "
+#~ "MARA:, are removed from lyrics. If "
+#~ "you type them, the page shows the"
+#~ " line without them before it saves."
+#~ msgstr ""
 

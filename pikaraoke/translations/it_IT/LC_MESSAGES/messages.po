@@ -7,7 +7,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: PROJECT VERSION\n"
 "Report-Msgid-Bugs-To: EMAIL@ADDRESS\n"
-"POT-Creation-Date: 2026-12-22 12:35-0500\n"
+"POT-Creation-Date: 2026-12-22 13:27-0500\n"
 "PO-Revision-Date: 2024-10-30 14:44-0300\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language: it_IT\n"
@@ -3929,10 +3929,10 @@ msgstr "Login"
 
 #: templates/song_edit_words.html:276
 msgid ""
-"Text in (parentheses) is kept for backing vocals, and the song shows it "
-"only where it is sung. Text in [brackets], and singer names like MARA:, "
-"are removed from lyrics. If you type them, the page shows the line "
-"without them before it saves."
+"Text in (parentheses) is kept for backing vocals and always shown. Clear "
+"it to remove it. Text in [brackets], and singer names like MARA:, are "
+"removed from lyrics. If you type them, the page shows the line without "
+"them before it saves."
 msgstr ""
 
 #: templates/song_edit_words.html:276
@@ -5495,4 +5495,14 @@ msgstr "Riavvia canzone"
 
 #~ msgid "Hide notifications"
 #~ msgstr "Nascondi notifiche"
+
+#~ msgid ""
+#~ "Text in (parentheses) is kept for "
+#~ "backing vocals, and the song shows "
+#~ "it only where it is sung. Text "
+#~ "in [brackets], and singer names like "
+#~ "MARA:, are removed from lyrics. If "
+#~ "you type them, the page shows the"
+#~ " line without them before it saves."
+#~ msgstr ""
 
