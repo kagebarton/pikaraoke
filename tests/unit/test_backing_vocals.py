@@ -180,6 +180,34 @@ class TestPlacement:
         assert [v.kept for v in verdicts] == [True, False, True]
 
 
+class TestKeepAll:
+    """An edited sheet's groups, all of which the admin has seen."""
+
+    def test_unheard_quoted_and_overlapping_groups_are_kept_as_edited(self):
+        cues = [
+            _cue(0, (10.0, 12.0), "stand tall"),
+            _cue(1, (20.0, 22.0), '"Let It Go"'),
+            _cue(2, (30.0, 32.0), "la la", inline=False),
+        ]
+        verdicts = judge(cues, [(31.0, 33.0)], [], 0.0, keep_all=True)
+        assert [v.verdict for v in verdicts] == ["edited", "edited", "edited"]
+        assert all(v.kept for v in verdicts)
+
+    def test_a_group_the_evidence_keeps_has_its_own_verdict(self):
+        cues = [_cue(0, (10.0, 12.0), "stand tall", "la la", "tonight")]
+        verdicts = judge(cues, [], _heard(("stand", 10.0, 10.5)), 0.0, keep_all=True)
+        assert [v.verdict for v in verdicts] == ["heard", "vocable", "edited"]
+
+    def test_a_group_with_no_word_or_no_place_stays_dropped(self):
+        cues = [
+            _cue(0, (10.0, 12.0), "..."),
+            _cue(1, (20.0, 22.0), "stand tall", at=None),
+            _cue(2, (30.0, 32.0), "la la", at=None),
+        ]
+        verdicts = judge(cues, [], [], 0.0, keep_all=True)
+        assert [v.verdict for v in verdicts] == ["not_heard", "not_heard", "unplaced"]
+
+
 class TestOrigins:
     def test_the_origins_are_caption_and_both_lrclib_kinds_and_not_movie(self):
         assert ORIGINS == {"srt", LRC_ORIGIN, LRC_AUTO_ORIGIN}

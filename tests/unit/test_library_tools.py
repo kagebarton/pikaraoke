@@ -29,6 +29,7 @@ from pikaraoke.lib import (
     youtube_dl,
 )
 from pikaraoke.lib.alignment_capture import SCHEMA_VERSION
+from pikaraoke.lib.backing_vocals import ORIGINS
 from pikaraoke.lib.events import EventSystem
 from pikaraoke.lib.genius import (
     GeniusSong,
@@ -72,7 +73,7 @@ from pikaraoke.lib.preference_manager import PreferenceManager
 from pikaraoke.lib.processing_manager import ProcessingManager
 from pikaraoke.lib.song_list import SongList
 from pikaraoke.lib.song_manager import SongManager
-from pikaraoke.lib.srt_cues import cue_spans_from_srt, cues_to_srt
+from pikaraoke.lib.srt_cues import cue_spans_from_srt, cues_to_srt, sheet_parens
 from pikaraoke.lib.srt_slice_fit import (
     ASR,
     DISAGREE,
@@ -575,6 +576,39 @@ def write_edited_sheet(folder: Path, stem: str, kind: str, text: str = WORDS_SRT
     return sheet
 
 
+BACKED_SRT = (
+    "1\n00:00:01,000 --> 00:00:03,500\nMoon (oh) over the river\n\n"
+    "2\n00:00:03,500 --> 00:00:04,000\n(la la la)\n\n"
+    "3\n00:00:04,000 --> 00:00:06,250\nCarry me home\n\n"
+    "4\n00:00:06,500 --> 00:00:06,900\n(upbeat music)\n\n"
+    "5\n00:00:07,000 --> 00:00:09,500\nDown by (not heard) the old mill\n"
+)
+BACKED_ROWS = ["Moon (oh) over the river", "(la la la)", *WORDS[1:]]
+BACKED_ROW_SPANS = [(1.0, 3.5), (3.5, 4.0), (4.0, 6.25), (7.0, 9.5)]
+
+
+def write_backed_caption(folder: Path, stem: str, lines: list[str] = BACKED_ROWS) -> None:
+    """A caption with backing groups and the bundle of a run that kept two of four."""
+    caption = folder / "subtitles" / f"{stem}.en.srt"
+    caption.parent.mkdir(exist_ok=True)
+    caption.write_text(BACKED_SRT, encoding="utf-8")
+    groups = [
+        {"cue": cue, "group": 0, "kind": kind, "verdict": verdict, "share": 1.0}
+        for cue, kind, verdict in [
+            (0, "inline", "heard"),
+            (1, "paren_only", "vocable"),
+            (3, "paren_only", "not_heard"),
+            (4, "inline", "not_heard"),
+        ]
+    ]
+    write_bundle(
+        folder,
+        stem,
+        lyrics={"origin": "srt", "lines": lines},
+        joint_stats={"backing": {"groups": groups}},
+    )
+
+
 # Where each cue source keeps its sheet, and the edited kind an edit of it saves as.
 CUE_SOURCES = {
     "caption": (write_cue_caption, "caption_edited", "srt"),
@@ -638,7 +672,9 @@ class TestWordSheet:
         write(tmp_path, video.stem)
         tools, _ = make_tools(tmp_path, [str(video)])
 
-        assert tools.word_sheet(str(video)) == WordSheet(kind, WORDS, WORD_SPANS, edited=False)
+        assert tools.word_sheet(str(video)) == WordSheet(
+            kind, WORDS, WORD_SPANS, edited=False, keeps_groups=origin in ORIGINS
+        )
 
     @pytest.mark.parametrize("write, kind, origin", EDITED_SHEETS.values(), ids=list(EDITED_SHEETS))
     def test_an_edited_sheet_says_it_is_one(self, tmp_path, write, kind, origin):
@@ -646,7 +682,9 @@ class TestWordSheet:
         write(tmp_path, video.stem)
         tools, _ = make_tools(tmp_path, [str(video)])
 
-        assert tools.word_sheet(str(video)) == WordSheet(kind, WORDS, WORD_SPANS, edited=True)
+        assert tools.word_sheet(str(video)) == WordSheet(
+            kind, WORDS, WORD_SPANS, edited=True, keeps_groups=origin in ORIGINS
+        )
 
     def test_the_lines_are_the_cleaned_ones_the_cue_route_times(self, tmp_path):
         [video] = make_videos(tmp_path, "A---aaaaaaaaaaa")
@@ -663,6 +701,38 @@ class TestWordSheet:
 
         assert sheet.lines == ["Carry me home", "Down by the old mill"]
         assert sheet.spans == WORD_SPANS[1:]
+
+    def test_the_kept_backing_groups_are_in_the_lines(self, tmp_path):
+        [video] = make_videos(tmp_path, "A---aaaaaaaaaaa")
+        write_backed_caption(tmp_path, video.stem)
+        tools, _ = make_tools(tmp_path, [str(video)])
+
+        sheet = tools.word_sheet(str(video))
+
+        assert (sheet.lines, sheet.spans) == (BACKED_ROWS, BACKED_ROW_SPANS)
+        assert sheet.keeps_groups
+
+    def test_a_bundle_of_other_lines_shows_no_group(self, tmp_path):
+        [video] = make_videos(tmp_path, "A---aaaaaaaaaaa")
+        write_backed_caption(tmp_path, video.stem, lines=["Other (oh)", "(la la la)"])
+        tools, _ = make_tools(tmp_path, [str(video)])
+
+        assert tools.word_sheet(str(video)).lines == [
+            "Moon over the river",
+            "Carry me home",
+            "Down by the old mill",
+        ]
+
+    def test_a_movie_sheet_shows_no_group_and_keeps_none(self, tmp_path):
+        [video] = make_videos(tmp_path, "A---aaaaaaaaaaa")
+        write_movie_sheet(tmp_path, video.stem, BACKED_SRT)
+        write_bundle(tmp_path, video.stem, lyrics={"origin": "movie_srt", "lines": BACKED_ROWS})
+        tools, _ = make_tools(tmp_path, [str(video)])
+
+        sheet = tools.word_sheet(str(video))
+
+        assert sheet.lines == ["Moon over the river", "Carry me home", "Down by the old mill"]
+        assert not sheet.keeps_groups
 
     def test_a_genius_song_has_no_cue_sheet(self, tmp_path):
         [video] = make_videos(tmp_path, "A---aaaaaaaaaaa")
@@ -781,7 +851,7 @@ class TestCanEditWords:
         def read(*args, **kwargs):
             raise AssertionError("the sheet was read")
 
-        monkeypatch.setattr("pikaraoke.lib.library_tools.cue_spans_from_srt", read)
+        monkeypatch.setattr("pikaraoke.lib.library_tools.sheet_rows", read)
 
         assert tools.can_edit_words(str(video)) is True
 
@@ -817,6 +887,38 @@ class TestEditWords:
             self.edited((1, "Carry us home")),
             WORD_SPANS,
         )
+
+    def test_the_saved_sheet_keeps_the_groups_the_song_shows_and_drops_the_rest(self, tmp_path):
+        [video] = make_videos(tmp_path, "A---aaaaaaaaaaa")
+        write_backed_caption(tmp_path, video.stem)
+        tools, processing = make_tools(tmp_path, [str(video)])
+        boxes = list(BACKED_ROWS)
+        boxes[2] = "Carry us home"
+
+        tools.edit_words(str(video), BACKED_ROWS, boxes)
+
+        saved = processing.enqueue_regen.call_args.args[0].song.plan.custom_text
+        assert cue_spans_from_srt(saved) == (
+            ["Moon over the river", "Carry us home", "Down by the old mill"],
+            [BACKED_ROW_SPANS[0], BACKED_ROW_SPANS[2], BACKED_ROW_SPANS[3]],
+        )
+        assert [(c.index, c.span, c.inline, c.groups[0].text) for c in sheet_parens(saved)] == [
+            (0, (1.0, 3.5), True, "oh"),
+            (1, (3.5, 4.0), False, "la la la"),
+        ]
+
+    def test_a_group_the_regen_could_not_place_is_refused_through_the_cleaned_flow(self, tmp_path):
+        [video] = make_videos(tmp_path, "A---aaaaaaaaaaa")
+        write_backed_caption(tmp_path, video.stem)
+        tools, processing = make_tools(tmp_path, [str(video)])
+        boxes = list(BACKED_ROWS)
+        boxes[3] = "Down by the old(mill)stream"
+
+        with pytest.raises(WordsCleaned) as refused:
+            tools.edit_words(str(video), BACKED_ROWS, boxes)
+
+        assert refused.value.cleaned == {3: "Down by the oldstream"}
+        processing.enqueue_regen.assert_not_called()
 
     def test_a_second_edit_of_an_edited_sheet_keeps_its_kind(self, tmp_path):
         [video] = make_videos(tmp_path, "A---aaaaaaaaaaa")
@@ -917,7 +1019,7 @@ class TestEditWords:
 
     def test_lines_the_cleaning_would_change_come_back_with_their_cleaned_text(self, tmp_path):
         [video] = make_videos(tmp_path, "A---aaaaaaaaaaa")
-        write_lrc_sheet(tmp_path, video.stem, WORDS_SRT)
+        write_movie_sheet(tmp_path, video.stem, WORDS_SRT)
         tools, processing = make_tools(tmp_path, [str(video)])
 
         with pytest.raises(WordsCleaned) as refused:

@@ -1898,6 +1898,69 @@ class TestAlignSongBacking:
         assert run.stats["repace"]["heard_aimed_line_ids"] == []
         assert run.objs[2]["source"] == SOURCE_REALIGN and run.objs[2]["start"] == 5.25
 
+    def test_an_unheard_row_repeating_its_lead_leaves_the_lead_its_heard_words(self):
+        # The lead is cued at 10 and sung at 13; an edited sheet's unheard row of the same
+        # words is cued over it and must not be dealt the words heard at 13.
+        lines = ["hold me now", "never let go"]
+        cues = [(0.0, 2.0), (10.0, 12.4)]
+        script = {
+            "hold me now": _at(0.0, 3),
+            "never let go": lambda t0, _t1: _at(13.0, 3) if t0 > 11 else None,
+        }
+        heard = _words(("never", 13.0, 13.4), ("let", 13.5, 13.9), ("go", 14.0, 14.4))
+        row = ParenCue(1, (10.5, 12.5), False, 2, (ParenGroup("never let go", 0),))
+
+        def run(parens):
+            return align_song(
+                cues,
+                lines,
+                list(lines),
+                20.0,
+                _singer(script),
+                heard_words=heard,
+                parens=parens,
+                keep_all_parens=True,
+            )
+
+        without, *_ = run([])
+        objs, stats, *_ = run([row])
+
+        assert stats["backing"]["groups"][0]["verdict"] == "edited"
+        assert objs[1] == without[1]
+        assert (objs[1]["start"], objs[1]["source"]) == (13.0, SOURCE_REALIGN)
+        assert (objs[2]["start"], objs[2]["source"]) == (10.5, SOURCE_FILL)
+
+    def test_an_unheard_row_between_identical_leads_leaves_their_run_and_slacks(self):
+        # The section align puts both leads on the first one's audio; only the containment
+        # asked of a run of identical lines sends the second back to the aligner. Only one
+        # of the two is heard, so neither is looked for where heard.
+        lines = ["hold me now", "hold me now"]
+        cues = [(3.0, 4.6), (6.0, 7.6)]
+        script = {"hold me now": lambda t0, _t1: _at(3.0 if t0 < 3 else 6.0, 3)}
+        heard = _words(("hold", 9.0, 9.4), ("me", 9.5, 9.9), ("now", 10.0, 10.4))
+        row = ParenCue(1, (4.8, 5.4), False, 1, (ParenGroup("all right", 0),))
+
+        def run(parens):
+            return align_song(
+                cues,
+                lines,
+                list(lines),
+                20.0,
+                _singer(script),
+                heard_words=heard,
+                parens=parens,
+                keep_all_parens=True,
+            )
+
+        without, without_stats, *_ = run([])
+        objs, stats, *_ = run([row])
+
+        assert stats["backing"]["groups"][0]["verdict"] == "edited"
+        assert [objs[0], objs[2]] == [without[0], {**without[1], "line_id": 2}]
+        assert (objs[2]["start"], objs[2]["source"]) == (6.0, SOURCE_REALIGN)
+        assert stats["repace"]["heard_aimed_line_ids"] == []
+        assert without_stats["repace"]["heard_aimed_line_ids"] == []
+
     def test_the_rescue_keeps_the_lead_of_todays_lines_though_the_regained_section_would_move_it(
         self,
     ):

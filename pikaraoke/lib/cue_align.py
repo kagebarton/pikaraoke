@@ -47,8 +47,9 @@ Approach:
    re-sections the whole song on offset-shifted cues when the fitted lead
    exceeds the slice pad -- past that, every section window provably clips its
    leading words.
-4. Backing vocals ("(oh, oh)" in a caption or LRC sheet) the transcriber heard join
-   the song's lines after the first pass (:func:`pikaraoke.lib.backing_vocals.judge`):
+4. Backing vocals ("(oh, oh)" in a caption or LRC sheet) the transcriber heard, and every
+   one in an edited sheet, join the song's lines after the first pass
+   (:func:`pikaraoke.lib.backing_vocals.judge`):
    the words of an inline group go into their line and its section is aligned again,
    and a cue that is only a group becomes a line with no words, which the rescue times
    as it times any line the section align could not.
@@ -64,7 +65,7 @@ from statistics import median
 import numpy as np
 
 from pikaraoke.lib.backing_vocals import Backed, Verdict, judge, with_backing
-from pikaraoke.lib.heard_lines import confirms, heard_lines, runs_heard
+from pikaraoke.lib.heard_lines import HeardLine, confirms, heard_lines, runs_heard
 from pikaraoke.lib.joint_match import _tokenise_lines
 from pikaraoke.lib.onset_snap import HOP_S, MIN_REF_DB, SUSTAIN_NEAR_DB, _sung_level_ref
 from pikaraoke.lib.srt_cues import ParenCue
@@ -508,6 +509,34 @@ class _Window:
     w1: float
 
 
+def _match_lines(
+    line_toks: list[list[tuple[str, str]]],
+    align_lines: list[str],
+    cue_spans: list[tuple[float, float]],
+    audio_spans: list[tuple[float, float]],
+    heard_words: list[dict] | None,
+    edited_lines: Collection[int],
+) -> tuple[dict[int, float], list[HeardLine | None], list[bool]]:
+    """What comparing the lines with each other and with the transcript gives, by line id:
+    the repeat slacks, the heard lines and whether each line's run was heard.
+
+    ``edited_lines`` are read as absent. Nothing was heard for them, so one repeating a
+    neighbour's words would take the words heard for it, or split its run of identical lines.
+    """
+    lids = [lid for lid in range(len(line_toks)) if lid not in edited_lines]
+    spanned = [lid for lid in lids if lid < len(cue_spans)]
+    toks = [line_toks[lid] for lid in lids]
+    slacks = _repeat_detection_slacks(toks, [cue_spans[lid] for lid in spanned])
+    found = heard_lines(
+        [align_lines[lid] for lid in lids], [audio_spans[lid] for lid in spanned], heard_words
+    )
+    heard: list[HeardLine | None] = [None] * len(line_toks)
+    run_heard = [True] * len(line_toks)
+    for lid, line, in_full in zip(lids, found, runs_heard(toks, found)):
+        heard[lid], run_heard[lid] = line, in_full
+    return {lids[i]: slack for i, slack in slacks.items()}, heard, run_heard
+
+
 class _Rescue:
     """One song's rescue pass: what every step reads, and the line ids each step records."""
 
@@ -528,6 +557,7 @@ class _Rescue:
         pad_s: float,
         offset: float | None = None,
         added_lines: Collection[int] = (),
+        edited_lines: Collection[int] = (),
     ):
         self.cue_spans = cue_spans
         self.added_lines = frozenset(added_lines)
@@ -550,12 +580,12 @@ class _Rescue:
             else offset
         )
         self.line_toks = _tokenise_lines(align_lines)
-        self.repeat_slacks = _repeat_detection_slacks(self.line_toks, cue_spans)
         # The envelope and the transcriber's words are on the audio clock, so singing
         # ends and heard lines are searched on these.
         self.audio_spans = [(c0 + self.offset, c1 + self.offset) for c0, c1 in cue_spans]
-        self.heard = heard_lines(align_lines, self.audio_spans, heard_words)
-        self.run_heard = runs_heard(self.line_toks, self.heard)
+        self.repeat_slacks, self.heard, self.run_heard = _match_lines(
+            self.line_toks, align_lines, cue_spans, self.audio_spans, heard_words, edited_lines
+        )
         self.windows: dict[int, _Window] = {}
         self.repaced: list[int] = []
         self.realigned: list[int] = []
@@ -668,8 +698,9 @@ class _Rescue:
         :data:`HEARD_SHIFT_S` from ``cue start + offset``, and not in a run of identical
         lines the transcriber did not hear in full (no re-align there can be confirmed).
         Never for an added line: an echo's words are its lead's or a repeat's, so the heard
-        match can deal them to another line's audio, and the line was kept on its own cue
-        window, the one place to look for it. Else None."""
+        match can deal them to another line's audio, and its own cue window is the one place
+        to look for it (a line kept as ``edited`` was not heard at all, and is shown on its
+        cue). Else None."""
         if lid in self.added_lines:
             return None
         heard = self.heard[lid]
@@ -823,6 +854,7 @@ def repace_bad_lines(
     heard_words: list[dict] | None = None,
     offset: float | None = None,
     added_lines: Collection[int] = (),
+    edited_lines: Collection[int] = (),
 ) -> tuple[list[dict], dict]:
     """Rescue the lines the align could not place, from their cue spans.
 
@@ -851,9 +883,12 @@ def repace_bad_lines(
     against the moved span and the transcriber confirms it; otherwise the line takes the
     cue-aimed retry as before. Without heard words, or for a line the transcriber did not
     hear, the cue decides as before. ``added_lines`` (the ids of the lines added to the song
-    for a backing vocal) are never looked for where heard: such a line was kept on the
-    evidence of its own cue window, and an echo's words are its lead's or a repeat's, so
-    the heard match can deal them to another line's audio. They take the cue-aimed retry.
+    for a backing vocal) are never looked for where heard: an echo's words are its lead's or
+    a repeat's, so the heard match can deal them to another line's audio. They take the
+    cue-aimed retry. ``edited_lines`` (those of them shown only because the sheet was edited,
+    :meth:`backing_vocals.Backed.edited_line_ids`) were not heard, so they are shown on their
+    cue and are also left out of the heard match and the runs of identical text, which the
+    other lines get as without them.
 
     Each bad, partial or crammed line is rescued in two steps:
     ``realign(lid, w0, w1)`` -- an injected narrow per-line forced align over
@@ -901,6 +936,7 @@ def repace_bad_lines(
         pad_s=pad_s,
         offset=offset,
         added_lines=added_lines,
+        edited_lines=edited_lines,
     )
     out: list[dict] = []
     for obj in line_objects:
@@ -1463,6 +1499,7 @@ def align_song(
     progress: Callable[[list[Section]], Iterable[Section]] | None = None,
     heard_words: list[dict] | None = None,
     parens: Sequence[ParenCue] = (),
+    keep_all_parens: bool = False,
 ) -> tuple[list[dict], dict, dict, tuple[list[str], list[str]]]:
     """Windowed-align one song from its 1:1 per-line cue spans.
 
@@ -1486,9 +1523,11 @@ def align_song(
     the song's lines (:func:`_join_backing`): an inline group's words go into their line, a
     cue of only a group becomes a line of its own. The rescue then runs on those lines with
     the lead the first pass gives today's lines, and is told which are the added ones, which
-    it never looks for where the transcriber heard them (:func:`repace_bad_lines`). Without
-    ``parens`` or ``heard_words``, or with nothing kept, every step and every aligner call is
-    as without them.
+    it never looks for where the transcriber heard them, and which of those are shown only
+    because the sheet was edited (:func:`repace_bad_lines`). Without ``parens`` or
+    ``heard_words``, or with nothing kept, every step and every aligner call is as without
+    them. ``keep_all_parens`` keeps the groups the transcript would drop too, for an edited
+    sheet (:func:`pikaraoke.lib.backing_vocals.judge`).
     All GPU/ffmpeg I/O lives behind ``slice_align``, so this stays pure and
     ``test_cue_align`` can drive it with a stub aligner. Display is injected the
     same way: ``progress`` wraps the per-pass section list (e.g. ``tqdm``) so
@@ -1523,7 +1562,9 @@ def align_song(
     )
 
     verdicts = (
-        judge(parens, cue_spans, heard_words, offset) if parens and heard_words is not None else []
+        judge(parens, cue_spans, heard_words, offset, keep_all_parens)
+        if parens and heard_words is not None
+        else []
     )
     backed = (
         with_backing(display_lines, align_lines, cue_spans, parens, verdicts)
@@ -1569,6 +1610,7 @@ def align_song(
         heard_words=heard_words,
         offset=pinned,
         added_lines=[] if backed is None else backed.added_line_ids,
+        edited_lines=[] if backed is None else backed.edited_line_ids(verdicts),
     )
     stats = {
         "n_sections": len(sections),

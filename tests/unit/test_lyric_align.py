@@ -886,6 +886,7 @@ class TestBackingVocalsWiring:
     SUNG = {
         "glowing river": [(10.0, 10.4), (10.5, 10.9)],
         "glowing river hey": [(10.0, 10.4), (10.5, 10.9), (11.5, 11.9)],
+        "glowing river tonight": [(10.0, 10.4), (10.5, 10.9), (11.5, 11.9)],
         "oh, oh": [(12.6, 12.8), (12.9, 13.1)],
         "phantom parade": [(14.0, 14.4), (14.5, 14.9)],
     }
@@ -902,13 +903,13 @@ class TestBackingVocalsWiring:
         ]
     ]
 
-    def _make(self, tmp_path, monkeypatch, sheet=SHEET, origin="srt"):
+    def _make(self, tmp_path, monkeypatch, sheet=SHEET, origin="srt", suffix=".en.srt"):
         import pikaraoke.pipeline.stages.lyric_align as la_mod
 
         stage, ctx, worker = _make_stage_and_ctx(tmp_path)
         subs = ctx.song_path.parent / "subtitles"
         subs.mkdir()
-        srt_path = subs / f"{ctx.song_path.stem}.en.srt"
+        srt_path = subs / f"{ctx.song_path.stem}{suffix}"
         srt_path.write_text(sheet, encoding="utf-8")
         ctx.artifacts["lyrics_path"] = srt_path
         ctx.artifacts["lyrics_origin"] = origin
@@ -995,6 +996,27 @@ class TestBackingVocalsWiring:
         bundle = _read_bundle(ctx)
         assert bundle["lyrics"]["lines"] == ["glowing river", "phantom parade"]
         assert "backing" not in bundle["joint_stats"]
+
+    @pytest.mark.parametrize(
+        ("suffix", "lines"),
+        [
+            (".caption-edited.srt", ["glowing river (tonight)", "phantom parade"]),
+            (".en.srt", ["glowing river", "phantom parade"]),
+        ],
+        ids=["edited", "plain_caption"],
+    )
+    def test_only_an_edited_sheet_keeps_a_group_nobody_heard(
+        self, tmp_path, monkeypatch, suffix, lines
+    ):
+        sheet = (
+            "1\n00:00:10,000 --> 00:00:12,000\nglowing river (tonight)\n"
+            "\n2\n00:00:14,000 --> 00:00:16,000\nphantom parade\n"
+        )
+        stage, ctx, _worker, _la = self._make(tmp_path, monkeypatch, sheet, suffix=suffix)
+
+        stage.run(ctx)
+
+        assert _read_bundle(ctx)["lyrics"]["lines"] == lines
 
     def test_the_joint_route_gets_no_parens(self, tmp_path, monkeypatch):
         import pikaraoke.pipeline.stages.lyric_align as la_mod

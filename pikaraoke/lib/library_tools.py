@@ -23,6 +23,7 @@ from urllib.parse import parse_qs, urlparse
 import srt
 
 from pikaraoke.lib import chinese_models, lrc_auto_pick, lrclib
+from pikaraoke.lib.backing_vocals import ORIGINS
 from pikaraoke.lib.chinese_text import LANGUAGES, is_chinese_text, title_triggers
 from pikaraoke.lib.download_manager import DownloadManager
 from pikaraoke.lib.events import EventSystem
@@ -96,7 +97,6 @@ from pikaraoke.lib.official_rank import (
 from pikaraoke.lib.processing_manager import ProcessingManager
 from pikaraoke.lib.song_manager import SongManager, split_title
 from pikaraoke.lib.song_match import SongIndex, similar_groups
-from pikaraoke.lib.srt_cues import cue_spans_from_srt
 from pikaraoke.lib.srt_slice_fit import (
     FITS,
     SliceFit,
@@ -104,7 +104,7 @@ from pikaraoke.lib.srt_slice_fit import (
     heard_streams,
     lrc_to_srt,
 )
-from pikaraoke.lib.word_edit import WordSheet, edited_srt
+from pikaraoke.lib.word_edit import WordSheet, edited_srt, sheet_rows
 from pikaraoke.lib.youtube_dl import (
     ASR_JSON3_SUFFIX,
     get_search_results,
@@ -993,40 +993,52 @@ class LibraryTools:
         Reads no sheet, so a page can ask on every view; :meth:`word_sheet` is the one
         that finds out whether the sheet can be read.
         """
-        return self._cue_plan(song_path) is not None
+        return self._cue_plan(self._regen_job(song_path)) is not None
 
     def word_sheet(self, song_path: str) -> WordSheet:
         """The cue sheet the song's next regenerate reads, as an edit sees it.
 
         Raises :class:`RegenError`, with a message for the admin, for a song that
         :meth:`can_edit_words` refuses and for a sheet that can't be read or holds no
-        lyric lines once cleaned (logged).
+        lyric lines once cleaned (logged). The lines carry the groups the song shows as
+        backing vocals, when its sheet is one whose regen reads them.
         """
-        found = self._cue_plan(song_path)
+        job = self._regen_job(song_path)
+        found = self._cue_plan(job)
         if found is None:
             raise RegenError(
                 "This song isn't timed from a caption or subtitles, so its words can't be "
                 "edited here."
             )
         plan, kind = found
+        origin = plan.seed.get("lyrics_origin")
         try:
-            lines, spans = cue_spans_from_srt(plan.lyrics_path.read_text(encoding="utf-8"))
+            lines, spans = sheet_rows(
+                plan.lyrics_path.read_text(encoding="utf-8"), origin, job.bundle
+            )
         except (OSError, ValueError, OverflowError, srt.SRTParseError) as e:
             logger.warning("Could not read the cue sheet %s: %s", plan.lyrics_path.name, e)
             raise RegenError(UNREADABLE_SHEET_MESSAGE) from e
         if not lines:
             logger.warning("The cue sheet %s holds no lyric lines", plan.lyrics_path.name)
             raise RegenError(UNREADABLE_SHEET_MESSAGE)
-        return WordSheet(kind=kind, lines=lines, spans=spans, edited=is_edited(plan.lyrics_path))
+        return WordSheet(
+            kind=kind,
+            lines=lines,
+            spans=spans,
+            edited=is_edited(plan.lyrics_path),
+            keeps_groups=origin in ORIGINS,
+        )
 
-    def _cue_plan(self, song_path: str) -> tuple[Plan, str] | None:
-        """The plan the song's next regenerate runs and the kind an edit of it saves as, or None.
+    @staticmethod
+    def _cue_plan(job: SongJob | None) -> tuple[Plan, str] | None:
+        """The plan the job's song runs on its next regenerate and the kind an edit of it saves
+        as, or None.
 
         None unless that run replays an SRT through the cue route: a YouTube caption,
         movie subtitles, an LRCLIB match, or the edited sheet of one of those (whose
         kind a second edit keeps); the plan's origin says which.
         """
-        job = self._regen_job(song_path)
         plan = job.plan if job else None
         if plan is None or plan.kind != "seed" or plan.lyrics_path is None:
             return None

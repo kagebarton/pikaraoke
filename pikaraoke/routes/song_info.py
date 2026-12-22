@@ -755,6 +755,7 @@ def edit_words_page():
         name=k.song_manager.filename_from_path(song),
         source=_sheet_source_name(sheet),
         lines=sheet.lines,
+        keeps_groups=sheet.keeps_groups,
         starts=[_mmss(start) for start, _end in sheet.spans],
         max_chars=EDIT_LINE_MAX_CHARS,
         busy=tools.is_busy(song),
