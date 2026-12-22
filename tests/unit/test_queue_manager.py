@@ -752,29 +752,6 @@ class TestQueueManagerTogglePause:
 
         assert result is False
 
-    def test_set_paused_user_emits_notification(self, queue_manager):
-        """set_paused_user emits a notification when pausing."""
-        queue_manager.enqueue("/songs/song1---abc.mp4", "User1")
-        captured = []
-        queue_manager._events.on("notification", lambda msg, cat: captured.append((msg, cat)))
-
-        queue_manager.set_paused_user("User1", True)
-
-        assert len(captured) == 1
-        assert "paused" in captured[0][0].lower()
-
-    def test_set_paused_user_unpause_notification(self, queue_manager):
-        """set_paused_user emits a notification when unpausing."""
-        queue_manager.enqueue("/songs/song1---abc.mp4", "User1")
-        queue_manager.queue[0]["paused"] = True
-        captured = []
-        queue_manager._events.on("notification", lambda msg, cat: captured.append((msg, cat)))
-
-        queue_manager.set_paused_user("User1", False)
-
-        assert len(captured) == 1
-        assert "back" in captured[0][0].lower()
-
 
 class TestQueueManagerEnqueuePausedField:
     """Test that enqueue initializes the paused field."""
@@ -1096,16 +1073,6 @@ class TestQueueManagerRandom:
 
         assert result is True  # the button still adds the number asked for
         assert sorted(item["user"] for item in qm.queue) == ["Alice", "Bob", "Randomizer"]
-
-    def test_random_songs_post_no_notification(self, preferences, events):
-        notifications = []
-        events.on("notification", lambda *args: notifications.append(args))
-        qm = random_queue(preferences, events, songs=2, guests=["Alice"])
-
-        qm.queue_add_random(2)
-
-        assert len(qm.queue) == 2
-        assert notifications == []
 
     def test_both_reads_come_with_the_queue_lock_free(self, preferences, events):
         """The registry's lock comes before the queue's, so the guest read can't be under it."""
@@ -1452,7 +1419,7 @@ class TestQueueManagerReroll:
         qm = random_queue(preferences, events, songs=3, guests=["Alice"])
         qm.queue_add_random(1)
         heard = []
-        for name in ("queue_update", "now_playing_update", "notification"):
+        for name in ("queue_update", "now_playing_update"):
             events.on(name, lambda *args, name=name: heard.append(name))
 
         qm.reroll(qm.queue[0]["file"])

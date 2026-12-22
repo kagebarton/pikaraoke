@@ -45,16 +45,14 @@ def test_a_scan_that_changed_nothing_still_starts_the_sweep():
     assert steps == ["sweep"]
 
 
-def test_a_tripped_circuit_breaker_starts_no_sweep_and_says_so():
+def test_a_tripped_circuit_breaker_starts_no_sweep_and_says_so(caplog):
     karaoke, steps = make_karaoke()
-    notices = []
-    karaoke.events.on("notification", lambda *args: notices.append(args))
 
     Karaoke._apply_scan_result(karaoke, ScanResult(0, 0, 0, halt=ScanHalt.BREAKER))
 
     assert "sweep" not in steps
-    assert [category for _message, category in notices] == ["danger"]
-    assert ScanHalt.BREAKER.value in notices[0][0]
+    [record] = [r for r in caplog.records if r.levelname == "ERROR"]
+    assert ScanHalt.BREAKER.value in record.getMessage()
 
 
 def make_syncing_karaoke(scan):

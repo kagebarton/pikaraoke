@@ -28,7 +28,6 @@ class PreferenceManager:
     # Default values for all user preferences (single source of truth)
     DEFAULTS = {
         "hide_url": False,
-        "hide_notifications": False,
         "high_quality": False,
         "song_countdown": 8,
         "volume": 0.85,

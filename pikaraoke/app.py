@@ -174,7 +174,6 @@ def main() -> None:
         volume=args.volume,
         normalize_audio=args.normalize_audio,
         hide_url=args.hide_url,
-        hide_notifications=args.hide_notifications,
         high_quality=args.high_quality,
         logo_path=args.logo_path,
         hide_now_playing_overlay=args.hide_now_playing_overlay,

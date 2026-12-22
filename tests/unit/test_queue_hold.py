@@ -58,11 +58,11 @@ def hold(queue_manager, events, library_tools, song_manager):
 
 
 @pytest.fixture
-def toasts(events):
-    """Every notification as (message, level)."""
-    captured = []
-    events.on("notification", lambda message, level="info": captured.append((message, level)))
-    return captured
+def logged(caplog):
+    """What QueueHold has logged in this test, as (message, level); call it."""
+    return lambda: [
+        (r.getMessage(), r.levelname) for r in caplog.records if r.module == "queue_hold"
+    ]
 
 
 @pytest.fixture
@@ -156,18 +156,18 @@ class TestDownloadQueued:
         assert queue_manager.queue == []
 
     def test_a_user_at_their_limit_gets_the_warning_and_no_item(
-        self, hold, queue_manager, preferences, events, toasts
+        self, hold, queue_manager, preferences, events, logged, caplog
     ):
         preferences.set("limit_user_songs_by", 1)
         queue_manager.enqueue("/songs/Other---zzz11111111.mp4", "Alice")
-        del toasts[:]
+        caplog.clear()
 
         click(events)
 
         assert [item["file"] for item in queue_manager.queue] == ["/songs/Other---zzz11111111.mp4"]
-        [(message, level)] = toasts
+        [(message, level)] = logged()
         assert "limit" in message
-        assert level == "warning"
+        assert level == "WARNING"
 
 
 class TestSongDownloaded:
@@ -213,29 +213,29 @@ class TestSongDownloaded:
         assert queue_manager.queue[0]["file"] == URL
 
     def test_a_song_already_in_the_queue_frees_the_held_slot(
-        self, hold, queue_manager, events, toasts
+        self, hold, queue_manager, events, logged, caplog
     ):
         click(events)
         queue_manager.enqueue(SONG, "Bob")
-        del toasts[:]
+        caplog.clear()
 
         events.emit("song_downloaded", SONG)
 
         assert [(i["file"], i["user"]) for i in queue_manager.queue] == [(SONG, "Bob")]
-        assert toasts == [("Song is already in the queue: New Song", "warning")]
+        assert logged() == [("Song is already in the queue: New Song", "WARNING")]
 
     def test_a_hidden_random_pick_of_the_song_is_not_given_away(
-        self, hold, queue_manager, events, preferences, toasts
+        self, hold, queue_manager, events, preferences, logged, caplog
     ):
         preferences.set("random_hide", "song")
         click(events)
         queue_manager.enqueue(SONG, "Bob", random_pick=True)
-        del toasts[:]
+        caplog.clear()
 
         events.emit("song_downloaded", SONG)
 
         assert [i["file"] for i in queue_manager.queue] == [SONG]
-        assert toasts == [("Can't add this song right now: New Song", "warning")]
+        assert logged() == [("Can't add this song right now: New Song", "WARNING")]
 
 
 class TestProcessingEvents:
@@ -281,8 +281,8 @@ class TestProcessingEvents:
 
         assert queue_manager.queue[0]["waiting"] is None
 
-    def test_processing_error_keeps_the_item_as_failed_and_tells_the_singer(
-        self, hold, queue_manager, events, toasts, queue_events
+    def test_processing_error_keeps_the_item_as_failed_and_logs_it(
+        self, hold, queue_manager, events, logged, queue_events
     ):
         item = hold_item(queue_manager, "processing")
         del queue_events[:]
@@ -292,19 +292,19 @@ class TestProcessingEvents:
         assert queue_manager.queue == [item]
         assert item["waiting"] == "failed"
         assert queue_events == ["queue_update", "now_playing_update"]
-        assert toasts == [("New Song couldn't be processed", "danger")]
+        assert logged() == [("New Song couldn't be processed", "ERROR")]
 
     @pytest.mark.parametrize("event", ["processing_cancelled", "song_deleted"])
     @pytest.mark.parametrize("waiting", ["processing", "failed"])
     def test_cancel_and_delete_remove_the_item_quietly(
-        self, event, waiting, hold, queue_manager, events, toasts
+        self, event, waiting, hold, queue_manager, events, logged
     ):
         hold_item(queue_manager, waiting)
 
         events.emit(event, SONG)
 
         assert queue_manager.queue == []
-        assert toasts == []
+        assert logged() == []
 
     def test_another_songs_event_leaves_the_item_alone(self, hold, queue_manager, events):
         item = hold_item(queue_manager, "processing")
@@ -320,13 +320,12 @@ class TestFailedItem:
     """A song that fails processing keeps its slot; a retry or the song's end settles it."""
 
     @pytest.fixture
-    def failed(self, hold, queue_manager, events, toasts):
+    def failed(self, hold, queue_manager, events):
         """Three songs queued, the middle one failed; returns the three items."""
         queue_manager.enqueue("/songs/First---aaa11111111.mp4", "Bob", log_action=False)
         item = hold_item(queue_manager, "processing")
         queue_manager.enqueue("/songs/Last---ccc11111111.mp4", "Cy", log_action=False)
         events.emit("processing_error", {"song_path": SONG, "error": "boom"})
-        del toasts[:]
         return list(queue_manager.queue), item
 
     def test_a_retry_that_works_brings_the_row_back_in_its_place(
@@ -342,14 +341,14 @@ class TestFailedItem:
         assert queue_manager.queue == items
         assert queue_manager.queue[1] is item
 
-    def test_a_retry_that_fails_again_says_so_again(self, failed, queue_manager, events, toasts):
+    def test_a_retry_that_fails_again_says_so_again(self, failed, queue_manager, events, logged):
         _, item = failed
 
         events.emit("processing_queued", SONG)
         events.emit("processing_error", {"song_path": SONG, "error": "boom again"})
 
         assert item["waiting"] == "failed"
-        assert toasts == [("New Song couldn't be processed", "danger")]
+        assert logged() == [("New Song couldn't be processed", "ERROR")]
 
     def test_a_skipped_job_makes_it_ready(self, failed, events):
         _, item = failed
@@ -365,13 +364,13 @@ class TestFailedItem:
 
         assert item["waiting"] == "pick"
 
-    def test_a_second_error_event_changes_nothing(self, failed, events, toasts, queue_events):
-        """A failed row gets one notice even if the same failure is reported twice."""
+    def test_a_second_error_event_changes_nothing(self, failed, events, logged, queue_events):
+        """A failed row is reported once even if the same failure is reported twice."""
         del queue_events[:]
 
         events.emit("processing_error", {"song_path": SONG, "error": "boom"})
 
-        assert toasts == []
+        assert logged() == []
         assert queue_events == []
 
 
@@ -391,7 +390,7 @@ class TestReadyItemsAreNeverTouched:
         ],
     )
     def test_a_ready_item_ignores_every_processing_event(
-        self, event, payload, hold, queue_manager, events, toasts, queue_events
+        self, event, payload, hold, queue_manager, events, logged, queue_events
     ):
         item = hold_item(queue_manager, None)
         del queue_events[:]
@@ -401,7 +400,7 @@ class TestReadyItemsAreNeverTouched:
         assert queue_manager.queue == [item]
         assert item["waiting"] is None
         assert queue_events == []
-        assert toasts == []
+        assert logged() == []
 
 
 class TestSettle:
@@ -419,8 +418,8 @@ class TestSettle:
         assert item["waiting"] is None
         song_manager.get_pipeline_state.assert_called_once_with(SONG)
 
-    def test_a_song_that_failed_meanwhile_leaves_a_failed_row_and_a_danger_toast(
-        self, hold, queue_manager, song_manager, library_tools, toasts
+    def test_a_song_that_failed_meanwhile_leaves_a_failed_row_and_an_error(
+        self, hold, queue_manager, song_manager, library_tools, logged
     ):
         item = hold_item(queue_manager, "processing")
         song_manager.get_pipeline_state.return_value = "failed"
@@ -430,10 +429,10 @@ class TestSettle:
 
         assert queue_manager.queue == [item]
         assert item["waiting"] == "failed"
-        assert toasts == [("New Song couldn't be processed", "danger")]
+        assert logged() == [("New Song couldn't be processed", "ERROR")]
 
     def test_a_failed_song_with_a_retry_running_stays_held(
-        self, hold, queue_manager, song_manager, toasts
+        self, hold, queue_manager, song_manager, logged
     ):
         """A failed song keeps its state until the retry ends, which is still processing."""
         item = hold_item(queue_manager, "processing")
@@ -442,10 +441,10 @@ class TestSettle:
         hold.settle(SONG)
 
         assert item["waiting"] == "processing"
-        assert toasts == []
+        assert logged() == []
 
     def test_a_failure_the_event_already_reported_is_not_reported_twice(
-        self, hold, queue_manager, events, song_manager, toasts
+        self, hold, queue_manager, events, song_manager, logged
     ):
         """The event can land between the Add's enqueue and its settle."""
         item = hold_item(queue_manager, "processing")
@@ -455,9 +454,9 @@ class TestSettle:
         hold.settle(SONG)
 
         assert item["waiting"] == "failed"
-        assert toasts == [("New Song couldn't be processed", "danger")]
+        assert logged() == [("New Song couldn't be processed", "ERROR")]
 
-    def test_a_song_still_pending_stays_held(self, hold, queue_manager, song_manager, toasts):
+    def test_a_song_still_pending_stays_held(self, hold, queue_manager, song_manager, logged):
         item = hold_item(queue_manager, "processing")
         song_manager.get_pipeline_state.return_value = "pending"
 
@@ -465,7 +464,7 @@ class TestSettle:
 
         assert queue_manager.queue == [item]
         assert item["waiting"] == "processing"
-        assert toasts == []
+        assert logged() == []
 
     def test_a_song_deleted_meanwhile_is_removed(self, hold, queue_manager, song_manager):
         hold_item(queue_manager, "processing")
@@ -521,16 +520,16 @@ class TestQueueLock:
 class TestDownloadFailed:
     @pytest.mark.parametrize("event", ["download_error", "download_cancelled"])
     def test_a_failed_or_cancelled_download_removes_the_item_quietly(
-        self, event, hold, queue_manager, events, toasts
+        self, event, hold, queue_manager, events, logged, caplog
     ):
         click(events)
-        del toasts[:]
+        caplog.clear()
 
         payload = {"url": URL, "error": "boom"} if event == "download_error" else {"url": URL}
         events.emit(event, payload)
 
         assert queue_manager.queue == []
-        assert toasts == []
+        assert logged() == []
 
     def test_another_urls_failure_leaves_the_item_alone(self, hold, queue_manager, events):
         click(events)
