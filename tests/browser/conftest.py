@@ -169,6 +169,7 @@ def open_phone(browser, server) -> Callable[..., Phone]:
         context.add_cookies(
             [{"name": n, "value": v, "url": server.url} for n, v in cookies.items()]
         )
+        context.set_default_timeout(5000)  # a broken rule should fail in seconds, not 30
         context.route(lambda url: not url.startswith(server.url), answer_the_outside)
         phone = Phone(context.new_page(), server)
         phones.append(phone)

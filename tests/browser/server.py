@@ -15,12 +15,19 @@ import sys
 import threading
 from pathlib import Path
 from typing import Any, Callable
-from unittest.mock import create_autospec
+from unittest.mock import create_autospec, patch
 
 from flask import got_request_exception, jsonify, request
 
 ADMIN_PASSWORD = "pw"
 SONG_LENGTH_S = 200.0
+# (video ID, title, channel) of what every YouTube search finds. The one Genius hit is the first
+# video's song, so only that one has lyrics safe to preselect.
+SEARCH_RESULTS = (
+    ("waterloo001", "ABBA - Waterloo", "AbbaVEVO"),
+    ("partymix001", "Summer party mix 2019", "DJ Somebody"),
+)
+STREAM_URL = "http://stream.test/video.mp4"  # no video: the browser cannot play it
 
 
 def _refuse_the_outside(event: str, args: tuple) -> None:
@@ -86,6 +93,52 @@ def fake_mpv() -> Any:
     return mpv
 
 
+def fake_workers(k: Any) -> None:
+    """Downloads, jobs and lyric sources that accept what they are asked and do nothing."""
+    from pikaraoke.lib.download_manager import DownloadManager
+    from pikaraoke.lib.genius import GeniusClient, GeniusHit
+    from pikaraoke.lib.library_tools import LibraryTools
+    from pikaraoke.lib.song_manager import SongManager
+
+    k.song_manager = fake(SongManager, {"songs": []}, {})
+    # Views make a hit well enough known to preselect
+    hit = GeniusHit(1, "Waterloo", "ABBA", primary_artist="ABBA", views=1_000_000)
+    k.genius_client = fake(GeniusClient, {}, {"search": lambda *_, **__: [hit]})
+    k.download_manager = fake(
+        DownloadManager,
+        {},
+        {"queue_download": lambda *_: True, "is_waiting": lambda *_: True},
+    )
+    k.library_tools = fake(LibraryTools, {}, {"forget_playlist": lambda *_: None})
+
+
+def patch_youtube() -> None:
+    """Search and the caption check answer at once, from the list above."""
+    from pikaraoke.lib.library_regen import CaptionCheck
+    from pikaraoke.lib.youtube_dl import SearchResult
+    from pikaraoke.routes import search
+
+    def results(_query: str, _count: int) -> list[SearchResult]:
+        return [
+            SearchResult(
+                title,
+                f"https://www.youtube.com/watch?v={video_id}",
+                video_id,
+                channel,
+                "3:00",
+                False,
+                "",
+            )
+            for video_id, title, channel in SEARCH_RESULTS
+        ]
+
+    def no_captions(_video_id: str) -> tuple[CaptionCheck, str]:
+        return CaptionCheck(found=False, wpm=None, passed=False), STREAM_URL
+
+    patch.object(search, "get_search_results", autospec=True, side_effect=results).start()
+    patch.object(search, "check_video_caption", autospec=True, side_effect=no_captions).start()
+
+
 def build_karaoke(home: Path, socketio: Any) -> Any:
     """A Karaoke with a song playing for the guest Alice, whose token is ``alice_token``.
 
@@ -96,6 +149,7 @@ def build_karaoke(home: Path, socketio: Any) -> Any:
     from pikaraoke.lib.events import EventSystem
     from pikaraoke.lib.playback_controller import PlaybackController
     from pikaraoke.lib.preference_manager import PreferenceManager
+    from pikaraoke.lib.queue_hold import QueueHold
     from pikaraoke.lib.queue_manager import QueueManager
     from pikaraoke.lib.singers import SingerRegistry
     from pikaraoke.lib.song_manager import SongManager
@@ -121,6 +175,10 @@ def build_karaoke(home: Path, socketio: Any) -> Any:
         filename_from_path=SongManager.filename_from_path,
     )
     k.singers = SingerRegistry(k.preferences, k.rename_singer)
+    fake_workers(k)
+    k.queue_hold = QueueHold(
+        k.queue_manager, k.events, k.library_tools, k.song_manager, k.download_manager
+    )
     k.events.on("now_playing_update", k.update_now_playing_socket)
 
     playing = k.playback_controller
@@ -150,6 +208,7 @@ def main(home: Path) -> None:
     app.config["ADMIN_PASSWORD"] = ADMIN_PASSWORD
     app.config["SITE_NAME"] = "PiKaraoke"
     app.jinja_env.globals.update(filename_from_path=SongManager.filename_from_path)
+    patch_youtube()
     sys.addaudithook(_refuse_the_outside)
 
     errors: list[str] = []
