@@ -102,7 +102,7 @@ Entries live in one file per area under `plans/open-issues/`. Read only the file
 - [`pipeline.md`](open-issues/pipeline.md) — Pipeline and lyric sources: Pipeline and Chinese lyrics (the cancel entry); Chinese timing
 - [`alignment.md`](open-issues/alignment.md) — Lyric alignment and timing: Edit words; Backing vocal lines (the two group-parsing entries)
 - [`alignment-parked.md`](open-issues/alignment-parked.md) — Alignment issues, parked 2026-12-23 (Large; reopen only when Ken says): late repeats; words before a pause; last line and endings; missing or stacked lines; lines early, late or re-paced; echoes
-- [`phone-ui.md`](open-issues/phone-ui.md) — Phone and admin web pages: Web pages; Now Playing remote: review findings
+- [`phone-ui.md`](open-issues/phone-ui.md) — Phone and admin web pages: Web pages
 - [`tv.md`](open-issues/tv.md) — TV screens: TV screens
 - [`future.md`](open-issues/future.md) — Future features: Future features
 

@@ -131,14 +131,3 @@ measurements: `plans/search-official-captions.md` on the tag.
   gate. Record: `plans/genius-search-spec.md` on tag `archive/genius_search_accuracy`,
   "Ruling on the failed gate" and `plans/genius-search-accuracy/gate_g/verdicts.md`.
   Triage 2026-12-18: Large, search-ranking cluster.
-- **Nothing tests what the search dialog's script does** (landed from `archive/download_modal_speed`).
-  The render tests check the markup only. Late answers dropped after a close or an SPA
-  move, the list held after Queue, a refused play, and the Queue label following the box
-  are covered only by the plan's ui-check runs (Playwright scripts kept in session
-  scratchpads, not the repo), so a regression in any of them passes the suite. Closing it
-  needs a JavaScript test setup in the repo, its own plan. Found in the `/code-review` of
-  `9110167..def8493`, 2026-11-19 (finding 13; Results log in `plans/download-modal-speed.md`
-  on tag `archive/download_modal_speed`). The playlist page's Find official script (swap, Undo, Skip, the dropped late
-  answer) has the same gap. Not ruled. Now Playing's script has the same gap (see "Now Playing remote:
-  review findings"); one setup would close both.
-  Triage 2026-12-18: Medium, parked; one JavaScript test setup plan with Now Playing's entry in `phone-ui.md`.
