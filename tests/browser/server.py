@@ -113,7 +113,11 @@ def fake_workers(home: Path, k: Any) -> None:
     songs = home / "songs"
     songs.mkdir(exist_ok=True)
     (songs / LIBRARY_SONG).touch()
-    k.song_manager = fake(SongManager, {"songs": [str(songs / LIBRARY_SONG)]}, {})
+    k.song_manager = fake(
+        SongManager,
+        {"songs": [str(songs / LIBRARY_SONG)]},
+        {"get_paths_by_pipeline_state": lambda *_: []},
+    )
     # Views make a hit well enough known to preselect
     hit = GeniusHit(1, "Waterloo", "ABBA", primary_artist="ABBA", views=1_000_000)
     k.genius_client = fake(GeniusClient, {}, {"search": lambda *_, **__: [hit]})
@@ -122,7 +126,20 @@ def fake_workers(home: Path, k: Any) -> None:
         {"pending_downloads": [], "active_url": None},
         {"queue_download": lambda *_: True, "is_waiting": lambda *_: True},
     )
-    k.processing_manager = fake(ProcessingManager, {}, {})
+    # What the jobs command says is queued and running
+    k.job = {"active_job": None, "active_phase": None}
+    k.processing_manager = fake(
+        ProcessingManager,
+        {"pending_jobs": []},
+        {
+            "get_active_job": lambda: k.job["active_job"],
+            "get_active_phase": lambda: k.job["active_phase"],
+            "get_active_elapsed_s": lambda: 12.0 if k.job["active_job"] else None,
+            "cancel_active": lambda *_: None,
+            "cancel_pending": lambda *_: None,
+            "enqueue": lambda *_: True,
+        },
+    )
     k.library_tools = LibraryTools(
         processing_manager=k.processing_manager,
         song_manager=k.song_manager,
@@ -182,6 +199,7 @@ def build_karaoke(home: Path, socketio: Any) -> Any:
     """
     from pikaraoke.karaoke import Karaoke
     from pikaraoke.lib.events import EventSystem
+    from pikaraoke.lib.pipeline_tracker import PipelineTracker
     from pikaraoke.lib.playback_controller import PlaybackController
     from pikaraoke.lib.preference_manager import PreferenceManager
     from pikaraoke.lib.queue_hold import QueueHold
@@ -215,6 +233,14 @@ def build_karaoke(home: Path, socketio: Any) -> Any:
         k.queue_manager, k.events, k.library_tools, k.song_manager, k.download_manager
     )
     k.events.on("now_playing_update", k.update_now_playing_socket)
+    k.pipeline_tracker = PipelineTracker(
+        k.download_manager,
+        k.processing_manager,
+        k.song_manager,
+        k.events,
+        on_change=lambda: socketio.emit("pipeline_updated", namespace="/"),
+    )
+    k._sync_lock = threading.Lock()
 
     playing = k.playback_controller
     playing.reset_now_playing()
@@ -275,7 +301,24 @@ def main(home: Path) -> None:
         socketio.emit("test_pushed", pushes, namespace="/")
         return {"pushes": pushes}
 
-    commands = {"reset": reset, "push": push, "errors": lambda _body: {"errors": errors}}
+    def jobs(body: dict) -> dict:
+        """Say what is queued and running, then emit the events a real job would."""
+        k = app.config["KARAOKE_INSTANCE"]
+        k.processing_manager.pending_jobs = body.get("pending_jobs", [])
+        k.job = {
+            "active_job": body.get("active_job"),
+            "active_phase": body.get("active_phase"),
+        }
+        for event, *payload in body.get("events", []):
+            k.events.emit(event, *payload)
+        return {}
+
+    commands = {
+        "reset": reset,
+        "push": push,
+        "jobs": jobs,
+        "errors": lambda _body: {"errors": errors},
+    }
 
     @app.route("/__test/<command>", methods=["POST"])
     def test_command(command: str):
