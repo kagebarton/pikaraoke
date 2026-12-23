@@ -143,8 +143,7 @@ def server(browser, tmp_path_factory):
         process.wait(timeout=30)
         pytest.fail("the test server did not start:\n" + (home / "server.log").read_text())
     yield Server(f"http://127.0.0.1:{port}")
-    process.terminate()
-    process.wait(timeout=30)
+    process.communicate(timeout=30)  # closing its stdin stops it
 
 
 @pytest.fixture
