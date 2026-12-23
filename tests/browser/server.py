@@ -28,6 +28,14 @@ SEARCH_RESULTS = (
     ("partymix001", "Summer party mix 2019", "DJ Somebody"),
 )
 STREAM_URL = "http://stream.test/video.mp4"  # no video: the browser cannot play it
+# (video ID, title, channel) of the two videos every playlist holds
+PLAYLIST_VIDEOS = (
+    ("plvideo0001", "ABBA - Waterloo (lyrics)", "Lyric Videos"),
+    ("plvideo0002", "Summer party mix 2019", "DJ Somebody"),
+)
+# The library's one song: by its ID, one of the official uploads of the first video's song. Its
+# name is unlike the videos', or the page would flag one as a possible duplicate
+LIBRARY_SONG = "Archive copy 1974---inlibrary01.mp4"
 
 
 def _refuse_the_outside(event: str, args: tuple) -> None:
@@ -46,7 +54,7 @@ def fake(cls: type, attributes: dict[str, Any], methods: dict[str, Callable]) ->
             continue
         if isinstance(member, property):
             delattr(mock, name)
-        elif inspect.isfunction(member):
+        elif inspect.isfunction(member) or isinstance(member, (staticmethod, classmethod)):
             getattr(mock, name).side_effect = AssertionError(f"{cls.__name__}.{name} has no fake")
     for name, value in attributes.items():
         setattr(mock, name, value)
@@ -93,50 +101,77 @@ def fake_mpv() -> Any:
     return mpv
 
 
-def fake_workers(k: Any) -> None:
-    """Downloads, jobs and lyric sources that accept what they are asked and do nothing."""
+def fake_workers(home: Path, k: Any) -> None:
+    """Downloads, jobs and lyric sources that accept what they are asked and do nothing, and
+    the real library tools over a folder that holds ``LIBRARY_SONG``."""
     from pikaraoke.lib.download_manager import DownloadManager
     from pikaraoke.lib.genius import GeniusClient, GeniusHit
     from pikaraoke.lib.library_tools import LibraryTools
+    from pikaraoke.lib.processing_manager import ProcessingManager
     from pikaraoke.lib.song_manager import SongManager
 
-    k.song_manager = fake(SongManager, {"songs": []}, {})
+    songs = home / "songs"
+    songs.mkdir(exist_ok=True)
+    (songs / LIBRARY_SONG).touch()
+    k.song_manager = fake(SongManager, {"songs": [str(songs / LIBRARY_SONG)]}, {})
     # Views make a hit well enough known to preselect
     hit = GeniusHit(1, "Waterloo", "ABBA", primary_artist="ABBA", views=1_000_000)
     k.genius_client = fake(GeniusClient, {}, {"search": lambda *_, **__: [hit]})
     k.download_manager = fake(
         DownloadManager,
-        {},
+        {"pending_downloads": [], "active_url": None},
         {"queue_download": lambda *_: True, "is_waiting": lambda *_: True},
     )
-    k.library_tools = fake(LibraryTools, {}, {"forget_playlist": lambda *_: None})
+    k.processing_manager = fake(ProcessingManager, {}, {})
+    k.library_tools = LibraryTools(
+        processing_manager=k.processing_manager,
+        song_manager=k.song_manager,
+        download_path=str(songs),
+        genius_client=k.genius_client,
+        state_path=home / "library_tools.json",
+        events=k.events,
+        download_manager=k.download_manager,
+    )
 
 
 def patch_youtube() -> None:
-    """Search and the caption check answer at once, from the list above."""
+    """Searches, playlists and the caption check answer at once, from the lists above."""
+    from pikaraoke.lib import library_tools
+    from pikaraoke.lib.library_links import Playlist, PlaylistVideo
     from pikaraoke.lib.library_regen import CaptionCheck
     from pikaraoke.lib.youtube_dl import SearchResult
     from pikaraoke.routes import search
 
+    def hit(video_id: str, title: str, channel: str, official: bool = False) -> SearchResult:
+        url = f"https://www.youtube.com/watch?v={video_id}"
+        return SearchResult(title, url, video_id, channel, "3:00", official, "")
+
     def results(_query: str, _count: int) -> list[SearchResult]:
+        return [hit(*result) for result in SEARCH_RESULTS]
+
+    def official_uploads(query: str, _count: int) -> list[SearchResult]:
+        """Two official uploads for the Waterloo video, nothing for the other."""
+        if "waterloo" not in query.lower():
+            return []
         return [
-            SearchResult(
-                title,
-                f"https://www.youtube.com/watch?v={video_id}",
-                video_id,
-                channel,
-                "3:00",
-                False,
-                "",
-            )
-            for video_id, title, channel in SEARCH_RESULTS
+            hit("official001", "ABBA - Waterloo (Official Music Video)", "ABBA", True),
+            hit("inlibrary01", "ABBA - Waterloo (Official Audio)", "ABBA", True),
         ]
+
+    def playlist(_playlist_id: str) -> Playlist:
+        videos = [PlaylistVideo(*video, 180) for video in PLAYLIST_VIDEOS]
+        return Playlist("Party", videos)
 
     def no_captions(_video_id: str) -> tuple[CaptionCheck, str]:
         return CaptionCheck(found=False, wpm=None, passed=False), STREAM_URL
 
-    patch.object(search, "get_search_results", autospec=True, side_effect=results).start()
-    patch.object(search, "check_video_caption", autospec=True, side_effect=no_captions).start()
+    for module, name, body in (
+        (search, "get_search_results", results),
+        (search, "check_video_caption", no_captions),
+        (library_tools, "get_search_results", official_uploads),
+        (library_tools, "read_playlist", playlist),
+    ):
+        patch.object(module, name, autospec=True, side_effect=body).start()
 
 
 def build_karaoke(home: Path, socketio: Any) -> Any:
@@ -175,7 +210,7 @@ def build_karaoke(home: Path, socketio: Any) -> Any:
         filename_from_path=SongManager.filename_from_path,
     )
     k.singers = SingerRegistry(k.preferences, k.rename_singer)
-    fake_workers(k)
+    fake_workers(home, k)
     k.queue_hold = QueueHold(
         k.queue_manager, k.events, k.library_tools, k.song_manager, k.download_manager
     )
