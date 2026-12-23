@@ -31,8 +31,8 @@ Agreed with Ken 2026-12-15.
 4. **Order:** data loss first, whatever the area; then Small bugs Ken hits, by area;
    then cleanup a third copy has earned; then the research clusters, each as one themed
    Large plan (cue align, cue rescue, stacked lines, backing vocals, search ranking,
-   Chinese timing; the first four are parked 2026-12-23 in `alignment-parked.md`, but the two
-   backing-group parsing entries stay open),
+   Chinese timing; the first four are parked 2026-12-23 in `alignment-parked.md`, and the two
+   backing-group parsing entries are parked in `alignment.md`),
    never entry by entry; `future.md`, ruled items and the Windows test notes stay parked.
 5. **Entries waiting on Ken's decision** (marked "Ken waits on ...") are batched and put
    to him together, not built around.
@@ -40,6 +40,7 @@ Agreed with Ken 2026-12-15.
    ready Sonnet prompt for that area's Small entries. Then run all the Small prompts, wave 1
    before wave 2 within an area. Then the entries tagged "Ken's decision", put to him
    together. Medium and Large entries come after, each through `feature-process`.
+7. **Park what no song shows (Ken 2026-12-23).** Before planning or fixing an entry, count the library for it. If no song shows it, park it with the count and date until a later review finds one.
 
 ### Next work (Ken 2026-12-22)
 

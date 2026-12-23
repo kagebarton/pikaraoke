@@ -42,8 +42,8 @@ listening sheets are in its `plans/backing-vocal-lines/probes/`).
   is unplaced, and a dropped group leaves its line as it is today. Fix: place
   the group from the cleaner's own output, not a check before it (stage 2
   review, findings 4 and 9).
-  Triage 2026-12-18: Medium, one refactor with the next entry (Ken 2026-12-18: waived from the
-  pipeline rule; a library replay must show no output change).
+  Parked 2026-12-23 (Ken) until a later review shows a song with this glitch; then Medium, one refactor of both entries.
+  Counted 2026-12-23 over 733 distinct sheets in ~/pikaraoke-songs, old versions included: 17 unplaced groups, all stage directions after a dash (13 in the Mulan movie subtitles, 3 in regen_backups, 1 in a custom sheet); no group glued to a word on both sides. If built, such a group ("love(oh)you", "OK:(oh)go") is dropped (Ken), and an old-vs-new replay that differs stops for Ken.
 - **The stage reads the sheet twice.** `srt_cues.sheet_parens` parses and
   cleans the sheet again after `cue_spans_from_srt` has, and works out again
   which cues are lines. Both use the same cleaning helpers, so their line ids
@@ -51,4 +51,4 @@ listening sheets are in its `plans/backing-vocal-lines/probes/`).
   would put inline groups into the wrong line with no error. Fix: one function
   that returns the lines, spans and groups from a single parse (stage 2
   review, finding 8).
-  Triage 2026-12-18: Medium, with the entry above.
+  Parked 2026-12-23 (Ken) until a later review shows a song with this glitch; then Medium, one refactor of both entries.
