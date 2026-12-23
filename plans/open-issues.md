@@ -31,7 +31,8 @@ Agreed with Ken 2026-12-15.
 4. **Order:** data loss first, whatever the area; then Small bugs Ken hits, by area;
    then cleanup a third copy has earned; then the research clusters, each as one themed
    Large plan (cue align, cue rescue, stacked lines, backing vocals, search ranking,
-   Chinese timing),
+   Chinese timing; the first four are parked 2026-12-23 in `alignment-parked.md`, but the two
+   backing-group parsing entries stay open),
    never entry by entry; `future.md`, ruled items and the Windows test notes stay parked.
 5. **Entries waiting on Ken's decision** (marked "Ken waits on ...") are batched and put
    to him together, not built around.
@@ -47,17 +48,18 @@ In this order. Each entry named here carries its ruling as a `Ken 2026-12-22` li
 1. **Done 2026-12-22.** Small run 10: a broken `config.ini` and the 30-a-second reels (tv.md).
 2. **Done 2026-12-22.** **Medium:** failed downloads keep their queue row, and a refused slot is explained.
 3. **Done 2026-12-22.** Medium: a hand-edited backing group always stays (alignment.md).
-4. **Large:** cue align, now one target: the late repeated words (alignment.md). Ken's
-   listen is read and the design questions are ruled (in the entry). Next: Ken's "dance, dance"
-   listen, then Opus writes the plan on a new branch. The last-line crawl (pipeline.md) was
-   read and parked 2026-12-22, nothing built.
+4. **Parked 2026-12-23.** Large: cue align, the late repeated words (`alignment-parked.md`).
+   Ken's listen is read and the design questions are ruled (in the entry). No plan or branch.
+   If it reopens, the first step is Ken's "dance, dance" listen. The last-line crawl was read
+   and parked 2026-12-22; it moved to `alignment-parked.md` with the other cue-align entries.
 
-Waiting for more songs, because the library shows each in one song or none: SexyBack's blocks
-(pipeline.md), Takedown's early line (alignment.md), acts with a channel noise word (search.md).
-Unplaced ("stacked") lines (alignment.md) wait too: few songs still use the joint route.
+Waiting for more songs, because the library shows each in one song or none: SexyBack's blocks,
+Takedown's early line (both in `alignment-parked.md`), acts with a channel noise word (search.md).
+Unplaced ("stacked") lines (`alignment-parked.md`) wait too: few songs still use the joint route.
 
-Parked: the other cue-align entries, cue rescue (listen again after 4), the rest of search
-ranking, Chinese timing, and the rename-during-sync race.
+Parked 2026-12-23: all of `alignment-parked.md` (cue align, cue rescue, the late repeats, the end
+snap, LRCLIB timing picked at download, the backing echoes), the rest of search ranking, Chinese
+timing, and the rename-during-sync race.
 
 Counts behind this: Ken's Windows whole-library regen log of 2026-11-20 (songs 26-241 of 241, so
 216 songs: 150 on the cue route, 66 joint), read 2026-12-22. 32 of the joint songs moved to
@@ -94,8 +96,9 @@ Entries live in one file per area under `plans/open-issues/`. Read only the file
 
 - [`library.md`](open-issues/library.md) — Library tools, files, renames and downloads: Library tools: small, unruled; Library tools: rare races and timing windows; Movie splits; Bilibili downloads; Downloads: extra YouTube calls
 - [`search.md`](open-issues/search.md) — Search: Search results
-- [`pipeline.md`](open-issues/pipeline.md) — Pipeline and lyric sources: Pipeline and Chinese lyrics; Chinese timing; LRCLIB timing picked at download
-- [`alignment.md`](open-issues/alignment.md) — Lyric alignment and timing: Edit words; Cue align windows; Cue rescue by the heard words; Backing vocal lines
+- [`pipeline.md`](open-issues/pipeline.md) — Pipeline and lyric sources: Pipeline and Chinese lyrics (the cancel entry); Chinese timing
+- [`alignment.md`](open-issues/alignment.md) — Lyric alignment and timing: Edit words; Backing vocal lines (the two group-parsing entries)
+- [`alignment-parked.md`](open-issues/alignment-parked.md) — Alignment issues, parked 2026-12-23 (Large; reopen only when Ken says): late repeats; words before a pause; last line and endings; missing or stacked lines; lines early, late or re-paced; echoes
 - [`phone-ui.md`](open-issues/phone-ui.md) — Phone and admin web pages: Web pages; Now Playing remote: review findings
 - [`tv.md`](open-issues/tv.md) — TV screens: TV screens
 - [`future.md`](open-issues/future.md) — Future features: Future features
