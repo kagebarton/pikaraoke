@@ -52,10 +52,10 @@ def fake(cls: type, attributes: dict[str, Any], methods: dict[str, Callable]) ->
     for name, member in inspect.getmembers_static(cls):
         if name.startswith("__"):
             continue
-        if isinstance(member, property):
-            delattr(mock, name)
-        elif inspect.isfunction(member) or isinstance(member, (staticmethod, classmethod)):
+        if inspect.isfunction(member) or isinstance(member, (staticmethod, classmethod)):
             getattr(mock, name).side_effect = AssertionError(f"{cls.__name__}.{name} has no fake")
+        else:  # a property or a class constant: absent until given
+            delattr(mock, name)
     for name, value in attributes.items():
         setattr(mock, name, value)
     for name, body in methods.items():
