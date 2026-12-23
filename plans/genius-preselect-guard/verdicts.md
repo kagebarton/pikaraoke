@@ -397,3 +397,22 @@ by length. The rest were judged from the sheet and the description snippets. Tha
 | 150.2 | right |  |
 | 150.3 | right |  |
 | 150.4 | right |  |
+
+## Counts
+
+Added after the verdicts were committed (`71bffe35`) and the sheet's "Guards" section opened.
+"Withheld" is every preselect the guard would take away; "stopped" is the wrong ones among them.
+
+| Half | Preselects | Unsure, left out | Counted | Right | Wrong |
+|---|---|---|---|---|---|
+| film | 100 | 1 (58.3) | 99 | 93 | 6 |
+| song | 271 | 1 (125.4) | 270 | 257 | 13 |
+
+| Guard | Half | Withheld | Wrong, stopped | Right, withheld |
+|---|---|---|---|---|
+| N | film | 1 | 1 (46.1) | 0 |
+| N | song | 0 | 0 | 0 |
+| M | film | 0 | 0 | 0 |
+| M | song | 1 | 0 | 1 (89.3) |
+
+Neither guard fires on an unsure row.
