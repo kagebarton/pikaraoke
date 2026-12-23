@@ -55,3 +55,13 @@ Each commit's tests are shown to fail once, by breaking the rule they guard, bef
 
 None by eye. The build ends with the suite's count and time, before and after. Then one
 `/code-review medium` by Opus in a fresh session, and landing.
+
+## Review (2026-12-23)
+
+`/code-review medium`: one finding, Easy, fixed.
+
+- `tests/browser/test_find_official.py`, `test_a_check_overtaken_by_a_new_one_is_dropped`: the
+  `.pl-item` count waited for nothing, because the old rows stay hidden in the page. It now waits
+  for `#pl-result` to be visible. With the failed-check `seq` guard removed from `playlist.html`
+  the test fails ("The old link failed." shows); with it back, the full suite gives 6687 passed
+  in 131 s.

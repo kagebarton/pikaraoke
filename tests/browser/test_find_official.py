@@ -115,7 +115,7 @@ def test_a_check_overtaken_by_a_new_one_is_dropped(playlist_page):
     old = held.take()
     url.press("Enter")  # the button is off while a check is out; the link box is not
     held.take().continue_()
-    expect(phone.page.locator(".pl-item")).to_have_count(2)
+    expect(phone.page.locator("#pl-result")).to_be_visible()
 
     old.fulfill(status=400, json={"success": False, "error": "The old link failed."})
     phone.settle()
