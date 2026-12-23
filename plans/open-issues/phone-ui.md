@@ -13,37 +13,3 @@ Part of `plans/open-issues.md`; the rules for entries are there.
   page's scripts, which must not run before the new markup is in. Found 2026-11-30 in the
   `ui_tweaks` review (`1507d29f..474a80d4`, on tag `archive/ui_tweaks`); pre-existing. Not ruled.
   Triage 2026-12-15: parked (cosmetic, and the fix reorders script loading).
-
-## Now Playing remote: review findings (on `dev`)
-
-Landed 2026-11-23 as `997e3dfb`..`c9c3b010`. Found by the `/code-review` of the first five of
-those (`997e3dfb`..`26192b06`), 2026-11-21 (findings 3 and 8). Their fixes and the other six
-findings are in `9f1ce8d3`; these two were left open (the iPhone pointer-cancel one dropped in
-triage 2026-12-15: no iPhone to check it on). Record: `plans/now-playing-remote.md` on
-tag `archive/now_playing_remote`, "Review 1"; its "Landing" section maps the branch's hashes to
-`dev`'s.
-
-- **Nothing tests Now Playing's script.** The render tests (`test_home_page.py`) check the
-  markup only. The steppers' ends, the held-or-sending rule that keeps a push from moving a
-  knob under a finger, the transport, the Paused tag and Resume's colour are covered only by
-  Playwright scripts outside the repo, so a regression in any of them passes the suite. The
-  Phase 1 script (89 assertions, `np_check.py`) and Review 2's (21 assertions,
-  `np_review2.py`: the reload after a dropped Key change, the timeout, the seek bar's lock, the
-  page hiding mid-drag, Pause held) and Review 3's (22 assertions, `np_review3.py`: a second
-  finger lifting mid-drag, the volume knob let go after its request settled, two seeks inside
-  the grace, the Paused tag while Pause is out) and Review 4's (19 assertions, `np_review4.py`:
-  a second finger on the held control itself, a fresh tap taking over a stranded hold, the
-  Paused tag and bars at the tap, no reload while hidden or off-page) are kept untracked at
-  `.claude/ui-check/now_playing_remote/` in the main checkout, with `np_app.py`, whose fake now
-  drops a Key change between songs and can make a route slow (`delays`, seek included). Review 1's extension (102 assertions at `9f1ce8d3`) was
-  lost with its session scratchpad, and Ken let it go. Same gap as the search dialog's entry
-  under "Search results (on `dev`)"; closing it needs a JavaScript test setup in the repo, its
-  own plan. Not ruled.
-  Triage 2026-12-15: parked; one JavaScript test setup plan with the search dialog's entry in `search.md`.
-
-Found by the `/code-review high` of `442269f6..5c9888bd` (Review 4), 2026-11-23. Findings 2, 3
-and 7 are fixed in `9ccdc8b5`, checked in Chromium by `np_review4.py` (all 19 pass; 8 fail on
-`5c9888bd`; Reviews 2-3 and Phase 1's scripts still pass). Finding 6 (a touch that never
-ends) went with the iPhone entry, dropped in triage 2026-12-15. Dropped: 1 (the seek's reload snapping the bar back: real mpv reports the new
-position within a few ms of the seek, measured on a library song), 4 (a spare reload on most
-releases, its answer discarded) and 5 (a zero-delay timer on every send).
