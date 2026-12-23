@@ -42,6 +42,11 @@ These titles shaped the guards, so they don't count toward ruling 2.
    - Commit the script, the cached answers and `sheet.md`: preselected rows only, with title,
      channel, ID, length, hits and which guard fires. No lyric text; description snippets stay in
      `~/probes/genius_preselect_guard/`. Judge nothing.
+   - **Guessed (collect):** M is cut as the code that counted the frozen titles cut it, which is
+     narrower than its line above: brackets resolved, before the first pipe, no featuring tail,
+     none for a title with a quoted song name (`collect.middle_part`; step 3 builds that one).
+     Rows are in YouTube's order, not the dialog's official-first order. "In the library" is the
+     DB's IDs and the video files'. A Han title gets `/lyrics_search`'s hit filter.
 2. **Read (Opus, fresh session).** Mark every preselect right, wrong or unsure in `verdicts.md`,
    without looking at the guard column first. Unsure rows leave every count and are named. Give
    Ken, per half: preselects, wrong ones, and what N and M each stop and withhold.
