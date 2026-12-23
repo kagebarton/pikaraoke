@@ -45,6 +45,7 @@ dependencies = [
 
 [project.optional-dependencies]
 dev = [
+  "playwright>=1.61", # tests/browser; then: python -m playwright install chromium
   "pre-commit>=3.7.1",
   "pytest>=9.0.2",
   "pytest-cov>=7.0.0",
@@ -53,6 +54,7 @@ dev = [
 
 [dependency-groups]
 dev = [
+    "playwright>=1.61", # tests/browser; then: python -m playwright install chromium
     "pre-commit>=4.5.0",
     "pytest>=9.0.2",
     "pytest-cov>=7.0.0",
