@@ -12,6 +12,8 @@ earns its cost. Entry: `plans/open-issues/search.md`, "A Genius hit is preselect
    reported apart.
 2. Build a guard only if it withholds 5 or fewer right preselects per wrong one it stops, on the
    fresh videos. Otherwise close the entry unbuilt.
+3. Ruled after reading step 2's counts: build N only, not M. N stopped one wrong preselect (46.1)
+   and withheld no right one; M stopped none and withheld one right one (89.3).
 
 Assumed, Ken's to overturn: "wrong" means the hit's words are not the words sung in the video, so
 another recording with the same words is right. Each guard is judged alone. One that stops no
@@ -54,6 +56,14 @@ These titles shaped the guards, so they don't count toward ruling 2.
    is not preselected. Whether it also stops the ladder is decided here: it does, as today, so no
    query changes. Pin the stopped and withheld rows by name in `test_genius_query.py`, update the
    frozen rows that move, and delete the open-issues entry.
+
+   - **Built:** N only (ruling 3). 46.1 is pinned by name as stopped. On the frozen titles it
+     withholds 4: `You Will Be Found (Reprise)`, `Butter`, `Bad Guy (HD)` and Lindsey Stirling's
+     `All Of Me`, the last likely a right preselect (not read). `Mamma Mia` stays preselected.
+   - **Guessed (build):** N is cut as `collect.named_version` cut it: the bracket's words against
+     the whole video title, both folded, "remix" and "reprise" also inside a longer word. 46.1 is
+     pinned with its real hit inside its test, not as a fixture row. `collect.py`'s frozen check
+     stops on this code: its counts describe the HEAD it ran at.
 
 ## Ken's check
 

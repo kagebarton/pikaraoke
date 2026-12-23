@@ -120,17 +120,6 @@ measurements: `plans/search-official-captions.md` on the tag.
   Triage 2026-12-18: Large, search-ranking cluster.
   Ken 2026-12-22: waits for a case (none of the library's 85 leading act names has a noise word).
   Then Medium, on its own, checked against the captured searches.
-- **A Genius hit is preselected when it does not account for the whole video title.**
-  GATE G found two in 63 preselects, both film or stage: a hit titled `You Will Be
-  Found (Reprise)` for a video of the full song, and `Mamma Mia — Meryl Streep` for
-  `Mamma Mia! - The Winner Takes It All - Meryl Streep`, whose middle part the parse
-  dropped. Both are pinned in `test_genius_query.py`. A guard that withholds the
-  preselect when the hit's title carries a bracket the video's lacks, or a dash part
-  went unread, can only withhold; its cost (right preselects withheld) is countable on
-  the 500 frozen titles with no network. Not ruled, including whether it needs a new
-  gate. Record: `plans/genius-search-spec.md` on tag `archive/genius_search_accuracy`,
-  "Ruling on the failed gate" and `plans/genius-search-accuracy/gate_g/verdicts.md`.
-  Triage 2026-12-18: Large, search-ranking cluster.
 - **Nothing tests what the search dialog's script does** (landed from `archive/download_modal_speed`).
   The render tests check the markup only. Late answers dropped after a close or an SPA
   move, the list held after Queue, a refused play, and the Queue label following the box
