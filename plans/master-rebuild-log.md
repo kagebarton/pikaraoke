@@ -62,3 +62,8 @@ Departures and observations for GATE B:
 - Author dates go backwards in 5 places, as the date rule allows.
 
 Next: full suite, browser tests included, on master_new's tip; then GATE B.
+
+Full suite, browser tests included, on an export of master_new's tip (7d4861e5,
+`pytest -q -p no:cacheprovider -rs`): 6693 passed, none skipped or failed, 136.61s.
+
+Next: GATE B.
