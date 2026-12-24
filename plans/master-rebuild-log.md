@@ -34,3 +34,31 @@ loudnorm_analyze.py (removed November) and backfill_artifacts.py (removed Decemb
 all 79 subjects; the assumptions listed in the spec.
 
 Next: GATE A.
+
+GATE A: Ken approved plans/master-rebuild/groups.md (2026-12-23), at 09941b25.
+
+## Phase 2, build (2026-12-23, Sonnet 5.6)
+
+Freeze check: dev and origin/dev at 282aa740; origin/master at d164751a.
+
+Rehearsal rerun with strip.json rebuilt: same landings, groups and trees as at GATE A.
+
+`build.py` made `master_new` at 7d4861e5: 80 commits on e7bc348a (79 squashes and the notes
+commit), author and committer kagebarton, `git diff 282aa740 master_new` empty, no empty commit.
+Squashes before the notes commit keep upstream's CLAUDE.md unchanged.
+
+Unit suite on each commit of master_new, catalogs in place (`BUILT=built.json ./testall.sh`,
+browser tests left out): 80 of 80 pass. Upstream-side first squash 661 passed, tip 6661 passed.
+
+Departures and observations for GATE B:
+
+- Catalogs: each squash takes the newest catalog commit landed so far, not the last one inside
+  it. They differ only at failed-download-rows, whose own catalog commit c67aa9c1 is older than
+  df405d5b (in edit-words-backing); taking it would have left the tip different from dev.
+- Messages: `messages.txt`, written from each commit's subject and the start of its body (500
+  characters, 260 in squashes over 12 commits; test, chore, style, docs and refactor commits by
+  subject only). Later fixes are named by hand, since many squashes were never one contiguous run.
+- One approved subject is 73 characters (mpv-playback).
+- Author dates go backwards in 5 places, as the date rule allows.
+
+Next: full suite, browser tests included, on master_new's tip; then GATE B.

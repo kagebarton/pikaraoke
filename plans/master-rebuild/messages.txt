@@ -1,0 +1,400 @@
+== foundation
+Declares every runtime dependency the fork needs, with CUDA builds of
+torch on Windows, so a fresh install runs without hand-adding packages.
+Adds one helper for the temp folder and drops unused static files.
+
+== downloads-serial
+YouTube calls now pose as Chrome, which gets fewer of them blocked as a
+bot. Songs download one at a time and a failed download is reported
+instead of being lost.
+
+== library-db
+Songs are known by their YouTube ID, and the database records how far
+processing got on each, so an existing library is not reprocessed.
+Renaming or deleting a song takes its stem and lyric files with it.
+
+== mpv-playback
+Songs now play in a native mpv window on the host, with key change,
+overlays and dual-stem vocal level. The browser player, splash page, HLS
+streaming and gevent server are removed. A queued song or a singer can
+be paused.
+
+== pipeline-stages
+The stages that turn a download into karaoke: audio extraction,
+loudness, stem separation and Whisper. The GPU models run in their own
+processes, so running out of memory cannot take the app down.
+
+== lyric-alignment
+Lyrics come from Genius and are timed by matching them jointly against
+Whisper's aligned and transcribed words, with a second pass over weak
+stretches and timing help from captions or LRCLIB.
+
+== processing-manager
+Downloads are processed one after another in the background, with live
+ffmpeg and model output in a terminal. Models load after the web pages
+are up, so the server answers straight away.
+Also here: ffmpeg output reaches the terminal on Windows.
+
+== phone-ui-rework
+Now Playing gets live seek, key, delay and vocal controls, the queue
+updates itself, and a Processing page follows each song. A script
+processes the existing library.
+Also here: dual-stem pitch and vocal volume work on Windows, and the
+de-reverb stem worker joins the pipeline.
+
+== overlay-size
+The admin can size the on-screen overlays and the subtitles, and move
+subtitles up or down, for the TV in the room. The server address moves
+to the bottom-right corner.
+
+== config-ini
+A library kept somewhere else can be named in config.ini. The settings
+that have no page field are written there as blanks, so they can be
+found.
+
+== bundle-regen
+A script rebuilds each song's alignment record from the stems already on
+disk, so a better matcher reaches the whole library without separating
+every song again. Old records are backed up first.
+
+== joint-three-source
+YouTube's auto-captions become a third source of word timing, so lines
+Whisper misses or misplaces can still be placed. Second-pass replays
+can no longer overwrite lines that were already well supported.
+Also here: a regen reset no longer deletes the downloaded captions.
+
+== cue-align
+Songs with an uploader caption are timed inside each caption's window,
+which rules out lines drifting, piling up or crawling. Generated
+subtitle files are marked so they are never read back as real captions.
+Also here: the joint matcher survives words the aligner drops, and
+skips placements faster than anyone can sing.
+
+== edge-snap
+Each line now starts when the voice does and holds until it stops,
+judged from the vocal stem's loudness. Lines placed over silence with no
+other support are demoted.
+
+== lrclib-fill
+Lines the matcher cannot place are filled from a matching LRCLIB record
+when that record agrees with the rest of the song. The tools used to
+measure the fit and to probe other lyric services are kept in scripts.
+
+== ytdlp-challenge
+YouTube began refusing downloads from the older yt-dlp. Updates now
+bring its challenge solver along, and the preview asks a second client
+so it still finds a playable format.
+
+== lyric-text-cleanup
+Lyrics no longer show wrapped brackets, all-capitals captions or
+lyric-site lookalike letters, none of which the aligner could read well.
+Also here: the alignment record's version is raised so songs pick up the
+later line-end repair.
+
+== add-songs-cli
+A script downloads a video or a whole playlist and processes it, skips
+what is already in the library, resumes an interrupted run and reports
+failures in its exit code.
+
+== regen-jobs
+A song can be regenerated from the app. The job waits behind downloads,
+never deletes the song, restores its lyric files if it fails, and can be
+retried or cancelled.
+Also here: a song queued again after a cancel is queued only once.
+
+== song-info-page
+A new Song Info page shows where each song's lyrics and timing came from
+and its history, and regenerates one song. The Processing page is split
+into Jobs and Library tools, with songs that need attention listed.
+
+== lyric-repair
+When a song has the wrong words or timing, the admin searches Genius and
+LRCLIB, compares the results and regenerates with the chosen pair.
+
+== bulk-regen
+The whole library can be brought up to date in one run that keeps each
+song's earlier choice, checks captions first and asks only about songs
+it cannot settle. A run survives a restart.
+Also here: a skipped LRCLIB match is logged as skipped.
+
+== playlist-add
+A YouTube playlist can be added from the Processing page, showing what
+is new before anything downloads. A download with no usable caption now
+waits for a lyrics pick instead of being transcribed unasked.
+
+== search-caption-check
+The download dialog offers YouTube captions only when the caption has
+enough words to be lyrics. Fetching captions no longer asks for machine
+translations, which YouTube refused.
+
+== queue-hold
+"Add to queue" now holds the singer's place from the tap, and the song
+plays when it is ready. Queue changes are locked against the download
+and processing threads, and pages keep one live connection.
+
+== info-notes
+The explanations on the library pages move behind (i) buttons, which
+leaves the pages readable on a phone.
+
+== custom-lyrics
+The admin can type or paste a song's lyrics when no source has them
+right. That sheet then wins every later regeneration, reset included.
+
+== similar-song
+Search and playlist add point out a song the library already has under
+another upload, or two uploads of one song in a playlist, so it is not
+downloaded twice.
+
+== regen-backups
+The backups taken before a regeneration are kept in one folder instead
+of being spread across the library.
+
+== repair-search-box
+Repair searches LRCLIB from a single box across every field, so a show
+or artist name finds the record. Romanized Genius sheets are no longer
+hidden along with translations.
+Also here: the Search button is off while the box is empty.
+
+== movie-subtitles
+A song clipped from a film can be timed from the film's own subtitle
+file. The app finds where the clip sits, checks it against what is sung
+and shows the result before regenerating.
+
+== lyric-source-lists
+An LRCLIB record's own timing can be fitted to the video and used, with
+doubtful lines flagged before saving. The library can be listed by
+lyric source, each song with a Repair link.
+
+== edit-words
+Wrong words in a caption-timed or subtitle-timed song can be corrected
+line by line without losing the timing. The edit is kept as its own
+sheet and marked "(edited)".
+
+== playback-fixes
+Lyrics keep their size on letterboxed videos, the play and pause icon
+stays correct across pauses, restarts and reconnects, and tapped buttons
+no longer stay lit.
+
+== cue-align-windows
+Held notes and awkward lines no longer lose words from the screen: weak
+lines are retried in wider windows and any word left untimed still gets
+time. Song Info shows how each line was timed.
+
+== song-files
+Rename and delete now carry every file a song owns, including its
+history, and are refused while it is processing or to guests. Chinese,
+Japanese and Korean titles are no longer blanked when tidied.
+Also here: further junk-suffix tidying for downloaded titles.
+
+== search-official-first
+Search returns 30 results, with the original artist's official uploads
+first and a Show more button, so guests pick the real recording more
+often. Preview links stop failing at random.
+
+== split-songs
+A script cuts a film's or show's songs into separate clips, with clean
+edges and matching subtitles, from one small config per title.
+Also here: a music word inside another word is not read as a music tag.
+
+== genius-prompt
+The shortcuts for using the local subtitle, transcribing or skipping now
+work at the Genius search prompt instead of being searched for.
+
+== cue-heard-rescue
+Where a line fails the caption's timing but was clearly heard elsewhere,
+it is now timed where it was heard, and words left with no length are
+given some.
+
+== backing-vocals
+Backing vocals in a caption or LRCLIB sheet are shown and timed when the
+transcriber actually hears them, and karaoke words keep their
+parentheses.
+Also here: added backing lines are counted apart on Song Info, and a
+failed alignment is logged as one warning.
+
+== onset-loud-start
+A line whose first word was marked early over a loud passage now starts
+where that word is heard.
+
+== genius-search
+The right Genius page is found from the video's title and channel and
+preselected only when the song and act both match, so guests rarely
+have to type a search.
+Also here: a bad stored Genius ID is ignored by bulk runs.
+
+== lrclib-fit-pick
+A new download is timed from an LRCLIB record when one passes a strict
+fit against what is sung, which beats matching a Genius sheet. Song Info
+and the job rows name each song's lyric source.
+Also here: an edited movie sheet fills the Movie subtitles box.
+
+== singer-defaults
+Each guest joins with a name, and their songs start at their own key,
+vocal level and lyric style. Renaming moves their queued songs. The
+theme's button colours are made consistent.
+
+== download-dialog
+The download dialog opens immediately and says what it is still waiting
+for, with one lyrics list and one Queue button.
+
+== queue-phone
+The Queue page is rebuilt for phones, with song and artist on each row.
+A song that fails processing keeps its place so it can be retried
+instead of vanishing.
+
+== now-playing-remote
+Now Playing becomes a phone remote with large steppers and buttons. Seek,
+volume and delay are the admin's, and a control being touched is not
+moved by updates from other phones.
+
+== browse-phone
+Browse becomes a letter strip over by-artist or by-song lists with a
+Queue button on every row, replacing the long paged list.
+Also here: a failed song whose retry is running can be queued.
+
+== search-captions
+Searches go to YouTube unquoted, which finds far more official uploads,
+and the ranking is rewritten to pick them out. Library copies come
+first, and one Advanced box covers queueing after download.
+
+== card-preview
+A guest can preview a video inside its search result card, muted, to
+check it before queueing.
+
+== tv-fullscreen
+With a TV connected as a second screen, the player opens fullscreen on
+it.
+
+== lrclib-timing-list
+Each LRCLIB match on Repair is scored by the same fit that will judge
+it, can be previewed, and is no longer refused for its length alone.
+Also here: the search's best-fit mark follows the download's pick order.
+
+== regen-lrclib-auto
+A script option moves existing Genius-timed songs to LRCLIB timing where
+a record passes the check, listing them first.
+
+== search-phone
+The Search page is rebuilt for phones, with the box pinned and badges on
+library and official cards. A video already in the library is queued
+rather than downloaded again.
+Also here: a reprise or remix the title does not name is not preselected.
+
+== artist-search
+Searching an artist's name now lifts that act's official videos. Channel
+rows are dropped, and a search YouTube answers in its stripped layout is
+fetched again.
+
+== processing-phone
+The Processing page is rebuilt for phones around a "Now" card, flat job
+rows and tap-to-open library lists. Guests see a single line.
+
+== tv-screens
+The TV gets drawn screens: up next with a countdown, the queue, cards
+during the song and fades between songs, set in bundled Lato.
+Also here: an overlay that failed to reach the player is sent again.
+
+== similar-song-cleanup
+The duplicate check cleans titles the way the lyric search does, so
+credits, years and junk words no longer hide or invent a match.
+
+== ui-tweaks
+The nav bar stays on screen, an (i) replaces the one-entry menu, fields
+are dark everywhere and one page's styles no longer follow to the next.
+
+== backing-loudness
+Backing tracks now play at an even level, measured once per song and
+stored in the stem, with an admin target. The old loudness offset is
+removed.
+
+== random-well-known
+"Add random songs" deals well-known songs to the guests, held until the
+admin starts them, and can hide them until the TV reveals each one.
+Also here: pause and key or vocal taps can no longer act twice or land on
+the next singer, and the TV's queue list fills its panel.
+
+== library-sync
+Renaming files outside the app no longer loses their rows, a sync that
+finds no songs deletes nothing, and Force sync is there for real mass
+removals.
+
+== batch-rename
+The renamer suggests names in the library's own style, loads 100 at a
+time and can accept them all. Sync and rename tools move onto the
+Processing page.
+
+== song-info-fold
+Rename and delete move onto Song Info and the Edit page is gone. A song
+that is playing can no longer be renamed or deleted. The Last.fm lookup
+is dropped.
+Also here: the lyric source shown follows the sheet on disk.
+
+== playlist-find-official
+On the Add playlist page each new video can be swapped for the official
+upload of its song before downloading.
+
+== info-restyle
+The Info page becomes tabs and pills that fit a phone, with copy-link in
+place of the QR image. Quitting no longer deletes a temp folder the app
+does not own, and clearing settings keeps the password and song folder.
+Also here: a page opened during a sync shows the sync buttons locked.
+
+== chinese-karaoke
+Mandarin and Cantonese songs are timed character by character with a
+model per language, after the singer or admin picks the language.
+Unsure lines are flagged. Python 3.11 is now required.
+
+== auto-crop-bars
+Videos with baked-in black bars are cropped to fill more of the screen,
+with a setting to turn it off.
+Also here: a broken config.ini keeps the last good settings, and scripts
+default to the configured song folder.
+
+== bilibili-download
+Bilibili links can be downloaded, one part at a time, and are treated
+like any other song.
+Also here: view counts come with the download, a video is queued once
+however it is linked, and a Genius outage is reported as one.
+Also: fixes for captions, black-bar scans and renamed Bilibili files.
+
+== transcribe-closed
+Transcription is gone: a song with no usable lyrics now waits for a
+Genius or typed pick, which gives better karaoke than a transcript.
+Also here: retries keep the pick, open bulk runs follow renames, and the
+retired backfill script is removed.
+
+== regen-language
+A Chinese song's language is chosen where the admin regenerates it.
+
+== lrclib-lyrics
+When Genius has no Chinese page, LRCLIB's lyrics can be picked in the
+download dialog, the pick page and Repair.
+Also here: the dialog says when Genius is not answering.
+
+== edit-words-backing
+Editing a song's words no longer drops its backing vocals: they appear in
+the editor and are kept through the next regeneration.
+
+== worker-lifecycle
+The three model workers share one handle for starting, cancelling and
+restarting. A late cancel can no longer hang the queue.
+
+== regen-versions
+The admin can put an earlier version of a song's lyrics and timing back
+from its history. A restored song is left out of bulk runs.
+
+== failed-download-rows
+A failed download keeps its queue place and can be retried, and a guest
+who gets no place is told why.
+
+== sweep-early
+The karaoke highlight runs 0.1 s ahead of the voice, which reads better
+to a singer. Saved files keep true timing.
+
+== phone-page-tests
+The phone pages' scripts now run in a headless browser as part of the
+tests, so a broken button is caught before it reaches a guest.
+
+== notes
+Open issues by area, the project instructions and the feature process,
+in their form at the end of development.
