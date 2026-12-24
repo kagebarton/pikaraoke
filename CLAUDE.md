@@ -1,85 +1,88 @@
 # CLAUDE.md
 
-Guidance for Claude Code when working on PiKaraoke.
+PiKaraoke: karaoke server with YouTube search, queuing, pitch shifting, and automatic karaoke creation (stem separation + Whisper lyric alignment, CUDA GPU expected). Forked from vicwomg/pikaraoke (last sync 2026-03-22), never merging from it again: edit any file when that's the clean change.
 
-## Project Overview
-
-PiKaraoke is a karaoke system for Raspberry Pi, Windows, macOS, and Linux. Web interface for YouTube song search, queuing, and playback with pitch shifting and streaming.
-
-## Core Principles
-
-**Single-owner maintainability:** Code clarity over documentation. Simplicity over flexibility. One source of truth.
-
-## Refactoring
-
-**Refactor iteratively as you work.** When touching code:
-
-- Extract classes when a module has multiple responsibilities (like `Browser` was extracted from utilities)
-- Extract functions when logic is repeated or a function exceeds ~50 lines
-- Rename unclear variables/functions immediately
-- Delete dead code - never comment it out. When new code supersedes existing methods, remove the old methods and their tests in the same commit
-- Update related code consistently (no half-migrations)
-
-**When to refactor:**
-
-- Code you're modifying is hard to understand
-- You're adding a third similar pattern (rule of three)
-- A function/class is doing too many things
-
-**When NOT to refactor:**
-
-- Unrelated code "while you're in the area"
-- Working code that you're not modifying
-- To add flexibility you don't need yet
+**Architecture:** songs play in a native libmpv window on the host (`lib/mpv_controller.py`, overlays in `lib/overlay_manager.py`). The Flask + Socket.IO pages are only the phone remote and admin UI. Upstream's browser player, splash page, HLS streaming, and gevent server were removed; don't restore or design around them. "Splash" now means the MPV idle screen.
 
 ## Code Style
 
-- PEP 8, 4 spaces, meaningful names
-- Type hints required: modern syntax (`str | None`) — Python 3.10+ is the minimum, no `from __future__ import annotations` needed
-- Concise docstrings for public APIs - explain "why", not "how"
-- No emoji or unicode emoji substitutes
+- Code clarity over docs; concise docstrings on public APIs that explain "why", not "how"
+- Type hints in modern syntax (`str | None`, Python 3.10+); Black and pylint enforce the rest of PEP 8
+- No emoji
 
-## Filename Conventions
+## Refactoring
 
-YouTube video filenames use exactly 11-character IDs:
+Refactor only code you're touching, when it's hard to follow, does too much (a class per responsibility, a function past ~50 lines), or a pattern reaches its third copy. Delete what the change supersedes, old methods and their tests included; never comment code out.
 
-- PiKaraoke format: `Title---dQw4w9WgXcQ.mp4` (triple dash)
-- yt-dlp format: `Title [dQw4w9WgXcQ].mp4` (brackets)
+## Filenames
 
-Only support these two patterns.
-
-## Error Handling
-
-- Catch specific exceptions, never bare `except:`
-- Log errors, never swallow silently
-- Use context managers for resources
+Video IDs: YouTube's, exactly 11 chars (`Title---dQw4w9WgXcQ.mp4` or `Title [dQw4w9WgXcQ].mp4`),
+or Bilibili's, `BV` + 10 chars with `_pN` for part N > 1 (`Title---BV1Jj411c7zG.mp4`,
+`Title---BV1Jj411c7zG_p2.mp4`).
 
 ## Testing
 
-- pytest with mocked external I/O and subprocess operations only
-- Test business logic and integration points
-- Skip trivial getters/setters
-- Use real `EventSystem` and `PreferenceManager` instances (they're lightweight)
+pytest with mocked external I/O/subprocess. Test business logic and integration, skip trivial getters/setters. Use real `EventSystem` and `PreferenceManager` instances.
 
-## Code Quality
+While building, run only the tests for the files you change, with `-x`. Before each commit and at a gate run the full suite as `pytest -q` (no `-x`, so every failure shows) and show only its tail.
 
-```bash
-# Run pre-commit checks
-uv run pre-commit run --config code_quality/.pre-commit-config.yaml --all-files
-```
+## Self-Review
 
-Tools: Black (100 char), isort, pycln, pylint, mdformat.
+Before calling a change done, review your own diff:
 
-Never commit to `master` directly.
+- **Correctness** — does it do what it intended?
+- **Simplicity** — simplest thing that works; no dead code, duplicate logic, speculative abstraction, unrequested scope, or handling for impossible states; reuse helpers; single source of truth
+- **Robustness** — catch specific exceptions (never bare `except:`), log rather than swallow; context managers for resources; no races/TOCTOU; safe edge/metachar inputs; no hardcoded paths; temp files via `get_temp_directory()` (`get_platform.py`), never `tempfile.gettempdir()`
 
-## Pull Requests
+## Work Sizes
 
-PRs must include a test plan: a minimal checklist targeting only the changes made, enabling quick manual verification.
+Size every change before starting and say which size you picked; Ken can overrule. Anything touching the alignment pipeline or concurrency is Large unless Ken says otherwise.
 
-## What NOT to Do
+- **Small** (1-2 commits, no design question: a UI tweak, an open-issues fix): **Sonnet**, on `dev` or a short branch, Self-Review only. No plan, no gate, no archive tag.
+- **Medium** (a few commits in one area: a new phone page, a search tweak): **Opus** questions Ken and writes a plan of a page or less; **Sonnet** builds; **Opus**, in a fresh session, runs one `/code-review medium`.
+- **Large** (multi-phase; core pipeline or concurrency; research judged by ear or eye): **Opus** questions Ken, specs, reads gates, reviews; **Sonnet** builds, fixes findings, lands and retires; **Fable** gives a second read only when Ken asks.
+- **Chores** (catalog regen, moving or rewording open-issues entries): **Haiku**. Tagging, landing and retiring push and delete on origin: Sonnet, never Haiku.
 
-- Add unrequested features
-- Add error handling for impossible states
-- Create abstractions for single uses
-- Write speculative "future-proofing" code
-- Commit debug prints or commented code
+For Medium and Large, load the `feature-process` skill before the first question or plan line, and when resuming one.
+
+**Tell Ken to switch.** You can't change your own model. When the next piece of work belongs to a different model than the one you are (after sizing, at a phase boundary, a gate, a review or a chore), stop before starting it and give, in one fenced block: `/clear`, `/model <name>`, then the cold-resume prompt (branch + HEAD, plan file and section, what's done, next step, where to stop). Don't do the other model's work because you happen to be here.
+
+## Checkpoints
+
+At a commit, or a phase/GATE boundary (never mid-commit), say which apply, each with a ready-to-paste prompt (≤10 lines, paths and hashes, not prose):
+
+- **`/clear` or `/compact`** — `/clear` if a cold session can resume from the plan, its log, and git. Offer `/compact` only when context would be lost (open decisions and their options, approaches ruled out), as one line in a fenced block: `/compact Keep: ...` with branch + HEAD, next step, and the lost context. Nothing else in the block, or it pastes as a message.
+- **Review due** — per Work Sizes; the exact line is in `feature-process`. Small: say Self-Review covers it. Run a review only when asked; `/code-review ultra` is Ken's to launch, never yours.
+- **Model switch** — per Work Sizes.
+
+## Review Triage
+
+**Production profile:** one admin (Ken); songs on a local disk on the Linux box, in one library folder that is not a drive root. Write it into every `/code-review` prompt. A finding whose scenario needs anything else (a network, removable or mounted drive, a second admin, two requests in the same second) is dropped in one line: not fixed, not logged.
+
+End every code review by sorting surviving findings, each with a one-line recommendation (fix now, fold into the next commit, or log in the open-issues area file):
+
+- **Critical** — wrong output, data loss, crash, or race; fix before anything else lands.
+- **Easy** — a few-line fix, no design question; fix now.
+- **Worthwhile** — larger or touches a design decision; say the cost and whether now or later.
+- **From open issues** — entries in the `plans/open-issues/` area files for the reviewed code that are now Easy (skip ruled, out-of-scope, recorded-not-fixed), by heading; "none" if none.
+
+For the rest, propose an open-issues entry for any real one not worth fixing now; drop the others in one line saying how many and why.
+
+## Communication
+
+- Plain language. Lead with the consequence: what is decided, blocked, or Ken's call. Keep a number only when it *is* the finding; describe mechanisms by what they do.
+- Plan vocabulary (gate letters, phase numbers) is shared language. Code-level detail (arithmetic, per-song tables, constant names, metric breakdowns) stays in the plan's Results log until Ken asks.
+- Simplify the relay, never the record: plan entries keep raw tables, full provenance, and no verdicts.
+
+## Commits
+
+- Group by feature, not file—each commit coherent and self-contained. Tests ride with the code they exercise.
+- Before committing: compile/import-smoke the changed code, strip debug prints, and read `git diff --cached` against what you intended.
+
+## Environment
+
+Conda env `pik` (not uv). Run tests: `/home/ken/miniconda3/envs/pik/bin/python -m pytest`. Run pre-commit on the files you changed: `pre-commit run --config code_quality/.pre-commit-config.yaml --files <files>` (`--all-files` rewrites untouched upstream Python via pycln/isort). Tools: Black (100 char), isort, pycln, pylint, mdformat.
+
+## Plans and Open Issues
+
+Plans live in `plans/` on their feature branch; layout and landing are in `feature-process`. `dev` carries only open issues: `plans/open-issues.md` is the index (area files, ruled items, out of scope, open branches) and entries live in `plans/open-issues/<area>.md`. Read only the area files for the code at hand. When an area file passes ~20 KB, split it and update the index.
