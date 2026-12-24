@@ -67,11 +67,10 @@ difference from `dev`, unit suite green at every squash.
 
 **Phase 3, switch (Sonnet, only after Ken's yes at GATE B).**
 
-1. Tag `archive/dev2026` (282aa740) and `archive/master-2026-06` (d164751a), push both, and check
+1. Tag `archive/dev2026` (469722aa, `dev` with the new README) and `archive/master-2026-06` (d164751a), push both, and check
    them with `git ls-remote origin 'refs/tags/archive/*^{}'` before going on.
 2. Check `master_new` is dd711757, 81 commits on e7bc348a: the 80 approved at GATE B plus the new
-   README (Ken 2026-12-23). `git diff --stat 282aa740 master_new` lists only `docs/README.md`,
-   `docs/banner.png` and `docs/images/`. Then
+   README (Ken 2026-12-23), which `dev` also has as 469722aa. `git diff 469722aa master_new` is empty. Then
    `git push --force-with-lease=master:d164751a origin master_new:master`; move local `master`.
 3. Create and push `Dev2027` from the new master.
 4. Delete `dev` locally and on origin only once the tag is confirmed there.

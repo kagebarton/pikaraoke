@@ -116,3 +116,11 @@ only in docs/README.md, docs/banner.png (removed) and docs/images/ (5 files, new
 test suite was not rerun. `dev` does not have the new README, nor will `archive/dev2026`.
 
 Next: Phase 3, not started.
+
+## README on dev too (2026-12-23, Opus 5.6)
+
+Ken's ruling: `dev` gets the README as well. Cherry-picked dd711757 onto local `dev` as 469722aa;
+`git diff 469722aa master_new` is empty. This replaces the entry above where it says `dev` and
+`archive/dev2026` go without it. origin/dev is still 282aa740; not pushed.
+
+Next: Phase 3, not started.
