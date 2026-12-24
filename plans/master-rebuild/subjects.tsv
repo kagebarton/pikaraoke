@@ -1,7 +1,7 @@
 foundation	build: declare the full runtime and drop dead assets	-
 downloads-serial	feat(download): one download at a time, with real error handling	-
 library-db	feat(library): database schema, pipeline state and canonical video IDs	-
-mpv-playback	feat(playback): play songs in a native MPV window, removing the browser player	-
+mpv-playback	feat(playback): play songs in a native MPV window, not the browser	-
 pipeline-stages	feat(pipeline): karaoke creation stages and their orchestrator	-
 lyric-alignment	feat(lyrics): Genius lyrics timed by joint Whisper alignment	-
 processing-manager	feat(processing): job queue and live processing log	-

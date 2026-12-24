@@ -7,7 +7,7 @@
 | 1 | build: declare the full runtime and drop dead assets | 4 | 2026-06-01 |  |
 | 2 | feat(download): one download at a time, with real error handling | 3 | 2026-06-01 |  |
 | 3 | feat(library): database schema, pipeline state and canonical video IDs | 4 | 2026-06-02 |  |
-| 4 | feat(playback): play songs in a native MPV window, removing the browser player | 10 | 2026-06-05 |  |
+| 4 | feat(playback): play songs in a native MPV window, not the browser | 10 | 2026-06-05 |  |
 | 5 | feat(pipeline): karaoke creation stages and their orchestrator | 5 | 2026-06-08 |  |
 | 6 | feat(lyrics): Genius lyrics timed by joint Whisper alignment | 6 | 2026-06-23 |  |
 | 7 | feat(processing): job queue and live processing log | 7 | 2026-06-15 |  |

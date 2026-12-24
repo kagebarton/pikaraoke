@@ -67,3 +67,26 @@ Full suite, browser tests included, on an export of master_new's tip (7d4861e5,
 `pytest -q -p no:cacheprovider -rs`): 6693 passed, none skipped or failed, 136.61s.
 
 Next: GATE B.
+
+## GATE B (2026-12-23)
+
+Ken approved with message fixes. Changed in messages.txt and subjects.tsv:
+
+- LRCLIB lyrics (was f8c311fd): offered in the dialog when Genius has no sure match; pick page and
+  Repair any time.
+- Moved-in fixes now named: d6a33af6, 6315e766 (lrclib-fit-pick), cd91d431 (song-info-fold),
+  3a236fe7 (transcribe-closed), 743abed8 (random-well-known), 5cfd0606 (failed-download-rows),
+  a3324e32 (bilibili-download), db3ad1d0 (worker-lifecycle). ee94a397 added to chinese-karaoke
+  (was 703be626).
+- Bilibili (was 246150d8): one "Also here".
+- mpv-playback subject: "feat(playback): play songs in a native MPV window, not the browser".
+  The old one was 78 characters; the Phase 2 entry's 73 is wrong.
+
+table.py rerun: one line of groups.md changes, the same subject.
+
+build.py rerun: new `master_new` at ee7f44ca, 80 commits on e7bc348a. Compared with 7d4861e5 one by
+one: all 80 trees, authors, author dates and committers match; 10 messages differ (commits 4, 44,
+62, 65, 68, 70, 71, 73, 75, 77). Longest subject 72. `git diff 282aa740 master_new` is empty. The
+unit and full suite results above are for these same trees; not rerun.
+
+Next: Phase 3, not started.

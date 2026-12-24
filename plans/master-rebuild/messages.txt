@@ -226,7 +226,9 @@ Also here: a bad stored Genius ID is ignored by bulk runs.
 A new download is timed from an LRCLIB record when one passes a strict
 fit against what is sung, which beats matching a Genius sheet. Song Info
 and the job rows name each song's lyric source.
-Also here: an edited movie sheet fills the Movie subtitles box.
+Also here: an edited movie sheet fills the Movie subtitles box, a used
+LRCLIB match is named above the download check's note, and History names
+custom and movie versions as such, not by a Genius artist.
 
 == singer-defaults
 Each guest joins with a name, and their songs start at their own key,
@@ -311,7 +313,8 @@ removed.
 "Add random songs" deals well-known songs to the guests, held until the
 admin starts them, and can hide them until the TV reveals each one.
 Also here: pause and key or vocal taps can no longer act twice or land on
-the next singer, and the TV's queue list fills its panel.
+the next singer, the TV's queue list fills its panel, and the random-song
+reels spin at 30 frames a second instead of visibly stepping.
 
 == library-sync
 Renaming files outside the app no longer loses their rows, a sync that
@@ -327,7 +330,8 @@ Processing page.
 Rename and delete move onto Song Info and the Edit page is gone. A song
 that is playing can no longer be renamed or deleted. The Last.fm lookup
 is dropped.
-Also here: the lyric source shown follows the sheet on disk.
+Also here: the lyric source shown follows the sheet on disk, and Song
+Info and Delete find a song whose file name is not UTF-8.
 
 == playlist-find-official
 On the Add playlist page each new video can be swapped for the official
@@ -343,6 +347,8 @@ Also here: a page opened during a sync shows the sync buttons locked.
 Mandarin and Cantonese songs are timed character by character with a
 model per language, after the singer or admin picks the language.
 Unsure lines are flagged. Python 3.11 is now required.
+Also here: suggested file names put a native-script artist first and
+drop Hangul.
 
 == auto-crop-bars
 Videos with baked-in black bars are cropped to fill more of the screen,
@@ -354,21 +360,23 @@ default to the configured song folder.
 Bilibili links can be downloaded, one part at a time, and are treated
 like any other song.
 Also here: view counts come with the download, a video is queued once
-however it is linked, and a Genius outage is reported as one.
-Also: fixes for captions, black-bar scans and renamed Bilibili files.
+however it is linked, a Genius outage is reported as one, the add_songs
+status report gains a title column, and captions, black-bar scans and
+renamed Bilibili files are fixed.
 
 == transcribe-closed
 Transcription is gone: a song with no usable lyrics now waits for a
 Genius or typed pick, which gives better karaoke than a transcript.
-Also here: retries keep the pick, open bulk runs follow renames, and the
-retired backfill script is removed.
+Also here: retries keep the pick, open bulk runs follow renames, the
+retired backfill script is removed, and an error after a finished
+regeneration no longer puts the old lyrics back.
 
 == regen-language
 A Chinese song's language is chosen where the admin regenerates it.
 
 == lrclib-lyrics
-When Genius has no Chinese page, LRCLIB's lyrics can be picked in the
-download dialog, the pick page and Repair.
+A Chinese song can take LRCLIB's lyrics: offered in the download dialog
+when Genius has no sure match, and on the pick page and Repair any time.
 Also here: the dialog says when Genius is not answering.
 
 == edit-words-backing
@@ -378,6 +386,8 @@ the editor and are kept through the next regeneration.
 == worker-lifecycle
 The three model workers share one handle for starting, cancelling and
 restarting. A late cancel can no longer hang the queue.
+Also here: an alignment Whisper gives up on is logged as a failed
+alignment, not a NoneType error.
 
 == regen-versions
 The admin can put an earlier version of a song's lyrics and timing back
@@ -386,6 +396,8 @@ from its history. A restored song is left out of bulk runs.
 == failed-download-rows
 A failed download keeps its queue place and can be retried, and a guest
 who gets no place is told why.
+Also here: the notification channel no page listened to is deleted, with
+its "Hide notifications" checkbox and --hide-notifications.
 
 == sweep-early
 The karaoke highlight runs 0.1 s ahead of the voice, which reads better
