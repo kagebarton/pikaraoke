@@ -124,3 +124,15 @@ Ken's ruling: `dev` gets the README as well. Cherry-picked dd711757 onto local `
 `archive/dev2026` go without it. origin/dev is still 282aa740; not pushed.
 
 Next: Phase 3, not started.
+
+## Phase 3, master switched (2026-12-23, Sonnet 5.6)
+
+Ken's ruling: `dev` is not retired yet; steps 1 and 2 only, the rest at the new year (spec, Phase 4).
+
+Before: origin/master d164751a, master_new dd711757 (81 commits on e7bc348a), no diff from 469722aa.
+Tag `archive/master-2026-06` pushed; origin lists it at d164751a. All `Plan:` tags named on
+master_new are on origin. `git push --force-with-lease=master:d164751a origin master_new:master`:
+d164751a...dd711757. Local master moved to dd711757. origin/dev still 282aa740; local dev 469722aa
+(the README) is not pushed.
+
+Next: Phase 4, at the new year.

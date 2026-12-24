@@ -24,6 +24,8 @@ with exactly the files of `dev` at 282aa740. Upstream's commits and authors are 
 9. **Feature line:** every commit on Dev2027 ends with `Feature: <name>`; a later fix names the
    feature it fixes.
 10. **Gates:** Ken approves the grouping table, then the finished log before the push.
+11. **`dev` stays until the new year** (2026-12-23), in case more features land. It is not tagged
+    or deleted, and `Dev2027` and the rule changes wait with it.
 
 ## Assumptions (Ken can overrule)
 
@@ -67,12 +69,18 @@ difference from `dev`, unit suite green at every squash.
 
 **Phase 3, switch (Sonnet, only after Ken's yes at GATE B).**
 
-1. Tag `archive/dev2026` (469722aa, `dev` with the new README) and `archive/master-2026-06` (d164751a), push both, and check
-   them with `git ls-remote origin 'refs/tags/archive/*^{}'` before going on.
-2. Check `master_new` is dd711757, 81 commits on e7bc348a: the 80 approved at GATE B plus the new
-   README (Ken 2026-12-23), which `dev` also has as 469722aa. `git diff 469722aa master_new` is empty. Then
-   `git push --force-with-lease=master:d164751a origin master_new:master`; move local `master`.
-3. Create and push `Dev2027` from the new master.
+1. Done 2026-12-23: tag `archive/master-2026-06` (d164751a), push, confirm on origin.
+2. Done 2026-12-23: force-push `master_new` (dd711757: the 80 commits approved at GATE B plus the
+   new README) to `master`; move local `master`.
+
+**Phase 4, at the new year (Sonnet).** `dev` is the working branch until then.
+
+1. Add what landed on `dev` after 469722aa to `master`, one squash per feature, on top (no second
+   force-push). A late fix to an older feature is its own commit naming that feature. Check
+   `git diff dev master` is empty.
+2. Tag `archive/dev2026` at `dev`'s final tip, push, and confirm with
+   `git ls-remote origin 'refs/tags/archive/*^{}'`.
+3. Create and push `Dev2027` from `master`.
 4. Delete `dev` locally and on origin only once the tag is confirmed there.
 5. First commit on Dev2027: `CLAUDE.md`, the `feature-process` skill and `plans/open-issues.md` say
    `Dev2027` for `dev`, and gain the `Feature:` rule and the year-end squash.
@@ -81,5 +89,5 @@ difference from `dev`, unit suite green at every squash.
 The push runs CI on master, its first look at this code. A CI failure is reported to Ken and fixed
 on Dev2027; it does not undo the switch.
 
-**Undo:** force-push `archive/master-2026-06` back to `master` and recreate `dev` from
-`archive/dev2026`.
+**Undo:** force-push `archive/master-2026-06` back to `master`; after Phase 4, also recreate `dev`
+from `archive/dev2026`.
