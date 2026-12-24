@@ -68,3 +68,10 @@ These titles shaped the guards, so they don't count toward ruling 2.
 ## Ken's check
 
 Ken reads step 2's counts and the withheld songs before step 3 starts.
+
+## Review (2026-12-23)
+
+`/code-review medium` of `c6668d5b..0678fdfa`: no Critical, no Easy, one Worthwhile, parked.
+`geniusSelected` (`library-pages.js`) returns null before it looks for the song's own pick, so a
+guarded search leaves a song's own remix or reprise page unticked on Repair and the pick pages.
+0 of 263 songs on 2026-12-23. Entry: `plans/open-issues/search.md` on `dev`.
