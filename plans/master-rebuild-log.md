@@ -90,3 +90,20 @@ one: all 80 trees, authors, author dates and committers match; 10 messages diffe
 unit and full suite results above are for these same trees; not rerun.
 
 Next: Phase 3, not started.
+
+## CI on the push, predicted (2026-12-23)
+
+CI has not run on this code; `gh run list` on kagebarton/pikaraoke lists no runs. Actions is
+enabled, master is unprotected. master_new's files are dev's, so none of this comes from the rebuild.
+
+| Job | Expected | Evidence |
+|---|---|---|
+| Code Quality | fails | `pre-commit run --all-files` (4.5.1 here, CI 3.7.1) on an export of ee7f44ca: trailing-whitespace on translations/fi_FI/.../messages.po, mixed-line-ending on tests/unit/data/bar_detect/all_dark.txt; the other hooks pass |
+| Smoke Test (3 OSes) | fails | waits for "Connect the player host to:", which nothing in pikaraoke/ prints; also asks for /splash |
+| Docker smoketest (2) | fails | waits for the same line |
+| Unit Tests | fails if the runner has no libmpv | export with libmpv hidden: conftest import raises OSError, exit 4. The job installs no libmpv; the runner image was not checked |
+| Update API Documentation | fails | checks out `gh-pages`; `git ls-remote origin gh-pages` returns nothing |
+| Commitlint | passes | all 80 subjects match the conventional pattern by regex; commitlint itself not run |
+| release-please | does not run | manual trigger only |
+
+Not run here: docstring coverage (fail_under is 0), install scripts, Docker builds.
