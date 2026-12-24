@@ -136,3 +136,6 @@ d164751a...dd711757. Local master moved to dd711757. origin/dev still 282aa740; 
 (the README) is not pushed.
 
 Next: Phase 4, at the new year.
+
+The push started no workflow run: `gh api .../actions/runs` total_count 0, checked after the push.
+The CI table above is untested. Cause not confirmed (the repo is a fork).
