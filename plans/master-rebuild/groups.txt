@@ -1,0 +1,80 @@
+# order of lines = order of squashes. "@ name" then segment starts (>hash = from this commit until the next segment start) or single commits (=hash)
+@ foundation >4f8f9e42
+@ downloads-serial >7b3d63ad
+@ library-db >f696f0ee
+@ mpv-playback >276efebc =6ffd7b66 =c65bd0eb
+@ pipeline-stages >5a2760e4 =82ac5247
+@ lyric-alignment >e23a9e9d =d14052c9 =d164751a
+@ processing-manager >29620559 =dec9d238 =723d9fcb =c3a23dec
+@ phone-ui-rework >06af5af0
+@ overlay-size >09045322
+@ config-ini >d06e9238
+@ bundle-regen >3e6b296f =4981a3b2 =36c8f7bc
+@ joint-three-source >525381eb =bb48bd43 =997dec88 =7c85172b =80932eb5 =5a998caa =677d329b =101d339f =a8f2dbbb =a56a8fc7 =b8484437 =988725ce
+@ cue-align =60e539bf >44995a94 =9a5ad894 =60e578bf =32825038 =42558435 =28be9503
+@ edge-snap >05cad342 >7b4e595d =67d1c1f2 =50da4b00 =e5c683e4
+@ lrclib-fill =c8a62127 >a2a444d2 =df55f7e2 >61deda26 =78657495 =da758fa0 =c1b1e8d5
+@ ytdlp-challenge >3dfaefef =a92377e6
+@ lyric-text-cleanup =a622c914 >6a2c3ff2
+@ add-songs-cli >c8686a37 =2d6abb3b =8a679410 =e277b450
+@ regen-jobs >667a95e0 =90120b87 =3a236fe7
+@ song-info-page >2f78258f
+@ lyric-repair >4a309559
+@ bulk-regen >aa19fa2e =bd625b04 =6970f0e6
+@ playlist-add >309d3fdc =17cb0dc8
+@ search-caption-check >28995d6c >640a661b
+@ queue-hold >6ce5fd87 =c4d4bc9d
+@ info-notes >8b89c171
+@ custom-lyrics >768364e5 =0751329b
+@ similar-song >607e5c5c
+@ regen-backups >6b912601
+@ repair-search-box >51800343 =4b5ef3fe
+@ movie-subtitles >91b4a1d9 =18c1cdd8
+@ lyric-source-lists >0bf449bc
+@ edit-words >90c37f24
+@ playback-fixes >5f16a21c
+@ cue-align-windows >f47f8796 =01d0c2c1
+@ song-files >eddbaca2 =6c3a1311 =bcdf035c =cacf0ef0
+@ search-official-first >83fd70d0
+@ split-songs >c6be6648 =2811db24
+@ genius-prompt >37d8d93e
+@ cue-heard-rescue >ba7f0f8f
+@ backing-vocals >523b8718 =2b404f11
+@ onset-loud-start >a4319e3b
+@ genius-search >913eaa5d =82f9b8f1 =b5e3d313 =5f8ffb43 =4d3e77fd
+@ lrclib-fit-pick >0d203816 =6315e766 =d6a33af6 =fa3dcd30 =e43a6068 =162aacac
+@ singer-defaults >bcea411b =519e60a2
+@ download-dialog >75c3961d
+@ queue-phone >e21cc620 =ea463ab2
+@ now-playing-remote >5079f020 =98266013
+@ browse-phone >e85398e8
+@ search-captions >64d7d657
+@ card-preview >37022d88
+@ tv-fullscreen >0888818f
+@ lrclib-timing-list >03895fc7
+@ regen-lrclib-auto >84e3ba02
+@ search-phone >35e9904a
+@ artist-search >b942ca44
+@ processing-phone >06eca57f
+@ tv-screens >a53ca6b3 =3fbe9f4b =40733af8
+@ similar-song-cleanup >a8af8e50
+@ ui-tweaks >265606dd
+@ backing-loudness >55ba3e32
+@ random-well-known >4add2e00 =d66c193e =743abed8
+@ library-sync >71fa2a64 =db547725
+@ batch-rename >41b7384f
+@ song-info-fold >4a99bcf3 =cd91d431
+@ playlist-find-official >fb4bd750 =b6a52cad
+@ info-restyle >48164821 =5d4c525c
+@ chinese-karaoke >7544eb3a
+@ auto-crop-bars >3ef42179 =2bcda2c5
+@ bilibili-download >1adc38ad =33a83191 =4c2aab52 =9f552d38 =a3324e32 =4977afc0
+@ transcribe-closed >f6a46301 =29e88ccf
+@ regen-language >82f96102
+@ lrclib-lyrics >dd820ae3
+@ edit-words-backing >5a99f467 >c107f97f
+@ worker-lifecycle =5afa2d6b >24cdab09 =db3ad1d0
+@ regen-versions >3dd32f99 =6a11755c
+@ failed-download-rows =5cfd0606 >11a93e0f
+@ sweep-early =4783cc2a
+@ phone-page-tests >de1a0395

@@ -1,0 +1,79 @@
+foundation	build: declare the full runtime and drop dead assets	-
+downloads-serial	feat(download): one download at a time, with real error handling	-
+library-db	feat(library): database schema, pipeline state and canonical video IDs	-
+mpv-playback	feat(playback): play songs in a native MPV window, removing the browser player	-
+pipeline-stages	feat(pipeline): karaoke creation stages and their orchestrator	-
+lyric-alignment	feat(lyrics): Genius lyrics timed by joint Whisper alignment	-
+processing-manager	feat(processing): job queue and live processing log	-
+phone-ui-rework	feat(ui): rework the home, queue and info pages; add the Processing page	-
+overlay-size	feat(overlay): adjustable overlay and subtitle size	-
+config-ini	feat(config): settings and download path in config.ini	-
+bundle-regen	feat(regen): rebuild alignment bundles offline	-
+joint-three-source	feat(joint-match): YouTube auto-captions as a third timing source	-
+cue-align	feat(cue-align): time caption songs window by window	-
+edge-snap	feat(edge-snap): line starts and ends follow the vocal energy	-
+lrclib-fill	feat(lrclib): fill untimed lines from an LRCLIB match	-
+ytdlp-challenge	fix(youtube-dl): upgrade yt-dlp with its challenge solver	-
+lyric-text-cleanup	fix(lyrics): clean watermarks, wraps and all-caps captions	-
+add-songs-cli	feat(scripts): add_songs downloads and processes videos and playlists	web_library_tools
+regen-jobs	feat(processing): regenerate songs as queued jobs	web_library_tools
+song-info-page	feat(library): Song Info page and Library tools tab	web_library_tools
+lyric-repair	feat(library): repair a song's lyrics with typed searches	web_library_tools
+bulk-regen	feat(library): bulk regenerate runs with saved picks	web_library_tools
+playlist-add	feat(library): add a YouTube playlist from the Processing page	web_library_tools
+search-caption-check	feat(search): check the caption before offering it	search_caption_check
+queue-hold	feat(queue): hold a queue slot while a song processes	queue_hold
+info-notes	feat(ui): library explanations behind (i) notes	-
+custom-lyrics	feat(repair): custom lyric sheets	custom_lyrics
+similar-song	feat(search): flag songs that look like one in the library	similar_song_flag
+regen-backups	refactor(lib): gather regen backups in one folder	-
+repair-search-box	feat(repair): search LRCLIB from one box	lrclib_search_box
+movie-subtitles	feat(repair): time a song from pasted movie subtitles	movie_subtitles
+lyric-source-lists	feat(repair): LRCLIB timing as a lyric source, and lists by source	lyric_source_lists
+edit-words	feat(song-info): edit the words of a caption-timed song	edit_words
+playback-fixes	fix(playback): pause icon, reconnect state and letterboxed lyrics	-
+cue-align-windows	feat(cue-align): windows follow the vocals, and no line loses words	cue_align_windows
+song-files	fix(files): rename and delete carry every file a song owns	song_files
+search-official-first	feat(search): official uploads first	search_official_first
+split-songs	feat(scripts): split_songs cuts a film's songs into clips	movie_split
+genius-prompt	fix(scripts): shortcuts work at the Genius prompt	genius_prompt_shortcuts
+cue-heard-rescue	feat(cue-align): rescue lines where the transcriber heard them	cue_heard_rescue
+backing-vocals	feat(lyrics): show the backing vocals a song sings	backing_vocal_lines
+onset-loud-start	feat(onset-snap): correct loud line starts by the heard words	onset_loud_start
+genius-search	feat(genius): find a video's song from its title	genius_search_accuracy
+lrclib-fit-pick	feat(lyrics): time downloads from the LRCLIB record that fits	lrclib_fit_pick
+singer-defaults	feat(singers): guests keep their key, vocals and lyric style	singer_defaults
+download-dialog	feat(search): the download dialog opens at once	download_modal_speed
+queue-phone	feat(ui): Queue page for phones	queue_phone
+now-playing-remote	feat(ui): Now Playing as a phone remote	now_playing_remote
+browse-phone	feat(ui): Browse page for phones	-
+search-captions	feat(search): rank official captions and library copies	search_official_captions
+card-preview	feat(search): preview a video in its result card	-
+tv-fullscreen	feat(mpv): open fullscreen on a connected TV	-
+lrclib-timing-list	feat(repair): score and preview LRCLIB timing matches	-
+regen-lrclib-auto	feat(regen): move Genius songs to automatic LRCLIB timing	-
+search-phone	feat(search): Search page for phones	search_phone
+artist-search	feat(search): an artist search lifts the act's official videos	artist_search
+processing-phone	feat(processing): Processing page for phones	processing_phone
+tv-screens	feat(tv): drawn TV screens between and during songs	tv_screens
+similar-song-cleanup	fix(similar-song): clean titles as the Genius search does	-
+ui-tweaks	feat(ui): pinned nav bar and consistent fields	-
+backing-loudness	feat(loudness): even out backing loudness from stem tags	-
+random-well-known	feat(queue): deal well-known random songs to the guests	random_well_known
+library-sync	feat(library): sync follows renames and guards mass removals	batch_rename
+batch-rename	feat(renamer): batch rename in the library's own style	batch_rename
+song-info-fold	feat(song-info): rename and delete move onto Song Info	-
+playlist-find-official	feat(playlist): find a playlist video's official upload	-
+info-restyle	feat(info): Info page in tabs	-
+chinese-karaoke	feat(lyrics): Mandarin and Cantonese karaoke	chinese_build
+auto-crop-bars	feat(playback): crop baked-in black bars	auto_crop_bars
+bilibili-download	feat(download): Bilibili videos	bilibili_download
+transcribe-closed	feat(lyrics): custom lyrics on the pick page replace transcription	-
+regen-language	feat(song-info): pick a Chinese song's language in Regenerate	regen_language
+lrclib-lyrics	feat(lyrics): LRCLIB lyrics for Chinese songs	lrclib_lyrics
+edit-words-backing	feat(edit-words): keep and edit backing vocals	edit_words_backing
+worker-lifecycle	refactor(workers): one handle for every model worker	worker_lifecycle
+regen-versions	feat(history): restore a backed-up version	regen_versions
+failed-download-rows	feat(queue): a failed download keeps its row and can be retried	-
+sweep-early	feat(player): run the karaoke sweep 0.1 s early	-
+phone-page-tests	test(phone): run the phone pages' scripts in Chromium	phone_page_tests
