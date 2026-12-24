@@ -107,3 +107,12 @@ enabled, master is unprotected. master_new's files are dev's, so none of this co
 | release-please | does not run | manual trigger only |
 
 Not run here: docstring coverage (fail_under is 0), install scripts, Docker builds.
+
+## README on top (2026-12-23, Opus 5.6)
+
+Ken's ruling: a new README goes in as an 81st commit, not folded into the notes commit. `master_new`
+moved from ee7f44ca to dd711757; the 80 commits below keep their hashes. It differs from 282aa740
+only in docs/README.md, docs/banner.png (removed) and docs/images/ (5 files, new). Docs only; the
+test suite was not rerun. `dev` does not have the new README, nor will `archive/dev2026`.
+
+Next: Phase 3, not started.

@@ -69,7 +69,10 @@ difference from `dev`, unit suite green at every squash.
 
 1. Tag `archive/dev2026` (282aa740) and `archive/master-2026-06` (d164751a), push both, and check
    them with `git ls-remote origin 'refs/tags/archive/*^{}'` before going on.
-2. `git push --force-with-lease=master:d164751a origin master_new:master`; move local `master`.
+2. Check `master_new` is dd711757, 81 commits on e7bc348a: the 80 approved at GATE B plus the new
+   README (Ken 2026-12-23). `git diff --stat 282aa740 master_new` lists only `docs/README.md`,
+   `docs/banner.png` and `docs/images/`. Then
+   `git push --force-with-lease=master:d164751a origin master_new:master`; move local `master`.
 3. Create and push `Dev2027` from the new master.
 4. Delete `dev` locally and on origin only once the tag is confirmed there.
 5. First commit on Dev2027: `CLAUDE.md`, the `feature-process` skill and `plans/open-issues.md` say
