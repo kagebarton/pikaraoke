@@ -120,3 +120,10 @@ measurements: `plans/search-official-captions.md` on the tag.
   Triage 2026-12-18: Large, search-ranking cluster.
   Ken 2026-12-22: waits for a case (none of the library's 85 leading act names has a noise word).
   Then Medium, on its own, checked against the captured searches.
+- **A guarded search leaves the song's own remix or reprise page unticked.** `geniusSelected`
+  (`static/library-pages.js`) returns null when there is no preselect, before it looks for the
+  song's own pick, so Repair and the pick pass tick nothing for a song whose own Genius page is
+  the withheld hit. A fix must keep "a typed search selects nothing" (`f1ac2709`). Record:
+  `/code-review` of `c6668d5b..0678fdfa`, in `plans/genius-preselect-guard.md` on tag
+  `archive/genius_preselect_guard`.
+  Parked 2026-12-23: 0 of 263 songs.
