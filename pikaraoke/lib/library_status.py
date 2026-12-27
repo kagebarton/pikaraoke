@@ -197,7 +197,7 @@ def alignment_fields(bundle: dict) -> dict:
         "line_count": summary.get("line_count"),
         "lines_timed": summary.get("lines_with_words"),
         "unsure_lines": len(
-            _unsure_lines(bundle.get("ctc") or {}, (bundle.get("lyrics") or {}).get("lines"))
+            unsure_line_ids(bundle.get("ctc") or {}, (bundle.get("lyrics") or {}).get("lines"))
         ),
     }
     if method == "cue_align":
@@ -214,7 +214,7 @@ def _guessed(
     return line_count - lines_timed + paced + unsure_lines
 
 
-def _unsure_lines(ctc: dict, lyric_lines: list[str] | None) -> set[int]:
+def unsure_line_ids(ctc: dict, lyric_lines: list[str] | None) -> set[int]:
     """The Chinese lines probably not shown where they are sung: those holding a long sweep, and
     those the model is unsure of (ruling 34).
 
@@ -276,24 +276,25 @@ def _cue_fields(bundle: dict) -> dict:
         fields["words_guessed"] = repace["n_guessed_words"]
         fields["words_guessed_lines"] = len(repace.get("guessed_word_line_ids") or ())
     else:
-        fields["words_missing"], fields["words_missing_lines"] = _missing_words(bundle)
+        lacking = words_lacking(bundle)
+        fields["words_missing"] = sum(lacking.values())
+        fields["words_missing_lines"] = len(lacking)
     return fields
 
 
-def _missing_words(bundle: dict) -> tuple[int, int]:
-    """(words, lines) a cue-align song's lines lack against their lyric line's tokens.
+def words_lacking(bundle: dict) -> dict[int, int]:
+    """``{line_id: words}`` a cue-align song's lines lack against their lyric line's tokens.
 
     Tokenised as cue align did, so the counts agree with what was aligned. A line with no
     words at all is a guessed line, counted there, not here.
     """
     tokens = _tokenise_lines((bundle.get("lyrics") or {}).get("align_lines") or [])
-    lacking = [
-        len(tokens[timing["line_id"]]) - timing["n_words"]
+    lacking = {
+        timing["line_id"]: len(tokens[timing["line_id"]]) - timing["n_words"]
         for timing in bundle.get("output_line_timings") or ()
         if timing.get("n_words") and timing["line_id"] < len(tokens)
-    ]
-    lacking = [n for n in lacking if n > 0]
-    return sum(lacking), len(lacking)
+    }
+    return {lid: n for lid, n in lacking.items() if n > 0}
 
 
 def _timed_by(joint: dict) -> dict:
