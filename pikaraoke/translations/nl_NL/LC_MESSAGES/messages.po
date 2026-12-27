@@ -7,7 +7,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: PROJECT VERSION\n"
 "Report-Msgid-Bugs-To: EMAIL@ADDRESS\n"
-"POT-Creation-Date: 2026-12-22 13:27-0500\n"
+"POT-Creation-Date: 2026-12-27 17:21-0500\n"
 "PO-Revision-Date: 2025-01-13 22:56-0800\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language: nl_NL\n"
@@ -18,7 +18,7 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Generated-By: Babel 2.17.0\n"
 
-#: lib/playback_controller.py:141 routes/files.py:221 routes/song_info.py:578
+#: lib/playback_controller.py:141 routes/files.py:221 routes/song_info.py:593
 #, python-format
 msgid "Song file not found: %s"
 msgstr ""
@@ -78,13 +78,13 @@ msgstr ""
 msgid "Genius"
 msgstr ""
 
-#: lib/source_names.py:21 routes/song_info.py:532
+#: lib/source_names.py:21 routes/song_info.py:547
 #: templates/song_repair.html:1037 templates/song_repair.html:1108
 #: templates/song_repair.html:1109
 msgid "Movie subtitles"
 msgstr ""
 
-#: lib/source_names.py:24 routes/song_info.py:357 routes/song_info.py:537
+#: lib/source_names.py:24 routes/song_info.py:552
 msgid "YouTube captions"
 msgstr ""
 
@@ -266,7 +266,7 @@ msgstr ""
 #. Navigation link for the page where the user can add existing songs to the
 #. queue.
 #. Page title for the page showing how a song's lyrics were made.
-#: routes/files.py:192 templates/base.html:175 templates/song_info.html:214
+#: routes/files.py:192 templates/base.html:175 templates/song_info.html:245
 msgid "Browse"
 msgstr ""
 
@@ -343,7 +343,7 @@ msgid "Cue align"
 msgstr ""
 
 #: routes/library.py:62 templates/processing.html:146
-#: templates/song_info.html:234
+#: templates/song_info.html:265
 msgid "Restored"
 msgstr ""
 
@@ -356,12 +356,12 @@ msgstr ""
 msgid "Up to date"
 msgstr ""
 
-#: routes/library.py:68 routes/song_info.py:245 templates/processing.html:148
+#: routes/library.py:68 routes/song_info.py:259 templates/processing.html:148
 #: templates/processing.html:307
 msgid "No lyrics"
 msgstr ""
 
-#: routes/library.py:69 routes/song_info.py:247
+#: routes/library.py:69 routes/song_info.py:261
 msgid "Not processed"
 msgstr ""
 
@@ -371,11 +371,11 @@ msgstr ""
 #: routes/library.py:376 routes/library.py:406 routes/library.py:420
 #: routes/library.py:434 routes/processing.py:92 routes/processing.py:114
 #: routes/processing.py:130 routes/processing.py:146 routes/processing.py:156
-#: routes/processing.py:166 routes/song_info.py:632 routes/song_info.py:648
-#: routes/song_info.py:670 routes/song_info.py:803 routes/song_info.py:819
-#: routes/song_info.py:851 routes/song_info.py:872 routes/song_info.py:1312
-#: routes/song_info.py:1341 routes/song_info.py:1364 routes/song_info.py:1391
-#: routes/song_info.py:1432
+#: routes/processing.py:166 routes/song_info.py:647 routes/song_info.py:663
+#: routes/song_info.py:685 routes/song_info.py:818 routes/song_info.py:834
+#: routes/song_info.py:866 routes/song_info.py:887 routes/song_info.py:1327
+#: routes/song_info.py:1356 routes/song_info.py:1379 routes/song_info.py:1406
+#: routes/song_info.py:1447
 msgid "Admin only"
 msgstr ""
 
@@ -557,10 +557,10 @@ msgstr ""
 msgid "You don't have permission to clear preferences"
 msgstr ""
 
-#: routes/processing.py:96 routes/song_info.py:636 routes/song_info.py:654
-#: routes/song_info.py:674 routes/song_info.py:807 routes/song_info.py:855
-#: routes/song_info.py:876 routes/song_info.py:1316 routes/song_info.py:1345
-#: routes/song_info.py:1368 routes/song_info.py:1395 routes/song_info.py:1436
+#: routes/processing.py:96 routes/song_info.py:651 routes/song_info.py:669
+#: routes/song_info.py:689 routes/song_info.py:822 routes/song_info.py:870
+#: routes/song_info.py:891 routes/song_info.py:1331 routes/song_info.py:1360
+#: routes/song_info.py:1383 routes/song_info.py:1410 routes/song_info.py:1451
 msgid "Not a song in the library"
 msgstr ""
 
@@ -671,70 +671,70 @@ msgstr ""
 msgid "Couldn't open that b23.tv link. Try the full Bilibili link."
 msgstr ""
 
-#: routes/song_info.py:173
+#: routes/song_info.py:187
 #, python-format
 msgid "%(n)d s longer"
 msgstr ""
 
-#: routes/song_info.py:174
+#: routes/song_info.py:188
 #, python-format
 msgid "%(n)d s shorter"
 msgstr ""
 
-#: routes/song_info.py:181
+#: routes/song_info.py:195
 #, python-format
 msgid "The match is %(match)s; this video is %(video)s."
 msgstr ""
 
-#: routes/song_info.py:182
+#: routes/song_info.py:196
 #, python-format
 msgid "The match is %(match)s; this video is %(video)s (%(gap)s)."
 msgstr ""
 
-#: routes/song_info.py:196
+#: routes/song_info.py:210
 msgid "within a few s"
 msgstr ""
 
-#: routes/song_info.py:204
+#: routes/song_info.py:218
 msgid "lines didn't line up"
 msgstr ""
 
-#: routes/song_info.py:206
+#: routes/song_info.py:220
 msgid ""
 "Not used: its line times didn't line up with this video. Usually a "
 "different recording."
 msgstr ""
 
-#: routes/song_info.py:211
+#: routes/song_info.py:225
 msgid "lyrics didn't match"
 msgstr ""
 
-#: routes/song_info.py:211
+#: routes/song_info.py:225
 msgid "Not used: its lines didn't match these lyrics."
 msgstr ""
 
-#: routes/song_info.py:213
+#: routes/song_info.py:227
 msgid "starts too early"
 msgstr ""
 
-#: routes/song_info.py:213
+#: routes/song_info.py:227
 msgid "Not used: its timing starts before this video does."
 msgstr ""
 
-#: routes/song_info.py:214
+#: routes/song_info.py:228
 msgid "not checked"
 msgstr ""
 
-#: routes/song_info.py:214
+#: routes/song_info.py:228
 msgid "Not checked on the last run."
 msgstr ""
 
-#: routes/song_info.py:255
+#: routes/song_info.py:269
 #, python-format
 msgid "behind (v%(v)d)"
 msgstr ""
 
-#: routes/song_info.py:257
+#: routes/song_info.py:271
 msgid "up to date"
 msgstr ""
 
@@ -744,154 +744,113 @@ msgstr ""
 #. words on screen
 #. Name of a step in the running job's progress bar: the words are timed to the
 #. singing.
-#: routes/song_info.py:258 templates/base.html:279 templates/home.html:415
+#: routes/song_info.py:272 templates/base.html:279 templates/home.html:415
 #: templates/processing.html:295 templates/search.html:1863
 msgid "Lyrics"
 msgstr ""
 
-#: routes/song_info.py:267
+#: routes/song_info.py:281
 #, fuzzy, python-format
 msgid "%(n)d unsure"
 msgstr ""
 
-#: routes/song_info.py:267
+#: routes/song_info.py:281
 #, python-format
 msgid "%(n)d guessed"
 msgstr ""
 
-#: routes/song_info.py:269 routes/song_info.py:436
+#: routes/song_info.py:283 routes/song_info.py:451
 #, python-format
 msgid "%(num)d word"
 msgid_plural "%(num)d words"
 msgstr[0] ""
 msgstr[1] ""
 
-#: routes/song_info.py:276 routes/song_info.py:368 templates/song_info.html:345
+#: routes/song_info.py:290 templates/song_info.html:416
 msgid "Timed"
 msgstr ""
 
-#: routes/song_info.py:282
+#: routes/song_info.py:296
 msgid "not used for Chinese songs"
 msgstr ""
 
-#: routes/song_info.py:284
+#: routes/song_info.py:298
 msgid "Timing"
 msgstr ""
 
-#: routes/song_info.py:284
+#: routes/song_info.py:298
 msgid "times this song"
 msgstr ""
 
-#: routes/song_info.py:286
+#: routes/song_info.py:300
 msgid "Genius or custom lyrics only"
 msgstr ""
 
-#: routes/song_info.py:290
+#: routes/song_info.py:304
 msgid "Used"
 msgstr ""
 
-#: routes/song_info.py:290
+#: routes/song_info.py:304
 #, python-format
 msgid "fills %(num)d line"
 msgid_plural "fills %(num)d lines"
 msgstr[0] ""
 msgstr[1] ""
 
-#: routes/song_info.py:292
+#: routes/song_info.py:306
 msgid "skipped by you"
 msgstr ""
 
-#: routes/song_info.py:292 routes/song_info.py:311
+#: routes/song_info.py:306 routes/song_info.py:325
 #: templates/library_run.html:50
 msgid "Skipped"
 msgstr ""
 
-#: routes/song_info.py:294
+#: routes/song_info.py:308
 msgid "Unreadable"
 msgstr ""
 
-#: routes/song_info.py:294
+#: routes/song_info.py:308
 msgid "the .lrc file can't be read"
 msgstr ""
 
-#: routes/song_info.py:301
+#: routes/song_info.py:315
 msgid "Not used"
 msgstr ""
 
-#: routes/song_info.py:302
+#: routes/song_info.py:316
 msgid "no match found"
 msgstr ""
 
-#: routes/song_info.py:302 routes/song_info.py:316
+#: routes/song_info.py:316 routes/song_info.py:330
 #: templates/song_repair.html:165
 msgid "None"
 msgstr ""
 
-#: routes/song_info.py:313
+#: routes/song_info.py:327
 msgid "Unreadable .lrc"
 msgstr ""
 
-#: routes/song_info.py:330
+#: routes/song_info.py:344
 msgid "Checked at download: no LRCLIB record passed the timing check."
 msgstr ""
 
-#: routes/song_info.py:333
+#: routes/song_info.py:347
 msgid ""
 "LRCLIB could not be checked at download. Repair lyrics can time this song"
 " from LRCLIB by hand."
 msgstr ""
 
-#: routes/song_info.py:339
+#: routes/song_info.py:353
 msgid "The joint fill used this match."
 msgstr ""
 
-#: routes/song_info.py:355
-msgid "Lyric aligner"
-msgstr ""
-
-#: routes/song_info.py:356
-msgid "Transcription"
-msgstr ""
-
-#: routes/song_info.py:358
-msgid "LRCLIB fill"
-msgstr ""
-
-#: routes/song_info.py:363
-msgid "Aligned"
-msgstr ""
-
-#: routes/song_info.py:364
-msgid "Re-aligned"
-msgstr ""
-
-#: routes/song_info.py:365
-msgid "Added lines"
-msgstr ""
-
-#: routes/song_info.py:370
-msgid "Spaced from caption"
-msgstr ""
-
-#: routes/song_info.py:372
-msgid "Unsure"
-msgstr ""
-
-#: routes/song_info.py:372
-msgid "Guessed"
-msgstr ""
-
-#: routes/song_info.py:403
+#: routes/song_info.py:429
 #, python-format
 msgid "Missing from the screen: %(count)s. Regenerate to show them."
 msgstr ""
 
-#: routes/song_info.py:408
-#, python-format
-msgid "Guessed timing: %(count)s."
-msgstr ""
-
-#: routes/song_info.py:412
+#: routes/song_info.py:432
 #, python-format
 msgid ""
 "%(num)d line is not shown: it has no Chinese character or English word to"
@@ -902,7 +861,7 @@ msgid_plural ""
 msgstr[0] ""
 msgstr[1] ""
 
-#: routes/song_info.py:422
+#: routes/song_info.py:439
 #, python-format
 msgid ""
 "%(num)d character is held for over 5 seconds inside its line. Check the "
@@ -913,407 +872,407 @@ msgid_plural ""
 msgstr[0] ""
 msgstr[1] ""
 
-#: routes/song_info.py:435
+#: routes/song_info.py:450
 #, python-format
 msgid "%(words)s in %(lines)s"
 msgstr ""
 
-#: routes/song_info.py:437
+#: routes/song_info.py:452
 #, python-format
 msgid "%(num)d line"
 msgid_plural "%(num)d lines"
 msgstr[0] ""
 msgstr[1] ""
 
-#: routes/song_info.py:451
+#: routes/song_info.py:466
 #, python-format
 msgid "Used: it filled %(num)d line."
 msgid_plural "Used: it filled %(num)d lines."
 msgstr[0] ""
 msgstr[1] ""
 
-#: routes/song_info.py:454
+#: routes/song_info.py:469
 msgid "Skipped: you chose no match."
 msgstr ""
 
-#: routes/song_info.py:457
+#: routes/song_info.py:472
 msgid "No LRCLIB match was found."
 msgstr ""
 
-#: routes/song_info.py:462
+#: routes/song_info.py:477
 msgid ""
 "Lyrics from the movie's subtitles, timed against the subtitles' own line "
 "times."
 msgstr ""
 
-#: routes/song_info.py:464
+#: routes/song_info.py:479
 msgid "Lyrics from an LRCLIB match, timed against its own line times."
 msgstr ""
 
-#: routes/song_info.py:467
+#: routes/song_info.py:482
 msgid ""
 "Lyrics from an LRCLIB match picked at download, timed against its own "
 "line times."
 msgstr ""
 
-#: routes/song_info.py:469
+#: routes/song_info.py:484
 msgid ""
 "Lyrics from the YouTube caption, timed against the caption's own line "
 "times."
 msgstr ""
 
-#: routes/song_info.py:475
+#: routes/song_info.py:490
 msgid "The words were edited here."
 msgstr ""
 
-#: routes/song_info.py:480
+#: routes/song_info.py:495
 msgid ""
 "Custom lyrics, timed by combining the lyric aligner, a transcription and "
 "YouTube's auto-captions."
 msgstr ""
 
-#: routes/song_info.py:483
+#: routes/song_info.py:498
 msgid "Custom lyrics, timed by combining the lyric aligner and a transcription."
 msgstr ""
 
-#: routes/song_info.py:486
+#: routes/song_info.py:501
 msgid ""
 "Genius lyrics, timed by combining the lyric aligner, a transcription and "
 "YouTube's auto-captions."
 msgstr ""
 
-#: routes/song_info.py:489
+#: routes/song_info.py:504
 msgid "Genius lyrics, timed by combining the lyric aligner and a transcription."
 msgstr ""
 
-#: routes/song_info.py:491
+#: routes/song_info.py:506
 msgid "Lyrics timed character by character against the vocals."
 msgstr ""
 
-#: routes/song_info.py:505
+#: routes/song_info.py:520
 msgid "no LRCLIB"
 msgstr ""
 
-#: routes/song_info.py:508
+#: routes/song_info.py:523
 #, python-format
 msgid "LRCLIB %(length)s"
 msgstr ""
 
-#: routes/song_info.py:527 templates/song_repair.html:1041
+#: routes/song_info.py:542 templates/song_repair.html:1041
 #: templates/song_repair.html:1088
 msgid "LRCLIB timing"
 msgstr ""
 
-#: routes/song_info.py:534
+#: routes/song_info.py:549
 #, python-format
 msgid "Genius · %(artist)s"
 msgstr ""
 
-#: routes/song_info.py:545
+#: routes/song_info.py:560
 msgid "added"
 msgstr ""
 
-#: routes/song_info.py:545
+#: routes/song_info.py:560
 msgid "changed"
 msgstr ""
 
-#: routes/song_info.py:572
+#: routes/song_info.py:587
 msgid "You don't have permission to view song info"
 msgstr ""
 
-#: routes/song_info.py:593 templates/song_info.html:215
+#: routes/song_info.py:608 templates/song_info.html:246
 msgid "Song Info"
 msgstr ""
 
-#: routes/song_info.py:602 templates/song_repair.html:1022
+#: routes/song_info.py:617 templates/song_repair.html:1022
 msgid "Genius lyrics"
 msgstr ""
 
-#: routes/song_info.py:698 templates/pick_pass.html:82
+#: routes/song_info.py:713 templates/pick_pass.html:82
 #: templates/song_repair.html:150
 msgid "current"
 msgstr ""
 
-#: routes/song_info.py:727
+#: routes/song_info.py:742
 msgid "You don't have permission to repair lyrics"
 msgstr ""
 
-#: routes/song_info.py:743 templates/song_edit_words.html:62
-#: templates/song_info.html:360 templates/song_repair.html:996
+#: routes/song_info.py:758 templates/song_edit_words.html:62
+#: templates/song_info.html:431 templates/song_repair.html:996
 msgid "Repair lyrics"
 msgstr ""
 
-#: routes/song_info.py:770
+#: routes/song_info.py:785
 msgid "You don't have permission to edit words"
 msgstr ""
 
-#: routes/song_info.py:787 templates/song_edit_words.html:265
-#: templates/song_info.html:362
+#: routes/song_info.py:802 templates/song_edit_words.html:265
+#: templates/song_info.html:433
 msgid "Edit words"
 msgstr ""
 
-#: routes/song_info.py:822 routes/song_info.py:858
+#: routes/song_info.py:837 routes/song_info.py:873
 msgid "Not a Genius song"
 msgstr ""
 
-#: routes/song_info.py:827 routes/song_info.py:864
+#: routes/song_info.py:842 routes/song_info.py:879
 msgid "Genius didn't return that song's lyrics. Try again."
 msgstr ""
 
-#: routes/song_info.py:837 routes/song_info.py:953 routes/song_info.py:1373
+#: routes/song_info.py:852 routes/song_info.py:968 routes/song_info.py:1388
 #: templates/pick_pass.html:95
 msgid "LRCLIB can't be reached right now. Try again."
 msgstr ""
 
-#: routes/song_info.py:842 routes/song_info.py:1379
+#: routes/song_info.py:857 routes/song_info.py:1394
 #, python-format
 msgid "video is %(length)s"
 msgstr ""
 
-#: routes/song_info.py:891
+#: routes/song_info.py:906
 msgid "Traditional"
 msgstr ""
 
-#: routes/song_info.py:891
+#: routes/song_info.py:906
 msgid "Simplified"
 msgstr ""
 
-#: routes/song_info.py:936
+#: routes/song_info.py:951
 msgid "Type a search"
 msgstr ""
 
-#: routes/song_info.py:1008 routes/song_info.py:1218
+#: routes/song_info.py:1023 routes/song_info.py:1233
 #: templates/song_repair.html:163
 #, python-format
 msgid "matches %(n)s of %(m)s lines"
 msgstr ""
 
-#: routes/song_info.py:1016
+#: routes/song_info.py:1031
 #, python-format
 msgid "Speed adjusted by %(pct)s%%."
 msgstr ""
 
-#: routes/song_info.py:1022
+#: routes/song_info.py:1037
 #, python-format
 msgid "%(num)d line falls outside the clip and is dropped."
 msgid_plural "%(num)d lines fall outside the clip and are dropped."
 msgstr[0] ""
 msgstr[1] ""
 
-#: routes/song_info.py:1036
+#: routes/song_info.py:1051
 #, python-format
 msgid "Subtitle times move %(time)s earlier."
 msgstr ""
 
-#: routes/song_info.py:1037
+#: routes/song_info.py:1052
 #, python-format
 msgid "Subtitle times move %(time)s later."
 msgstr ""
 
-#: routes/song_info.py:1039
+#: routes/song_info.py:1054
 msgid ""
 "The subtitles run at a different speed than the clip. That happens when "
 "they were made for a different frame rate, or when the clip was sped up "
 "or slowed down."
 msgstr ""
 
-#: routes/song_info.py:1044
+#: routes/song_info.py:1059
 msgid "Fits. The timing already matches the clip."
 msgstr ""
 
-#: routes/song_info.py:1046
+#: routes/song_info.py:1061
 msgid "Fits. These subtitles can time this song."
 msgstr ""
 
-#: routes/song_info.py:1059
+#: routes/song_info.py:1074
 msgid "Not an SRT file."
 msgstr ""
 
-#: routes/song_info.py:1061
+#: routes/song_info.py:1076
 msgid ""
 "SRT subtitles are numbered cues with times, like 00:01:02,500 --> "
 "00:01:05,000."
 msgstr ""
 
-#: routes/song_info.py:1068
+#: routes/song_info.py:1083
 #, python-format
 msgid "These subtitles have more than %(n)s lines."
 msgstr ""
 
-#: routes/song_info.py:1069
+#: routes/song_info.py:1084
 msgid "Paste only the part of the movie with the song."
 msgstr ""
 
-#: routes/song_info.py:1074
+#: routes/song_info.py:1089
 msgid ""
 "This song has no heard words to compare the subtitles with, and a song "
 "whose lyrics were transcribed doesn't keep them yet."
 msgstr ""
 
-#: routes/song_info.py:1078
+#: routes/song_info.py:1093
 msgid ""
 "This song has no heard words yet, so there is nothing to compare the "
 "subtitles with."
 msgstr ""
 
-#: routes/song_info.py:1080
+#: routes/song_info.py:1095
 msgid "These subtitles have no lines to check."
 msgstr ""
 
-#: routes/song_info.py:1082
+#: routes/song_info.py:1097
 msgid ""
 "The clip may be cut from several scenes, or these subtitles are for a "
 "different release."
 msgstr ""
 
-#: routes/song_info.py:1086
+#: routes/song_info.py:1101
 msgid ""
 "Check that these subtitles are from this movie and cover the part this "
 "clip shows."
 msgstr ""
 
-#: routes/song_info.py:1115
+#: routes/song_info.py:1130
 msgid "Regenerate the song from Song info first, then come back and check."
 msgstr ""
 
-#: routes/song_info.py:1125
+#: routes/song_info.py:1140
 #, python-format
 msgid "Found %(n)d of %(m)d lines, but they don't agree on one timing."
 msgstr ""
 
-#: routes/song_info.py:1129
+#: routes/song_info.py:1144
 #, python-format
 msgid "Only %(n)d of %(m)d lines were found in the clip."
 msgstr ""
 
-#: routes/song_info.py:1137
+#: routes/song_info.py:1152
 msgid "Doesn't fit."
 msgstr ""
 
-#: routes/song_info.py:1138
+#: routes/song_info.py:1153
 msgid "Can't check yet."
 msgstr ""
 
-#: routes/song_info.py:1138
+#: routes/song_info.py:1153
 msgid "Can't check."
 msgstr ""
 
-#: routes/song_info.py:1152
+#: routes/song_info.py:1167
 #, python-format
 msgid "%(first)s–%(last)s · %(num)d line"
 msgid_plural "%(first)s–%(last)s · %(num)d lines"
 msgstr[0] ""
 msgstr[1] ""
 
-#: routes/song_info.py:1172
+#: routes/song_info.py:1187
 #, python-format
 msgid "%(num)d line is heard far from its time."
 msgid_plural "%(num)d lines are heard far from their time."
 msgstr[0] ""
 msgstr[1] ""
 
-#: routes/song_info.py:1178
+#: routes/song_info.py:1193
 #, python-format
 msgid ""
 "The clip has %(num)d words in a row that no line of this match has. The "
 "video may have a section this match lacks."
 msgstr ""
 
-#: routes/song_info.py:1183
+#: routes/song_info.py:1198
 #, python-format
 msgid ""
 "%(num)d lines in a row are heard a few seconds off their time. The video "
 "may be a different cut here."
 msgstr ""
 
-#: routes/song_info.py:1197
+#: routes/song_info.py:1212
 msgid "Fits, but read the warning first."
 msgstr ""
 
-#: routes/song_info.py:1198
+#: routes/song_info.py:1213
 msgid "Fits. This match can time this song."
 msgstr ""
 
-#: routes/song_info.py:1200
+#: routes/song_info.py:1215
 #, python-format
 msgid "This match has more than %(n)s lines."
 msgstr ""
 
-#: routes/song_info.py:1208
+#: routes/song_info.py:1223
 msgid "fits"
 msgstr ""
 
-#: routes/song_info.py:1210
+#: routes/song_info.py:1225
 msgid "can't check"
 msgstr ""
 
-#: routes/song_info.py:1212
+#: routes/song_info.py:1227
 msgid "fits, check first"
 msgstr ""
 
-#: routes/song_info.py:1214
+#: routes/song_info.py:1229
 msgid "doesn't fit"
 msgstr ""
 
-#: routes/song_info.py:1234
+#: routes/song_info.py:1249
 msgid ""
 "The match runs at a different speed than the clip. That happens when it "
 "was made for a different frame rate, or when the video is sped up or "
 "slowed down."
 msgstr ""
 
-#: routes/song_info.py:1239
+#: routes/song_info.py:1254
 #, python-format
 msgid "Line times move %(time)s earlier."
 msgstr ""
 
-#: routes/song_info.py:1240
+#: routes/song_info.py:1255
 #, python-format
 msgid "Line times move %(time)s later."
 msgstr ""
 
-#: routes/song_info.py:1250
+#: routes/song_info.py:1265
 msgid "No line was heard far from its time."
 msgstr ""
 
-#: routes/song_info.py:1260
+#: routes/song_info.py:1275
 msgid "This match has no timed lines."
 msgstr ""
 
-#: routes/song_info.py:1266
+#: routes/song_info.py:1281
 msgid ""
 "This song has no heard words to compare the match with, and a song whose "
 "lyrics were transcribed doesn't keep them yet."
 msgstr ""
 
-#: routes/song_info.py:1270
+#: routes/song_info.py:1285
 msgid ""
 "This song has no heard words yet, so there is nothing to compare the "
 "match with."
 msgstr ""
 
-#: routes/song_info.py:1272
+#: routes/song_info.py:1287
 msgid "This match has no lines to check."
 msgstr ""
 
-#: routes/song_info.py:1274
+#: routes/song_info.py:1289
 msgid ""
 "The video may be a different edit of the song, with a section this match "
 "lacks or repeats."
 msgstr ""
 
-#: routes/song_info.py:1278
+#: routes/song_info.py:1293
 msgid ""
 "Check that this match is the same song as the video. A cover, a live take"
 " or another language won't match the words heard."
 msgstr ""
 
-#: routes/song_info.py:1348 routes/song_info.py:1398
+#: routes/song_info.py:1363 routes/song_info.py:1413
 #, python-format
 msgid "%(key)s must be a number"
 msgstr ""
 
-#: routes/song_info.py:1401
+#: routes/song_info.py:1416
 msgid "lrclib_skip must be true or false"
 msgstr ""
 
@@ -1371,7 +1330,7 @@ msgstr ""
 #: templates/base.html:183 templates/library_run.html:259
 #: templates/pick_pass.html:576 templates/processing.html:92
 #: templates/processing.html:276 templates/song_edit_words.html:272
-#: templates/song_info.html:115 templates/song_info.html:382
+#: templates/song_info.html:146 templates/song_info.html:453
 msgid "Processing"
 msgstr ""
 
@@ -1422,7 +1381,7 @@ msgstr ""
 msgid "Change these any time from %(icon)s your name at the top of the page."
 msgstr ""
 
-#: templates/base.html:291 templates/song_info.html:416
+#: templates/base.html:291 templates/song_info.html:487
 msgid "Save"
 msgstr ""
 
@@ -1431,8 +1390,8 @@ msgstr ""
 #: templates/info.html:49 templates/library_run.html:73
 #: templates/library_run.html:288 templates/playlist.html:583
 #: templates/processing.html:319 templates/song_edit_words.html:299
-#: templates/song_info.html:377 templates/song_info.html:415
-#: templates/song_info.html:433 templates/song_repair.html:1118
+#: templates/song_info.html:448 templates/song_info.html:486
+#: templates/song_info.html:504 templates/song_repair.html:1118
 msgid "Cancel"
 msgstr ""
 
@@ -1998,7 +1957,7 @@ msgstr ""
 #. Note beside the Language row on Song Info: the language is changed from
 #. Regenerate.
 #: templates/info.html:426 templates/pick_pass.html:84
-#: templates/playlist.html:68 templates/song_info.html:279
+#: templates/playlist.html:68 templates/song_info.html:310
 #: templates/song_repair.html:1005 templates/song_repair.html:1006
 msgid "Language"
 msgstr ""
@@ -2428,7 +2387,7 @@ msgid "Change"
 msgstr ""
 
 #: templates/pick_pass.html:72 templates/search.html:1842
-#: templates/song_info.html:403 templates/song_info.html:426
+#: templates/song_info.html:474 templates/song_info.html:497
 msgid "Close"
 msgstr ""
 
@@ -2469,14 +2428,14 @@ msgstr ""
 #. Buttons on the Add playlist page: the song's language, for a Chinese song.
 #. Song Info Language row for a Chinese song whose language was never chosen.
 #: templates/pick_pass.html:85 templates/playlist.html:114
-#: templates/search.html:1900 templates/song_info.html:280
-#: templates/song_info.html:372 templates/song_repair.html:1007
+#: templates/search.html:1900 templates/song_info.html:311
+#: templates/song_info.html:443 templates/song_repair.html:1007
 msgid "Mandarin"
 msgstr ""
 
 #: templates/pick_pass.html:86 templates/playlist.html:115
-#: templates/search.html:1901 templates/song_info.html:280
-#: templates/song_info.html:373 templates/song_repair.html:1008
+#: templates/search.html:1901 templates/song_info.html:311
+#: templates/song_info.html:444 templates/song_repair.html:1008
 msgid "Cantonese"
 msgstr ""
 
@@ -2795,8 +2754,8 @@ msgid "Files"
 msgstr ""
 
 #: templates/processing.html:112 templates/processing.html:195
-#: templates/processing.html:261 templates/song_info.html:170
-#: templates/song_info.html:365 templates/song_info.html:376
+#: templates/processing.html:261 templates/song_info.html:201
+#: templates/song_info.html:436 templates/song_info.html:447
 msgid "Regenerate"
 msgstr ""
 
@@ -3609,7 +3568,7 @@ msgstr ""
 #. Label above the Mandarin and Cantonese buttons in the download dialog, for a
 #. Chinese song.
 #. Note beside the language buttons in Song Info's Regenerate panel.
-#: templates/search.html:1898 templates/song_info.html:370
+#: templates/search.html:1898 templates/song_info.html:441
 msgid "Language of the song"
 msgstr ""
 
@@ -3743,7 +3702,7 @@ msgid ""
 "marked Cleaned show what is left."
 msgstr ""
 
-#: templates/song_edit_words.html:68 templates/song_info.html:143
+#: templates/song_edit_words.html:68 templates/song_info.html:174
 #: templates/song_repair.html:169
 msgid "Could not queue the regeneration."
 msgstr ""
@@ -3755,7 +3714,7 @@ msgid_plural "Source: %(source)s · %(count)s lines"
 msgstr[0] ""
 msgstr[1] ""
 
-#: templates/song_edit_words.html:272 templates/song_info.html:382
+#: templates/song_edit_words.html:272 templates/song_info.html:453
 msgid "This song has a regen waiting or running."
 msgstr ""
 
@@ -3804,168 +3763,190 @@ msgid ""
 msgstr ""
 
 #. Error in the rename dialog when the request to rename a song failed.
-#: templates/song_info.html:96
+#: templates/song_info.html:127
 msgid "Could not rename the song."
 msgstr ""
 
 #. Song Info note after a language change for a song with no Genius pick or
 #. custom lyrics to retime from.
-#: templates/song_info.html:114
+#: templates/song_info.html:145
 msgid ""
 "This song has no Genius pick or custom lyrics to retime. Pick its lyrics "
 "on the Processing page."
 msgstr ""
 
-#: templates/song_info.html:118
+#: templates/song_info.html:149
 msgid "Queued. It runs after any new downloads."
 msgstr ""
 
 #. Confirmation before Song Info puts an older version back from History.
-#: templates/song_info.html:148
+#: templates/song_info.html:179
 msgid "Restore this version? The current version is backed up first."
 msgstr ""
 
-#: templates/song_info.html:152
+#: templates/song_info.html:183
 msgid "Could not restore the version."
 msgstr ""
 
 #. Go button in Song Info's Regenerate panel: time the song again in Mandarin,
 #. a change from its current language.
-#: templates/song_info.html:160
+#: templates/song_info.html:191
 msgid "Retime in Mandarin"
 msgstr ""
 
 #. Go button in Song Info's Regenerate panel: time the song again in Cantonese,
 #. a change from its current language.
-#: templates/song_info.html:162
+#: templates/song_info.html:193
 msgid "Retime in Cantonese"
 msgstr ""
 
-#: templates/song_info.html:197
+#: templates/song_info.html:228
 msgid "Could not set the language."
 msgstr ""
 
-#: templates/song_info.html:230
+#: templates/song_info.html:261
 msgid "Lyrics tools work on video songs only."
 msgstr ""
 
-#: templates/song_info.html:234
+#: templates/song_info.html:265
 #, python-format
 msgid ""
 "The version of %(date)s was put back by hand. A regeneration of this song"
 " replaces it."
 msgstr ""
 
-#: templates/song_info.html:249 templates/song_info.html:344
+#: templates/song_info.html:280 templates/song_info.html:415
 msgid "Picks"
 msgstr ""
 
-#: templates/song_info.html:251
+#: templates/song_info.html:282
 msgid "Alignment"
 msgstr ""
 
-#: templates/song_info.html:253
+#: templates/song_info.html:284
 msgid "History"
 msgstr ""
 
-#: templates/song_info.html:253
+#: templates/song_info.html:284
 msgid ""
 "A version saved in several backups is listed once, under its newest "
 "folder."
 msgstr ""
 
-#: templates/song_info.html:259
+#: templates/song_info.html:290
 msgid "Source"
 msgstr ""
 
-#: templates/song_info.html:267
+#: templates/song_info.html:298
 msgid "View on Genius"
 msgstr ""
 
-#: templates/song_info.html:279
+#: templates/song_info.html:310
 msgid ""
 "The language picks the model that times the lyrics. To change it, tap "
 "Regenerate."
 msgstr ""
 
-#: templates/song_info.html:280
+#: templates/song_info.html:311
 msgid "Not set"
 msgstr ""
 
-#: templates/song_info.html:285
+#: templates/song_info.html:316
 msgid "Captions"
 msgstr ""
 
-#: templates/song_info.html:286
+#: templates/song_info.html:317
 msgid "YouTube auto-captions used"
 msgstr ""
 
-#: templates/song_info.html:286
+#: templates/song_info.html:317
 msgid "not used"
 msgstr ""
 
-#. Song Info Alignment tab for a Chinese song: lines are timed per character,
-#. as Chinese has no spaces between words.
-#: templates/song_info.html:296
+#. Song Info Alignment tab, after a count: "48 of 56 lines have every word
+#. timed".
+#: templates/song_info.html:327
 #, python-format
-msgid "of %(lines)s lines timed character by character"
-msgstr ""
-
-#: templates/song_info.html:296
-#, python-format
-msgid "of %(lines)s lines timed word by word"
-msgstr ""
-
-#: templates/song_info.html:299
-#, python-format
-msgid "The other %(guessed)s are spaced evenly across their captions."
-msgstr ""
-
-#: templates/song_info.html:301
-#, python-format
-msgid "The other %(guessed)s may not match the singing. Check the lyrics."
-msgstr ""
-
-#: templates/song_info.html:303
-#, python-format
-msgid "The other %(guessed)s are placed between their neighbours."
-msgstr ""
-
-#: templates/song_info.html:320
-msgid "LRCLIB fit"
+msgid "of %(lines)s lines have every character timed"
 msgstr ""
 
 #: templates/song_info.html:327
+#, python-format
+msgid "of %(lines)s lines have every word timed"
+msgstr ""
+
+#: templates/song_info.html:334
+msgid "Unsure"
+msgstr ""
+
+#: templates/song_info.html:334
+msgid "Guessed"
+msgstr ""
+
+#. Name, for screen readers, of the two buttons that pick which lines Song
+#. Info's Alignment tab lists.
+#: templates/song_info.html:336
+msgid "Lines to show"
+msgstr ""
+
+#: templates/song_info.html:341 templates/song_info.html:380
+msgid "Re-aligned"
+msgstr ""
+
+#. Name, for screen readers, of the alignment bar on Song Info, which can be
+#. tapped.
+#: templates/song_info.html:362
+msgid "Go to the doubtful line nearest this point"
+msgstr ""
+
+#. Shown in place of the list of lines on Song Info when both of its filter
+#. buttons are off.
+#: templates/song_info.html:377
+msgid "Pick Guessed or Re-aligned to list those lines."
+msgstr ""
+
+#. Shown in place of the list of lines on Song Info when its only filter button
+#. is off. {{ button }} is that button's name.
+#: templates/song_info.html:380
+#, python-format
+msgid "Pick %(button)s to list those lines."
+msgstr ""
+
+#: templates/song_info.html:391
+msgid "LRCLIB fit"
+msgstr ""
+
+#: templates/song_info.html:398
 msgid "Route"
 msgstr ""
 
-#: templates/song_info.html:342
+#: templates/song_info.html:413
 msgid "Current"
 msgstr ""
 
-#: templates/song_info.html:342
+#: templates/song_info.html:413
 msgid "Backup"
 msgstr ""
 
-#: templates/song_info.html:346
+#: templates/song_info.html:417
 msgid "Version"
 msgstr ""
 
-#: templates/song_info.html:347
+#: templates/song_info.html:418
 msgid "Folder"
 msgstr ""
 
-#: templates/song_info.html:348
+#: templates/song_info.html:419
 msgid "Restore"
 msgstr ""
 
-#: templates/song_info.html:354
+#: templates/song_info.html:425
 msgid ""
 "No earlier versions yet. Versions appear here once a regen has backed "
 "this song up."
 msgstr ""
 
-#: templates/song_info.html:370
+#: templates/song_info.html:441
 msgid ""
 "Regenerate redoes the timing from the same Genius lyrics, and the current"
 " version is backed up first. Pick the other language and the song is "
@@ -3973,50 +3954,50 @@ msgid ""
 msgstr ""
 
 #. Label above the Rename and Delete buttons on Song Info, for the song's file.
-#: templates/song_info.html:389
+#: templates/song_info.html:460
 msgid "Song file"
 msgstr ""
 
-#: templates/song_info.html:391
+#: templates/song_info.html:462
 msgid "Rename"
 msgstr ""
 
-#: templates/song_info.html:392 templates/song_info.html:434
+#: templates/song_info.html:463 templates/song_info.html:505
 msgid "Delete"
 msgstr ""
 
 #. Title of the dialog that renames a song's file.
-#: templates/song_info.html:402
+#: templates/song_info.html:473
 msgid "Rename song"
 msgstr ""
 
 #. Label of the box holding a song's new file name.
-#: templates/song_info.html:406
+#: templates/song_info.html:477
 msgid "New name"
 msgstr ""
 
 #. Rename dialog note: what stays on the end of the name when the song has no
 #. video ID.
-#: templates/song_info.html:409
+#: templates/song_info.html:480
 msgid "The video ID and the file type stay on the end."
 msgstr ""
 
-#: templates/song_info.html:409
+#: templates/song_info.html:480
 msgid "The file type stays on the end."
 msgstr ""
 
 #. Rename dialog note: the lyric files and History versions follow the rename.
-#: templates/song_info.html:410
+#: templates/song_info.html:481
 msgid "The lyric files and the History versions move with the song."
 msgstr ""
 
 #. Title of the dialog that asks before deleting a song.
-#: templates/song_info.html:425
+#: templates/song_info.html:496
 msgid "Delete this song?"
 msgstr ""
 
 #. Delete dialog note: what deleting a song does to its video and lyric files.
-#: templates/song_info.html:430
+#: templates/song_info.html:501
 msgid ""
 "The video is deleted for good. Its lyric files are copied to a backup "
 "folder first."
@@ -5402,5 +5383,41 @@ msgstr ""
 #~ "MARA:, are removed from lyrics. If "
 #~ "you type them, the page shows the"
 #~ " line without them before it saves."
+#~ msgstr ""
+
+#~ msgid "Lyric aligner"
+#~ msgstr ""
+
+#~ msgid "Transcription"
+#~ msgstr ""
+
+#~ msgid "LRCLIB fill"
+#~ msgstr ""
+
+#~ msgid "Aligned"
+#~ msgstr ""
+
+#~ msgid "Added lines"
+#~ msgstr ""
+
+#~ msgid "Spaced from caption"
+#~ msgstr ""
+
+#~ msgid "Guessed timing: %(count)s."
+#~ msgstr ""
+
+#~ msgid "of %(lines)s lines timed character by character"
+#~ msgstr ""
+
+#~ msgid "of %(lines)s lines timed word by word"
+#~ msgstr ""
+
+#~ msgid "The other %(guessed)s are spaced evenly across their captions."
+#~ msgstr ""
+
+#~ msgid "The other %(guessed)s may not match the singing. Check the lyrics."
+#~ msgstr ""
+
+#~ msgid "The other %(guessed)s are placed between their neighbours."
 #~ msgstr ""
 

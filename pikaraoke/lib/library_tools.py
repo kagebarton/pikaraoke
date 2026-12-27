@@ -84,6 +84,7 @@ from pikaraoke.lib.library_status import (
     song_history,
     song_status,
 )
+from pikaraoke.lib.line_timeline import TimelineLine, line_timeline
 from pikaraoke.lib.loudness_sweep import LoudnessSweep
 from pikaraoke.lib.lyric_origins import LRC_AUTO_ORIGIN
 from pikaraoke.lib.metadata_parser import extract_video_id
@@ -478,6 +479,12 @@ class LibraryTools:
 
     def status(self, song_path: str) -> SongStatus:
         return song_status(Path(song_path))
+
+    def timeline(self, song_path: str) -> list[TimelineLine]:
+        """The song's lines over time; apart from :meth:`status`, which library scans run."""
+        path = Path(song_path)
+        bundle = read_bundle(path.parent, path.stem)
+        return line_timeline(bundle) if bundle else []
 
     def history(self, song_path: str) -> list[HistoryEntry]:
         return song_history(Path(song_path))

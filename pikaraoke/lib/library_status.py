@@ -62,15 +62,12 @@ class SongStatus:
     method: str | None  # pipeline_decisions.method_used: "joint" | "cue_align" | "ctc"
     line_count: int | None  # output_summary.line_count
     lines_timed: int | None  # output_summary.lines_with_words
-    timed_by: dict | None  # joint only: lines kept from aligner / transcription / captions
     media_duration_s: float | None
     captured_at: str | None
-    # Cue-align songs only (None otherwise): how each timed line got its times.
-    cue_lines: dict | None = None  # {"aligned", "realigned", "paced", "added"}
+    paced_lines: int = 0  # cue-align lines spaced evenly across their caption
     # Words a cue-align line shows with guessed timing (bundles from the guessed-words
-    # fix on) or is missing from the screen (older bundles), and the lines they sit in.
+    # fix on) or is missing from the screen (older bundles, which also count the lines).
     words_guessed: int | None = None
-    words_guessed_lines: int | None = None
     words_missing: int | None = None
     words_missing_lines: int | None = None
     chinese_lyrics: bool = False  # the bundle's lyric lines are Chinese text (lyrics.lines)
@@ -90,7 +87,7 @@ class SongStatus:
         cue-align song also spaced evenly across their caption. A Chinese line counts too when
         it holds a long sweep, its units' mean score is low, or the model timed none of its
         units (ruling 34): the text probably does not fit the singing."""
-        return _guessed(self.line_count, self.lines_timed, self.cue_lines, self.unsure_lines)
+        return _guessed(self.line_count, self.lines_timed, self.paced_lines, self.unsure_lines)
 
     @property
     def older_code(self) -> bool:
@@ -133,7 +130,6 @@ def song_status(song: Path) -> SongStatus:
             method=None,
             line_count=None,
             lines_timed=None,
-            timed_by=None,
             media_duration_s=None,
             captured_at=None,
         )
@@ -167,7 +163,6 @@ def song_status(song: Path) -> SongStatus:
         lrc_match=lrc_match,
         lrclib_auto=decisions.get("lrclib_auto") or None,
         ytasr_used=bool(lyrics.get("ytasr")),
-        timed_by=_timed_by(joint) if method == "joint" else None,
         media_duration_s=bundle.get("media_duration_s"),
         captured_at=bundle.get("captured_at"),
         chinese_lyrics=is_chinese_text("\n".join(lyrics.get("lines") or ())),
@@ -197,7 +192,7 @@ def alignment_fields(bundle: dict) -> dict:
         "line_count": summary.get("line_count"),
         "lines_timed": summary.get("lines_with_words"),
         "unsure_lines": len(
-            _unsure_lines(bundle.get("ctc") or {}, (bundle.get("lyrics") or {}).get("lines"))
+            unsure_line_ids(bundle.get("ctc") or {}, (bundle.get("lyrics") or {}).get("lines"))
         ),
     }
     if method == "cue_align":
@@ -206,15 +201,14 @@ def alignment_fields(bundle: dict) -> dict:
 
 
 def _guessed(
-    line_count: int | None, lines_timed: int | None, cue_lines: dict | None, unsure_lines: int
+    line_count: int | None, lines_timed: int | None, paced_lines: int, unsure_lines: int
 ) -> int | None:
     if line_count is None or lines_timed is None:
         return None
-    paced = cue_lines["paced"] if cue_lines else 0
-    return line_count - lines_timed + paced + unsure_lines
+    return line_count - lines_timed + paced_lines + unsure_lines
 
 
-def _unsure_lines(ctc: dict, lyric_lines: list[str] | None) -> set[int]:
+def unsure_line_ids(ctc: dict, lyric_lines: list[str] | None) -> set[int]:
     """The Chinese lines probably not shown where they are sung: those holding a long sweep, and
     those the model is unsure of (ruling 34).
 
@@ -246,8 +240,8 @@ CHINESE_SKIP = "a Chinese song is timed in the app (its song page, Language), no
 
 
 def _cue_fields(bundle: dict) -> dict:
-    """The cue-align fields of :class:`SongStatus`: how each line was timed, and the words
-    shown without measured timing.
+    """The cue-align fields of :class:`SongStatus`: the lines spaced from their captions, and
+    the words shown without measured timing.
 
     A bundle written after the guessed-words fix records the guessed words; an older one
     can only show the words its lines lost, which the lyric tokens and the lines' word
@@ -255,60 +249,36 @@ def _cue_fields(bundle: dict) -> dict:
     """
     joint = bundle.get("joint_stats") or {}
     repace = joint.get("repace") or {}
-    lines_timed = (bundle.get("output_summary") or {}).get("lines_with_words")
-    fields: dict = {}
-    if lines_timed is not None:
-        # A backing line added to the song is counted on its own: a pace or a re-align of it is
-        # no sign the caption's lines fit badly, so it stays out of the guessed-lines share.
-        old_ids = (joint.get("backing") or {}).get("old_line_ids") or ()
-        added = {i for i, old in enumerate(old_ids) if old is None}
-        realigned = repace.get("n_realigned", 0) - len(
-            added & set(repace.get("realigned_line_ids", ()))
-        )
-        paced = repace.get("n_repaced", 0) - len(added & set(repace.get("repaced_line_ids", ())))
-        fields["cue_lines"] = {
-            "aligned": max(lines_timed - realigned - paced - len(added), 0),
-            "realigned": realigned,
-            "paced": paced,
-            "added": len(added),
-        }
+    # A backing line added to the song stays out of the guessed-lines share: a pace of it is
+    # no sign the caption's lines fit badly.
+    old_ids = (joint.get("backing") or {}).get("old_line_ids") or ()
+    added = {i for i, old in enumerate(old_ids) if old is None}
+    fields: dict = {
+        "paced_lines": repace.get("n_repaced", 0)
+        - len(added & set(repace.get("repaced_line_ids", ())))
+    }
     if "n_guessed_words" in repace:
         fields["words_guessed"] = repace["n_guessed_words"]
-        fields["words_guessed_lines"] = len(repace.get("guessed_word_line_ids") or ())
     else:
-        fields["words_missing"], fields["words_missing_lines"] = _missing_words(bundle)
+        lacking = words_lacking(bundle)
+        fields["words_missing"] = sum(lacking.values())
+        fields["words_missing_lines"] = len(lacking)
     return fields
 
 
-def _missing_words(bundle: dict) -> tuple[int, int]:
-    """(words, lines) a cue-align song's lines lack against their lyric line's tokens.
+def words_lacking(bundle: dict) -> dict[int, int]:
+    """``{line_id: words}`` a cue-align song's lines lack against their lyric line's tokens.
 
     Tokenised as cue align did, so the counts agree with what was aligned. A line with no
     words at all is a guessed line, counted there, not here.
     """
     tokens = _tokenise_lines((bundle.get("lyrics") or {}).get("align_lines") or [])
-    lacking = [
-        len(tokens[timing["line_id"]]) - timing["n_words"]
+    lacking = {
+        timing["line_id"]: len(tokens[timing["line_id"]]) - timing["n_words"]
         for timing in bundle.get("output_line_timings") or ()
         if timing.get("n_words") and timing["line_id"] < len(tokens)
-    ]
-    lacking = [n for n in lacking if n > 0]
-    return sum(lacking), len(lacking)
-
-
-def _timed_by(joint: dict) -> dict:
-    """Lines each source placed, less the aligner lines the evidence veto then dropped.
-
-    Only aligner lines can be vetoed (they are the ones that can lack any
-    corroboration), and a vetoed line ends up guessed, so counting it as the
-    aligner's would put the sources above the timed lines.
-    """
-    vetoed = (joint.get("evidence_veto") or {}).get("n_vetoed", 0)
-    return {
-        "aligner": max(joint.get("align_won", 0) - vetoed, 0),
-        "transcription": joint.get("transcribe_won", 0),
-        "captions": joint.get("ytasr_won", 0),
     }
+    return {lid: n for lid, n in lacking.items() if n > 0}
 
 
 def _lrclib_match(lyrics: dict) -> dict | None:
@@ -442,7 +412,7 @@ def song_history(song: Path) -> list[HistoryEntry]:
                 guessed=_guessed(
                     fields["line_count"],
                     fields["lines_timed"],
-                    fields.get("cue_lines"),
+                    fields.get("paced_lines", 0),
                     fields["unsure_lines"],
                 ),
                 words=(fields.get("words_missing") or 0) + (fields.get("words_guessed") or 0),
