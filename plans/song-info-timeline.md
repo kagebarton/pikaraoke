@@ -95,3 +95,6 @@ Commit 3 (catalogs, Haiku) and the review come after it.
 - The rows-on-screen marker shows from the start; the board first shows it after a scroll.
 - The warnings sit under the headline, above the buttons.
 - With no doubtful line the bar can't be tapped.
+
+2026-12-27: commit 3 (catalogs, `96f33441`, Haiku): messages.pot and all 15 locales regenerated and compiled.
+Full suite 6718 passed. Gate still open with Ken; the review comes after it.
