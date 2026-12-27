@@ -73,8 +73,14 @@ window.songTimeline = function (root) {
     if (!shown.length) return;
     var box = tap.getBoundingClientRect();
     var at = (e.clientY - box.top) / box.height * length;
+    // From the tap to the row's mark, so a long line's mark takes its own taps; 0 anywhere on it.
+    function gap(row) {
+      return Math.max(row.dataset.start - at, at - row.dataset.end, 0);
+    }
     marked = shown.reduce(function (best, row) {
-      return Math.abs(row.dataset.start - at) < Math.abs(best.dataset.start - at) ? row : best;
+      var nearer = gap(row) - gap(best) ||
+        Math.abs(row.dataset.start - at) - Math.abs(best.dataset.start - at);
+      return nearer < 0 ? row : best;
     });
     marked.scrollIntoView({ block: 'center' });
     drawRing();

@@ -43,12 +43,12 @@ def bundle() -> dict:
 
 
 @pytest.fixture
-def song_info(open_phone, server) -> Callable[[], Phone]:
-    """Open the Alignment tab of a song whose lines run off the screen."""
+def song_info(open_phone, server) -> Callable[..., Phone]:
+    """Open the Alignment tab of a song, by default one whose lines run off the screen."""
 
-    def open_tab() -> Phone:
+    def open_tab(song_bundle: dict | None = None) -> Phone:
         phone = open_phone()
-        song = server.command("bundle", bundle=bundle())["song"]
+        song = server.command("bundle", bundle=song_bundle or bundle())["song"]
         phone.page.goto(f"/song_info?song={quote(song)}")
         phone.page.locator('.si-tabs li[data-tab="alignment"]').click()
         return phone
@@ -108,6 +108,19 @@ def test_a_tap_on_the_bar_goes_to_the_nearest_line_listed(song_info):
     row = box(phone, ".tl-row.is-marked")
     assert 0 <= row["y"] and row["y"] + row["height"] <= 844
     assert phone.page.locator(".tl-ring").is_visible()
+
+
+def test_a_tap_low_on_a_long_mark_takes_that_line_and_not_the_next(song_info):
+    long_then_short = bundle()
+    long_then_short["output_line_timings"] = [
+        {"line_id": 0, "start": 10.0, "end": 20.0, "n_words": 4},
+        {"line_id": 1, "start": 21.0, "end": 24.0, "n_words": 4},
+    ]
+    phone = song_info(long_then_short)
+
+    tap_bar(phone, 17)
+
+    assert marked(phone) == ["0:10"]
 
 
 def test_a_tap_on_a_line_outlines_it_on_the_bar(song_info):
