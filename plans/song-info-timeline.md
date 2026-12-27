@@ -72,4 +72,26 @@ Then Opus, in a fresh session: `/code-review medium 469722aa..HEAD`, with CLAUDE
 
 ## Status
 
-2026-12-27: plan written, nothing built.
+2026-12-27: plan written.
+
+2026-12-27: commits 1 (`cd036336`) and 2 (`432d87b8`) built, full suite 6718 passed. **At the Gate.**
+Commit 3 (catalogs, Haiku) and the review come after it.
+
+- Read against all 285 bundles: line counts match `line_count`; guessed words match
+  `n_guessed_words` in 242 of 243 cue-align songs, the two fallback lines aside. "Will I" line 22 is one
+  word short: its re-align's first word was cut at the previous line's end to under the instant-word
+  floor, which the raw words don't show, so it is listed with one amber word fewer.
+- `ui-check` at 390 px (both gate songs, "Rolling in the Deep", 晴天, "Defying Gravity"): no console
+  errors, no sideways scroll, counts match both boards.
+
+**Guessed** (the plan was silent):
+
+- A line with no words is Guessed on every route. A Chinese line never on screen has no time: not
+  listed, and in neither the headline's X nor the button's count (the "not shown" warning covers it).
+- No line timings: the headline takes the Timed tile's numbers; no bar, no buttons.
+- With one button only, the both-off message names it ("Pick Unsure to list those lines.").
+- Amber width is the share of 16 px, at least 5; re-aligned marks are full width. A minute label within
+  20 px of the end label is left out. The bar runs to the later of the video's end and the last line's.
+- The rows-on-screen marker shows from the start; the board first shows it after a scroll.
+- The warnings sit under the headline, above the buttons.
+- With no doubtful line the bar can't be tapped.
