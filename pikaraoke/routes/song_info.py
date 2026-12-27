@@ -38,6 +38,7 @@ from pikaraoke.lib.library_tools import (
     lrclib_lyrics_start,
     pick_text,
 )
+from pikaraoke.lib.line_timeline import GUESSED, REALIGNED, TIMED, TimelineLine, Word
 from pikaraoke.lib.lrclib import (
     LrclibUnavailable,
     read_song_lrc,
@@ -83,16 +84,16 @@ ngettext = flask_babel.ngettext
 
 song_info_bp = Blueprint("song_info", __name__)
 
-# Segment colours of the Alignment tab's bar (board SongInfoBAlign).
-_ALIGNER_COLOR = "#2f7fc1"
-_TRANSCRIPTION_COLOR = "#6cb8ec"
-_CAPTIONS_COLOR = "#c4e4fa"
-_LRCLIB_COLOR = "#1abc9c"
-_GUESSED_COLOR = "#f1b70e"
-
 # An LRCLIB match this much longer or shorter than the video is worth naming.
 _LENGTH_GAP_NOTED_S = 5
 _CHUNK_SEARCHES = 3  # LRCLIB calls a video title's Han runs may add to the first two
+
+# The Alignment tab's time bar (boards SongInfoTimeline and SongInfoTimelineBusy).
+_BAR_HEIGHT_PX = 440  # the same for every song
+_BAR_WIDTH_PX = 16
+_MARK_MIN_WIDTH_PX = 5
+_TICK_ROOM_PX = 20  # a minute label this close to the end label would sit on it
+_JOINED_GAP_S = 1.5  # lines closer than this make one grey block
 
 
 @dataclass(frozen=True)
@@ -104,27 +105,40 @@ class Tile:
 
 
 @dataclass(frozen=True)
-class Segment:
-    label: str
-    count: int
-    percent: float
-    color: str
+class Row:
+    """A doubtful line: listed with its start time, and marked on the bar."""
+
+    kind: str  # line_timeline.GUESSED or REALIGNED
+    time: str
+    words: tuple[Word, ...]
+    start: float
+    end: float
+    top: float  # percent of the bar, as is height
+    height: float
+    width: int  # px of the bar's width, the share of the line's words that are guessed
+
+
+@dataclass(frozen=True)
+class Bar:
+    length: float  # seconds
+    blocks: list[tuple[float, float]]  # (top, height) of the singing, percent
+    ticks: list[tuple[str, float]]  # (time label, percent)
 
 
 @dataclass(frozen=True)
 class Alignment:
-    timed: int
+    timed: int  # lines with every word timed
     line_count: int
-    guessed: int
-    segments: list[Segment]
+    guessed: int  # guessed rows
+    realigned: int  # realigned rows
+    rows: list[Row]
+    bar: Bar | None  # None: the bundle has no line timings
     fit: str | None  # "The match is m:ss; this video is m:ss (N s longer)."
     fit_status: str | None
     fit_warn: bool
     route: str | None
-    cue: bool  # a cue-align song: its guessed lines are spaced from their captions
     chinese: bool  # a Chinese-timed song: its guessed lines are ones the model was unsure of
-    words_note: str | None  # words shown without measured timing, or missing from the screen
-    words_warn: bool
+    words_note: str | None  # warns of words or lines missing from the screen, or long sweeps
 
 
 @dataclass(frozen=True)
@@ -340,94 +354,95 @@ def _download_check_note(status: SongStatus) -> str | None:
     return note
 
 
-def _alignment(status: SongStatus) -> Alignment | None:
-    """The Alignment tab: who timed each line, and how the LRCLIB match fared."""
+def _alignment(status: SongStatus, lines: list[TimelineLine]) -> Alignment | None:
+    """The Alignment tab: the doubtful lines over time, and how the LRCLIB match fared."""
     if not status.line_count or status.lines_timed is None:
         return None
-    total = status.line_count
 
-    def segment(label: str, count: int, color: str) -> Segment:
-        return Segment(label, count, 100 * count / total, color)
-
-    if status.method == "joint" and status.timed_by:
-        by = status.timed_by
-        counted = [
-            (_("Lyric aligner"), by["aligner"], _ALIGNER_COLOR),
-            (_("Transcription"), by["transcription"], _TRANSCRIPTION_COLOR),
-            (_("YouTube captions"), by["captions"], _CAPTIONS_COLOR),
-            (_("LRCLIB fill"), status.lrclib_filled, _LRCLIB_COLOR),
-        ]
-    elif status.cue_lines:
-        cue = status.cue_lines
-        counted = [
-            (_("Aligned"), cue["aligned"], _ALIGNER_COLOR),
-            (_("Re-aligned"), cue["realigned"], _TRANSCRIPTION_COLOR),
-            (_("Added lines"), cue["added"], _CAPTIONS_COLOR),
-        ]
-    else:
-        counted = [(_("Timed"), total - status.guessed, _ALIGNER_COLOR)]
-    if status.cue_lines:
-        guessed_label = _("Spaced from caption")
-    else:
-        guessed_label = _("Unsure") if status.method == "ctc" else _("Guessed")
-    counted.append((guessed_label, status.guessed, _GUESSED_COLOR))
-    segments = [segment(*row) for row in counted if row[1] > 0]
+    bar = None
+    rows: list[Row] = []
+    timed = status.line_count - status.guessed
+    if lines:
+        length = max(status.media_duration_s or 0, max(line.end for line in lines))
+        bar = _bar(lines, length)
+        rows = [_row(line, length) for line in lines if line.kind != TIMED]
+        timed = sum(line.kind != GUESSED for line in lines)
 
     fit = fit_status = None
     fit_warn = False
     if status.lrclib_state != "n/a":
         fit, fit_status, fit_warn = _lrclib_fit(status)
 
-    words_note, words_warn = _words_note(status)
     return Alignment(
-        timed=total - status.guessed,
-        line_count=total,
-        guessed=status.guessed,
-        segments=segments,
+        timed=timed,
+        line_count=status.line_count,
+        guessed=sum(row.kind == GUESSED for row in rows),
+        realigned=sum(row.kind == REALIGNED for row in rows),
+        rows=rows,
+        bar=bar,
         fit=fit,
         fit_status=fit_status,
         fit_warn=fit_warn,
         route=_route_text(status),
-        cue=status.cue_lines is not None,
         chinese=status.method == "ctc",
-        words_note=words_note,
-        words_warn=words_warn,
+        words_note=_words_note(status),
     )
 
 
-def _words_note(status: SongStatus) -> tuple[str | None, bool]:
-    """(the line under the bar about words shown without measured timing, whether to flag it)."""
+def _row(line: TimelineLine, length: float) -> Row:
+    share = 1.0
+    if line.kind == GUESSED:
+        share = sum(word.guessed for word in line.words) / max(len(line.words), 1)
+    return Row(
+        kind=line.kind,
+        time=_mmss(math.floor(line.start)),  # going there never lands after the line starts
+        words=line.words,
+        start=line.start,
+        end=line.end,
+        top=100 * line.start / length,
+        height=100 * (line.end - line.start) / length,
+        width=max(_MARK_MIN_WIDTH_PX, round(_BAR_WIDTH_PX * share)),
+    )
+
+
+def _bar(lines: list[TimelineLine], length: float) -> Bar:
+    """The bar behind the marks: where the lines (in time order) are, and the time labels."""
+    spans: list[list[float]] = []
+    for line in lines:
+        if spans and line.start - spans[-1][1] < _JOINED_GAP_S:
+            spans[-1][1] = max(spans[-1][1], line.end)
+        else:
+            spans.append([line.start, line.end])
+    room = length * _TICK_ROOM_PX / _BAR_HEIGHT_PX
+    ticks = [(_mmss(s), 100 * s / length) for s in range(0, math.ceil(length - room), 60)]
+    return Bar(
+        length=length,
+        blocks=[(100 * start / length, 100 * (end - start) / length) for start, end in spans],
+        ticks=[*ticks, (_mmss(length), 100.0)],
+    )
+
+
+def _words_note(status: SongStatus) -> str | None:
+    """The warning that not all of the lyrics show as they should."""
     if status.words_missing:
         count = _word_count(status.words_missing, status.words_missing_lines)
-        return (
-            _("Missing from the screen: %(count)s. Regenerate to show them.") % {"count": count},
-            True,
-        )
-    if status.words_guessed:
-        count = _word_count(status.words_guessed, status.words_guessed_lines)
-        return _("Guessed timing: %(count)s.") % {"count": count}, False
+        return _("Missing from the screen: %(count)s. Regenerate to show them.") % {"count": count}
     if status.unshown_lines:
-        return (
-            ngettext(
-                "%(num)d line is not shown: it has no Chinese character or English word to time.",
-                "%(num)d lines are not shown: they have no Chinese character or English word "
-                "to time.",
-                status.unshown_lines,
-            ),
-            True,
+        return ngettext(
+            "%(num)d line is not shown: it has no Chinese character or English word to time.",
+            "%(num)d lines are not shown: they have no Chinese character or English word "
+            "to time.",
+            status.unshown_lines,
         )
     if status.long_sweeps:
-        return (
-            ngettext(
-                "%(num)d character is held for over 5 seconds inside its line. "
-                "Check the lyrics for a missing line.",
-                "%(num)d characters are held for over 5 seconds inside their lines. "
-                "Check the lyrics for a missing line.",
-                status.long_sweeps,
-            ),
-            True,
+        return ngettext(
+            "%(num)d character is held for over 5 seconds inside its line. "
+            "Check the lyrics for a missing line.",
+            "%(num)d characters are held for over 5 seconds inside their lines. "
+            "Check the lyrics for a missing line.",
+            status.long_sweeps,
         )
-    return None, False
+    return None
 
 
 def _word_count(words: int, lines: int) -> str:
@@ -604,7 +619,7 @@ def song_info():
         lrclib_pick=_lrclib_pick(status),
         lrclib_check=_download_check_note(status),
         lrclib_row=status.lrclib_state != "n/a" or status.origin in LRC_ORIGINS,
-        alignment=_alignment(status),
+        alignment=_alignment(status, tools.timeline(song)),
         history=history,
         has_backups=any(not v.current for v in history),
         can_regenerate=can_regenerate,

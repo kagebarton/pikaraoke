@@ -13,10 +13,6 @@
   .si-ext { min-width: 44px; min-height: 44px; display: flex; align-items: center; justify-content: center; }
   .si-block { display: flex; flex-direction: column; gap: 4px; }
   .si-big { font-size: 26px; font-weight: 700; }
-  .si-bar { display: flex; height: 14px; border-radius: 4px; overflow: hidden; margin-top: 6px; }
-  .si-legend { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px 12px; margin-top: 6px; font-size: 13px; }
-  .si-lg { display: flex; align-items: center; gap: 8px; }
-  .si-sw { width: 12px; height: 12px; border-radius: 3px; flex: none; }
   .si-warn { color: var(--dark-warning); font-size: 13px; }
   .si-split { display: flex; justify-content: space-between; align-items: center; }
   .si-kv { display: flex; gap: 8px; font-size: 13px; }
@@ -25,6 +21,36 @@
   .si-kv code { color: var(--dark-text-light); word-break: break-all; }
   .si-actions { margin-top: 18px; padding-top: 14px; border-top: 1px solid var(--dark-border); display: flex; gap: 8px; }
   .si-key .info-tip-btn { margin: -8px -10px; }
+  /* The alignment timeline (boards SongInfoTimeline, SongInfoTimelineBusy): a bar of the song's
+     real time that stays on screen beside the list of its doubtful lines. */
+  .tl .is-guessed { --tl-kind: #f1b70e; }
+  .tl .is-realigned { --tl-kind: #6cb8ec; }
+  .tl.hide-guessed :is(.tl-row, .tl-mark).is-guessed,
+  .tl.hide-realigned :is(.tl-row, .tl-mark).is-realigned { display: none; }
+  .tl-chips { display: flex; gap: 8px; margin: 6px 0 14px; }
+  .tl-chip { display: flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 14px; border: 1px solid var(--dark-border); border-radius: 22px; background: transparent; color: var(--dark-text-sub); font: inherit; font-size: 14px; cursor: pointer; }
+  .tl-chip::before { content: ""; width: 10px; height: 10px; box-sizing: border-box; border: 2px solid var(--tl-kind); border-radius: 2px; }
+  .tl-chip[aria-pressed="true"] { border-color: var(--dark-border-light); background: var(--dark-bg-tertiary); color: #fff; }
+  .tl-chip[aria-pressed="true"]::before { background: var(--tl-kind); }
+  .tl-body { display: flex; gap: 14px; align-items: flex-start; margin-top: 8px; }
+  .tl-side { position: sticky; top: calc(var(--page-gap) + var(--bulma-navbar-height) + 12px); flex: none; width: 58px; height: 440px; margin: 8px 0; }
+  .tl-tick { position: absolute; left: 0; width: 28px; margin-top: -8px; color: var(--dark-text-sub); font-size: 12px; line-height: 16px; text-align: right; }
+  .tl-bar { position: absolute; left: 36px; top: 0; width: 16px; height: 100%; overflow: hidden; border-radius: 3px; background: var(--dark-bg-primary); }
+  .tl-bar div { position: absolute; left: 0; }
+  .tl-block { width: 16px; background: #4d5b5e; }
+  .tl-mark { background: var(--tl-kind); }
+  .tl-ring, .tl-range { position: absolute; }
+  .tl-ring { left: 34px; width: 20px; border: 1px solid #fff; border-radius: 3px; }
+  .tl-range { left: 55px; width: 2px; border-radius: 1px; background: var(--dark-border-light); }
+  .tl-tap { position: absolute; left: 14px; top: 0; width: 44px; height: 100%; padding: 0; border: 0; background: transparent; cursor: pointer; }
+  .tl-list { display: flex; flex: 1; flex-direction: column; min-width: 0; }
+  .tl-row { display: flex; gap: 8px; align-items: flex-start; width: 100%; min-height: 44px; padding: 10px 8px; border: 0; border-radius: 6px; background: transparent; color: #fff; font: inherit; font-size: 15px; line-height: 22px; text-align: left; cursor: pointer; }
+  .tl-row.is-marked { background: var(--dark-bg-tertiary); }
+  .tl-dot { flex: none; width: 8px; height: 8px; margin-top: 7px; border-radius: 2px; background: var(--tl-kind); }
+  .tl-time { flex: none; min-width: 36px; font-weight: 700; font-variant-numeric: tabular-nums; }
+  .tl-words { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+  .tl-amber { color: #f1b70e; }
+  .tl-none { padding: 10px 8px; color: var(--dark-text-sub); }
   #regenerate[aria-expanded="true"] { background: var(--dark-primary); border-color: transparent; color: #fff; }
   .si-regen { margin-top: 12px; padding: 12px; border-radius: 8px; background: var(--dark-bg-tertiary); display: flex; flex-direction: column; gap: 10px; }
   .si-regen-label { display: flex; align-items: center; gap: 8px; font-weight: 700; font-size: 14px; }
@@ -47,8 +73,13 @@
 
 {% block scripts %}
 <script src="{{ url_for('static', filename='library-pages.js') }}"></script>
+<script src="{{ url_for('static', filename='song-timeline.js') }}"></script>
 <script>
   $(function () {
+    {% if alignment and alignment.bar %}
+    window.songTimeline(document.querySelector('.tl'));
+    {% endif %}
+
     $('.si-tabs li').on('click', function (e) {
       if ($(e.target).closest('.info-tip').length) return;
       e.preventDefault();
@@ -293,26 +324,66 @@
 <div class="si-panel is-hidden" id="tab-alignment">
   <div class="si-card">
     <div class="si-block">
-      <div><span class="si-big">{{ alignment.timed }}</span> {% if alignment.chinese %}{# MSG: Song Info Alignment tab for a Chinese song: lines are timed per character, as Chinese has no spaces between words. #}{% trans lines=alignment.line_count %}of {{ lines }} lines timed character by character{% endtrans %}{% else %}{% trans lines=alignment.line_count %}of {{ lines }} lines timed word by word{% endtrans %}{% endif %}</div>
-      {% if alignment.guessed %}
-      {% if alignment.cue %}
-      <span class="si-muted">{% trans guessed=alignment.guessed %}The other {{ guessed }} are spaced evenly across their captions.{% endtrans %}</span>
-      {% elif alignment.chinese %}
-      <span class="si-muted">{% trans guessed=alignment.guessed %}The other {{ guessed }} may not match the singing. Check the lyrics.{% endtrans %}</span>
-      {% else %}
-      <span class="si-muted">{% trans guessed=alignment.guessed %}The other {{ guessed }} are placed between their neighbours.{% endtrans %}</span>
-      {% endif %}
-      {% endif %}
-      <div class="si-bar" role="img" aria-label="{% for s in alignment.segments %}{{ s.count }} {{ s.label|lower }}{% if not loop.last %}, {% endif %}{% endfor %}">
-        {% for s in alignment.segments %}<div style="width: {{ '%.3f'|format(s.percent) }}%; background: {{ s.color }}"></div>{% endfor %}
-      </div>
-      <div class="si-legend">
-        {% for s in alignment.segments %}
-        <span class="si-lg"><span class="si-sw" style="background: {{ s.color }}"></span>{{ s.label }} {{ s.count }}</span>
-        {% endfor %}
-      </div>
+      <div><span class="si-big">{{ alignment.timed }}</span> {% if alignment.chinese %}{# MSG: Song Info Alignment tab for a Chinese song: lines are timed per character, as Chinese has no spaces between words. #}{% trans lines=alignment.line_count %}of {{ lines }} lines have every character timed{% endtrans %}{% else %}{# MSG: Song Info Alignment tab, after a count: "48 of 56 lines have every word timed". #}{% trans lines=alignment.line_count %}of {{ lines }} lines have every word timed{% endtrans %}{% endif %}</div>
       {% if alignment.words_note %}
-      <span class="{% if alignment.words_warn %}si-warn{% else %}si-muted{% endif %}">{{ alignment.words_note }}</span>
+      <span class="si-warn">{{ alignment.words_note }}</span>
+      {% endif %}
+      {% if alignment.bar %}
+      {# The tab opens on the guessed lines, or on the re-aligned ones when none are guessed. #}
+      <div class="tl {{ 'hide-realigned' if alignment.guessed else 'hide-guessed' }}">
+        {% set guessed_label = _('Unsure') if alignment.chinese else _('Guessed') %}
+        {% if alignment.rows %}
+        <div class="tl-chips" role="group" aria-label="{# MSG: Name, for screen readers, of the two buttons that pick which lines Song Info's Alignment tab lists. #}{% trans %}Lines to show{% endtrans %}">
+          {% if alignment.guessed %}
+          <button type="button" class="tl-chip is-guessed" data-kind="guessed" aria-pressed="true">{{ guessed_label }} {{ alignment.guessed }}</button>
+          {% endif %}
+          {% if alignment.realigned %}
+          <button type="button" class="tl-chip is-realigned" data-kind="realigned" aria-pressed="{{ 'false' if alignment.guessed else 'true' }}">{{ _('Re-aligned') }} {{ alignment.realigned }}</button>
+          {% endif %}
+        </div>
+        {% endif %}
+        <div class="tl-body">
+          <div class="tl-side" data-length="{{ '%.3f'|format(alignment.bar.length) }}">
+            {% for label, at in alignment.bar.ticks %}
+            <div class="tl-tick" style="top: {{ '%.3f'|format(at) }}%">{{ label }}</div>
+            {% endfor %}
+            <div class="tl-bar" aria-hidden="true">
+              {% for top, height in alignment.bar.blocks %}
+              <div class="tl-block" style="top: {{ '%.3f'|format(top) }}%; height: {{ '%.3f'|format(height) }}%"></div>
+              {% endfor %}
+              {% for row in alignment.rows %}
+              <div class="tl-mark is-{{ row.kind }}" style="top: {{ '%.3f'|format(row.top) }}%; height: max(3px, calc({{ '%.3f'|format(row.height) }}% - 1px)); width: {{ row.width }}px"></div>
+              {% endfor %}
+            </div>
+            <div class="tl-range" hidden></div>
+            <div class="tl-ring" hidden></div>
+            {% if alignment.rows %}
+            {# MSG: Name, for screen readers, of the alignment bar on Song Info, which can be tapped. #}
+            <button type="button" class="tl-tap" aria-label="{% trans %}Go to the doubtful line nearest this point{% endtrans %}"></button>
+            {% endif %}
+          </div>
+          {% if alignment.rows %}
+          <div class="tl-list">
+            {% for row in alignment.rows %}
+            <button type="button" class="tl-row is-{{ row.kind }}" data-kind="{{ row.kind }}" data-start="{{ '%.3f'|format(row.start) }}" data-end="{{ '%.3f'|format(row.end) }}">
+              <span class="tl-dot"></span>
+              <span class="tl-time">{{ row.time }}</span>
+              <span class="tl-words">{% for word in row.words %}<span{% if word.guessed %} class="tl-amber"{% endif %}>{{ word.text }}</span> {% endfor %}</span>
+            </button>
+            {% endfor %}
+            <p class="tl-none is-hidden">
+              {% if alignment.guessed and alignment.realigned %}
+              {# MSG: Shown in place of the list of lines on Song Info when both of its filter buttons are off. #}
+              {% trans %}Pick Guessed or Re-aligned to list those lines.{% endtrans %}
+              {% else %}
+              {# MSG: Shown in place of the list of lines on Song Info when its only filter button is off. {{ button }} is that button's name. #}
+              {% trans button=guessed_label if alignment.guessed else _('Re-aligned') %}Pick {{ button }} to list those lines.{% endtrans %}
+              {% endif %}
+            </p>
+          </div>
+          {% endif %}
+        </div>
+      </div>
       {% endif %}
     </div>
     {% if alignment.fit_status %}
