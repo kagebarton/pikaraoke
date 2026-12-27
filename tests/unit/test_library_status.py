@@ -276,53 +276,6 @@ class TestPoor:
         assert not library_status.song_status(video).poor
 
 
-class TestTimedBy:
-    def test_joint_song_reports_who_won_each_line(self, tmp_path):
-        video = make_video(tmp_path)
-        write_bundle(
-            tmp_path,
-            video.stem,
-            pipeline_decisions={"method_used": "joint"},
-            joint_stats={"align_won": 30, "transcribe_won": 5, "ytasr_won": 2},
-        )
-        status = library_status.song_status(video)
-        assert status.method == "joint"
-        assert status.timed_by == {"aligner": 30, "transcription": 5, "captions": 2}
-
-    def test_lines_the_evidence_veto_dropped_are_not_the_aligners(self, tmp_path):
-        video = make_video(tmp_path)
-        write_bundle(
-            tmp_path,
-            video.stem,
-            pipeline_decisions={"method_used": "joint"},
-            joint_stats={
-                "align_won": 22,
-                "transcribe_won": 0,
-                "ytasr_won": 0,
-                "evidence_veto": {"n_vetoed": 4},
-            },
-            **summary(line_count=42, lines_timed=18),
-        )
-        assert library_status.song_status(video).timed_by["aligner"] == 18
-
-    def test_the_veto_cannot_take_the_aligner_below_zero(self, tmp_path):
-        video = make_video(tmp_path)
-        write_bundle(
-            tmp_path,
-            video.stem,
-            pipeline_decisions={"method_used": "joint"},
-            joint_stats={"align_won": 1, "evidence_veto": {"n_vetoed": 3}},
-        )
-        assert library_status.song_status(video).timed_by["aligner"] == 0
-
-    def test_cue_align_song_has_no_split(self, tmp_path):
-        video = make_video(tmp_path)
-        write_bundle(tmp_path, video.stem, pipeline_decisions={"method_used": "cue_align"})
-        status = library_status.song_status(video)
-        assert status.method == "cue_align"
-        assert status.timed_by is None
-
-
 def cue_bundle(
     video: Path,
     tmp_path: Path,
@@ -341,13 +294,7 @@ def cue_bundle(
     )
 
 
-class TestCueLines:
-    def test_lines_are_split_by_how_they_were_timed(self, tmp_path):
-        video = make_video(tmp_path)
-        cue_bundle(video, tmp_path, {"n_realigned": 3, "n_repaced": 2})
-        status = library_status.song_status(video)
-        assert status.cue_lines == {"aligned": 15, "realigned": 3, "paced": 2, "added": 0}
-
+class TestPacedLines:
     def test_paced_lines_count_as_guessed(self, tmp_path):
         video = make_video(tmp_path)
         cue_bundle(video, tmp_path, {"n_repaced": 2})
@@ -363,7 +310,6 @@ class TestCueLines:
             **summary(line_count=20, lines_timed=19),
         )
         status = library_status.song_status(video)
-        assert status.cue_lines["aligned"] == 17
         assert status.guessed == 3
 
     def test_the_poor_share_counts_paced_lines(self, tmp_path):
@@ -389,7 +335,7 @@ class TestCueLines:
         old_line_ids = [0, 1, 2, 3, 4, None, None] + list(range(5, 18))
         cue_bundle(video, tmp_path, repace, backing={"old_line_ids": old_line_ids})
         status = library_status.song_status(video)
-        assert status.cue_lines == {"aligned": 14, "realigned": 2, "paced": 2, "added": 2}
+        assert status.paced_lines == 2  # line 5 was added
         assert status.guessed == 2
 
     def test_added_lines_alone_do_not_make_a_song_poor(self, tmp_path):
@@ -400,7 +346,7 @@ class TestCueLines:
         assert status.guessed == 0
         assert not status.poor
 
-    def test_a_bundle_without_repace_stats_has_every_line_aligned(self, tmp_path):
+    def test_a_bundle_without_repace_stats_has_no_paced_line(self, tmp_path):
         video = make_video(tmp_path)
         write_bundle(
             tmp_path,
@@ -409,7 +355,7 @@ class TestCueLines:
             **summary(line_count=20, lines_timed=20),
         )
         status = library_status.song_status(video)
-        assert status.cue_lines == {"aligned": 20, "realigned": 0, "paced": 0, "added": 0}
+        assert status.paced_lines == 0
         assert status.guessed == 0
 
     def test_a_joint_song_has_no_cue_fields(self, tmp_path):
@@ -422,7 +368,7 @@ class TestCueLines:
             **summary(line_count=20, lines_timed=18),
         )
         status = library_status.song_status(video)
-        assert status.cue_lines is None
+        assert status.paced_lines == 0
         assert status.words_missing is None and status.words_guessed is None
         assert status.guessed == 2
 
@@ -475,7 +421,7 @@ class TestCueWords:
             output_line_timings=[{"line_id": 0, "n_words": 1}],
         )
         status = library_status.song_status(video)
-        assert (status.words_guessed, status.words_guessed_lines) == (5, 2)
+        assert status.words_guessed == 5
         assert status.words_missing is None
 
 

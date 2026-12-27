@@ -143,6 +143,50 @@ def caption_bundle() -> dict:
     }
 
 
+def timeline_bundle(*lines: tuple, repaced=(), realigned=(), length: float = 100.0) -> dict:
+    """A cue-align song of ``(text, start, end)`` lines.
+
+    Line ``i`` is guessed when in ``repaced``, or partly guessed when its tuple has a fourth
+    item: the words the aligner returned for it.
+    """
+    partial = [i for i, line in enumerate(lines) if len(line) > 3]
+    return {
+        **caption_bundle(),
+        "lyrics": {
+            "origin": "srt",
+            "lines": [line[0] for line in lines],
+            "align_lines": [line[0] for line in lines],
+        },
+        "joint_stats": {
+            "repace": {
+                "n_repaced": len(repaced),
+                "repaced_line_ids": list(repaced),
+                "realigned_line_ids": list(realigned),
+                "guessed_word_line_ids": partial,
+                "n_guessed_words": len(partial),
+            }
+        },
+        "cue_inputs": {
+            "sections": [
+                {
+                    "line_id": i,
+                    "words": [
+                        {"word": word, "start": n, "end": n + 0.5}
+                        for n, word in enumerate(lines[i][3])
+                    ],
+                }
+                for i in partial
+            ]
+        },
+        "output_line_timings": [
+            {"line_id": i, "start": line[1], "end": line[2], "n_words": len(line[0].split())}
+            for i, line in enumerate(lines)
+        ],
+        "output_summary": {"line_count": len(lines), "lines_with_words": len(lines)},
+        "media_duration_s": length,
+    }
+
+
 def movie_bundle(lines: tuple[str, ...] = ("one",)) -> dict:
     """A song timed on the cue route from movie subtitles."""
     bundle = caption_bundle()
@@ -281,6 +325,66 @@ def text(response) -> str:
     return response.get_data(as_text=True)
 
 
+class TestSongInfoTimeline:
+    LINES = (
+        ("zim zam", 2.6, 4.0),
+        ("flub blip zop", 4.5, 6.0, ["flub", "blip"]),
+        ("wop", 65.9, 67.0),
+        ("nib nab", 70.0, 72.0),
+    )
+
+    def html(self, env, **kwargs) -> str:
+        bundle = timeline_bundle(*self.LINES, **kwargs)
+        return text(env.page(env.add_song("A---aaaaaaaaaaa.mp4", bundle)))
+
+    def test_the_doubtful_lines_are_listed_with_their_guessed_words(self, env):
+        html = self.html(env, repaced=[3], realigned=[2])
+
+        assert '<span class="si-big">2</span> of 4 lines have every word timed' in html
+        assert "Guessed 2</button>" in html and "Re-aligned 1</button>" in html
+        # Rounded down, so going there never lands after the line starts.
+        assert re.findall(r'class="tl-time">([^<]+)<', html) == ["0:04", "1:05", "1:10"]
+        assert re.findall(r'class="tl-amber">([^<]+)<', html) == ["zop", "nib", "nab"]
+        # One of three words, a re-aligned line, and a line guessed whole.
+        assert re.findall(r"1px\)\); width: (\d+)px", html) == ["5", "16", "16"]
+
+    def test_the_bar_joins_close_lines_and_labels_each_minute(self, env):
+        html = self.html(env, repaced=[3])
+
+        assert html.count('class="tl-block"') == 3  # the first two are 0.5 s apart
+        assert 'class="tl-block" style="top: 2.600%; height: 3.400%"' in html
+        assert re.findall(r'class="tl-tick"[^>]*>([^<]+)<', html) == ["0:00", "1:00", "1:40"]
+
+    def test_a_minute_label_that_would_sit_on_the_end_is_left_out(self, env):
+        html = self.html(env, length=250.0)
+
+        labels = re.findall(r'class="tl-tick"[^>]*>([^<]+)<', html)
+        assert labels == ["0:00", "1:00", "2:00", "3:00", "4:10"]
+
+    def test_the_tab_opens_on_the_guessed_lines(self, env):
+        html = self.html(env, repaced=[3], realigned=[2])
+
+        assert 'class="tl hide-realigned"' in html
+        assert 'data-kind="realigned" aria-pressed="false"' in html
+
+    def test_with_nothing_guessed_it_opens_on_the_realigned_lines(self, env):
+        bundle = timeline_bundle(("zim zam", 2.6, 4.0), ("wop", 9.0, 10.0), realigned=[1])
+        html = text(env.page(env.add_song("A---aaaaaaaaaaa.mp4", bundle)))
+
+        assert 'class="tl hide-guessed"' in html
+        assert 'data-kind="realigned" aria-pressed="true"' in html
+        assert 'data-kind="guessed"' not in html
+        assert "Pick Re-aligned to list those lines." in html
+
+    def test_a_song_with_no_doubtful_line_has_the_bar_alone(self, env):
+        bundle = timeline_bundle(("zim zam", 2.6, 4.0))
+        html = text(env.page(env.add_song("A---aaaaaaaaaaa.mp4", bundle)))
+
+        assert 'class="tl-bar"' in html
+        assert 'class="tl-chips"' not in html and 'class="tl-list"' not in html
+        assert 'class="tl-tap"' not in html
+
+
 class TestSongInfoAccess:
     def test_a_guest_is_sent_back_to_the_browser(self, env):
         song = env.add_song("A---aaaaaaaaaaa.mp4", poor_genius_bundle())
@@ -329,16 +433,11 @@ class TestSongInfoPage:
         assert "Defying Gravity · Chenoweth &amp; Menzel · 5:54" in html
         assert "YouTube auto-captions used" in html
 
-    def test_alignment_tab_counts_and_bar(self, env):
+    def test_a_bundle_without_line_timings_has_the_headline_and_no_bar(self, env):
         html = text(env.page(env.add_song("A---aaaaaaaaaaa.mp4", poor_genius_bundle())))
 
-        assert "of 89 lines timed word by word" in html
-        assert "The other 38 are placed between their neighbours." in html
-        for legend in ("Lyric aligner 22", "Transcription 13", "YouTube captions 16", "Guessed 38"):
-            assert legend in html
-        assert "LRCLIB fill" not in html  # nothing was filled
-        # Each width is its count over the line count, unadjusted.
-        assert "width: 24.719%" in html and "width: 42.697%" in html
+        assert '<span class="si-big">51</span> of 89 lines have every word timed' in html
+        assert 'class="tl-bar"' not in html and "window.songTimeline(" not in html
 
     def test_alignment_tab_explains_the_lrclib_fit_and_the_route(self, env):
         html = text(env.page(env.add_song("A---aaaaaaaaaaa.mp4", poor_genius_bundle())))
@@ -354,7 +453,6 @@ class TestSongInfoPage:
 
         assert "fills 2 lines" in html
         assert "Used: it filled 2 lines." in html
-        assert "LRCLIB fill 2" in html
         assert html.count("si-tile is-warn") == 1  # only Timed: LRCLIB worked
 
     def test_a_skipped_match_is_the_admins_choice_on_disk(self, env):
@@ -402,23 +500,20 @@ class TestSongInfoPage:
         assert "Genius or custom lyrics only" in html
         assert "si-tile is-warn" not in html
         assert "https://genius.com" not in html  # no Genius row
-        assert "Aligned 39" in html and "Spaced from caption" not in html and "Guessed" not in html
+        assert "of 39 lines have every word timed" in html and "Guessed" not in html
         assert "timed against the caption" in html
         assert "LRCLIB fit" not in html
 
-    def test_a_cue_song_splits_its_lines_by_how_they_were_timed(self, env):
+    def test_a_cue_songs_paced_lines_are_the_guessed_ones(self, env):
         bundle = caption_bundle()
         bundle["joint_stats"] = {"repace": {"n_realigned": 5, "n_repaced": 4}}
         html = text(env.page(env.add_song("A---aaaaaaaaaaa.mp4", bundle)))
 
-        for legend in ("Aligned 30", "Re-aligned 5", "Spaced from caption 4"):
-            assert legend in html
-        assert '<span class="si-big">35</span> of 39 lines timed word by word' in html
-        assert "The other 4 are spaced evenly across their captions." in html
+        assert '<span class="si-big">35</span> of 39 lines have every word timed' in html
         assert "90%" in html and "4 guessed" in html
         assert "si-tile is-warn" not in html  # 4 of 39 is under the poor share
 
-    def test_a_cue_song_shows_its_added_lines_as_a_segment_of_their_own(self, env):
+    def test_a_cue_songs_paced_added_lines_stay_out_of_the_timed_tile(self, env):
         bundle = caption_bundle()
         bundle["joint_stats"] = {
             "repace": {"n_repaced": 2, "repaced_line_ids": [37, 38]},
@@ -426,17 +521,15 @@ class TestSongInfoPage:
         }
         html = text(env.page(env.add_song("A---aaaaaaaaaaa.mp4", bundle)))
 
-        assert "Aligned 37" in html and "Added lines 2" in html
-        assert "Spaced from caption" not in html and "0 guessed" in html
+        assert "0 guessed" in html
         assert "si-tile is-warn" not in html
 
     def test_a_cue_song_of_older_bundle_names_the_words_missing_from_the_screen(self, env):
         bundle = caption_bundle()
         bundle["lyrics"]["align_lines"] = ["one two three four", "five six", "seven"]
         bundle["output_line_timings"] = [
-            {"line_id": 0, "n_words": 2},
-            {"line_id": 1, "n_words": 2},
-            {"line_id": 2, "n_words": 1},
+            {"line_id": i, "start": 10.0 * i, "end": 10.0 * i + 3, "n_words": n}
+            for i, n in enumerate((2, 2, 1))
         ]
         html = text(env.page(env.add_song("A---aaaaaaaaaaa.mp4", bundle)))
 
@@ -449,7 +542,6 @@ class TestSongInfoPage:
         bundle["joint_stats"] = {"repace": {"n_guessed_words": 1, "guessed_word_line_ids": [4]}}
         html = text(env.page(env.add_song("A---aaaaaaaaaaa.mp4", bundle)))
 
-        assert "Guessed timing: 1 word in 1 line." in html
         assert "0 guessed · 1 word" in html
         assert "si-tile is-warn" not in html
         assert "Missing from the screen" not in html
@@ -483,15 +575,13 @@ class TestSongInfoPage:
 
         assert "88%" in html
         assert "3 unsure" in html
-        assert "The other 3 may not match the singing. Check the lyrics." in html
-        assert "guessed" not in html
-        assert "placed between their neighbours" not in html
+        assert "3 guessed" not in html
 
     def test_a_joint_song_keeps_the_word_guessed(self, env):
         bundle = poor_genius_bundle()
         html = text(env.page(env.add_song("A---aaaaaaaaaaa.mp4", bundle)))
 
-        assert "guessed" in html
+        assert "38 guessed" in html
         assert "unsure" not in html
 
     def test_a_chinese_song_flags_lines_it_could_not_show(self, env):
@@ -528,7 +618,6 @@ class TestSongInfoPage:
             "YouTube&#39;s auto-captions." in html
         )
         assert "Genius lyrics" not in html
-        assert "YouTube captions" in html  # only the Alignment tab's segment label
 
     @pytest.mark.parametrize(
         ("recorded", "label"),
@@ -1200,7 +1289,8 @@ class TestLanguageSetting:
 
         html = text(env.page(song))
 
-        assert 'aria-pressed="true"' not in html
+        panel = html.split('id="regen-lang"')[1]
+        assert 'aria-pressed="true"' not in panel
         assert 'id="regen-go" class="button si-btn" disabled>' in html
 
     def test_the_go_labels_are_whole_messages(self, env):
@@ -1244,8 +1334,8 @@ class TestLanguageSetting:
 
         html = text(env.page(env.add_song("A---aaaaaaaaaaa.mp4", bundle)))
 
-        assert "of 10 lines timed character by character" in html
-        assert "timed word by word" not in html
+        assert "of 10 lines have every character timed" in html
+        assert "every word timed" not in html
 
     def post(self, env, song, language):
         return env.client.post("/song_info/language", json={"song": song, "language": language})

@@ -10,7 +10,9 @@ starts calling something new fails a test instead of reading a mock.
 from __future__ import annotations
 
 import inspect
+import json
 import os
+import shutil
 import sys
 import threading
 from pathlib import Path
@@ -113,10 +115,15 @@ def fake_workers(home: Path, k: Any) -> None:
     songs = home / "songs"
     songs.mkdir(exist_ok=True)
     (songs / LIBRARY_SONG).touch()
+    shutil.rmtree(songs / "alignment_debug", ignore_errors=True)  # what the bundle command wrote
     k.song_manager = fake(
         SongManager,
         {"songs": [str(songs / LIBRARY_SONG)]},
-        {"get_paths_by_pipeline_state": lambda *_: []},
+        {
+            "get_paths_by_pipeline_state": lambda *_: [],
+            "get_language": lambda *_: None,
+            "filename_from_path": SongManager.filename_from_path,
+        },
     )
     # Views make a hit well enough known to preselect
     hit = GeniusHit(1, "Waterloo", "ABBA", primary_artist="ABBA", views=1_000_000)
@@ -313,7 +320,16 @@ def main(home: Path) -> None:
             k.events.emit(event, *payload)
         return {}
 
+    def bundle(body: dict) -> dict:
+        """Give ``LIBRARY_SONG`` this alignment bundle."""
+        song = home / "songs" / LIBRARY_SONG
+        path = song.parent / "alignment_debug" / f"{song.stem}.json"
+        path.parent.mkdir(exist_ok=True)
+        path.write_text(json.dumps(body["bundle"]), encoding="utf-8")
+        return {"song": str(song)}
+
     commands = {
+        "bundle": bundle,
         "reset": reset,
         "push": push,
         "jobs": jobs,

@@ -55,7 +55,8 @@
 .si-tile.is-warn { outline: 2px solid var(--dark-warning); outline-offset: -2px; }
 .si-tile.is-warn .si-value { color: var(--dark-warning); }
 .si-value { font-size: 20px; font-weight: 700; line-height: 1.25; }
-.si-card { background: var(--dark-bg-secondary); border-radius: 8px; overflow: hidden; }
+/* clip, not hidden: hidden would stop the alignment bar inside from sticking to the screen. */
+.si-card { background: var(--dark-bg-secondary); border-radius: 8px; overflow: clip; }
 .si-row, .si-block { padding: 10px 12px; border-top: 1px solid var(--dark-border); }
 .si-row:first-child, .si-block:first-child { border-top: 0; }
 .si-row { display: flex; gap: 12px; align-items: center; min-height: 44px; }
