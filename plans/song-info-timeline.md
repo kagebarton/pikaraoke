@@ -103,3 +103,6 @@ Full suite 6718 passed. Gate still open with Ken; the review comes after it.
 selected the next line, as the bar picked the closest start. It now picks the closest span (0 on the
 mark, else the gap to the nearer edge), the closer start on a tie. Browser test failed before the fix;
 full suite 6719 passed. Gate still open with Ken; not landed.
+
+2026-12-27: Gate passed (Ken, on his phone). Code commits landed on `dev`; branch retired as tag
+`archive/song_info_timeline`.
