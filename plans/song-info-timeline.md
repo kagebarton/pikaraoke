@@ -98,3 +98,8 @@ Commit 3 (catalogs, Haiku) and the review come after it.
 
 2026-12-27: commit 3 (catalogs, `96f33441`, Haiku): messages.pot and all 15 locales regenerated and compiled.
 Full suite 6718 passed. Gate still open with Ken; the review comes after it.
+
+2026-12-27: `/code-review medium 469722aa..HEAD` done, one finding, fixed: a tap low on a long mark
+selected the next line, as the bar picked the closest start. It now picks the closest span (0 on the
+mark, else the gap to the nearer edge), the closer start on a tie. Browser test failed before the fix;
+full suite 6719 passed. Gate still open with Ken; not landed.
