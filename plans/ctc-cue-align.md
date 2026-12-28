@@ -9,11 +9,13 @@ the full set is specified only if the first look passes.
 
 **Status:** GATE F failed 2026-12-28 on ruling 5. Whisper beat both CTC versions at all six Mirrors
 spots, and the bar needs a CTC version at least as good on all three overlap songs, so the four songs
-not heard cannot change it. CTC is closed as cue align's word aligner. Next: retire the branch.
+not heard cannot change it. CTC is closed as cue align's word aligner.
 
 **Onsets, Ken's real aim:** a listen of eight late-start spots on the three repeat songs followed.
-Whisper was better at three, CTC clearly started a line better at one (Into the Unknown 0:25). Opus
-recommends dropping the narrower idea too (whisper places, CTC corrects starts); Ken's call.
+Whisper was better at three, CTC clearly started a line better at one (Into the Unknown 0:25).
+**Ken's ruling 2026-12-28:** the narrower idea (whisper places, CTC corrects starts) is dropped too.
+
+Nothing lands on `dev`; the branch is retired as `archive/ctc_cue_align`.
 
 ## Why again
 
