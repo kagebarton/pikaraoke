@@ -174,6 +174,10 @@ DUET_OVERLAP_S = 1.0
 # :data:`PAUSE_SLACK_S` plus authoring jitter), short of a whole repeat period.
 HEARD_SHIFT_S = 1.5
 
+# An unsure line (:meth:`_Rescue.is_unsure`) is replaced only by a re-align whose score is
+# higher by at least this much.
+SURER_BY = 0.05
+
 SOURCE = "cue_align"
 # Provenance for a line whose timing came from the cue re-pace fallback rather
 # than the audio align (mirrors the SRT prior's "filled" tag).
@@ -431,6 +435,16 @@ def _match_words_to_tokens(
     )
 
 
+def _aligned_word(text: str, aligned: dict, max_word_dur: float) -> dict:
+    """Lyric word ``text`` on the aligner's timing, its sweep capped, with the aligner's
+    score where it gives one."""
+    start = aligned["start"]
+    word = {"word": text, "start": start, "end": min(aligned["end"], start + max_word_dur)}
+    if "score" in aligned:
+        word["score"] = aligned["score"]
+    return word
+
+
 def split_section_to_lines(
     section: Section,
     aligned_words: list[dict],
@@ -479,14 +493,7 @@ def split_section_to_lines(
         for _ in toks:
             wi = assign[ti]
             if wi is not None:
-                w = aligned_words[wi]
-                words.append(
-                    {
-                        "word": token_raws[ti],
-                        "start": w["start"],
-                        "end": min(w["end"], w["start"] + max_word_dur),
-                    }
-                )
+                words.append(_aligned_word(token_raws[ti], aligned_words[wi], max_word_dur))
             ti += 1
         if n and len(words) / n < min_coverage:
             words = []
@@ -558,8 +565,10 @@ class _Rescue:
         offset: float | None = None,
         added_lines: Collection[int] = (),
         edited_lines: Collection[int] = (),
+        min_score: float | None = None,
     ):
         self.cue_spans = cue_spans
+        self.min_score = min_score
         self.added_lines = frozenset(added_lines)
         self.display_lines = display_lines
         self.drift_gap_s = drift_gap_s
@@ -596,6 +605,8 @@ class _Rescue:
         self.guard_lifted: list[int] = []
         self.heard_aimed: list[int] = []
         self.heard_aimed_kept: list[int] = []
+        self.unsure: list[int] = []
+        self.unsure_kept: list[int] = []
 
     def process(self, obj: dict, out: list[dict]) -> None:
         """Append to ``out`` what line ``obj`` becomes: itself, its re-align, or a fill."""
@@ -607,9 +618,11 @@ class _Rescue:
         placed = self.is_placed(obj)
         if placed:
             if _timed_words(obj["words"]) >= len(toks):
-                out.append(obj)
-                return
-            if len(obj["words"]) >= len(toks):
+                if not self.is_unsure(obj):
+                    out.append(obj)
+                    return
+                self.unsure.append(lid)
+            elif len(obj["words"]) >= len(toks):
                 self.crammed.append(lid)
         shift = self.heard_shift(lid)
         if shift is not None:
@@ -625,6 +638,8 @@ class _Rescue:
             self.realigned.append(lid)
         elif placed:
             out.append(obj)
+            if lid in self.unsure:
+                self.unsure_kept.append(lid)
         else:
             out.append(
                 _repace_line(lid, self.display_lines[lid], toks, win.t0, win.t1, self.max_word_dur)
@@ -635,6 +650,22 @@ class _Rescue:
         """Whether the transcriber's words for ``obj``'s line agree with where it sits."""
         lid = obj["line_id"]
         return confirms(obj, len(self.line_toks[lid]), self.heard[lid], self.run_heard[lid])
+
+    def is_unsure(self, obj: dict) -> bool:
+        """Whether a placed line with all its words timed is to be looked for again: the
+        aligner's own score for it is under ``min_score`` and the transcriber does not confirm
+        it. An aligner that times every word even when guessing shows no other sign."""
+        if self.min_score is None:
+            return False
+        score = _line_score(obj["words"])
+        return score is not None and score < self.min_score and not self.confirmed(obj)
+
+    def is_better(self, fixed: dict, obj: dict) -> bool:
+        """Whether the re-align ``fixed`` may replace the placed line ``obj``: surer by
+        :data:`SURER_BY` for an unsure line, else with more words timed."""
+        if obj["line_id"] in self.unsure:
+            return _line_score(fixed["words"]) >= _line_score(obj["words"]) + SURER_BY
+        return _timed_words(fixed["words"]) > _timed_words(obj["words"])
 
     def is_placed(self, obj: dict) -> bool:
         """Whether the align placed ``obj`` well enough to keep.
@@ -716,7 +747,8 @@ class _Rescue:
         whether the transcriber's confirmation lifted part of its start bound.
 
         The line is None unless it comes back covered and inside the window it was aimed at
-        (:func:`_line_in_span`) and, for a line that is placed, times more words than ``obj``.
+        (:func:`_line_in_span`) and, for a line that is placed, is better than ``obj``
+        (:meth:`is_better`).
         """
         lid = obj["line_id"]
         raw_words = self.realign(lid, win.w0, win.w1)
@@ -741,7 +773,7 @@ class _Rescue:
         aimed = (cue_start + shift, max(cue_end + shift, win.aim_end - self.offset))
         if fixed is None or not _line_in_span(fixed, aimed, self.offset):
             return None, False
-        if placed and _timed_words(fixed["words"]) <= _timed_words(obj["words"]):
+        if placed and not self.is_better(fixed, obj):
             return None, False
         return fixed, lifted
 
@@ -855,6 +887,7 @@ def repace_bad_lines(
     offset: float | None = None,
     added_lines: Collection[int] = (),
     edited_lines: Collection[int] = (),
+    min_score: float | None = None,
 ) -> tuple[list[dict], dict]:
     """Rescue the lines the align could not place, from their cue spans.
 
@@ -916,10 +949,18 @@ def repace_bad_lines(
     failed alignment, not a word, so it is re-timed like one the aligner dropped. A fill's
     words were never aligned, so it keeps them as paced.
 
+    ``min_score`` is for an aligner whose words carry a ``score``. A placed line with all its
+    words timed, a mean score under ``min_score`` and no confirmation from the transcriber is
+    *unsure*: it is rescued like a partial one, but a re-align replaces it only if it passes
+    the same checks and scores at least :data:`SURER_BY` higher. ``None`` asks nothing of
+    the scores.
+
     ``offset`` is the display lead when the caller already has it (the song's lines changed
     since it was fitted); ``None`` fits it here.
 
-    Returns ``(line_objects, stats)``. ``cue_spans`` is indexed by ``line_id``.
+    Returns ``(line_objects, stats)``. ``cue_spans`` is indexed by ``line_id``. With
+    ``min_score``, the stats also name the unsure lines and those of them that kept their
+    own timing.
     """
     rescue = _Rescue(
         line_objects,
@@ -937,6 +978,7 @@ def repace_bad_lines(
         offset=offset,
         added_lines=added_lines,
         edited_lines=edited_lines,
+        min_score=min_score,
     )
     out: list[dict] = []
     for obj in line_objects:
@@ -960,6 +1002,9 @@ def repace_bad_lines(
         "heard_aimed_line_ids": rescue.heard_aimed,
         "heard_aimed_kept_line_ids": rescue.heard_aimed_kept,
     }
+    if min_score is not None:
+        stats["unsure_line_ids"] = rescue.unsure
+        stats["unsure_kept_line_ids"] = rescue.unsure_kept
     logger.info(
         "cue rescue: offset=%+.2fs, %d line(s) re-aligned, %d/%d re-paced from cue, "
         "%d word(s) guessed in %d line(s), %d crammed line(s) asked for a re-align; "
@@ -1079,6 +1124,12 @@ def _with_guessed_words(
         else:
             fill(list(range(last + 1, len(toks))), end, hi)
     return _line_object(obj["line_id"], obj["text"], out, source=obj["source"])
+
+
+def _line_score(words: list[dict]) -> float | None:
+    """The mean of the aligner's scores for ``words``, None when it gave none."""
+    scores = [w["score"] for w in words if "score" in w]
+    return sum(scores) / len(scores) if scores else None
 
 
 def _timed_words(words: list[dict]) -> int:
@@ -1284,12 +1335,8 @@ def _line_from_realigned(
     assign = _match_words_to_tokens(norms, _token_expected_times(len(toks), t0, t1), raw_words)
     words: list[dict] = []
     for (_norm, raw), wi in zip(toks, assign):
-        if wi is None:
-            continue
-        w = raw_words[wi]
-        words.append(
-            {"word": raw, "start": w["start"], "end": min(w["end"], w["start"] + max_word_dur)}
-        )
+        if wi is not None:
+            words.append(_aligned_word(raw, raw_words[wi], max_word_dur))
     if len(words) / len(toks) < MIN_LINE_COVERAGE:
         return None
     return _line_object(lid, display_text, words, source=SOURCE_REALIGN)
@@ -1500,6 +1547,7 @@ def align_song(
     heard_words: list[dict] | None = None,
     parens: Sequence[ParenCue] = (),
     keep_all_parens: bool = False,
+    min_score: float | None = None,
 ) -> tuple[list[dict], dict, dict, tuple[list[str], list[str]]]:
     """Windowed-align one song from its 1:1 per-line cue spans.
 
@@ -1527,7 +1575,8 @@ def align_song(
     because the sheet was edited (:func:`repace_bad_lines`). Without ``parens`` or
     ``heard_words``, or with nothing kept, every step and every aligner call is as without
     them. ``keep_all_parens`` keeps the groups the transcript would drop too, for an edited
-    sheet (:func:`pikaraoke.lib.backing_vocals.judge`).
+    sheet (:func:`pikaraoke.lib.backing_vocals.judge`). ``min_score`` sends lines the
+    aligner scored low to the rescue too (:func:`repace_bad_lines`).
     All GPU/ffmpeg I/O lives behind ``slice_align``, so this stays pure and
     ``test_cue_align`` can drive it with a stub aligner. Display is injected the
     same way: ``progress`` wraps the per-pass section list (e.g. ``tqdm``) so
@@ -1611,6 +1660,7 @@ def align_song(
         offset=pinned,
         added_lines=[] if backed is None else backed.added_line_ids,
         edited_lines=[] if backed is None else backed.edited_line_ids(verdicts),
+        min_score=min_score,
     )
     stats = {
         "n_sections": len(sections),

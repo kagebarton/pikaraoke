@@ -875,6 +875,78 @@ class TestCrammedLines:
         assert stats["guessed_word_line_ids"] == [4, 5]
 
 
+def _scored(score: float, words: list[dict]) -> list[dict]:
+    return [{**word, "score": score} for word in words]
+
+
+class TestUnsureLines:
+    """A line with all its words timed but a low score is looked for again (``min_score``)."""
+
+    PLACED = (("ee", 8.1, 8.4), ("ff", 8.5, 8.8))
+    RETRY = (("ee", 8.2, 8.5), ("ff", 8.6, 8.9))
+
+    def _rescue(self, retry_score: float = 0.9, **kwargs):
+        """Line 4 (cue 8-9) is timed in full and scored 0.2; the re-align answers
+        :data:`RETRY` scored ``retry_score``. Returns ``(objs, out, stats, calls)``."""
+        objs, cues, lines = _anchor_lines(4)
+        cues.append((8.0, 9.0))
+        lines.append("ee ff")
+        line = _line(4, "ee ff", *self.PLACED)
+        objs.append({**line, "words": _scored(0.2, line["words"])})
+        calls = []
+
+        def realign(lid, w0, w1):
+            calls.append(lid)
+            return _scored(retry_score, _words(*self.RETRY))
+
+        out, stats = repace_bad_lines(objs, cues, lines, lines, realign=realign, **kwargs)
+        return objs, out, stats, calls
+
+    def test_without_a_cutoff_no_score_is_read(self):
+        objs, out, stats, calls = self._rescue()
+        assert out[4] is objs[4] and calls == []
+        assert "unsure_line_ids" not in stats and "unsure_kept_line_ids" not in stats
+
+    def test_a_line_scored_at_the_cutoff_is_left_alone(self):
+        objs, out, stats, calls = self._rescue(min_score=0.2)
+        assert out[4] is objs[4] and calls == []
+        assert stats["unsure_line_ids"] == []
+
+    def test_an_unsure_line_takes_a_surer_retry(self):
+        # The retry times no more words than the line has: only its score counts.
+        _objs, out, stats, calls = self._rescue(0.26, min_score=0.5)
+        assert calls == [4] and out[4]["source"] == SOURCE_REALIGN and out[4]["start"] == 8.2
+        assert [w["score"] for w in out[4]["words"]] == [0.26, 0.26]
+        assert stats["unsure_line_ids"] == [4] and stats["unsure_kept_line_ids"] == []
+        assert stats["realigned_line_ids"] == [4]
+
+    def test_it_keeps_itself_against_a_retry_not_surer_by_enough(self):
+        objs, out, stats, calls = self._rescue(0.24, min_score=0.5)
+        assert calls == [4] and out[4] is objs[4]
+        assert stats["unsure_line_ids"] == [4] and stats["unsure_kept_line_ids"] == [4]
+        assert stats["n_realigned"] == 0 and stats["n_repaced"] == 0
+
+    def test_a_line_the_transcriber_confirms_is_left_alone(self):
+        objs, out, stats, calls = self._rescue(min_score=0.5, heard_words=_words(*self.PLACED))
+        assert out[4] is objs[4] and calls == []
+        assert stats["unsure_line_ids"] == []
+
+    def test_the_section_aligns_scores_reach_the_rescue(self):
+        def words_for(t0, t1, text, label):
+            words = _on_cue_words()
+            if label == "line 3":
+                return _scored(0.8, words[6:])
+            return _scored(0.9, words[:6]) + _scored(0.2, words[6:])
+
+        aligner = _stub_aligner(words_for)
+        objs, stats, _inputs, _lines = align_song(
+            _SONG_CUES, _SONG_LINES, _SONG_LINES, 8.0, aligner, min_score=0.5
+        )
+
+        assert stats["repace"]["unsure_line_ids"] == [3]
+        assert [o["source"] for o in objs] == [SOURCE] * 3 + [SOURCE_REALIGN]
+
+
 class TestStartAfterPrevious:
     """A re-aligned first word may not start while the previous line's last word still sounds."""
 
