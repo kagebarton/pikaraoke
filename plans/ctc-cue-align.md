@@ -7,7 +7,7 @@ Size: Large. Branch `ctc_cue_align`, off `dev` at `9ba403cd`. Log: `ctc-cue-alig
 LRCLIB timing. Whisper stays the transcriber. This plan covers a 6-song first look and stops there;
 the full set is specified only if the first look passes.
 
-**Status:** specified 2026-12-28, nothing built. Next: Phase 1.
+**Status:** Phase 1 built and run 2026-12-28. Next: GATE F, Ken's listen.
 
 ## Why again
 
