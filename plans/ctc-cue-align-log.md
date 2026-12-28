@@ -216,3 +216,35 @@ Whisper worker start 11.26 s, stop 0.87 s. MMS_FA load 6.0 s (in this process, t
 - Letter order is seeded by song, so rebuilding the sheet keeps the key. VLC commands carry
   `--no-sub-autodetect-file`, or it loads the library's `subtitles/` file too.
 - The stem worker starts only if the de-reverb gate asks for it.
+
+## 2026-12-28: GATE F, Ken's listen, two of six songs (read by Opus 5.6)
+
+Ken stopped after Mirrors and part of ZAYN and asked whether to go on. `KEY.txt` was read for those
+two songs only; the other four are unopened and unheard.
+
+Key: mirrors A = C, B = P, C = W. a-whole-new-world A = W, B = C, C = P.
+
+As written:
+
+- Mirrors: "spot 1, C, by some margin, but A and B the line is very late"; "spot 2, C, same as spot
+  1"; "spot 3, C, same as 1 and 2"; "spot 4, C, me is a slow crawl over the subsequent adlibs in A
+  and B"; "spot 5, C is the only one that gets the last repeat correct"; "spot 6, same as 5"
+- ZAYN: "spot 1, C, a hundred thousand things to see if sped up in all of them, but C gets the rest of
+  the lines right"; "spot 4, all of them are wrong in different ways, B and C are better than A"
+- Not given: ZAYN spots 2, 3, 5, 6; the overall rankings; Will I, Baby One More Time, Into the
+  Unknown, King of Anything.
+- "I am mainly exploring this to see if I can correct line onsets, which CTC tends to be better at."
+
+Line starts at the Mirrors spots, from the `.ass` files (event start plus the 0.80 s lead-in):
+
+| spot | line | W | P | C |
+|---|---|---|---|---|
+| 1 | I can tell you there's no place | 57.24 | 60.62 | 60.62 |
+| 2 | I can tell you there's no place | 144.51 | 151.24 | 151.24 |
+| 3 | 'Cause I don't wanna lose you now | 152.39 | 156.59 | 156.59 |
+| 5 | You are, you are (2nd) | 357.31 | 360.36 | 360.36 |
+| 6 | You are, you are (2nd) | 460.38 | 463.02 | 463.02 |
+
+Spot 4: the last "me" is 0.11 s long in W and 5.97 s in P and C.
+
+ZAYN spot 1, "It gets better": W 114.88, P 115.12, C 116.81 (C re-aligned it).

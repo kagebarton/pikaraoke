@@ -7,7 +7,12 @@ Size: Large. Branch `ctc_cue_align`, off `dev` at `9ba403cd`. Log: `ctc-cue-alig
 LRCLIB timing. Whisper stays the transcriber. This plan covers a 6-song first look and stops there;
 the full set is specified only if the first look passes.
 
-**Status:** Phase 1 built and run 2026-12-28. Next: GATE F, Ken's listen.
+**Status:** GATE F failed 2026-12-28 on ruling 5. Whisper beat both CTC versions at all six Mirrors
+spots, and the bar needs a CTC version at least as good on all three overlap songs, so the four songs
+not heard cannot change it. CTC is closed as cue align's word aligner. Next: retire the branch.
+
+**Not ruled:** Ken's aim is line onsets. Whisper placing the lines and CTC only correcting their starts
+was not tested here, and is a new plan if he wants it.
 
 ## Why again
 
