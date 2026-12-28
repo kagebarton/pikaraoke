@@ -248,3 +248,28 @@ Line starts at the Mirrors spots, from the `.ass` files (event start plus the 0.
 Spot 4: the last "me" is 0.11 s long in W and 5.97 s in P and C.
 
 ZAYN spot 1, "It gets better": W 114.88, P 115.12, C 116.81 (C re-aligned it).
+
+## 2026-12-28: onset listen after GATE F, eight spots (read by Opus 5.6)
+
+Asked for after the gate was decided, to see whether CTC wins line starts on the repeat songs. Still
+blind when heard; the whole `KEY.txt` was opened afterwards.
+
+Key: baby-one-more-time A = W, B = C, C = P. into-the-unknown and king-of-anything A = W, B = P and C.
+
+As written:
+
+- King of Anything: "spot 1, A"; "spot 6, A"
+- Into the Unknown: "1, A's first line is late but catches up, B is on time but rushes and ends very
+  early"; "2, A runs into the chant, B ends the last unknown properly but the chant is a slow crawl";
+  "5, both rush the last repeat, B slightly better"
+- Baby One More Time: "1, C was sightly better, but onset about the same"; "2, about the same"; "5,
+  A's the only one that doesn't have residual lines from prior"
+
+From the `.ass` files:
+
+- Baby One More Time spot 1: P and C are identical there, so C over B is not a difference in timing.
+- Baby One More Time spot 5: in P and C the "Oh baby, baby" before the line runs 131.99 to 140.65, and
+  a short "Oh baby, baby" is shown 141.45 to 143.09, overlapping the line. In W neither happens.
+- King of Anything spots 1 and 6: Ken prefers W, though the stem column of the fault table above is
+  nearer P and C on lines 3 and 46.
+- Not heard: Will I; ZAYN spots 2, 3, 5, 6; the other spots of these three songs.

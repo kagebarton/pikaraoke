@@ -11,8 +11,9 @@ the full set is specified only if the first look passes.
 spots, and the bar needs a CTC version at least as good on all three overlap songs, so the four songs
 not heard cannot change it. CTC is closed as cue align's word aligner. Next: retire the branch.
 
-**Not ruled:** Ken's aim is line onsets. Whisper placing the lines and CTC only correcting their starts
-was not tested here, and is a new plan if he wants it.
+**Onsets, Ken's real aim:** a listen of eight late-start spots on the three repeat songs followed.
+Whisper was better at three, CTC clearly started a line better at one (Into the Unknown 0:25). Opus
+recommends dropping the narrower idea too (whisper places, CTC corrects starts); Ken's call.
 
 ## Why again
 
