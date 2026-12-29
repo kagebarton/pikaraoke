@@ -390,7 +390,11 @@ def _starts_on_previous(
 
 
 def _move_off_held_notes(
-    lines: list[dict], env: np.ndarray, samples: np.ndarray, heard_words: list[dict]
+    lines: list[dict],
+    env: np.ndarray,
+    samples: np.ndarray,
+    heard_words: list[dict],
+    heard_snapped: set[int | None],
 ) -> tuple[list[dict], list[dict]]:
     """Move first words off the previous line's held note; ``(lines, moves)``.
 
@@ -400,6 +404,11 @@ def _move_off_held_notes(
 
     A line whose word 2 is ``guessed`` is left: how far its first word moves is
     measured from word 2, and a guess is no measure.
+
+    A first word the transcriber does not place is guessed from the sound, but not
+    on a line in ``heard_snapped`` (line ids already moved on its word) nor on one
+    starting over :data:`TOUCH_GAP_S` before the previous line's end: guesses there
+    came out late as often as not.
     """
     heard = held_note_onsets.heard_first_words(lines, heard_words)
     out = list(lines)
@@ -418,8 +427,17 @@ def _move_off_held_notes(
             and not words[1].get("guessed")
             and _starts_on_previous(env, prev_words, start, runs_on=not after_wordless)
         ):
+            may_guess = (
+                obj.get("line_id") not in heard_snapped
+                and prev_words[-1]["end"] - start <= TOUCH_GAP_S
+            )
             found = held_note_onsets.sung_start(
-                samples, ENVELOPE_SR, start, words[1]["start"], heard.get(i)
+                samples,
+                ENVELOPE_SR,
+                start,
+                words[1]["start"],
+                heard.get(i),
+                may_guess=may_guess,
             )
             if found:
                 new_start, by = found
@@ -485,8 +503,10 @@ def snap_line_onsets(
     with the stem's ``samples`` (:func:`decode_samples`) a second pass then
     runs over the snapped lines: a line of two or more words that starts on the
     previous one has its first word moved to where
-    :func:`~pikaraoke.lib.held_note_onsets.sung_start` hears it, doubted or
-    not, unless its word 2 is marked ``guessed``. Those moves are in
+    :func:`~pikaraoke.lib.held_note_onsets.sung_start` puts it, doubted or
+    not, unless its word 2 is marked ``guessed``. Lines in ``heard_snaps`` and
+    lines overlapping the previous one move only on the transcriber's time, never
+    on a guess. Those moves are in
     ``held_moves`` / ``n_held_moved``, each with the estimate that set it
     (``by``), and a line can be there as well as in the lists above. No
     ``samples`` means no such pass: the Chinese route, which was never
@@ -562,7 +582,8 @@ def snap_line_onsets(
 
     held_moves: list[dict] = []
     if samples is not None:
-        out, held_moves = _move_off_held_notes(out, env, samples, heard_words or [])
+        heard_snapped = {move["line_id"] for move in heard_snaps}
+        out, held_moves = _move_off_held_notes(out, env, samples, heard_words or [], heard_snapped)
 
     # Invariant: n_fired == n_snapped + n_no_rise + n_below_min_shift.
     # Invariant: n_heard_snapped == len(heard_snaps); those lines are not among n_fired.

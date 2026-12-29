@@ -33,11 +33,15 @@ logger = logging.getLogger(__name__)
 #   - on the joint and cue-align routes, a line of two or more words with word 2
 #     at least 0.8 s in, starting on the previous line's end or while its voice
 #     still runs on, has its first word moved later, to the transcriber's time
-#     for it or else the strongest change of sound short of word 2. A move under
-#     0.5 s is not made. Left alone: a line whose word 2 has guessed timing
-#     (filled lines and interpolated words, on either route); after lines without
-#     words, only a start on the previous line's end counts, not its voice
-#     running on.
+#     for it (a move under 0.5 s is not made). Where that time is missing or far
+#     from word 2, the word is guessed from the strongest change of sound short
+#     of word 2: only a change 1.0 s or more in counts, the word goes 0.25 s
+#     before it, and there is no guess on a line in heard_snaps, one starting
+#     over 0.15 s before the previous line's end, or one whose first word was
+#     heard over 0.25 s before the line. Left alone: a line whose word 2 has
+#     guessed timing (filled lines and interpolated words, on either route);
+#     after lines without words, only a start on the previous line's end counts,
+#     not its voice running on.
 #   - the end snap runs after it, so the previous line's last word now stretches
 #     into the room the move opened.
 #     Additive fields (no bump of their own): joint_stats.edge_snap.onset gains

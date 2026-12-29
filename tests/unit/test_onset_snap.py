@@ -570,6 +570,16 @@ HELD_HEARD = _heard(("w0", 1.0), ("w1", 1.5), ("w0", 4.0), ("w1", 4.5), ("w2", 4
 NO_SAMPLES_NEEDED = np.zeros(1, dtype=np.float32)
 
 
+def _change_at(at: float) -> np.ndarray:
+    """A stem whose pitch changes at ``at`` seconds."""
+    t = np.arange(int(8.0 * ENVELOPE_SR)) / ENVELOPE_SR
+    hz = np.where(t < at, 220.0, 900.0)
+    return (0.3 * np.sin(2 * np.pi * hz * t)).astype(np.float32)
+
+
+CHANGE_AT_4_1 = _change_at(4.1)
+
+
 def _held_snap(lines, env, heard=HELD_HEARD, samples=NO_SAMPLES_NEEDED, **kw):
     return snap_line_onsets(lines, "", env, heard_words=heard, samples=samples, **kw)
 
@@ -683,16 +693,39 @@ class TestSnapLineOnsetsHeldNote:
         assert out == lines
         assert (stats["n_held_moved"], stats["held_moves"]) == (0, [])
 
-    def test_an_unheard_first_word_moves_to_the_change_of_sound(self):
+    def test_an_unheard_first_word_is_guessed_short_of_the_change_of_sound(self):
         lines, env = _held(3.0)
-        t = np.arange(int(8.0 * ENVELOPE_SR)) / ENVELOPE_SR
-        hz = np.where(t < 4.1, 220.0, 900.0)
-        samples = (0.3 * np.sin(2 * np.pi * hz * t)).astype(np.float32)
 
-        out, stats = _held_snap(lines, env, heard=None, samples=samples)
+        out, stats = _held_snap(lines, env, heard=None, samples=CHANGE_AT_4_1)
 
-        assert out[1]["start"] == pytest.approx(4.1, abs=0.05)
+        assert out[1]["start"] == pytest.approx(3.85, abs=0.05)
         assert stats["held_moves"][0]["by"] == "sound"
+
+    @pytest.mark.parametrize("prev_end, moved", [(3.14, 1), (3.16, 0)])
+    def test_a_line_overlapping_the_previous_one_is_not_guessed(self, prev_end, moved):
+        lines, env = _quiet_between(prev_end)
+
+        _, stats = _held_snap(lines, env, heard=None, samples=CHANGE_AT_4_1)
+
+        assert stats["n_held_moved"] == moved
+
+    @pytest.mark.parametrize("doubted, moved", [(DOUBTED, 1), (frozenset(), 0)])
+    def test_a_line_already_moved_on_a_heard_word_is_not_guessed(self, doubted, moved):
+        # Both cases land on the rise at 3.6, on the previous line's end: only the one
+        # today's snap moved because the word was heard there is kept from a guess.
+        lines = [
+            _line((1.0, 1.5), (1.5, 3.5), line_id=0),
+            _line((3.0, 3.2), (5.2, 5.4), (5.4, 5.5), line_id=1, source="cue_align_line"),
+        ]
+        env = _env(8.0, [(1.0, 3.3, -28.0), (3.6, 5.5, -28.0)])
+
+        _, stats = _held_snap(
+            lines, env, _heard(("w0", 3.6)), samples=_change_at(4.95), doubted_sources=doubted
+        )
+
+        assert stats["n_snapped"] + stats["n_heard_snapped"] == 1
+        assert stats["n_heard_snapped"] == 1 - moved
+        assert stats["n_held_moved"] == moved
 
     def test_the_previous_last_word_follows_its_note_into_the_room(self):
         lines, env = _held(3.0)

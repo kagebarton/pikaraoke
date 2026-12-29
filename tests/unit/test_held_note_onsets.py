@@ -17,6 +17,10 @@ def _tones(*changes: tuple[float, float], total_s: float = 8.0) -> np.ndarray:
     return (0.3 * np.sin(2 * np.pi * hz * t)).astype(np.float32)
 
 
+def _sung(start: float, word2: float, heard: float | None, *, may_guess: bool = True):
+    return sung_start(TestSungStart.SAMPLES, SR, start, word2, heard, may_guess=may_guess)
+
+
 def _lines(*lines: list[tuple[str, float]]) -> list[dict]:
     return [{"words": [{"word": w, "start": s} for w, s in line]} for line in lines]
 
@@ -30,36 +34,48 @@ class TestSungStart:
     SAMPLES = _tones((4.1, 900.0))
 
     def test_a_heard_time_near_word_2_is_taken(self):
-        assert sung_start(self.SAMPLES, SR, 3.0, 4.5, 3.75) == (3.75, "heard")
+        assert _sung(3.0, 4.5, 3.75, may_guess=False) == (3.75, "heard")
 
-    @pytest.mark.parametrize("heard", [None, 3.65, 1.0])
-    def test_no_heard_time_in_reach_takes_the_change_of_sound(self, heard):
-        at, by = sung_start(self.SAMPLES, SR, 3.0, 4.5, heard)
+    @pytest.mark.parametrize("heard", [None, 3.65, 2.76])
+    def test_no_heard_time_in_reach_guesses_short_of_the_change_of_sound(self, heard):
+        at, by = _sung(3.0, 4.5, heard)
 
         assert by == "sound"
-        assert at == pytest.approx(4.1, abs=0.05)
+        assert at == pytest.approx(4.1 - 0.25, abs=0.05)
+
+    def test_a_line_that_may_not_be_guessed_is_left(self):
+        assert _sung(3.0, 4.5, None, may_guess=False) is None
+
+    @pytest.mark.parametrize("heard, moved", [(2.74, False), (2.76, True)])
+    def test_a_word_heard_well_before_the_line_is_not_guessed(self, heard, moved):
+        assert (_sung(3.0, 4.5, heard) is not None) == moved
+
+    @pytest.mark.parametrize("start, moved", [(3.04, True), (3.16, False)])
+    def test_only_a_gross_guess_is_kept(self, start, moved):
+        # The change at 4.1 is 1.06 s past the first start and 0.94 past the second.
+        assert (_sung(start, 4.5, None) is not None) == moved
 
     def test_of_two_changes_the_one_usual_for_a_first_word_wins(self):
         samples = _tones((3.55, 500.0), (4.1, 900.0))
 
-        at, _ = sung_start(samples, SR, 3.0, 4.5, None)
+        at, _ = sung_start(samples, SR, 3.0, 4.5, None, may_guess=True)
 
-        assert at == pytest.approx(4.1, abs=0.05)
+        assert at == pytest.approx(3.85, abs=0.05)
 
     @pytest.mark.parametrize("word2, moved", [(3.79, False), (3.81, True)])
     def test_word_2_must_leave_room(self, word2, moved):
-        assert (sung_start(self.SAMPLES, SR, 3.0, word2, 3.6) is not None) == moved
+        assert (_sung(3.0, word2, 3.6) is not None) == moved
 
     @pytest.mark.parametrize("heard, moved", [(3.49, False), (3.51, True)])
     def test_a_move_too_short_to_matter_is_not_made(self, heard, moved):
-        assert (sung_start(self.SAMPLES, SR, 3.0, 4.2, heard) is not None) == moved
+        assert (_sung(3.0, 4.2, heard) is not None) == moved
 
     @pytest.mark.parametrize("heard, moved", [(4.39, True), (4.41, False), (4.7, False)])
     def test_a_first_word_cannot_land_on_word_2(self, heard, moved):
-        assert (sung_start(self.SAMPLES, SR, 3.0, 4.5, heard) is not None) == moved
+        assert (_sung(3.0, 4.5, heard) is not None) == moved
 
     def test_a_stem_that_ends_before_the_line_moves_nothing(self):
-        assert sung_start(self.SAMPLES, SR, 20.0, 21.5, None) is None
+        assert _sung(20.0, 21.5, None) is None
 
 
 class TestHeardFirstWords:
