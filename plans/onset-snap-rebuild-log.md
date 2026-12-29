@@ -212,3 +212,55 @@ Columns as in section 5; "Pause" is seconds from the previous line's end to toda
 | earlier | 2 | 1 | 1 |
 
 **Guessed:** nothing beyond section 6; the whisper table was added after the key was opened.
+
+## 8. Before the spec: open kinds, order of the steps, replay (2026-12-28)
+
+"Core" is a line of two or more words, not timed by the `ctc` route, starting no more than 0.15 s after the
+previous line's end, word 2 at 0.8 s or more, moved at least 0.5 s and to no later than 0.1 s before word 2.
+1578 lines, 247 songs. This is below section 5's sum because of the upper limit on the move.
+
+| Core by group (overlap first, then whisper) | Lines | On the cue route | Songs not judged yet |
+|---|---|---|---|
+| none of the below | 970 | 927 | 177 |
+| whisper unheard | 382 | 375 | 130 |
+| starts over 0.15 s before the previous end | 142 | 136 | 81 |
+| whisper over 0.25 s earlier | 84 | 83 | 51 |
+
+By whisper alone: later 698, unheard 426, on time 366, earlier 88.
+
+| Left out of the core, touching | Lines | Songs |
+|---|---|---|
+| word 2 at 0.5-0.8 s, moved 0.5 s or more | 120 | 93 |
+| word 2 at 0.8 s or more, moved 0.3-0.5 s | 221 | 133 |
+| one word | 286 | 109 |
+| one word and on the 905 list | 68 | 44 |
+
+**Previous end before the end snap** (the shipped end less the bundle's recorded stretch), core lines: gap
+0.15 s or less 1250, 0.15-0.5 s 93, 0.5-2 s 202, over 2 s 33. All 328 of the last three are stretches to the
+bound. Of round 2, spots 1 (raw gap 2.36 s) and 13 (0.56 s) are such lines.
+
+**Onset step first, then one end snap** (`order.py`): lines rebuilt with raw ends, "touching" decided from
+the raw gap or from the end snap's trace reaching its bound, the moves applied, then `snap_line_ends` once.
+1575 of the 1578 are picked. The previous line's last word against its shipped end: longer by 0.1 s or
+more 1258 (median 0.72 s, 5th to 95th percentile 0.24 to 2.08), within 0.1 s 290, shorter 30.
+`order.py` had moves only for lines touching by the shipped ends, so it cannot show lines that only the
+new trigger would pick.
+
+**Replay** (`replay.py`): cue-route bundles through `repace_bad_lines`, `snap_line_edges`, `show_parens` and
+`generate_ass` on the CPU, about 2 s for the library with cached envelopes. 293 songs in the library now
+(5 more than section 1).
+
+| Route | Pinned | `.ass` identical | Songs |
+|---|---|---|---|
+| cue_align | no | yes | 237 |
+| cue_align | no | no | 10 |
+| cue_align | yes | no (translation styles added by hand) | 1 |
+| joint | no | not replayed | 9 |
+| joint | yes | not replayed | 8 |
+| ctc | yes | not replayed | 28 |
+
+5 of the 237 miss one stored re-align answer and still give an identical file.
+
+Regen time: median 161 s between 169 back-to-back bundles.
+
+**Guessed:** the four groups' order of precedence; counting "same" as not worse at GATE N.

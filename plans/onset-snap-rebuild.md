@@ -1,15 +1,13 @@
-# Onset snap rebuild: first look
+# Onset snap rebuild: first words on the previous line's held note
 
-Model: Claude Opus reads the listen, then questions Ken and writes the spec.
+Model: Claude Sonnet builds and lands. Claude Opus reviews and reads GATE N.
 Size: Large. Branch `onset_snap_rebuild`, off `dev` at `9ba403cd`. Log: `onset-snap-rebuild-log.md`.
 
-**Goal.** Lines still light up early after the onset snap. Find a rule for the first word's start that
-fixes them without making good lines late. This plan covers one listen (GATE L) and stops there;
-the build is specified only if the listen passes.
+**Goal.** A line that starts on the previous line's held note lights up early. Move its first word to
+where it is sung, and let the previous line's last word sweep for as long as the note is held.
 
-**Status:** GATE L passed 2026-12-28 (log section 5): the rule was better on 19 of 20, late on spot 19.
-GATE M read 2026-12-28 (log section 7): better on 3 of 10, worse on 7, and no pause length where it
-wins. Lines after a pause stay with today's snap. Next: question Ken, then the spec. No code yet.
+**Status:** spec written 2026-12-28 after GATE L (log section 5) and GATE M (section 7). No code yet.
+Next: Phase 1.
 
 ## The fault
 
@@ -19,76 +17,150 @@ starts have no such rise.
 
 ## Rulings (Ken, 2026-12-28)
 
-1. **No new model.** CTC may check results offline on this box; it does not ship. (The same day he
-   had dropped onset-only CTC, `archive/ctc_cue_align`.)
-2. **Listen before any spec.**
-3. **Lines after a pause:** listen to them first (GATE M); the spec waits for it.
-4. **Lines whisper does not hear: move them too.** The final listen gets extra spots from this group; it
-   is dropped if they come out late.
-5. **Done means** a blind A/B of 20 fresh spots from the real build's output, none from songs already
-   judged, with at most 1 worse than today.
+1. **No new model.** CTC may check results offline on this box; it does not ship.
+2. **Lines after a pause keep today's start** (GATE M: the rule lost 7 of 10, at every pause length).
+3. **Reach: only what he heard.** Word 2 at least 0.8 s after the start, and a move of at least 0.5 s.
+4. **Lines whisper does not hear are moved too**, with extra spots in the final listen; dropped as a
+   group if they come out late.
+5. **Overlapping lines** (start before the previous line's end) are moved too, on the same terms.
+6. **One-word lines are left alone** and logged in open issues.
+7. **Onset step first, then the end snap, once each.** The previous line's last word then follows the
+   held note into the room the move opened.
+8. **Done means** GATE N, before landing: a blind A/B of 20 fresh spots from the real build's output,
+   none from songs already judged, at most 1 worse than today; plus 4 spots for each doubtful group. A
+   group with 2 or more worse is dropped and the rest ships.
+9. **The library is re-timed once, by hand, from saved data**, with a schema bump. No new regen mode.
 
-Assumed, not yet put to Ken:
+Assumed; Ken can overrule:
 
-- The line-end snap stays as it is.
-- Whole lines shifted early (SexyBack, Takedown) are a different fault and out of scope.
+- The end snap's own code does not change what it does; it only has more room.
+- Whole lines shifted early (SexyBack, Takedown's block) are a different fault, out of scope.
+- The Chinese route does not get the rule. It has no whisper words and was never listened to.
+- "Lines whisper heard before the line starts" are the third doubtful group (none played yet).
+- The rule reads the stem the snap reads. The tests always read the plain vocal stem; this differs only
+  on the 5 songs timed from a de-reverbed one.
+- A song Ken pinned (`alignment_debug/<stem>.restored`) is not re-timed.
 
-## The rule under test
+## The rule
 
-For a line of two or more words, looking only between the claimed start and word 2:
+It runs inside the onset step, line by line in order, on each line's start **after** today's snap has
+had its say. The previous line is the last one before it that has words, already final.
 
-1. Whisper heard the first word within 0.8 s of word 2: use whisper's time.
-2. Otherwise: the strongest change of sound in the vocal stem (spectral, not only volume), favouring
-   0.35 s before word 2.
+**Which lines.** All of:
 
-Which lines the rule may touch (the trigger): GATE L supports **a first word of 0.8 s or more that
-starts where the previous line ends, whatever whisper or CTC says about it**, heard or not (ruling 4).
-Lines after a pause are out (GATE M). Not played in GATE L and still open: word 2 under 0.8 s, one-word
-lines, moves under 0.5 s, whisper hearing the word before the line's start, and lines that start before
-the previous one ends (one spot only).
+- two or more words, and a previous line exists;
+- word 2 starts at least 0.8 s after the line's start;
+- the line starts where the previous one ends: no more than 0.15 s after its end (before its end
+  counts), **or** the previous line's voice runs on to this start. "Runs on" is the end snap's own test
+  for a last word stretched to its bound (still near sung level at its claimed end, no release before
+  `NEXT_LINE_GAP_S` short of this start). Share that code; do not copy it.
 
-Known risk: a first word that really is held long comes out late (spot 19).
+The second half matters: about 1 in 5 of the lines touch only because the end snap later stretches the
+previous one, GATE L spots 1 and 13 among them.
 
-## GATE L: round 2 listen (Ken)
+**Where to.** Seconds after the line's start; D is word 2's.
 
-`~/pikaraoke-handmade/early-lines/round2/LISTEN.md`: 20 spots, shuffled A/B, today's karaoke against
-the rule on that one line. Groups, not marked in the listening file:
+1. Whisper's time for the first word, if whisper heard it and D minus that time is at most 0.8.
+2. Otherwise the strongest change of sound between max(0.15, D - 1.0) and D - 0.1, weighted by a bell
+   curve centred on D - 0.35 with a 0.25 s width.
 
-- 5 spots that were "better but still early" in round 1.
-- 8 long first words whisper hears on time.
-- 4 whisper hears late and CTC calls on time.
-- 3 whisper does not hear, with a break in the stem, that CTC calls on time.
+**Move only if** the result is at least 0.5 and at most D - 0.1. Anything else leaves the line as today's
+snap had it. Word 1's end follows `_moved_line`.
 
-`KEY.json` beside it says which letter is the rule and each spot's group. Open it only once every
-verdict is in.
+**Whisper's time** comes from matching the whole song's shown words to the heard words in order, penalised
+by distance in time: `match()` in `work/flag.py`. It is not `_heard_near`, which looks at one word alone.
 
-**How to read it** (proposed, Ken can change it):
+**Change of sound** is `flux()` in `work/noctc.py`: 16 kHz mono, 512-sample windows every 10 ms, 32 log
+bands from 100 to 7500 Hz in dB, floored 60 dB under the loudest band in the excerpt; at each point the mean
+absolute difference between the 6 frames before and the 6 after. The excerpt runs from 0.5 s before the
+start to 0.6 s after word 2, and the floor depends on it, so keep it.
 
-- The 5 show whether the estimate is right.
-- The other 15 set the trigger, group by group. A group where the rule makes lines late is left out of
-  the trigger; one where today's start is early goes in.
-- If the rule is late on the 5 as well, the estimate is wrong: stop and rethink.
+Known risk: a first word that really is held long comes out late (GATE L spot 19).
 
-## GATE M: round 3 listen (Ken)
+## Phase 1: build (Sonnet)
 
-`~/pikaraoke-handmade/early-lines/round3/LISTEN.md`: 10 spots after a pause, shuffled A/B as before: 4
-after 0.15-0.5 s, 3 after 0.5-2 s, 3 after more than 2 s. Open `KEY.json` only once every verdict is in.
-Read it by pause length: a length where today's start is right stays with today's snap.
+1. **Refactor**, no change in output: the stem is decoded once and gives both samples and envelope; the
+   end snap's "voice runs to the bound" test becomes a helper both steps call.
+2. **Feature**, with its tests and the bundle change:
+   - The rule in its own module beside `onset_snap.py` (that file is long already), called from
+     `snap_line_onsets`. It runs only when the caller asks for it, so the Chinese route does not, and
+     so the replay can turn it off.
+   - Bundle stats: a list of the rule's moves (`line_id`, `shift_s`, and which of the two estimates set
+     it), apart from `snaps` and `heard_snaps`, whose invariants still hold.
+   - `SCHEMA_VERSION` 13, with a header entry saying which lines move and that ends stretch after them.
+   - `onset_snap.py`'s docstrings, which say a loud start is on time unless whisper agrees with a rise.
 
-## Next
+Tests: each trigger condition on both sides of its limit; the runs-on case; both estimates; each reason
+not to move; an unheard first word; a repeated first word; the first line; a previous line without words;
+the previous last word stretching into the room; the Chinese route unchanged; a stem that will not decode.
 
-After GATE M, question Ken on the rest (the kinds still open above; whether a full regen follows), then
-write the spec with the replay check over the whole library.
+**Replay check**, scripts in `work/`, not committed. Log section 8 has the replay that works: with the rule
+off, 237 of 248 caption-timed songs give exactly today's `.ass`. On those 237:
 
-Neither whisper nor CTC can judge that replay on these lines: Ken heard today's start as early on all 8
-that whisper called on time and on 6 of the 7 that CTC did. The replay can count and list moves; whether
-they are right takes a listen.
+- With the rule off the refactor still gives the same 237 files.
+- With it on, the only changed lines are the rule's moves and lines just before one. List anything else.
+- Compare the moves with `rule()` in `round2.py`: expect the same lines (log section 8 lost 3 of 1578 to
+  the order) and starts within 0.03 s. Explain every line outside that before going on.
+
+Neither whisper nor CTC can judge these lines: both called starts on time that Ken heard as early. The
+replay counts moves; only a listen says whether they are right.
+
+**Review**, a fresh Opus session, before GATE N is built:
+`/code-review high <Phase 1 range>` naming the onset modules, "The rule" above, the log's Guessed lines,
+the production profile, and 3 finder angles (correctness, simplicity, robustness). Fix, then rerun the
+replay check.
+
+## Phase 2: GATE N, the final listen
+
+Sonnet builds `~/pikaraoke-handmade/early-lines/final/LISTEN.md` in the shape of round 3's: 32 spots,
+shuffled A/B, one spot a song, `KEY.json` beside it. Songs from rounds 1 to 3 are out (43; the seeds and keys
+are in `round2.py` and `round3.py`).
+
+| Group | Spots | Unjudged songs (before leaving out the 11 that do not replay) |
+|---|---|---|
+| main: none of the three below | 20 | 177 |
+| whisper does not hear the first word | 4 | 130 |
+| starts over 0.15 s before the previous line's end | 4 | 81 |
+| whisper hears the first word over 0.25 s before the line's start | 4 | 51 |
+
+An overlapping line counts as overlapping whatever whisper says. Draw only from the 237 songs.
+
+- A and B are whole files: today's `.ass`, and the build's from the replay. Both changes play together.
+- Quote the line and the one before it. Start the clip 3 s before the earlier line's last word.
+- Ask, for each letter: how the first word starts (early, on time, late) and whether the word held before
+  it ends too soon, right or too late. Then "Better": A, B or same.
+- Do not name the groups in the file.
+
+**Reading it** (Opus, once all 32 are in; "same" is not worse):
+
+- Main: at most 1 worse passes. 2 or more: stop and take it to Ken; nothing lands.
+- Each group of 4: 2 or more worse drops that group from the rule.
+- If first words are right but held words run too long, that is ruling 7 failing, not the rule: ask Ken.
+
+## Phase 3: land, then re-time the library
+
+1. Drop failed groups, with a test each, and rerun the replay check.
+2. Open issues, `alignment.md`: one-word lines that start on the previous line's end (286 in 109 songs, 68
+   in 44 songs called early by the scan; no word 2 to measure from). Check the early-line entries in
+   `alignment-parked.md` against the replay and note the ones fixed.
+3. Land on `dev` per `feature-process`.
+4. **Re-time once, on Ken's go**, with nothing processing. A script in `work/`, not committed, dry run first:
+   - Skip every pinned song. **`write_bundle` deletes the pin, and these `.ass` files hold hand-made
+     translations** (37 songs: all 28 Chinese ones and 9 others).
+   - Re-time a song only if its replay with the rule off equals its `.ass` exactly (237 songs).
+   - Back those songs up first with `library_regen.backup_text_folders`, so Restore can undo it.
+   - Write the `.ass`, and the bundle with schema 13, a new `captured_at`, line times, edge-snap stats and
+     output summary. Leave everything else in the bundle as it was.
+   - Check after: every pin and pinned `.ass` byte-identical to before, 237 bundles at 13.
+5. The other 19 songs (10 caption-timed that do not replay exactly, 9 timed by the joint route) show as
+   behind. They need the normal regen, about 50 min of GPU, on Ken's go.
+6. Retire the branch.
 
 ## Fixed facts
 
-- **Read-only on `~/pikaraoke-songs`.** Outputs go to `~/pikaraoke-handmade/early-lines/`.
+- **Read-only on `~/pikaraoke-songs`** until Phase 3 step 4. Outputs go to `~/pikaraoke-handmade/early-lines/`.
 - `work/` there holds the scratch scripts and their data (lyric text, never committed). Run them from
-  inside `work/` with the `pik` env. Order: `feat.py`, `flag.py`, `ctc.py` (GPU, 2 min), `final.py`,
-  `sheet.py`, `listen.py`, `noctc.py`, `round2.py`, `round3.py`. `listen.py` and `sheet.py` overwrite their outputs,
-  and Ken's round 1 verdicts are in `listen.py`'s: do not rerun it.
-- The rule's code is `rule()` in `round2.py` and `one()` in `noctc.py`.
+  inside `work/` with the `pik` env. Do not rerun `listen.py` or `sheet.py`: they overwrite their outputs,
+  and Ken's round 1 verdicts are in `listen.py`'s.
+- The rule as tested is `rule()` in `round2.py`, which calls `one()` in `noctc.py`; `replay.py` is the replay.
+- Counts are from 2026-12-28 and the library grows: recount, don't trust them.
