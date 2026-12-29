@@ -29,6 +29,14 @@ Part of `plans/open-issues.md`; the rules for entries are there.
   was chosen so a sweep does not slow a song playing; keep the worker count small. Not
   ruled. Record: `archive/auto_crop_bars` conversation, 2026-12-13.
   Triage 2026-12-15: parked (the first whole-library pass is done; new downloads are scanned one at a time).
+- **A renamed song's next regen drops the YouTube auto-caption.** `SongManager.rename` moves the
+  song's files but does not edit the bundle, so `lyrics.ytasr.asr_file` keeps the old name.
+  `reuse_plan` then finds no file and times the song from two sources; only the plan label
+  ("ytasr json3 missing; two-source") says so. Custom-sheet songs are not affected (they look the
+  caption up by the song's current name). Fix, Small: have `reuse_plan` do the same when the
+  recorded path is gone, which also covers bundles already stale. 3 songs were stale on
+  2026-12-29 and got the renamed file back in that day's regen (`plans/onset-snap-rebuild-log.md`
+  section 20 on `onset_snap_rebuild`). Not ruled.
 
 ## Library tools: rare races and timing windows (recorded, not fixed)
 
