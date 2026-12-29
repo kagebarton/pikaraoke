@@ -154,3 +154,25 @@ All touching lines moved 0.5 s or more: 1802, in 251 songs, median 6 a song. The
 0.30 s before word 2 (5th to 95th percentile 0.08 to 0.64).
 
 **Guessed:** the 0.15 s that counts as touching, from section 4; reach counted at a 0.5 s least move.
+
+## 6. Rulings after GATE L, and round 3 built (2026-12-28)
+
+- Spot 19: Ken meant A, the rule's file, starts **late**; today's start is on time. The "early" in
+  section 5's row is a slip.
+- Correction to section 5's reach: "touching" was a start no more than 0.15 s after the previous line's
+  end, so it also holds lines that start before that end. With word 2 at 0.8 s or more, 174 of the 1938
+  start over 0.15 s before it (110 songs); the rule moves 153 of them 0.5 s or more. Of round 2, only
+  spot 20 is one (0.27 s before the end).
+
+`round3.py`: lines of two or more words that start over 0.15 s after the previous line's end, word 2 at
+0.8 s or more, not timed by the `ctc` route. 704 lines, of which the rule moves 527 by 0.5 s or more:
+
+| Pause before the line | Moved lines | Whisper on time | Later | Earlier | Unheard | Drawn |
+|---|---|---|---|---|---|---|
+| 0.15-0.5 s | 162 | 85 | 33 | 14 | 30 | 4 |
+| 0.5-2 s | 253 | 94 | 21 | 65 | 73 | 3 |
+| over 2 s | 112 | 35 | 6 | 30 | 41 | 3 |
+
+Drawn with seed 303, one spot a song, songs from rounds 1 and 2 left out, A/B shuffled.
+
+**Guessed:** grouping by pause length, its cut points and the 4/3/3 split.
