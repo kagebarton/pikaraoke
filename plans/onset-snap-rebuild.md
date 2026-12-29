@@ -10,7 +10,8 @@ where it is sung, and let the previous line's last word sweep for as long as the
 replay check in log sections 10 and 11. GATE N read 2026-12-29 (log section 13): main 5 worse of 20, so
 nothing lands as built. Phase 2b built 2026-12-29 (`dce5d697`, log section 15). **GATE P passed 2026-12-29**
 (log section 16): 1 worse of 16, 14 better, 1 same. The rule lands as built at `dce5d697`, guess included.
-Next: Phase 3 from step 2 (Sonnet), stopping before step 4 for Ken's go.
+Phase 3 steps 2 and 3 done (log section 17): landed on `dev`,
+not pushed. Next: step 4, the library re-time (Sonnet), on Ken's go.
 
 ## The fault
 

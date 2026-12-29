@@ -754,3 +754,45 @@ Ken's notes (letters as on the sheet):
 - 15: "A was only slightly for both words"
 - 16: "i think the first line is guessed timing anyways, and it overlaps with the next line as well. No preference
   here"
+
+## 17. Phase 3 steps 2 and 3: open issues and landing (2026-12-29)
+
+Step 1 skipped (GATE P passed).
+
+**Counts.** `work/cover.py` and `work/groups.py` rerun on `build.json` (`dce5d697`, 237 songs). `cover.py`, scan
+spots by what the build does with them:
+
+| Build | 0.4+ | 0.7+ | 1.0+ | 1.5+ | 2.0+ |
+|---|---|---|---|---|---|
+| moved, heard | 321 | 221 | 111 | 43 | 23 |
+| moved, sound | 171 | 121 | 82 | 40 | 17 |
+| not moved: one word | 86 | 55 | 34 | 12 | 3 |
+| not moved: guessed word 2 | 45 | 32 | 21 | 5 | 1 |
+| not moved: after a pause | 58 | 27 | 12 | 4 | 1 |
+| not moved: word 2 under 0.8 s | 98 | 16 | 3 | 1 | 0 |
+| not moved: other | 78 | 43 | 16 | 6 | 4 |
+| song not in the 237 | 48 | 32 | 15 | 7 | 2 |
+| total | 905 | 547 | 294 | 118 | 51 |
+
+`groups.py`: group 2 59 moves in 48 songs, group 3 169 in 100, main 648 in 192.
+
+**Parked early-line entries against the replay** (`build.json` `off` against `on`):
+
+| Entry | Sighting | Today | Build |
+|---|---|---|---|
+| Reflection line 36 | 3:11 | no move between 173.36 and the end | unchanged |
+| Before You Go line 27 | 132.42 | 132.42 | unchanged |
+| SexyBack blocks | 1:25, 2:31, 3:20 | - | unchanged (4 moves at 52.7-127.0) |
+| Takedown echo | 2:46, line 49 at 162.01-167.14 | 162.01 | 162.01-169.39; line 50 167.24 to 169.49 (sound) |
+| Can't Stop the Feeling | 3:29, 3:34 | - | unchanged |
+| Price Tag | 3:35 | - | no moves in the song |
+| Into the Unknown | about 3:00 | 170.05, 174.25 | 170.88, 175.71 (sound), lines 44 and 45 |
+
+**Landed on `dev`:** `182dbdee`, `b42fdcb4`, `600c41d5`, `911f3c7f`, `86d58dda` (copies of `b47e3dbd`, `f83aa568`,
+`9b0830a2`, `18ca914a`, `dce5d697`). `git diff dev onset_snap_rebuild -- . ':!plans'` empty. Full suite on `dev`:
+6771 passed. Open issues committed on `dev` after them. Nothing pushed.
+
+**Stopped before step 4** (library re-time): needs Ken's go. Steps 5 and 6 after it.
+
+**Guessed:** the new open-issues entries went under `alignment.md` as the spec says, with no size or triage line;
+the parked late entries got one shared note, since the move only goes later.
