@@ -6,8 +6,8 @@ Size: Large. Branch `onset_snap_rebuild`, off `dev` at `9ba403cd`. Log: `onset-s
 **Goal.** A line that starts on the previous line's held note lights up early. Move its first word to
 where it is sung, and let the previous line's last word sweep for as long as the note is held.
 
-**Status:** Phase 1 built and reviewed 2026-12-29 (`b47e3dbd`, `f83aa568`; fixes `9b0830a2`), replay
-check in log section 10. Next: Phase 2.
+**Status:** Phase 1 built and reviewed 2026-12-29 (`b47e3dbd`, `f83aa568`; fixes `9b0830a2`, `18ca914a`),
+replay check in log sections 10 and 11. Next: Phase 2.
 
 ## The fault
 
@@ -34,7 +34,8 @@ starts have no such rise.
 ## Rulings (Ken, 2026-12-29, after the Opus review)
 
 10. **Guessed times are not moved from.** A filled line (`cue_align_fill`), or a line whose word 2 was
-    guessed, is left alone (18 and 41 moves).
+    guessed, is left alone (18 and 41 moves). This covers the joint route's made-up times too: LRCLIB
+    fill lines and words the matcher interpolated.
 11. **After a line without words, only the touching test counts**, not "voice runs on" (Over The Moon
     line 32: the voice "ran on" 7 s across two unplaced lines).
 12. **Lines today's snap moved on a heard word (`heard_snaps`) are not skipped.** Their 21 moves stay and
@@ -62,8 +63,8 @@ had its say. The previous line is the last one before it that has words, already
 
 - two or more words, and a previous line exists;
 - word 2 starts at least 0.8 s after the line's start;
-- word 2's time is not a guess (2026-12-29). The cue route marks `guessed` on every word whose start is
-  not the aligner's, filled lines' words among them;
+- word 2's time is not a guess (2026-12-29). Both routes mark `guessed` on every word whose start was
+  made up: filled lines, words the aligner dropped or the matcher missed;
 - the line starts where the previous one ends: no more than 0.15 s after its end (before its end
   counts), **or** the previous line's voice runs on to this start. "Runs on" is the end snap's own test
   for a last word stretched to its bound (still near sung level at its claimed end, no release before

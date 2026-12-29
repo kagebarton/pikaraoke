@@ -411,3 +411,15 @@ Of the 59 gone moves, 56 were in both and 3 built only.
   interpolated in `candidate_match`) carry no mark, so the rule still moves those lines. None of the 237
   is on that route. The library has 17 joint bundles.
 
+## 11. Joint route's paced words (2026-12-29)
+
+Ken ruled yes: ruling 10 covers the joint route's made-up times. Commit `18ca914a`: `guessed` on the words
+of `candidate_match._fill_unmatched_runs` (the transcribe, ytasr and align sources) and of
+`lrclib_fill._fill_line`. Full suite: 6762 passed.
+
+`replay_build.py on` at `18ca914a` against the `9b0830a2` build: 237 songs, 1397 moves, no `.ass` differs
+with the rule off or on. The joint route is not replayed, so how many of its moves this removes is not
+measured.
+
+**Guessed:** a ytasr word's start counts as heard.
+
