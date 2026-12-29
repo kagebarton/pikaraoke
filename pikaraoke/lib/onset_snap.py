@@ -368,16 +368,20 @@ def _heard_exit(
     return "moved", new_start
 
 
-def _starts_on_previous(env: np.ndarray, prev_words: list[dict], start: float) -> bool:
+def _starts_on_previous(
+    env: np.ndarray, prev_words: list[dict], start: float, *, runs_on: bool
+) -> bool:
     """Whether a line at ``start`` begins on the line before it.
 
     It does when it starts no more than :data:`TOUCH_GAP_S` after that line's
-    end (before the end counts), or when that line's voice runs on to it: the
-    end snap will stretch the last word all the way to this start, so the two
-    only look apart until then.
+    end (before the end counts), or, with ``runs_on``, when that line's voice
+    runs on to it: the end snap will stretch the last word all the way to this
+    start, so the two only look apart until then.
     """
     if start - prev_words[-1]["end"] <= TOUCH_GAP_S:
         return True
+    if not runs_on:
+        return False
     ref = _sung_level_ref(env, prev_words, end=True)
     if ref is None or ref < MIN_REF_DB:
         return False
@@ -391,18 +395,29 @@ def _move_off_held_notes(
     """Move first words off the previous line's held note; ``(lines, moves)``.
 
     Line by line in order, so the previous line is already final. The previous
-    line is the last one before that has words.
+    line is the last one before that has words. Where lines without words lie
+    between, its voice running on says nothing: they are sung there, unplaced.
+
+    A line whose word 2 is ``guessed`` is left: how far its first word moves is
+    measured from word 2, and a guess is no measure.
     """
     heard = held_note_onsets.heard_first_words(lines, heard_words)
     out = list(lines)
     moves: list[dict] = []
     prev_words: list[dict] = []
+    after_wordless = False
     for i, obj in enumerate(lines):
         words = obj.get("words") or []
         if not words:
+            after_wordless = True
             continue
         start = words[0]["start"]
-        if len(words) >= 2 and prev_words and _starts_on_previous(env, prev_words, start):
+        if (
+            len(words) >= 2
+            and prev_words
+            and not words[1].get("guessed")
+            and _starts_on_previous(env, prev_words, start, runs_on=not after_wordless)
+        ):
             found = held_note_onsets.sung_start(
                 samples, ENVELOPE_SR, start, words[1]["start"], heard.get(i)
             )
@@ -417,6 +432,7 @@ def _move_off_held_notes(
                     }
                 )
         prev_words = out[i]["words"]
+        after_wordless = False
     return out, moves
 
 
@@ -470,10 +486,11 @@ def snap_line_onsets(
     runs over the snapped lines: a line of two or more words that starts on the
     previous one has its first word moved to where
     :func:`~pikaraoke.lib.held_note_onsets.sung_start` hears it, doubted or
-    not. Those moves are in ``held_moves`` / ``n_held_moved``, each with the
-    estimate that set it (``by``), and a line can be there as well as in the
-    lists above. No ``samples`` means no such pass: the Chinese route, which
-    was never listened to, gives none.
+    not, unless its word 2 is marked ``guessed``. Those moves are in
+    ``held_moves`` / ``n_held_moved``, each with the estimate that set it
+    (``by``), and a line can be there as well as in the lists above. No
+    ``samples`` means no such pass: the Chinese route, which was never
+    listened to, gives none.
 
     Returns ``(line_objects, stats)``. Lines are replaced by copies only
     when moved; on decode failure the input is returned unchanged and
