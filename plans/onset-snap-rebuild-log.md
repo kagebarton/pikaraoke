@@ -637,3 +637,65 @@ line whose first word is held longer can land later than this shows.
 Guessed moves of 1.0 s or more in groups 3 and 5: 483, in 178 songs, 113 of them not judged in any round.
 
 **Guessed:** 0.25 s, read off the table; 1.0 s as "gross"; 10 main and 6 unheard spots, by their share of moves.
+
+## 15. Phase 2b: narrower guess built, GATE P built (2026-12-29)
+
+**Code** `dce5d697` (`held_note_onsets.sung_start` takes `may_guess`; `_move_off_held_notes` takes the
+`heard_snaps` line ids; schema 13 header entry rewritten). Tests per condition on both sides of its limit and
+the 0.25 s placement; full suite 6771 passed.
+
+**Replay**, `replay_build.py on` at `dce5d697`: 293 bundles, 248 cue route, 237 identical to the shipped `.ass`
+with the rule off (the same 237 as before), 11 not (10 free, 1 pinned), 0 errors. `build.json` was checked equal
+to `build_18ca914a.json` before being overwritten.
+
+Against `build_18ca914a.json` (`work/diff_narrow.py`, `work/own_ends.py`):
+
+| | Count |
+|---|---|
+| moves now | 876 in 216 songs |
+| whisper-timed, unchanged | 393 |
+| guessed, kept, 0.25 s earlier: main | 314 |
+| guessed, kept, 0.25 s earlier: unheard | 169 |
+| guess dropped: under 1.0 s | 371 |
+| guess dropped: heard over 0.25 s early | 75 |
+| guess dropped: overlap | 54 |
+| guess dropped: moved by today's snap | 21 |
+| moves added, or changed any other way | 0 |
+| `heard_snaps` or rule-off `.ass` differing | 0 |
+
+Smallest guessed move now 0.75 s. No line's word starts differ other than the first word of a changed move.
+
+Word ends that differ: 581 last words of the line before a changed move (the room it opened moved or closed).
+On changed-move lines themselves, later word ends differ on 199 lines, 102 of them with the next line's move
+unchanged: 104 words, median 0.025 s, 16 over 0.3 s, 4 over 1 s. The end snap takes a line's sung level over
+all its words, word 1 included, so word 1's start changes it.
+
+| 104 word ends | new end = rule off | old end = rule off | neither |
+|---|---|---|---|
+| move dropped | 61 | 1 | 2 |
+| move 0.25 s earlier | 13 | 8 | 19 |
+
+Largest: Flashlight line 55 +4.25 s, Prince Ali line 54 +3.06 s, After Last Night line 2 +1.33 s (all dropped
+moves, new end = rule off); Almost Is Never Enough line 9 +1.01 s (0.25 s earlier, old end = rule off).
+
+**GATE P**: `work/gate_p.py` (seed 505) with page template `work/gate_p_sheet.html`. 113 songs qualify; 16
+spots in 16 songs, 10 main and 6 unheard, all guessed. Written to `final2/`: `01/` to `16/`, `KEY.json`,
+`sheet.html`. `final/` not written to.
+
+Checked: all 32 commands parse in bash and name an existing subtitle and video; every A/B pair differs, one side
+the shipped file byte for byte; no song from GATE N; no home path in the page. Driven in headless Chromium at
+390 px with a stand-in database: answers and note save, survive a reload, no page errors. Not checked: saving on
+claude.ai itself.
+
+**Sheet:** private artifact "Early lines second listen", <https://claude.ai/artifact/83vL3ahpV5zedtayhovYi9>
+(slug `391852ab-3e39-42d0-a0b6-45f3a5039456`), `answers` read and write by the owner only; empty when built.
+Documents `spot-01` to `spot-16`, fields as GATE N's plus `note`. The GATE N sheet was not touched.
+
+**Guessed:**
+- Overlap is measured against the previous line's end as it stands before the end snap.
+- "Over 0.25 s before the start" and "at least 1.0 s after" use the start as today's snap left it; the raw guess
+  is compared before the 0.25 s comes off.
+- The separate "at most D - 0.1" test on a guess is gone: the search window already stops there.
+- Main spots draw before unheard under "one a song".
+- The note saves 0.8 s after typing stops or on leaving the box, and does not count towards "answered".
+- The page is titled "Early lines second listen".

@@ -8,7 +8,8 @@ where it is sung, and let the previous line's last word sweep for as long as the
 
 **Status:** Phase 1 built and reviewed 2026-12-29 (`b47e3dbd`, `f83aa568`; fixes `9b0830a2`, `18ca914a`),
 replay check in log sections 10 and 11. GATE N read 2026-12-29 (log section 13): main 5 worse of 20, so
-nothing lands as built. Next: Phase 2b, a narrower guess and GATE P. Nothing of it is built yet.
+nothing lands as built. Phase 2b built 2026-12-29 (`dce5d697`, log section 15). Next: Ken answers the GATE P
+sheet (<https://claude.ai/artifact/83vL3ahpV5zedtayhovYi9>), then Opus reads it.
 
 ## The fault
 
@@ -228,9 +229,10 @@ ruling 17; "same" is not worse.
 
 - **Read-only on `~/pikaraoke-songs`** until Phase 3 step 4. Outputs go to `~/pikaraoke-handmade/early-lines/`.
 - `work/` there holds the scratch scripts and their data (lyric text, never committed). Run them from
-  inside `work/` with the `pik` env. Do not rerun `listen.py`, `sheet.py` or `gate_n.py`: they overwrite their outputs,
-  and Ken's round 1 verdicts are in `listen.py`'s.
+  inside `work/` with the `pik` env. Do not rerun `listen.py`, `sheet.py`, `gate_n.py` or `gate_p.py`: they make or overwrite a gate's
+  outputs, and Ken's round 1 verdicts are in `listen.py`'s.
 - The rule as tested is `rule()` in `round2.py`, which calls `one()` in `noctc.py`. `replay.py` was the
-  spec's replay; `replay_build.py` is the build's, and writes `build.json` with both `.ass` texts for GATE N.
+  spec's replay; `replay_build.py` is the build's, and writes `build.json` with both `.ass` texts for a listen.
+  `build.json` is now Phase 2b's; `build_18ca914a.json` is what GATE N played.
   The build before the review's fixes is kept as `build_f83aa568.json`; `diff_builds.py` compares the two.
 - Counts are from 2026-12-28 and the library grows: recount, don't trust them.
