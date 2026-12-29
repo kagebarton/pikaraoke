@@ -121,9 +121,6 @@ that queued them is already closed; 7.1f).
 
 (none on origin)
 
-Local only: `onset_snap_rebuild`. Its code is on `dev`; the one-time library re-time
-(spec Phase 3 step 4) waits for Ken's go, then the branch is retired.
-
 ## Test suite (Windows box)
 
 Checked 2026-12-01 on the Linux box: all four tests below pass here (10 passed), so the failures, if still there, are Windows-only.

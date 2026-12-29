@@ -62,7 +62,7 @@ listening sheets are in its `plans/backing-vocal-lines/probes/`).
 
 Landed 2026-12-29 (schema 13): a line that starts on the previous line's held note has
 its first word moved to where it is sung. Record: `plans/onset-snap-rebuild.md` and its
-`-log.md` on branch `onset_snap_rebuild`.
+`-log.md` on `archive/onset_snap_rebuild`.
 
 - **A one-word line that starts on the previous line's end is left alone** (Ken
   2026-12-28). The rule places a first word from word 2, and there is none. 286 such

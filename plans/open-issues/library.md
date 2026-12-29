@@ -36,7 +36,7 @@ Part of `plans/open-issues.md`; the rules for entries are there.
   caption up by the song's current name). Fix, Small: have `reuse_plan` do the same when the
   recorded path is gone, which also covers bundles already stale. 3 songs were stale on
   2026-12-29 and got the renamed file back in that day's regen (`plans/onset-snap-rebuild-log.md`
-  section 20 on `onset_snap_rebuild`). Not ruled.
+  section 20 on `archive/onset_snap_rebuild`). Not ruled.
 
 ## Library tools: rare races and timing windows (recorded, not fixed)
 
