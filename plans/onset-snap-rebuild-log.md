@@ -840,3 +840,19 @@ spec lists only `.ass` and bundle, so they keep the old line times; a normal reg
 
 **Stopped before step 5** (GPU regen of the 19) and step 6. `nvidia-smi` reports a driver/library version mismatch
 (NVML 580.196) on this box today.
+
+## 19. Generated `.srt` of the re-timed songs (Ken's go, 2026-12-29)
+
+Not in the spec; Ken asked for it after section 18. Script `work/retime_srt.py`, outputs `work/retime_srt_dry.txt`
+and `work/retime_srt_run.txt`. No app running.
+
+| | |
+|---|---|
+| pipeline-written `.srt` among the 237 | 92 |
+| equal to the rule-off replay's `.srt` (as text) | 92 |
+| text changes, rewritten | 83 (72 were CRLF, now LF) |
+| no change | 9 |
+
+Before writing, each of the 92 was byte-identical to its copy in `regen_backups/20261229T200630Z` (no second backup).
+After: 83 files changed under `karaoke`, `alignment_debug`, `subtitles`, `lyrics`, exactly the 83 planned, contents
+as planned.
