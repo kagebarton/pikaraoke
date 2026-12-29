@@ -460,3 +460,123 @@ late), `better` (A / B / same). `KEY.json` field `build` says which letter is th
 
 **2026-12-29, at Ken's ask:** each card now has one copy button whose command plays A, then B. Spots, files, key and
 database fields are unchanged.
+
+## 13. GATE N listen (Ken, 2026-12-29)
+
+All 36 answered on the sheet. Before the key was used to score, Opus checked each spot's answers against each
+other and against the two files' times, and told Ken only which spots clashed and how far apart the times were.
+Changed after that, still blind:
+
+- Spot 7: better A, then B.
+- Spot 13: both starts on time and "same", then A early, B on time, better B.
+- Spot 20: "same", then A. Ken also said both starts are wrong but the lyric advance covers both; the sheet
+  still has A's start on time.
+
+Kept, with Ken's reasons: spot 8 (the advance already shows the word, and that side fixes the held note), spot
+26 (the words overlap). When both starts are wrong Ken prefers the early one.
+
+"By" is what set the time: whisper's word (heard) or the stem's change of sound (sound). Whisper and word 2 are
+seconds after the start the rule saw.
+
+| # | Group | Song | Line | Move | By | Build is | Today start / end | Build start / end | Better |
+|---|---|---|---|---|---|---|---|---|---|
+| 2 | 1 | Ne-Yo - Closer---z_aC5xPQ2f4 | 40 | 0.57 | sound | B | early / right | on time / right | build |
+| 3 | 1 | Matchbox Twenty - Push---HAkHqYlqops | 34 | 0.74 | sound | A | on time / right | late / too late | today |
+| 18 | 1 | Queen - Bohemian Rhapsody---fJ9rUzIMcZQ | 21 | 1.00 | sound | B | on time / right | late / right | today |
+| 20 | 1 | Santana - Smooth (feat. Rob Thomas)---6Whgn_iE5uc | 17 | 0.50 | sound | A | early / right | on time / too late | build |
+| 13 | 2 | Ed Sheeran - Happier---iWZmdoY1aTE | 7 | 0.80 | heard | B | early / right | on time / right | build |
+| 24 | 2 | John Legend - Love Me Now---NmCFY1oYDeM | 49 | 0.67 | heard | A | early / right | on time / right | build |
+| 26 | 2 | Ne-Yo - So Sick---IxszlJppRQI | 16 | 0.63 | heard | A | early / too soon | on time / too soon | build |
+| 35 | 2 | Backstreet Boys - Don't Go Breaking My Heart---6SuMbFuKDf8 | 25 | 0.99 | heard | A | early / right | on time / right | build |
+| 4 | 3 | ZAYN - Dusk Till Dawn (feat. Sia)---tt2k8PGm-TI | 18 | 1.69 | sound | A | early / too soon | on time / right | build |
+| 8 | 3 | Mulan (1998) - I'll Make a Man Out of You---vGfJeW_CcFY | 12 | 1.55 | sound | B | early / too soon | late / right | build |
+| 10 | 3 | Ne-Yo - Miss Independent---k6M5C-oKw9k | 54 | 1.69 | sound | A | early / right | late / right | today |
+| 17 | 3 | Backstreet Boys - Inconsolable---qGDF_QcsKVI | 14 | 0.93 | sound | A | early / right | on time / right | build |
+| 7 | 4 | Frozen 2 (2019) - Some Things Never Change (Sing-Along)---nVW9QOIeqQg | 24 | 1.77 | sound | A | early / right | late / too late | today |
+| 9 | 4 | Whitney Houston - I Will Always Love You (The Bodyguard, 1992)---3JWTaaS7LdU | 29 | 2.42 | sound | B | early / too soon | late / right | today |
+| 25 | 4 | Camp Rock 3 (2026) - Play My Music---jQ-Pqxl1BlI | 15 | 0.58 | sound | B | early / right | on time / right | build |
+| 31 | 4 | Blue Swede & Björn Skifs - Hooked On A Feeling---l6DepmNwbn8 | 34 | 1.39 | sound | A | on time / too late | late / too late | today |
+| 1 | 5 | Backstreet Boys - The Call---wMOkm57vu0k | 42 | 0.58 | heard | B | early / right | on time / right | build |
+| 5 | 5 | Adele - Send My Love (To Your New Lover)---fk4BbF7B29w | 17 | 0.72 | sound | B | early / right | on time / right | build |
+| 6 | 5 | Michelle Branch - Are You Happy Now---Uxb6RFh3BCw | 2 | 0.75 | heard | B | early / right | on time / right | build |
+| 11 | 5 | Frozen (2013) - Fixer Upper (Sing-Along)---IyO-vdsgq1s | 43 | 0.63 | sound | B | on time / right | late / too late | today |
+| 12 | 5 | Adele - Someone Like You---hLQl3WQQoQ0 | 3 | 1.11 | sound | A | early / too soon | on time / right | build |
+| 14 | 5 | The Killers - Mr. Brightside---gGdGFtwCNBE | 42 | 1.03 | sound | A | early / right | late / too late | today |
+| 15 | 5 | Jason Mraz - Lucky (feat. Colbie Caillat)---acvIVA9-FMQ | 23 | 1.30 | sound | A | early / too soon | on time / right | build |
+| 16 | 5 | KPop Demon Hunters (2025) - Your Idol---fGyTN5UjnL4 | 26 | 0.87 | heard | A | early / too soon | on time / right | build |
+| 19 | 5 | Westlife - My Love---ulOb9gIGGd0 | 62 | 0.62 | heard | B | early / right | on time / right | build |
+| 21 | 5 | Frozen 2 (2019) - Lost in the Woods (Sing-Along)---_8jNbZIsBQU | 31 | 2.34 | heard | A | early / too soon | on time / right | build |
+| 22 | 5 | The Lonely Island - Threw It On The Ground---gAYL5H46QnQ | 15 | 0.95 | sound | A | early / right | on time / right | build |
+| 23 | 5 | Silk Sonic (Bruno Mars & Anderson .Paak) - Leave the Door Open---wIyNAsmGrl0 | 9 | 0.69 | heard | B | early / too soon | on time / right | build |
+| 27 | 5 | The Philosopher Kings - Cry---EUW0eDhKoxw | 28 | 0.56 | heard | A | early / right | on time / right | build |
+| 28 | 5 | The Lonely Island - YOLO (feat. Adam Levine & Kendrick Lamar)---z5Otla5157c | 70 | 0.87 | sound | A | on time / right | late / right | today |
+| 29 | 5 | NSYNC - It's Gonna Be Me---GQMlWwIXg3M | 34 | 0.93 | sound | B | early / right | on time / right | build |
+| 30 | 5 | Backstreet Boys - Show Me The Meaning Of Being Lonely---aBt8fN7mJNg | 37 | 0.97 | sound | A | on time / right | late / too late | today |
+| 32 | 5 | Britney Spears - I'm A Slave 4 U---Mzybwwf2HoQ | 53 | 0.87 | sound | B | early / right | on time / too late | build |
+| 33 | 5 | Camp Rock 3 (2026) - One Beat Away---tESZ92ugf7g | 28 | 0.56 | sound | B | on time / right | late / too late | today |
+| 34 | 5 | The Last Five Years (2014) - I'm a Part of That | 38 | 1.53 | sound | B | early / too soon | on time / right | build |
+| 36 | 5 | Bruno Mars - The Lazy Song---fLexgOxsZu0 | 29 | 1.10 | sound | A | early / too soon | on time / right | build |
+
+| Group | Spots | Build better | Today better |
+|---|---|---|---|
+| 1 moved by today's snap on a heard word | 4 | 2 | 2 |
+| 2 starts over 0.15 s before the previous end | 4 | 4 | 0 |
+| 3 whisper unheard | 4 | 3 | 1 |
+| 4 whisper over 0.25 s earlier | 4 | 1 | 3 |
+| 5 main | 20 | 15 | 5 |
+
+In all 11 spots where today is better, the build's start is marked late. On the answers as first given: group 1
+was 1 build, 2 today, 1 same; group 2 was 3 build, 1 same; group 4 was 2 and 2; groups 3 and 5 the same as above.
+
+By what set the time (looked at after the key was opened):
+
+| By | Main | Group 1 | Group 2 | Group 3 | Group 4 | Build better | Today better |
+|---|---|---|---|---|---|---|---|
+| heard | 7 of 7 | - | 4 of 4 | - | - | 11 | 0 |
+| sound | 8 of 13 | 2 of 4 | - | 3 of 4 | 1 of 4 | 14 | 11 |
+
+Round 2 (all touching lines) by the same split: heard 2 of 2, sound 17 of 18.
+
+Moves in `build.json`: heard 393 in 162 songs (334 main, 59 group 2); sound 1004 in 218 songs (521 main, 21
+group 1, 54 group 2, 333 group 3, 75 group 4).
+
+Per spot, by, group, whisper, move, word 2, new start to word 2, verdict on the build, spot:
+
+```
+heard 2 0.63 0.634 1.11 0.48 better 26
+heard 2 0.67 0.67 0.91 0.24 better 24
+heard 2 0.8 0.796 1.2 0.4 better 13
+heard 2 0.99 0.988 1.12 0.14 better 35
+heard 5 0.56 0.562 1.18 0.62 better 27
+heard 5 0.58 0.578 0.98 0.4 better 1
+heard 5 0.62 0.618 0.92 0.3 better 19
+heard 5 0.69 0.685 0.8 0.12 better 23
+heard 5 0.75 0.75 1.08 0.33 better 6
+heard 5 0.87 0.87 1.1 0.23 better 16
+heard 5 2.34 2.339 3.08 0.74 better 21
+sound 1 0.04 0.74 1.08 0.34 WORSE 3
+sound 1 0.1 1.0 1.36 0.36 WORSE 18
+sound 1 -0.04 0.57 0.81 0.24 better 2
+sound 1 0.09 0.5 1.06 0.56 better 20
+sound 3 None 1.69 1.99 0.3 WORSE 10
+sound 3 None 1.69 1.94 0.25 better 4
+sound 3 None 1.55 2.18 0.63 better 8
+sound 3 None 0.93 1.24 0.31 better 17
+sound 4 -1.72 1.39 1.87 0.48 WORSE 31
+sound 4 -0.85 2.42 2.54 0.12 WORSE 9
+sound 4 -0.4 1.77 2.16 0.39 WORSE 7
+sound 4 -0.45 0.58 1.11 0.53 better 25
+sound 5 -0.0 0.63 0.88 0.25 WORSE 11
+sound 5 0.05 1.03 1.29 0.26 WORSE 14
+sound 5 0.06 0.97 1.26 0.29 WORSE 30
+sound 5 0.11 0.56 0.92 0.36 WORSE 33
+sound 5 0.58 0.87 1.46 0.59 WORSE 28
+sound 5 -0.02 1.1 1.56 0.46 better 36
+sound 5 -0.01 0.93 1.28 0.35 better 29
+sound 5 0.01 0.95 1.19 0.24 better 22
+sound 5 0.14 0.87 1.1 0.23 better 32
+sound 5 0.42 0.72 1.25 0.53 better 5
+sound 5 0.54 1.11 1.53 0.42 better 12
+sound 5 0.55 1.3 1.43 0.13 better 15
+sound 5 1.02 1.53 1.92 0.39 better 34
+```

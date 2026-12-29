@@ -7,8 +7,8 @@ Size: Large. Branch `onset_snap_rebuild`, off `dev` at `9ba403cd`. Log: `onset-s
 where it is sung, and let the previous line's last word sweep for as long as the note is held.
 
 **Status:** Phase 1 built and reviewed 2026-12-29 (`b47e3dbd`, `f83aa568`; fixes `9b0830a2`, `18ca914a`),
-replay check in log sections 10 and 11. GATE N built (log section 12); waiting for Ken's answers,
-then Opus reads them.
+replay check in log sections 10 and 11. GATE N read 2026-12-29 (log section 13): main 5 worse of 20, so
+nothing lands as built. Waiting for Ken's ruling on keeping only the moves whisper's word sets.
 
 ## The fault
 
