@@ -176,3 +176,39 @@ All touching lines moved 0.5 s or more: 1802, in 251 songs, median 6 a song. The
 Drawn with seed 303, one spot a song, songs from rounds 1 and 2 left out, A/B shuffled.
 
 **Guessed:** grouping by pause length, its cut points and the 4/3/3 split.
+
+## 7. Round 3 listen, GATE M (Ken, 2026-12-28)
+
+Verdicts from `round3/LISTEN.md`, all 10 in before `KEY.json` was opened. Each pair of files was
+compared: one line differs, and the rule's file starts later in all 10. Every verdict fits that
+direction, except that on spot 10 both starts are marked on time and the rule's first word "rushed".
+
+Columns as in section 5; "Pause" is seconds from the previous line's end to today's start.
+
+| # | Song, time, `.ass` line | Pause | Move | Whisper | CTC | Word 2 | By | Today | Rule | Better |
+|---|---|---|---|---|---|---|---|---|---|---|
+| 1 | We're All In This Together 0:12, 18 | 0.16 | 0.86 | 0.86 | 0.77 | 1.10 | whisper | early | on time | rule |
+| 6 | Bloodstream 2:44, 52 | 0.33 | 0.73 | - | - | 0.99 | stem | on time | late | today |
+| 2 | Realize 2:54, 54 | 0.34 | 0.75 | - | - | 0.91 | stem | on time | slightly late | today |
+| 10 | Reflection 1:56, 41 | 0.43 | 0.62 | 0.62 | 0.02 | 0.85 | whisper | on time | on time, rushed | today |
+| 3 | Don't Stop Believin' (Live) 1:19, 26 | 0.70 | 0.74 | -0.21 | - | 1.20 | stem | on time | late | today |
+| 7 | Castle On The Hill 2:38, 45 | 0.95 | 1.00 | 0.43 | - | 1.25 | stem | slightly early | on time | rule |
+| 5 | Nobody Needs to Know 1:13, 27 | 0.97 | 1.08 | - | 0.08 | 1.54 | stem | on time | late | today |
+| 8 | Foux du Fafa 2:20, 76 | 2.11 | 1.14 | -2.33 | - | 1.44 | stem | on time | slightly late | today |
+| 9 | I'm So Humble 2:27, 61 | 2.63 | 0.71 | -5.77 | - | 1.10 | stem | early | very slightly early | rule |
+| 4 | Drowning 1:32, 35 | 3.53 | 0.65 | 0.09 | - | 1.03 | stem | on time | late | today |
+
+| Pause before the line | Spots | Rule better | Today better |
+|---|---|---|---|
+| 0.15-0.5 s | 4 | 1 | 3 |
+| 0.5-2 s | 3 | 1 | 2 |
+| over 2 s | 3 | 1 | 2 |
+
+| Whisper's first word | Spots | Rule better | Today better |
+|---|---|---|---|
+| on time | 2 | 0 | 2 |
+| later | 3 | 2 | 1 |
+| unheard | 3 | 0 | 3 |
+| earlier | 2 | 1 | 1 |
+
+**Guessed:** nothing beyond section 6; the whisper table was added after the key was opened.

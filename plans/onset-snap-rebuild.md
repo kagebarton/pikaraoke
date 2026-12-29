@@ -8,7 +8,8 @@ fixes them without making good lines late. This plan covers one listen (GATE L) 
 the build is specified only if the listen passes.
 
 **Status:** GATE L passed 2026-12-28 (log section 5): the rule was better on 19 of 20, late on spot 19.
-Waiting for Ken's round 3 verdicts (GATE M, log section 6). No spec and no code until then.
+GATE M read 2026-12-28 (log section 7): better on 3 of 10, worse on 7, and no pause length where it
+wins. Lines after a pause stay with today's snap. Next: question Ken, then the spec. No code yet.
 
 ## The fault
 
@@ -42,7 +43,7 @@ For a line of two or more words, looking only between the claimed start and word
 
 Which lines the rule may touch (the trigger): GATE L supports **a first word of 0.8 s or more that
 starts where the previous line ends, whatever whisper or CTC says about it**, heard or not (ruling 4).
-Lines after a pause wait for GATE M. Not played in GATE L and still open: word 2 under 0.8 s, one-word
+Lines after a pause are out (GATE M). Not played in GATE L and still open: word 2 under 0.8 s, one-word
 lines, moves under 0.5 s, whisper hearing the word before the line's start, and lines that start before
 the previous one ends (one spot only).
 
