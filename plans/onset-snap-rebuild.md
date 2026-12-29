@@ -6,8 +6,8 @@ Size: Large. Branch `onset_snap_rebuild`, off `dev` at `9ba403cd`. Log: `onset-s
 **Goal.** A line that starts on the previous line's held note lights up early. Move its first word to
 where it is sung, and let the previous line's last word sweep for as long as the note is held.
 
-**Status:** spec written 2026-12-28 after GATE L (log section 5) and GATE M (section 7). No code yet.
-Next: Phase 1.
+**Status:** Phase 1 built 2026-12-29 (`b47e3dbd`, `f83aa568`), replay check in log section 9. Next: the
+Opus review of that range, then Phase 2.
 
 ## The fault
 
@@ -53,7 +53,8 @@ had its say. The previous line is the last one before it that has words, already
 - the line starts where the previous one ends: no more than 0.15 s after its end (before its end
   counts), **or** the previous line's voice runs on to this start. "Runs on" is the end snap's own test
   for a last word stretched to its bound (still near sung level at its claimed end, no release before
-  `NEXT_LINE_GAP_S` short of this start). Share that code; do not copy it.
+  `NEXT_LINE_GAP_S` short of this start, and at least `MIN_SHIFT_S` of room, without which the end snap
+  stretches nothing). Share that code; do not copy it.
 
 The second half matters: about 1 in 5 of the lines touch only because the end snap later stretches the
 previous one, GATE L spots 1 and 13 among them.
@@ -162,5 +163,6 @@ An overlapping line counts as overlapping whatever whisper says. Draw only from 
 - `work/` there holds the scratch scripts and their data (lyric text, never committed). Run them from
   inside `work/` with the `pik` env. Do not rerun `listen.py` or `sheet.py`: they overwrite their outputs,
   and Ken's round 1 verdicts are in `listen.py`'s.
-- The rule as tested is `rule()` in `round2.py`, which calls `one()` in `noctc.py`; `replay.py` is the replay.
+- The rule as tested is `rule()` in `round2.py`, which calls `one()` in `noctc.py`. `replay.py` was the
+  spec's replay; `replay_build.py` is the build's, and writes `build.json` with both `.ass` texts for GATE N.
 - Counts are from 2026-12-28 and the library grows: recount, don't trust them.

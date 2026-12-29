@@ -264,3 +264,73 @@ new trigger would pick.
 Regen time: median 161 s between 169 back-to-back bundles.
 
 **Guessed:** the four groups' order of precedence; counting "same" as not worse at GATE N.
+
+## 9. Phase 1 build and replay check (2026-12-29)
+
+Commits: `b47e3dbd` (refactor), `f83aa568` (feature, schema 13). Full suite: 6755 passed.
+
+Scripts in `work/`, run against this worktree, every stem decoded afresh (not from `work/env`):
+`replay_build.py off|on`, `compare.py` (writes to stdout; last run in `compare.txt`), `explain.py`,
+`stats.py`. `replay_build.py on` writes `build.json`: per song the lines with the rule off and on, the
+onset stats, and both `.ass` texts (`off_ass`, `on_ass`). The library was read only.
+
+**Rule off** (no samples passed), at `b47e3dbd` and again at `f83aa568`:
+
+| Route | Pinned | `.ass` identical to shipped | Songs |
+|---|---|---|---|
+| cue_align | no | yes | 237 |
+| cue_align | no | no | 10 |
+| cue_align | yes | no | 1 |
+
+**Rule on**, the 237 identical songs:
+
+| | |
+|---|---|
+| Moves | 1456 |
+| Songs with a move | 228 of 237 |
+| Moves per song, median / max | 6 / 19 |
+| By whisper's time / change of sound | 402 / 1054 |
+| Shift, 5th / 25th / 50th / 75th / 95th (s) | 0.56 / 0.71 / 0.97 / 1.45 / 2.50 |
+| Also moved by today's snap | 44 |
+| Raw gap over 0.15 s, picked by the voice running on | 303 |
+| Lines changed against rule off | 2447 |
+| of them only the line before a move | 991 |
+| changed lines that are neither | 0 |
+
+Last word of the line before each move, end against rule off: longer by 0.1 s or more 1162 (5th to 95th
+percentile of that 0.23 / 0.52 / 0.73 / 1.09 / 2.12), within 0.1 s 264, shorter 30.
+
+**Against `rule()` in `round2.py`** (`mv.json`, `rows2.json`; "tested" is its moves under the core test of
+section 8 on the shipped `.ass`). One song line, The Last Five Years "Climbing Uphill" 75, has no row.
+
+| Tested | Built | Both | Starts within 0.03 s | Farther apart (median / max) |
+|---|---|---|---|---|
+| 1464 | 1456 | 1445 | 1406 | 39 (0.21 / 0.54 s) |
+
+| Outside | Cause | Lines |
+|---|---|---|
+| starts differ | the rounded `.ass` times of line and word 2, fed to the build, give the tested answer | 38 |
+| starts differ | de-reverbed stem: the build reads it, the tests read the plain one (Girl in the Bubble, line 1) | 1 |
+| tested only | rounded `.ass` times give the tested answer (8 whisper, 3 sound) | 11 |
+| tested only | 0.15 s "touching" read on the rounded `.ass` as inside it, raw gap 0.152-0.162 | 6 |
+| tested only | the 0.5 s least move: tested rounded the move to 2 decimals | 2 |
+| built only | rounded `.ass` times give the tested answer (1 whisper, 9 sound) | 10 |
+| built only | shipped gap 0.1500000000000341 left out of `mv.json` (All I Have To Give, line 44) | 1 |
+
+- The whole-song word match in the build gives the same heard time as `flag.py` on all 14149 lines compared.
+- Of the 1054 moves set by the change of sound, shifting both the line's start and word 2 by 10 ms (either
+  way) changes the answer by over 0.05 s on 99.
+- First run, before `f83aa568` was committed: "runs on" had no least room, so a previous line ending
+  0.15-0.25 s before the start and still sounding counted. Built 1510, built only 60. The end snap never
+  stretches such a word (under `MIN_SHIFT_S` of room), so the test now asks for that room.
+
+**Guessed:**
+- "Runs on" needs the end snap's `MIN_SHIFT_S` of room, as above.
+- The rule runs when the caller passes the stem's samples; there is no separate switch.
+- The choice (`sung_start`, the word match) is in `held_note_onsets.py`; the two triggers stay in
+  `onset_snap.py`, which has the envelope helpers.
+- Times are used unrounded, and the move is not rounded before the 0.5 s test.
+- No sung-level floor on the line being moved, as tested; only the previous line's voice is checked.
+- `held_moves[].by` is `heard` or `sound`; `shift_s` is measured from where the other onset moves left
+  the line.
+- A search that falls past the stem's end moves nothing.
