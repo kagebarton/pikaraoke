@@ -457,3 +457,6 @@ late), `better` (A / B / same). `KEY.json` field `build` says which letter is th
 - The commands use `"$HOME"`, so the page holds no user name.
 - The sheet has no free-text note field.
 
+
+**2026-12-29, at Ken's ask:** each card now has one copy button whose command plays A, then B. Spots, files, key and
+database fields are unchanged.
