@@ -2,9 +2,9 @@
 
 The previous line's last word is often still sounding at a line's claimed start,
 so the start is loud and the envelope shows no rise at the true one. This finds
-it by other evidence: the transcriber's time for the word, or else the strongest
-change of sound short of word 2. Which lines are asked about is
-:func:`pikaraoke.lib.onset_snap.snap_line_onsets`'s call.
+it by other evidence: the transcriber's time for the word, or else a guess from
+the strongest change of sound short of word 2. Which lines are asked about, and
+which may be guessed, is :func:`pikaraoke.lib.onset_snap.snap_line_onsets`'s call.
 """
 
 from collections import defaultdict
@@ -31,6 +31,14 @@ SEARCH_BACK_S = 1.0
 SEARCH_CLEAR_S = 0.15
 BELL_BACK_S = 0.35
 BELL_WIDTH_S = 0.25
+
+# A guess moves words late more often than the transcriber's time does, so it is
+# kept only when it is gross, and the word goes short of it: an early start reads
+# better than a late one. A first word heard well before the line's start says
+# the fault is not this one, and there is no guess then.
+GUESS_MIN_MOVE_S = 1.0
+GUESS_LEAD_S = 0.25
+GUESS_HEARD_EARLY_S = 0.25
 
 # The excerpt measured. Its loudest band sets the floor, so a longer or shorter
 # one can give another answer.
@@ -102,21 +110,27 @@ def sung_start(
     start: float,
     word2_start: float,
     heard_start: float | None,
+    *,
+    may_guess: bool,
 ) -> tuple[float, str] | None:
     """Where a first word claimed at ``start`` is sung, or None to leave it there.
 
     Returns the time and which estimate set it: ``"heard"`` (the transcriber's
-    ``heard_start``) or ``"sound"`` (the change of sound in ``samples``).
+    ``heard_start``) or ``"sound"`` (a guess from the change of sound in
+    ``samples``, made only with ``may_guess``).
     """
     if word2_start - start < MIN_WORD2_GAP_S:
         return None
     if heard_start is not None and word2_start - heard_start <= HEARD_REACH_S:
-        at, by = heard_start, "heard"
-    else:
-        at, by = _change_of_sound(samples, sample_rate, start, word2_start), "sound"
-    if at is None or not start + MIN_MOVE_S <= at <= word2_start - WORD2_MARGIN_S:
+        if start + MIN_MOVE_S <= heard_start <= word2_start - WORD2_MARGIN_S:
+            return heard_start, "heard"
         return None
-    return at, by
+    if not may_guess or (heard_start is not None and start - heard_start > GUESS_HEARD_EARLY_S):
+        return None
+    change_at = _change_of_sound(samples, sample_rate, start, word2_start)
+    if change_at is None or change_at - start < GUESS_MIN_MOVE_S:
+        return None
+    return change_at - GUESS_LEAD_S, "sound"
 
 
 def _change_of_sound(
