@@ -100,7 +100,7 @@ Entries live in one file per area under `plans/open-issues/`. Read only the file
 - [`library.md`](open-issues/library.md) — Library tools, files, renames and downloads: Library tools: small, unruled; Library tools: rare races and timing windows; Movie splits; Bilibili downloads; Downloads: extra YouTube calls
 - [`search.md`](open-issues/search.md) — Search: Search results
 - [`pipeline.md`](open-issues/pipeline.md) — Pipeline and lyric sources: Pipeline and Chinese lyrics (the cancel entry); Chinese timing
-- [`alignment.md`](open-issues/alignment.md) — Lyric alignment and timing: Edit words; Backing vocal lines (the two group-parsing entries)
+- [`alignment.md`](open-issues/alignment.md) — Lyric alignment and timing: Edit words; Backing vocal lines (the two group-parsing entries); First words on a held note
 - [`alignment-parked.md`](open-issues/alignment-parked.md) — Alignment issues, parked 2026-12-23 (Large; reopen only when Ken says): late repeats; words before a pause; last line and endings; missing or stacked lines; lines early, late or re-paced; echoes
 - [`phone-ui.md`](open-issues/phone-ui.md) — Phone and admin web pages: Web pages
 - [`tv.md`](open-issues/tv.md) — TV screens: TV screens
@@ -119,7 +119,10 @@ that queued them is already closed; 7.1f).
 
 ## Open branches (on origin)
 
-(none)
+(none on origin)
+
+Local only: `onset_snap_rebuild`. Its code is on `dev`; the one-time library re-time
+(spec Phase 3 step 4) waits for Ken's go, then the branch is retired.
 
 ## Test suite (Windows box)
 
