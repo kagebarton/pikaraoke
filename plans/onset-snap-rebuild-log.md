@@ -92,3 +92,65 @@ Against CTC's time on the flagged spots with two or more words and word 2 over 0
 Round 2 draws 8, 4 and 3 from the last column (seed 202), one spot a song, songs from round 1 left out.
 
 **Guessed:** the round 2 group sizes; shuffling A/B, since round 1 was labelled; the 0.5 s least move.
+
+## 5. Round 2 listen, GATE L (Ken, 2026-12-28)
+
+Verdicts from `round2/LISTEN.md`, all 20 in before `KEY.json` was opened. Spot 1 came last: its line
+repeats inside the clip, so Ken was told which copy to judge (the second), not which letter was which.
+Each spot's files were checked against the key: one line differs, and the rule's file starts later.
+
+"Move" is how far the rule moves the start; whisper, CTC and word 2 are seconds after today's start.
+"By" is the branch that set the time: whisper's word, or the stem's change of sound.
+
+| # | Song, time, `.ass` line | Group | Move | Whisper | CTC | Word 2 | By | Today | Rule | Better |
+|---|---|---|---|---|---|---|---|---|---|---|
+| 4 | Be Our Guest 2:05, 70 | was still early | 1.83 | 1.12 | 1.97 | 2.08 | stem | early | on time | rule |
+| 9 | Just The Way You Are 1:09, 27 | was still early | 2.19 | 1.10 | 2.18 | 2.44 | stem | early | on time | rule |
+| 11 | Another Day 0:52, 29 | was still early | 2.22 | 1.07 | 2.29 | 2.81 | stem | early | on time | rule |
+| 14 | This Is Me 1:53, 44 | was still early | 2.01 | 1.41 | 2.08 | 2.22 | stem | early | on time | rule |
+| 20 | Just The Way You Are 1:22, 30 | was still early | 2.51 | 1.08 | 2.75 | 2.76 | stem | early | on time | rule |
+| 3 | Shape Of My Heart 1:06, 29 | whisper on time | 0.68 | -0.04 | - | 0.98 | stem | just slightly early | on time | rule |
+| 6 | Wouldn't Change a Thing 1:29, 36 | whisper on time | 0.95 | -0.04 | - | 1.28 | stem | early | on time | rule |
+| 7 | Along The Way 1:36, 48 | whisper on time | 2.67 | 0.10 | - | 2.84 | stem | early | on time | rule |
+| 10 | Bowie 1:12, 31 | whisper on time | 0.70 | 0.02 | - | 0.86 | stem | early | on time | rule |
+| 13 | Hakuna Matata 0:56, 35 | whisper on time | 0.79 | 0.09 | - | 0.94 | stem | slightly early | on time | rule |
+| 15 | A Miracle Would Happen 5:57, 104 | whisper on time | 0.53 | 0.00 | - | 0.84 | stem | slightly early | on time | rule |
+| 16 | Can You Feel The Love Tonight 0:38, 31 | whisper on time | 1.70 | -0.11 | - | 1.86 | stem | early | on time | rule |
+| 17 | Moving Too Fast 1:18, 37 | whisper on time | 0.98 | -0.10 | 0.98 | 1.26 | stem | early | on time | rule |
+| 1 | Takedown 2:47, 64 | whisper late, CTC on time | 2.51 | 1.98 | -0.29 | 2.87 | stem | early | on time | rule |
+| 2 | Pop 2:34, 82 | whisper late, CTC on time | 1.78 | 1.78 | -0.05 | 1.91 | whisper | early | on time | rule |
+| 8 | All I Have To Give 1:58, 46 | whisper late, CTC on time | 0.81 | 0.81 | -0.04 | 0.98 | whisper | early | on time | rule |
+| 12 | I Want You Back 0:46, 24 | whisper late, CTC on time | 1.83 | 0.90 | -0.18 | 2.00 | stem | early | on time | rule |
+| 5 | Inner City Pressure 1:21, 48 | unheard, CTC on time | 1.30 | - | 0.01 | 1.54 | stem | early | on time | rule |
+| 18 | The Most Beautiful Girl 2:18, 62 | unheard, CTC on time | 1.69 | - | -0.19 | 1.96 | stem | slightly early | on time | rule |
+| 19 | I'm On A Boat 2:53, 64 | unheard, CTC on time | 1.33 | - | 0.07 | 1.62 | stem | on time | early | today |
+
+| Group | Spots | Rule better | Today better |
+|---|---|---|---|
+| was still early (the rule was tuned on these) | 5 | 5 | 0 |
+| whisper on time | 8 | 8 | 0 |
+| whisper late, CTC on time | 4 | 4 | 0 |
+| unheard, stem break, CTC on time | 3 | 2 | 1 |
+
+- Spot 19's verdict contradicts itself: the rule's file starts 1.33 s later than today's, yet today's is
+  marked on time and the rule's early. Either the letters were swapped or "early" was meant as late.
+  Counted as written.
+- Every spot starts within 0.15 s of the previous line's end, has word 2 at least 0.8 s in and was moved
+  0.5 s or more, apart from the 5, which were not filtered that way. Lines outside that are unheard by Ken.
+
+Reach: the rule run over every line of two or more words with word 2 at least 0.5 s in, on songs not
+timed by the `ctc` route. "Touching" is a start within 0.15 s of the previous line's end; "whisper
+earlier" is a first word heard over 0.25 s before the line's start. Each cell is lines the rule moves
+0.5 s or more, of all lines in the cell.
+
+| Whisper's first word | Touching, word 2 at 0.8 s+ | Touching, 0.5-0.8 s | Gap before, 0.8 s+ | Gap before, 0.5-0.8 s |
+|---|---|---|---|---|
+| on time (within 0.25 s) | 367 of 478 | 8 of 707 | 214 of 304 | 11 of 635 |
+| later | 743 of 878 | 128 of 418 | 64 of 82 | 8 of 67 |
+| unheard | 426 of 480 | 28 of 347 | 144 of 172 | 14 of 173 |
+| earlier | 88 of 102 | 14 of 99 | 109 of 146 | 24 of 249 |
+
+All touching lines moved 0.5 s or more: 1802, in 251 songs, median 6 a song. The new start sits a median
+0.30 s before word 2 (5th to 95th percentile 0.08 to 0.64).
+
+**Guessed:** the 0.15 s that counts as touching, from section 4; reach counted at a 0.5 s least move.

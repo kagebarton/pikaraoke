@@ -7,7 +7,8 @@ Size: Large. Branch `onset_snap_rebuild`, off `dev` at `9ba403cd`. Log: `onset-s
 fixes them without making good lines late. This plan covers one listen (GATE L) and stops there;
 the build is specified only if the listen passes.
 
-**Status:** waiting for Ken's round 2 verdicts.
+**Status:** GATE L heard 2026-12-28 (log section 5): the rule was better on 19 of 20. Spot 19 is open,
+its verdict contradicts itself. Next: Ken's answers to the questions below, then the spec. No code yet.
 
 ## The fault
 
@@ -34,8 +35,10 @@ For a line of two or more words, looking only between the claimed start and word
 2. Otherwise: the strongest change of sound in the vocal stem (spectral, not only volume), favouring
    0.35 s before word 2.
 
-Which lines the rule may touch (the trigger) is **not settled**. "Long first word starting where the
-previous line ends" also catches hundreds of lines whisper calls on time, so GATE L tests those.
+Which lines the rule may touch (the trigger): GATE L supports **a first word of 0.8 s or more that
+starts where the previous line ends, whatever whisper or CTC says about it**. Still open: lines whisper
+does not hear (spot 19), and everything GATE L did not play (a gap before the line, word 2 under 0.8 s,
+one-word lines, moves under 0.5 s, whisper hearing the word before the line's start).
 
 ## GATE L: round 2 listen (Ken)
 
@@ -57,10 +60,14 @@ verdict is in.
   the trigger; one where today's start is early goes in.
 - If the rule is late on the 5 as well, the estimate is wrong: stop and rethink.
 
-## Next, if it passes
+## Next
 
-Question Ken (lines whisper does not hear: leave and flag, or move; what counts as done; whether a
-full regen follows), then write the spec with the replay check over the whole library.
+Question Ken (spot 19; lines whisper does not hear; lines GATE L did not play; what counts as done;
+whether a full regen follows), then write the spec with the replay check over the whole library.
+
+Neither whisper nor CTC can judge that replay on these lines: Ken heard today's start as early on all 8
+that whisper called on time and on 6 of the 7 that CTC did. The replay can count and list moves; whether
+they are right takes a listen.
 
 ## Fixed facts
 
