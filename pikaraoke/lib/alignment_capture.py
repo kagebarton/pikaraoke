@@ -34,7 +34,9 @@ logger = logging.getLogger(__name__)
 #     at least 0.8 s in, starting on the previous line's end or while its voice
 #     still runs on, has its first word moved later, to the transcriber's time
 #     for it or else the strongest change of sound short of word 2. A move under
-#     0.5 s is not made.
+#     0.5 s is not made. Left alone: a line whose word 2 has guessed timing
+#     (every filled line among them); after lines without words, only a start on
+#     the previous line's end counts, not its voice running on.
 #   - the end snap runs after it, so the previous line's last word now stretches
 #     into the room the move opened.
 #     Additive fields (no bump of their own): joint_stats.edge_snap.onset gains

@@ -636,6 +636,24 @@ class TestSnapLineOnsetsHeldNote:
 
         assert (after_worded["n_held_moved"], after_blank["n_held_moved"]) == (1, 0)
 
+    @pytest.mark.parametrize("guessed, moved", [(1, 0), (0, 1), (2, 1)])
+    def test_a_line_with_word_2_guessed_is_left(self, guessed, moved):
+        lines, env = _held(3.0)
+        lines[1]["words"][guessed]["guessed"] = True
+
+        _, stats = _held_snap(lines, env)
+
+        assert stats["n_held_moved"] == moved
+
+    @pytest.mark.parametrize("prev_end, moved", [(2.0, 0), (3.0, 1)])
+    def test_after_a_line_without_words_the_voice_running_on_does_not_count(self, prev_end, moved):
+        (prev, line), env = _held(prev_end)
+        blank = {"words": [], "start": None, "end": None}
+
+        _, stats = _held_snap([prev, blank, line], env)
+
+        assert stats["n_held_moved"] == moved
+
     def test_a_one_word_line_is_left(self):
         (prev, _), env = _held(3.0)
 

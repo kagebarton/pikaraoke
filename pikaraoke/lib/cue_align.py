@@ -1029,6 +1029,9 @@ def _with_guessed_words(
     """``obj`` with a word for every token that has none in ``slots`` (:func:`_timed_slots`;
     at least one filled, at least one empty).
 
+    A word whose start is not the aligner's carries ``"guessed": True``, so a later pass does
+    not measure from it; that includes a timed word moved to make room for its neighbours.
+
     A guessed word keeps the line's own pace (its timed words' median duration, capped at
     ``max_word_dur``). A missing tail runs on from the last timed word and ends by
     ``before`` (the next line's first word or the window's end); a missing head runs back
@@ -1050,7 +1053,10 @@ def _with_guessed_words(
         step = max(0.0, hi - lo) / len(ks)
         for j, k in enumerate(ks):
             start = lo + j * step
-            out[k] = {"word": toks[k][1], "start": start, "end": start + min(step, pace)}
+            word = {"word": toks[k][1], "start": start, "end": start + min(step, pace)}
+            if slots[k] is None or start != slots[k]["start"]:
+                word["guessed"] = True
+            out[k] = word
 
     def cramped(n: int, lo: float, hi: float) -> bool:
         return hi - lo < n * INSTANT_WORD_DUR_S
@@ -1305,7 +1311,8 @@ def _repace_line(
 ) -> dict:
     """Line object with paced words across ``[t0, t1]``, each capped to
     ``max_word_dur``. Slots are weighted by normalised token length (a cheap
-    syllable proxy) so a long word sweeps longer than a short one."""
+    syllable proxy) so a long word sweeps longer than a short one. No word's time is
+    the aligner's, so every one is marked ``guessed``."""
     if t1 <= t0:
         t1 = t0 + 0.5
     weights = [max(1, len(norm)) for norm, _raw in toks]
@@ -1314,7 +1321,7 @@ def _repace_line(
     t = t0
     for (_norm, raw), weight in zip(toks, weights):
         dur = (t1 - t0) * weight / total
-        words.append({"word": raw, "start": t, "end": t + min(dur, max_word_dur)})
+        words.append({"word": raw, "start": t, "end": t + min(dur, max_word_dur), "guessed": True})
         t += dur
     return _line_object(lid, display_text, words, source=SOURCE_FILL)
 
