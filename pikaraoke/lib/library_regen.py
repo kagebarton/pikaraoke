@@ -456,11 +456,16 @@ def reuse_plan(job: SongJob) -> Plan | None:
     if media is not None:
         seed["media_duration_s"] = media
     label = "reuse genius"
-    ytasr = lyrics.get("ytasr")
-    if ytasr:
-        asr_rel = ytasr.get("asr_file")
+    recorded = lyrics.get("ytasr")
+    if recorded:
+        asr_rel = recorded.get("asr_file")
         if asr_rel and (song.parent / asr_rel).is_file():
-            seed["ytasr"] = ytasr
+            caption = recorded
+        else:
+            # A rename moves the caption but leaves the bundle naming the old file.
+            caption, _ = ytasr.resolve_on_disk(song)
+        if caption:
+            seed["ytasr"] = caption
             label = "reuse genius+ytasr"
         else:
             label = "reuse genius (ytasr json3 missing; two-source)"
