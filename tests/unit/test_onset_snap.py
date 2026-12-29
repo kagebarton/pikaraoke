@@ -8,7 +8,10 @@ import pytest
 
 from pikaraoke.lib import onset_snap
 from pikaraoke.lib.onset_snap import (
+    ENVELOPE_SR,
     HOP_S,
+    decode_stem,
+    envelope_db,
     rms_envelope_db,
     snap_line_edges,
     snap_line_ends,
@@ -540,6 +543,168 @@ class TestHeardLoudStart:
         assert out[0]["words"][0]["start"] == doubted
         assert stats["n_snapped"] == 1
         assert stats["n_heard_earlier"] == 0
+
+
+# ---------------------------------------------------------------------------
+# snap_line_onsets: a line that starts on the previous line's held note
+# ---------------------------------------------------------------------------
+
+
+def _held(prev_end: float, *, voice_to: float = 5.5) -> tuple[list[dict], np.ndarray]:
+    """A line at 3.0 s whose word 2 is at 4.5, after a line ending at ``prev_end``; the voice
+    sings from 1.0 s to ``prev_end`` and, when it runs past that, on to ``voice_to``."""
+    lines = [
+        _line((1.0, 1.5), (1.5, prev_end), line_id=0),
+        _line((3.0, 3.2), (4.5, 4.8), (4.8, 5.5), line_id=1),
+    ]
+    return lines, _env(8.0, [(1.0, max(prev_end, voice_to), -28.0), (3.0, 5.5, -28.0)])
+
+
+def _quiet_between(prev_end: float) -> tuple[list[dict], np.ndarray]:
+    lines, _ = _held(prev_end)
+    return lines, _env(8.0, [(1.0, prev_end, -28.0), (3.0, 5.5, -28.0)])
+
+
+# The second line's words, the first heard 1 s after its claimed start.
+HELD_HEARD = _heard(("w0", 1.0), ("w1", 1.5), ("w0", 4.0), ("w1", 4.5), ("w2", 4.8))
+NO_SAMPLES_NEEDED = np.zeros(1, dtype=np.float32)
+
+
+def _held_snap(lines, env, heard=HELD_HEARD, samples=NO_SAMPLES_NEEDED, **kw):
+    return snap_line_onsets(lines, "", env, heard_words=heard, samples=samples, **kw)
+
+
+class TestSnapLineOnsetsHeldNote:
+    def test_a_touching_line_moves_to_its_heard_first_word(self):
+        lines, env = _held(3.0)
+
+        out, stats = _held_snap(lines, env)
+
+        assert out[1]["start"] == out[1]["words"][0]["start"] == pytest.approx(4.0)
+        assert out[1]["words"][0]["end"] == pytest.approx(4.2)  # the duration carries
+        assert out[1]["words"][1:] == lines[1]["words"][1:]
+        assert lines[1]["words"][0]["start"] == 3.0
+        assert stats["held_moves"] == [{"line_id": 1, "shift_s": 1.0, "by": "heard"}]
+        assert (stats["n_held_moved"], stats["n_snapped"], stats["n_heard_snapped"]) == (1, 0, 0)
+
+    @pytest.mark.parametrize("prev_end, moved", [(2.87, 1), (2.8, 0), (3.6, 1)])
+    def test_a_line_must_start_on_the_previous_ones_end(self, prev_end, moved):
+        lines, env = _quiet_between(prev_end)
+
+        _, stats = _held_snap(lines, env)
+
+        assert stats["n_held_moved"] == moved
+
+    @pytest.mark.parametrize("prev_end, moved", [(2.0, 1), (2.7, 1), (2.8, 0)])
+    def test_a_voice_running_on_counts_where_the_end_snap_would_stretch_it(self, prev_end, moved):
+        # At 2.8 the last word has under MIN_SHIFT_S of room, so it is never stretched.
+        lines, env = _held(prev_end)
+
+        _, stats = _held_snap(lines, env)
+
+        assert stats["n_held_moved"] == moved
+
+    def test_a_release_before_the_start_does_not(self):
+        lines, env = _held(2.0, voice_to=2.6)
+
+        _, stats = _held_snap(lines, env)
+
+        assert stats["n_held_moved"] == 0
+
+    def test_a_previous_line_over_silence_runs_nowhere(self):
+        lines, _ = _held(2.0)
+        env = _env(8.0, [(3.0, 5.5, -28.0)])
+
+        _, stats = _held_snap(lines, env)
+
+        assert stats["n_held_moved"] == 0
+
+    def test_the_first_line_is_left(self):
+        lines, env = _held(3.0)
+
+        out, stats = _held_snap(lines[1:], env, _heard(("w0", 4.0)))
+
+        assert out == lines[1:]
+        assert stats["held_moves"] == []
+
+    def test_a_line_without_words_is_not_the_previous_line(self):
+        (prev, line), env = _held(3.0)
+        blank = {"words": [], "start": None, "end": None}
+
+        _, after_worded = _held_snap([prev, blank, line], env)
+        _, after_blank = _held_snap([blank, line], env, _heard(("w0", 4.0)))
+
+        assert (after_worded["n_held_moved"], after_blank["n_held_moved"]) == (1, 0)
+
+    def test_a_one_word_line_is_left(self):
+        (prev, _), env = _held(3.0)
+
+        _, stats = _held_snap([prev, _line((3.0, 4.5), line_id=1)], env)
+
+        assert stats["n_held_moved"] == 0
+
+    def test_the_rule_starts_from_where_todays_snap_left_the_line(self):
+        (prev, line), _ = _held(3.5)
+        line["source"] = "cue_align_line"
+        env = _env(8.0, [(1.0, 3.5, -28.0), (3.6, 5.5, -28.0)])
+        heard = _heard(("w0", 1.0), ("w1", 1.5), ("w0", 4.1))
+
+        out, stats = _held_snap([prev, line], env, heard, doubted_sources=DOUBTED)
+
+        [snap] = stats["snaps"]
+        [held] = stats["held_moves"]
+        assert snap["shift_s"] == pytest.approx(0.55, abs=0.05)
+        assert snap["shift_s"] + held["shift_s"] == pytest.approx(1.1)
+        assert out[1]["start"] == pytest.approx(4.1)
+
+    def test_without_samples_the_line_is_left(self):
+        lines, env = _held(3.0)
+
+        out, stats = _held_snap(lines, env, samples=None)
+
+        assert out == lines
+        assert (stats["n_held_moved"], stats["held_moves"]) == (0, [])
+
+    def test_an_unheard_first_word_moves_to_the_change_of_sound(self):
+        lines, env = _held(3.0)
+        t = np.arange(int(8.0 * ENVELOPE_SR)) / ENVELOPE_SR
+        hz = np.where(t < 4.1, 220.0, 900.0)
+        samples = (0.3 * np.sin(2 * np.pi * hz * t)).astype(np.float32)
+
+        out, stats = _held_snap(lines, env, heard=None, samples=samples)
+
+        assert out[1]["start"] == pytest.approx(4.1, abs=0.05)
+        assert stats["held_moves"][0]["by"] == "sound"
+
+    def test_the_previous_last_word_follows_its_note_into_the_room(self):
+        lines, env = _held(3.0)
+
+        out, stats = snap_line_edges(
+            lines, "", env=env, heard_words=HELD_HEARD, samples=NO_SAMPLES_NEEDED
+        )
+
+        assert out[0]["words"][-1]["end"] == pytest.approx(4.0 - onset_snap.NEXT_LINE_GAP_S)
+        assert stats["onset"]["n_held_moved"] == 1
+        assert stats["end"]["n_extended"] == 1
+
+
+class TestDecodeStem:
+    def test_one_decode_gives_samples_and_their_envelope(self, monkeypatch):
+        samples = np.full(16000, 0.5, dtype=np.float32)
+        monkeypatch.setattr(onset_snap, "decode_samples", lambda path: samples)
+
+        stem = decode_stem("vocal.wav", "test")
+
+        assert stem.samples is samples
+        np.testing.assert_array_equal(stem.env, envelope_db(samples))
+
+    def test_a_stem_that_will_not_decode_gives_neither(self, monkeypatch):
+        def boom(path):
+            raise subprocess.CalledProcessError(1, "ffmpeg")
+
+        monkeypatch.setattr(onset_snap, "decode_samples", boom)
+
+        assert decode_stem("bad.m4a", "test") == (None, None)
 
 
 # ---------------------------------------------------------------------------
