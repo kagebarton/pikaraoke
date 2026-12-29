@@ -97,11 +97,11 @@ RUN_GAP_S = 0.5
 SINGLE_WORD_REF_PCT = 80.0
 
 
-def rms_envelope_db(audio_path: str | Path) -> np.ndarray:
-    """dB RMS envelope of ``audio_path`` (any ffmpeg-readable format).
+def decode_samples(audio_path: str | Path) -> np.ndarray:
+    """``audio_path`` (any ffmpeg-readable format) as mono float samples at
+    :data:`ENVELOPE_SR`.
 
-    3-frame median smoothed; one value per :data:`HOP_S`. Raises
-    ``subprocess.CalledProcessError`` if ffmpeg cannot decode the file.
+    Raises ``subprocess.CalledProcessError`` if ffmpeg cannot decode the file.
     """
     cmd = [
         "ffmpeg",
@@ -118,7 +118,14 @@ def rms_envelope_db(audio_path: str | Path) -> np.ndarray:
         "-",
     ]
     proc = subprocess.run(cmd, capture_output=True, check=True)
-    pcm = np.frombuffer(proc.stdout, dtype=np.int16).astype(np.float32) / 32768.0
+    return np.frombuffer(proc.stdout, dtype=np.int16).astype(np.float32) / 32768.0
+
+
+def envelope_db(pcm: np.ndarray) -> np.ndarray:
+    """dB RMS envelope of :func:`decode_samples` output.
+
+    3-frame median smoothed; one value per :data:`HOP_S`.
+    """
     win = int(WIN_S * ENVELOPE_SR)
     hop = int(HOP_S * ENVELOPE_SR)
     if len(pcm) < win:
@@ -129,6 +136,11 @@ def rms_envelope_db(audio_path: str | Path) -> np.ndarray:
     if len(db) >= 3:
         db[1:-1] = np.median(np.stack([db[:-2], db[1:-1], db[2:]]), axis=0)
     return db
+
+
+def rms_envelope_db(audio_path: str | Path) -> np.ndarray:
+    """:func:`envelope_db` of ``audio_path``; raises as :func:`decode_samples` does."""
+    return envelope_db(decode_samples(audio_path))
 
 
 def decode_env_db(vocal_path: str | Path, label: str) -> np.ndarray | None:
@@ -486,6 +498,29 @@ def _run_last_indices(words: list[dict]) -> list[int]:
     ] + [len(words) - 1]
 
 
+def _voiced_until(env: np.ndarray, w_end: float, ref: float, bound: float) -> float | None:
+    """How long the voice holds a word past its claimed end, no further than ``bound``.
+
+    None when the level has already fallen away at ``w_end``: the end is
+    plausibly right, so a correctly ended staccato word is never touched.
+    Otherwise the first point where the level stays below the sung reference
+    for :data:`RELEASE_SUSTAIN_S` (a tremolo dip recovers within a couple
+    frames and does not qualify), or ``bound`` itself when there is none: the
+    voice runs on into it (a melisma). Only full-length windows count -- near
+    the bound or the envelope end a truncated window would let a single quiet
+    frame (or the next run's audio) pass for a sustained fall.
+    """
+    e = min(max(int(w_end / HOP_S), 0), max(len(env) - EDGE_FRAMES, 0))
+    if env[e : e + EDGE_FRAMES].mean() < ref - NEAR_SUNG_DB:
+        return None
+    release_frames = int(RELEASE_SUSTAIN_S / HOP_S)
+    b = min(int(bound / HOP_S), len(env))
+    for i in range(e, b - release_frames + 1):
+        if env[i : i + release_frames].mean() < ref - SUSTAIN_NEAR_DB:
+            return i * HOP_S
+    return bound
+
+
 def snap_line_ends(
     line_objects: list[dict], vocal_path: str | Path, env: np.ndarray | None = None
 ) -> tuple[list[dict], dict]:
@@ -515,7 +550,6 @@ def snap_line_ends(
         if env is None:
             return line_objects, {"bailed": "decode_failed"}
 
-    release_frames = int(RELEASE_SUSTAIN_S / HOP_S)
     extends: list[dict] = []
     n_fired = n_low_ref = n_below_min_shift = n_single_word = n_runs = 0
     out: list[dict] = []
@@ -571,29 +605,10 @@ def snap_line_ends(
             w_end = words[j]["end"]
             bound = bounds[j]
 
-            # Clip evidence: the voice must still be near sung level at
-            # the claimed end. If it has already fallen away the end is
-            # plausibly right, so a correctly ended staccato word is never
-            # touched.
-            e = min(max(int(w_end / HOP_S), 0), max(len(env) - EDGE_FRAMES, 0))
-            if env[e : e + EDGE_FRAMES].mean() < ref - NEAR_SUNG_DB:
+            new_end = _voiced_until(env, w_end, ref, bound)
+            if new_end is None:
                 continue
             n_fired += 1
-
-            # Trace the voiced run to its release: the first point where
-            # the level stays below the sung reference for
-            # RELEASE_SUSTAIN_S. A tremolo dip recovers within a couple
-            # frames and does not qualify. Only full-length windows count
-            # — near the bound or the envelope end a truncated window
-            # would let a single quiet frame (or the next run's audio)
-            # pass for a sustained fall. No release before the bound means
-            # the voice runs on into it (a melisma): extend to the bound.
-            b = min(int(bound / HOP_S), len(env))
-            new_end = bound
-            for i in range(e, b - release_frames + 1):
-                if env[i : i + release_frames].mean() < ref - SUSTAIN_NEAR_DB:
-                    new_end = i * HOP_S
-                    break
             if new_end - w_end < MIN_SHIFT_S:
                 n_below_min_shift += 1
                 continue
