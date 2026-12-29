@@ -1345,6 +1345,82 @@ class TestEdgeSnapHeardWords:
         assert snap.call_args.kwargs["samples"] is samples
 
 
+class TestKeptStem:
+    """The envelope and samples come from the saved ``.m4a``, which a later run can read
+    again; whisper stays on the WAV."""
+
+    @staticmethod
+    def _save(ctx, folder):
+        path = ctx.song_path.parent / folder / f"{ctx.song_path.stem}---{folder}.m4a"
+        path.parent.mkdir()
+        path.write_bytes(b"")
+        return path
+
+    @staticmethod
+    def _spy(monkeypatch):
+        import pikaraoke.pipeline.stages.lyric_align as la_mod
+
+        decode = MagicMock(return_value=Stem(None, None))
+        snap = _pass_through_snap()
+        monkeypatch.setattr(la_mod, "decode_stem", decode)
+        monkeypatch.setattr(la_mod, "snap_line_edges", snap)
+        return decode, snap
+
+    def test_the_joint_route_decodes_the_saved_stem(self, tmp_path, monkeypatch):
+        stage, ctx, worker = _make_stage_and_ctx(tmp_path)
+        saved = self._save(ctx, "vocal")
+        decode, snap = self._spy(monkeypatch)
+
+        stage.run(ctx)
+
+        assert decode.call_args.args[0] == saved
+        assert snap.call_args.args[1] == saved
+        wav = ctx.artifacts["vocal_wav"]
+        assert worker.transcribe_words.call_args.kwargs["vocal_path"] == wav
+        assert worker.align_refine.call_args.kwargs["vocal_path"] == wav
+
+    def test_the_cue_route_decodes_the_saved_stem(self, tmp_path, monkeypatch):
+        stage, ctx, _worker, _ = TestCueAlignRoute()._make_srt(tmp_path, monkeypatch)
+        saved = self._save(ctx, "vocal")
+        decode, snap = self._spy(monkeypatch)
+
+        stage.run(ctx)
+
+        decode.assert_called_once()
+        assert decode.call_args.args[0] == saved
+        assert snap.call_args.args[1] == saved
+
+    def test_without_a_saved_stem_the_wav_is_decoded(self, tmp_path, monkeypatch):
+        stage, ctx, _worker = _make_stage_and_ctx(tmp_path)
+        decode, _snap = self._spy(monkeypatch)
+
+        stage.run(ctx)
+
+        assert decode.call_args.args[0] == ctx.artifacts["vocal_wav"]
+
+    @pytest.mark.parametrize("saves_dry_stem", [True, False])
+    def test_an_adopted_dry_stem(self, tmp_path, monkeypatch, saves_dry_stem):
+        """A run that does not save the dry stem must not read an older run's file."""
+        import pikaraoke.pipeline.stages.lyric_align as la_mod
+
+        stage, ctx, _worker = _make_stage_and_ctx(tmp_path, dereverb_yield_wpm=30.0)
+        stage._config.cache_dereverb_stem = saves_dry_stem
+        monkeypatch.setattr(la_mod, "_wav_duration", lambda _p: 60.0)
+        # The cache hit's decode to WAV.
+        monkeypatch.setattr(
+            la_mod, "run_ffmpeg", lambda cmd, _ctx, _phase: Path(cmd[-1]).write_bytes(b"")
+        )
+        dry_wav = ctx.tmp_dir / "dry.wav"
+        stage._stem_worker.separate.return_value = (dry_wav, ctx.tmp_dir / "tail.wav")
+        self._save(ctx, "vocal")
+        saved_dry = self._save(ctx, "dereverb")
+        decode, _snap = self._spy(monkeypatch)
+
+        stage.run(ctx)
+
+        assert decode.call_args.args[0] == (saved_dry if saves_dry_stem else dry_wav)
+
+
 class TestEvidenceVetoWiring:
     """The vocal-energy veto runs only on the joint route and shares the edge
     snap's single envelope decode."""

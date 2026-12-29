@@ -67,6 +67,7 @@ from pikaraoke.lib.lyric_origins import LRC_AUTO_ORIGIN
 from pikaraoke.lib.onset_snap import Stem, decode_stem, snap_line_edges
 from pikaraoke.lib.srt_cues import ParenCue, cue_spans_from_srt, sheet_parens
 from pikaraoke.lib.srt_provenance import is_generated, mark_generated
+from pikaraoke.lib.stem_loudness import stem_paths
 from pikaraoke.lib.tv.fonts import KARAOKE_PLAYBACK_PX, W_BOLD
 from pikaraoke.lib.tv.text_fit import text_width
 from pikaraoke.lib.windowed_realign import (
@@ -268,7 +269,7 @@ class LyricAlignStage(BaseStage):
         # energy envelope (one decode, onsets then ends). Snap against the
         # stem alignment used — the de-reverb gate may have adopted a dry
         # stem, and without one it is vocal_wav.
-        snap_stem = ctx.artifacts.get("aligned_stem", vocal_wav)
+        snap_stem = self._kept_stem(ctx, ctx.artifacts.get("aligned_stem", vocal_wav))
         if capture_method_used != "cue_align":
             # The cue route already decoded this stem to place its windows.
             stem = decode_stem(snap_stem, "edge snap")
@@ -930,7 +931,7 @@ class LyricAlignStage(BaseStage):
             logger.warning("[%s] cue-align: vocal duration unreadable; cue-pacing", self.name)
             duration = None
         # None keeps the caption windows for the line rescue; the decode logs why.
-        stem = decode_stem(vocal_wav, "cue-align rescue windows")
+        stem = decode_stem(self._kept_stem(ctx, vocal_wav), "cue-align rescue windows")
 
         slice_counter = itertools.count()
 
@@ -970,6 +971,21 @@ class LyricAlignStage(BaseStage):
         if dereverb_stats is not None:
             stats["dereverb"] = dereverb_stats
         return line_objects, transcribe_words, stats, stem, cue_inputs, lines
+
+    def _kept_stem(self, ctx: StageContext, stem_wav: Path) -> Path:
+        """The saved ``.m4a`` of the stem in ``stem_wav``, for its envelope and samples.
+
+        The WAV is thrown away and the AAC copy differs from it, so timing against the
+        copy is what a later run can repeat. ``stem_wav`` when there is no copy.
+        """
+        if stem_wav == ctx.artifacts["vocal_wav"]:
+            kept = stem_paths(ctx.song_path)[0]
+        elif self._config.cache_dereverb_stem:
+            kept = self._dereverb_cache_path(ctx)
+        else:
+            # This run does not save its dry stem: a file there is an older run's.
+            return stem_wav
+        return kept if kept.is_file() else stem_wav
 
     def _ytasr_words(self, ctx: StageContext) -> list[dict] | None:
         """Words from the adopted YouTube ASR caption, for the joint 3rd source.
