@@ -144,7 +144,7 @@ class TestAlignLineObject:
         obj = _align_line_object(0, "one two three", toks, align_words, align_range)
         assert obj["words"][0] == {"word": "one", "start": 0.0, "end": 0.5}
         assert obj["words"][2] == {"word": "three", "start": 2.0, "end": 2.5}
-        assert obj["words"][1] == {"word": "two", "start": 0.5, "end": 2.0}
+        assert obj["words"][1] == {"word": "two", "start": 0.5, "end": 2.0, "guessed": True}
 
     def test_none_range_yields_wordless_line(self):
         toks = _tokenise_lines(["one two"])[0]

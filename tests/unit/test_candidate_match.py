@@ -154,3 +154,4 @@ class TestBuildLineObject:
         # "b" fills the [1.0, 3.0] gap left by its anchors.
         assert obj["words"][1]["start"] == 1.0
         assert obj["words"][1]["end"] == 3.0
+        assert [w.get("guessed", False) for w in obj["words"]] == [False, True, False]

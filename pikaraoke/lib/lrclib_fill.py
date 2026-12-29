@@ -82,7 +82,8 @@ def _theil_sen(points: list[tuple[float, float]]) -> tuple[float, float] | None:
 def _fill_line(
     lid: int, text: str, align_line: str, t0: float, t1: float, source: str
 ) -> dict | None:
-    """Line object with even-paced words across ``[t0, t1]``.
+    """Line object with even-paced words across ``[t0, t1]``, each marked ``guessed``:
+    none was heard.
 
     None for display-only lines with no alignable tokens — there is nothing
     to sweep a karaoke cursor over. Source: ``git show
@@ -99,7 +100,7 @@ def _fill_line(
         t1 = t0 + max_dur
     step = (t1 - t0) / len(toks)
     words = [
-        {"word": raw, "start": t0 + i * step, "end": t0 + (i + 1) * step}
+        {"word": raw, "start": t0 + i * step, "end": t0 + (i + 1) * step, "guessed": True}
         for i, (_norm, raw) in enumerate(toks)
     ]
     return {
