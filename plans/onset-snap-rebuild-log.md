@@ -856,3 +856,58 @@ and `work/retime_srt_run.txt`. No app running.
 Before writing, each of the 92 was byte-identical to its copy in `regen_backups/20261229T200630Z` (no second backup).
 After: 83 files changed under `karaoke`, `alignment_debug`, `subtitles`, `lyrics`, exactly the 83 planned, contents
 as planned.
+
+## 20. Phase 3 step 5: GPU regen of the 19 (Ken's go, 2026-12-29)
+
+Script `work/regen19.py` (`python regen19.py` dry, `python regen19.py run`): `scripts/regen_alignment_bundles.py`'s
+own scan, plans, backup and run, code from `dev` at `aee4b643`. Output `work/regen19_run.txt`. `nvidia-smi` works
+again. No app running.
+
+**One difference from the plain script:** 3 bundles (Rachel Tucker & Aaron Tveit, Defying Gravity; Rent, Over The
+Moon; Rent, Take Me Or Leave Me) record `lyrics.ytasr.asr_file` under the name the song had before a rename, so the
+script planned them two-source. The wrapper gave them the file under the new name (word counts equal to the recorded
+254, 389, 279). No other bundle in the library has a stale `asr_file`.
+
+| | |
+|---|---|
+| succeeded / failed / skipped | 19 / 0 / 0 |
+| behind after (`scan_folder`) | 0 of 293 videos |
+| bundles at 13 / at 12 | 256 / 37 (the 37 pinned) |
+| pin, `.ass` and bundle of the 37 pinned | unchanged (hashes in `work/regen19_before.json`) |
+| files changed under `karaoke`, `alignment_debug`, `subtitles`, `lyrics` | 61, all the 19's own; none added or removed |
+| held-note moves in the 19 | 55: 19 heard, 36 sound, in 16 songs |
+
+Backup: `regen_backups/20261229T202704Z` (whole folders).
+
+The run output holds 13 "slice-align failed, degrading" warnings.
+
+Line starts against the backup's bundle (same line count in all 19):
+
+| Song | route | lines | moved over 0.5 s | over 2 s |
+|---|---|---|---|---|
+| Bloodstream | joint | 58 | 4 | 2 |
+| Gotta Go My Own Way | cue | 65 | 4 | 1 |
+| Can I Have This Dance | cue | 49 | 7 | 0 |
+| Who You Are | cue | 50 | 11 | 1 |
+| Soda Pop | joint | 64 | 2 | 0 |
+| 3AM | cue | 32 | 4 | 2 |
+| Defying Gravity (Rachel Tucker) | joint | 86 | 8 | 3 |
+| Over The Moon | joint | 71 | 10 | 6 |
+| Take Me Or Leave Me | joint | 65 | 2 | 2 |
+| Today 4 U | cue | 41 | 0 | 0 |
+| Will I | cue | 30 | 1 | 1 |
+| Waterfalls | cue | 74 | 0 | 0 |
+| I See the Light | joint | 33 | 4 | 0 |
+| Rewrite the Stars | cue | 36 | 2 | 1 |
+| Moving Too Fast | cue | 90 | 4 | 1 |
+| Here I Go | joint | 70 | 3 | 0 |
+| I Wanna Dance with Somebody | cue | 82 | 5 | 1 |
+| Defying Gravity (Wicked) | joint | 45 | 7 | 1 |
+| Popular | joint | 55 | 8 | 3 |
+
+Not listened to. A separate question Ken raised (re-timing on CPU from saved data) has its notes in
+`work/cpu_retime_notes.md`, for an Opus session.
+
+**Guessed:** giving the 3 renamed captions to the run; the spec says "the normal regen".
+
+**Stopped before step 6** (retiring the branch).

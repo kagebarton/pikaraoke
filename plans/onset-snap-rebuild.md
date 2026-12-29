@@ -11,8 +11,8 @@ replay check in log sections 10 and 11. GATE N read 2026-12-29 (log section 13):
 nothing lands as built. Phase 2b built 2026-12-29 (`dce5d697`, log section 15). **GATE P passed 2026-12-29**
 (log section 16): 1 worse of 16, 14 better, 1 same. The rule lands as built at `dce5d697`, guess included.
 Phase 3 steps 2 and 3 done (log section 17): landed on `dev`,
-not pushed. Step 4 done 2026-12-29 (log section 18): 237 songs re-timed. Next: step 5, the GPU regen of the other
-19 (Sonnet), on Ken's go.
+not pushed. Step 4 done 2026-12-29 (log section 18): 237 songs re-timed. Step 5 done 2026-12-29 (log section 20):
+the other 19 regenerated. Next: step 6, retire the branch (Sonnet).
 
 ## The fault
 
