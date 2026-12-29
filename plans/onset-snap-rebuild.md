@@ -8,8 +8,9 @@ where it is sung, and let the previous line's last word sweep for as long as the
 
 **Status:** Phase 1 built and reviewed 2026-12-29 (`b47e3dbd`, `f83aa568`; fixes `9b0830a2`, `18ca914a`),
 replay check in log sections 10 and 11. GATE N read 2026-12-29 (log section 13): main 5 worse of 20, so
-nothing lands as built. Phase 2b built 2026-12-29 (`dce5d697`, log section 15). Next: Ken answers the GATE P
-sheet (<https://claude.ai/artifact/83vL3ahpV5zedtayhovYi9>), then Opus reads it.
+nothing lands as built. Phase 2b built 2026-12-29 (`dce5d697`, log section 15). **GATE P passed 2026-12-29**
+(log section 16): 1 worse of 16, 14 better, 1 same. The rule lands as built at `dce5d697`, guess included.
+Next: Phase 3 from step 2 (Sonnet), stopping before step 4 for Ken's go.
 
 ## The fault
 

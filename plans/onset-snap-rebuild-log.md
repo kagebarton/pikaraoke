@@ -699,3 +699,58 @@ Documents `spot-01` to `spot-16`, fields as GATE N's plus `note`. The GATE N she
 - Main spots draw before unheard under "one a song".
 - The note saves 0.8 s after typing stops or on leaving the box, and does not count towards "answered".
 - The page is titled "Early lines second listen".
+
+## 16. GATE P listen (Ken, 2026-12-29)
+
+All 16 answered on the sheet; read from its `answers` collection the same day. Checked before scoring: in every
+spot the build's marks sit no earlier than today's, as the two files' times do, and no pick goes against its own
+marks. Nothing was sent back to Ken to redo.
+
+Before he answered spot 16, Ken asked whether its first line was LRCLIB-filled. He was told that it is
+(`cue_align_fill`, all ten words guessed), where whisper heard its last words, and that its words start at the
+same times in A and B. He was not told which side is the build.
+
+All moves are `by` sound. Group 3 is unheard, 5 main.
+
+| # | Group | Song | Line | Move | Build is | Today start / end | Build start / end | Better |
+|---|---|---|---|---|---|---|---|---|
+| 1 | 3 | Silk Sonic (Bruno Mars & Anderson .Paak) - Smokin Out The Window---GG7fLOmlhYg | 45 | 2.79 | A | early / too soon | on time / right | build |
+| 2 | 5 | The Last Five Years (2014) - The Next Ten Minutes | 42 | 2.47 | B | early / too soon | on time / right | build |
+| 3 | 5 | NSYNC - This I Promise You---6thmPrTxBtI | 7 | 2.05 | B | early / too soon | on time / right | build |
+| 4 | 5 | The Last Five Years (2014) - I Can Do Better Than That | 45 | 1.02 | B | early / right | on time / too late | build |
+| 5 | 5 | Michelle Branch - All You Wanted---Cbo2n2MzxxE | 1 | 1.52 | B | early / too soon | late / right | build |
+| 6 | 5 | NSYNC - Thinking Of You (I Drive Myself Crazy)---PodgxWsZw9s | 40 | 0.87 | B | on time / right | late / too late | today |
+| 7 | 5 | Britney Spears - (You Drive Me) Crazy---Q4VK9_CfOLQ | 20 | 1.08 | A | early / too soon | on time / right | build |
+| 8 | 5 | NSYNC - Tearin' Up My Heart---_ZcmuKsyvzg | 22 | 1.20 | B | early / right | on time / too late | build |
+| 9 | 5 | NSYNC - (God Must Have Spent) A Little More Time On You----fxh7jAJR8U | 55 | 1.41 | A | early / too soon | on time / right | build |
+| 10 | 3 | Tangled (2010) - I've Got a Dream (Sing-Along)---zi5Z6rNU9Hw | 25 | 1.51 | B | early / too soon | on time / right | build |
+| 11 | 5 | Céline Dion - That's The Way It Is---T6wbugWrfLU | 25 | 1.60 | B | early / too soon | on time / right | build |
+| 12 | 3 | The Last Five Years (2014) - A Summer in Ohio | 5 | 1.98 | A | early / too soon | on time / right | build |
+| 13 | 3 | Britney Spears - Stronger---AJWtLf4-WWs | 20 | 1.77 | B | early / right | on time / too late | build |
+| 14 | 5 | Flight of the Conchords (2007) - Ladies of the World | 32 | 1.62 | A | early / too soon | on time / right | build |
+| 15 | 3 | Vulfpeck - Wait for the Moment (feat. Antwaun Stanley)---r4G0nbpLySI | 22 | 1.77 | A | early / too soon | late / too soon | build |
+| 16 | 3 | Silk Sonic (Bruno Mars & Anderson .Paak) - After Last Night (feat. Thundercat & Bootsy Collins)----cy_tDQPXHk | 52 | 1.23 | B | late / right | late / too late | same |
+
+| Group | Spots | Build better | Same | Today better |
+|---|---|---|---|---|
+| 3 whisper unheard | 6 | 5 | 1 | 0 |
+| 5 main | 10 | 9 | 0 | 1 |
+
+| Marks | Early | On time | Late | Too soon | Right | Too late |
+|---|---|---|---|---|---|---|
+| today | 14 | 1 | 1 | 11 | 5 | 0 |
+| build | 0 | 12 | 4 | 1 | 10 | 5 |
+
+Picks where ruling 18 (both wrong, early is better) would point the other way: 5 and 15 (build late, today
+early, build picked) and 16 (both late, "same"; today's is the earlier).
+
+Ken's notes (letters as on the sheet):
+
+- 1: "there's a long held background note between the 2 lines"
+- 4: "held word in B only slightly long, B is much better than A overall"
+- 5: "B is slightly late, but advance covers it"
+- 8: "b stretches mind over the adlibs between the 2 lines, preferable to the early start"
+- 13: "there's an echo on stronger so technically B can be correct as well"
+- 15: "A was only slightly for both words"
+- 16: "i think the first line is guessed timing anyways, and it overlaps with the next line as well. No preference
+  here"
