@@ -423,3 +423,37 @@ measured.
 
 **Guessed:** a ytasr word's start counts as heard.
 
+## 12. GATE N built (2026-12-29)
+
+`work/gate_n.py` (seed 404) with the page template `work/gate_sheet.html`; `work/groups.py` now also
+lists each move with its group. Source: `build.json` as at `18ca914a`. Recounted before the draw: 237
+songs, `off_ass` equal to the shipped `.ass` on all of them, none pinned, group counts as in the spec.
+
+Written to `final/`: `01/` to `36/` (`A.ass`, `B.ass`), `KEY.json`, `sheet.html`. One side is the shipped
+file byte for byte, the other the build's text with the same line endings.
+
+| Group | Spots |
+|---|---|
+| 1 moved by today's snap on a heard word | 4 |
+| 2 starts over 0.15 s before the previous end | 4 |
+| 3 whisper unheard | 4 |
+| 4 whisper over 0.25 s earlier | 4 |
+| 5 main | 20 |
+
+36 songs, none judged in rounds 1 to 3. All 72 commands parse in bash to an existing subtitle and video;
+every A/B pair differs.
+
+**Sheet:** private artifact "Early lines final listen",
+<https://claude.ai/artifact/RxUbeTKooNbWZj7mifTwBs> (slug `ca1a3e1e-a657-4ca4-b65f-fa618cf6271e`), read
+and write by the owner only. Answers: collection `answers`, one document per spot, `spot-01` to
+`spot-36`, fields `A_start`, `B_start` (early / on time / late), `A_end`, `B_end` (too soon / right / too
+late), `better` (A / B / same). `KEY.json` field `build` says which letter is the build.
+
+**Guessed:**
+- A clip starts 3 s before the earlier line's last word and stops 1.5 s after the later of the two ends of
+  the judged line, the same for A and B.
+- "One spot a song" is filled group by group, 1 to 5, so the small groups draw first.
+- A or B is drawn per spot, not balanced over the 36.
+- The commands use `"$HOME"`, so the page holds no user name.
+- The sheet has no free-text note field.
+
