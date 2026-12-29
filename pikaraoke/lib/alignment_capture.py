@@ -27,6 +27,28 @@ from pikaraoke.lib.version_pin import clear_pin
 logger = logging.getLogger(__name__)
 
 
+# v13: first words off the previous line's held note (lib/held_note_onsets.py). A
+#     milestone bump (run-affecting) -- no field renamed or removed, but
+#     output_line_timings move, so regen treats v12 bundles as stale:
+#   - on the joint and cue-align routes, a line of two or more words with word 2
+#     at least 0.8 s in, starting on the previous line's end or while its voice
+#     still runs on, has its first word moved later, to the transcriber's time
+#     for it (a move under 0.5 s is not made). Where that time is missing or far
+#     from word 2, the word is guessed from the strongest change of sound short
+#     of word 2: only a change 1.0 s or more in counts, the word goes 0.25 s
+#     before it, and there is no guess on a line in heard_snaps, one starting
+#     over 0.15 s before the previous line's end, or one whose first word was
+#     heard over 0.25 s before the line. Left alone: a line whose word 2 has
+#     guessed timing (filled lines and interpolated words, on either route);
+#     after lines without words, only a start on the previous line's end counts,
+#     not its voice running on.
+#   - the end snap runs after it, so the previous line's last word now stretches
+#     into the room the move opened.
+#     Additive fields (no bump of their own): joint_stats.edge_snap.onset gains
+#     n_held_moved and held_moves (line_id, shift_s past the start the other
+#     onset moves left, and by: "heard" or "sound"). A line can be in held_moves
+#     and in snaps or heard_snaps, whose invariants still hold. The Chinese route
+#     does not run it (ctc.onset_snap is unchanged).
 # v12: loud-start onset exit (plans/onset-loud-start.md). A milestone bump
 #     (run-affecting) -- no field renamed or removed, but output_line_timings
 #     move, so regen treats v11 bundles as stale:
@@ -219,7 +241,7 @@ logger = logging.getLogger(__name__)
 # v2: added tiling per-unit fields (units, zero_candidate_unit_ids,
 #     anchor_recovered_unit_ids, selected_windows replacing window_widths).
 # v1: initial.
-SCHEMA_VERSION = 12
+SCHEMA_VERSION = 13
 
 
 def build_bundle(

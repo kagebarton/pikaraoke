@@ -599,6 +599,19 @@ class TestPartialLines:
         assert (gg["start"], gg["end"]) == pytest.approx((8.6, 8.9))
         assert out[4]["end"] == pytest.approx(8.9)
 
+    def test_a_word_whose_start_is_not_the_aligners_is_marked_guessed(self):
+        objs, cues, lines = self._song(("ee", 8.0, 8.3), text="ee ff gg")
+        words = repace_bad_lines(objs, cues, lines, lines)[0][4]["words"]
+        assert [w.get("guessed", False) for w in words] == [False, True, True]
+
+    def test_a_timed_word_moved_to_make_room_is_marked_guessed(self):
+        # "ff" starts where the previous line ends, so it gives half its slot to "ee".
+        objs, cues, lines = self._song(("ff", 8.2, 8.6), ("gg", 8.7, 9.0), text="ee ff gg")
+        lines[3] = "b b"
+        objs[3] = _line(3, "b b", ("b", 6.0, 6.3), ("b", 6.4, 8.2))
+        words = repace_bad_lines(objs, cues, lines, lines)[0][4]["words"]
+        assert [w.get("guessed", False) for w in words] == [True, True, False]
+
     def test_a_guessed_tail_ends_by_the_next_lines_first_word(self):
         objs, cues, lines = self._song(("ee", 8.0, 8.3), text="ee ff gg")
         cues.append((8.7, 9.5))
@@ -699,6 +712,7 @@ class TestPartialLines:
         out, stats = repace_bad_lines(objs, cues, lines, lines, realign=lambda *_: None, env=env)
         assert out[4]["source"] == SOURCE_FILL
         assert (out[4]["start"], out[4]["end"]) == pytest.approx((8.0, 9.0))
+        assert all(w["guessed"] for w in out[4]["words"])
         assert stats["n_guessed_words"] == 0
 
     def test_a_first_word_dragged_into_the_lead_in_is_cut_to_the_bound(self):

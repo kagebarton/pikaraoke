@@ -14,17 +14,20 @@ line's own sung level, then shifts the word start forward to it. A
 reverb tail decays monotonically, so it cannot fake a rise — the exact
 failure mode that defeats an absolute silence threshold. Shifts are
 forward-only and bounded by word 2. A line already loud at its claimed
-start is taken as on time and left alone, unless the transcriber heard
-its first word at a later rise (see :func:`snap_line_onsets`, which also
-names the one on-time line that exit can still move).
+start has no rise to find and is taken as on time, with two exceptions
+(see :func:`snap_line_onsets`): the transcriber heard its first word at a
+later rise, or it starts on the previous line's held note, where
+:mod:`pikaraoke.lib.held_note_onsets` looks for other evidence.
 """
 
 import logging
 import subprocess
 from pathlib import Path
+from typing import NamedTuple
 
 import numpy as np
 
+from pikaraoke.lib import held_note_onsets
 from pikaraoke.lib.token_align import _normalize_token
 
 logger = logging.getLogger(__name__)
@@ -67,6 +70,9 @@ MIN_WORD_DUR_S = 0.1
 # is what Ken's ear passed at GATE S (plans/onset-loud-start.md).
 HEARD_AGREE_S = 0.25
 
+# A line starting no further than this after the previous line's end starts on it.
+TOUCH_GAP_S = 0.15
+
 # Line-end snap: a line-final word has released once the level stays
 # below the sung reference (by SUSTAIN_NEAR_DB) for this long. Shorter
 # than SUSTAIN_S — it only confirms the fall is a release rather than a
@@ -97,11 +103,11 @@ RUN_GAP_S = 0.5
 SINGLE_WORD_REF_PCT = 80.0
 
 
-def rms_envelope_db(audio_path: str | Path) -> np.ndarray:
-    """dB RMS envelope of ``audio_path`` (any ffmpeg-readable format).
+def decode_samples(audio_path: str | Path) -> np.ndarray:
+    """``audio_path`` (any ffmpeg-readable format) as mono float samples at
+    :data:`ENVELOPE_SR`.
 
-    3-frame median smoothed; one value per :data:`HOP_S`. Raises
-    ``subprocess.CalledProcessError`` if ffmpeg cannot decode the file.
+    Raises ``subprocess.CalledProcessError`` if ffmpeg cannot decode the file.
     """
     cmd = [
         "ffmpeg",
@@ -118,7 +124,14 @@ def rms_envelope_db(audio_path: str | Path) -> np.ndarray:
         "-",
     ]
     proc = subprocess.run(cmd, capture_output=True, check=True)
-    pcm = np.frombuffer(proc.stdout, dtype=np.int16).astype(np.float32) / 32768.0
+    return np.frombuffer(proc.stdout, dtype=np.int16).astype(np.float32) / 32768.0
+
+
+def envelope_db(pcm: np.ndarray) -> np.ndarray:
+    """dB RMS envelope of :func:`decode_samples` output.
+
+    3-frame median smoothed; one value per :data:`HOP_S`.
+    """
     win = int(WIN_S * ENVELOPE_SR)
     hop = int(HOP_S * ENVELOPE_SR)
     if len(pcm) < win:
@@ -131,6 +144,32 @@ def rms_envelope_db(audio_path: str | Path) -> np.ndarray:
     return db
 
 
+def rms_envelope_db(audio_path: str | Path) -> np.ndarray:
+    """:func:`envelope_db` of ``audio_path``; raises as :func:`decode_samples` does."""
+    return envelope_db(decode_samples(audio_path))
+
+
+class Stem(NamedTuple):
+    """One decode of a vocal stem, both fields None when it could not be read."""
+
+    samples: np.ndarray | None
+    env: np.ndarray | None
+
+
+def _decode_or_bail(decode, vocal_path: str | Path, label: str) -> np.ndarray | None:
+    try:
+        return decode(vocal_path)
+    except (subprocess.CalledProcessError, OSError) as exc:
+        logger.warning("%s: cannot decode %s (%s); skipped", label, vocal_path, exc)
+        return None
+
+
+def decode_stem(vocal_path: str | Path, label: str) -> Stem:
+    """:func:`decode_env_db` for a caller that also needs the samples."""
+    samples = _decode_or_bail(decode_samples, vocal_path, label)
+    return Stem(samples, None if samples is None else envelope_db(samples))
+
+
 def decode_env_db(vocal_path: str | Path, label: str) -> np.ndarray | None:
     """Decode ``vocal_path``'s RMS envelope, or None if ffmpeg can't read it.
 
@@ -138,11 +177,7 @@ def decode_env_db(vocal_path: str | Path, label: str) -> np.ndarray | None:
     a None return is each caller's cue to leave the timings unchanged.
     ``label`` names the pass in the warning.
     """
-    try:
-        return rms_envelope_db(vocal_path)
-    except (subprocess.CalledProcessError, OSError) as exc:
-        logger.warning("%s: cannot decode %s (%s); skipped", label, vocal_path, exc)
-        return None
+    return _decode_or_bail(rms_envelope_db, vocal_path, label)
 
 
 def _sung_level_ref(env: np.ndarray, words: list[dict], end: bool = False) -> float | None:
@@ -333,6 +368,92 @@ def _heard_exit(
     return "moved", new_start
 
 
+def _starts_on_previous(
+    env: np.ndarray, prev_words: list[dict], start: float, *, runs_on: bool
+) -> bool:
+    """Whether a line at ``start`` begins on the line before it.
+
+    It does when it starts no more than :data:`TOUCH_GAP_S` after that line's
+    end (before the end counts), or, with ``runs_on``, when that line's voice
+    runs on to it: the end snap will stretch the last word all the way to this
+    start, so the two only look apart until then.
+    """
+    if start - prev_words[-1]["end"] <= TOUCH_GAP_S:
+        return True
+    if not runs_on:
+        return False
+    ref = _sung_level_ref(env, prev_words, end=True)
+    if ref is None or ref < MIN_REF_DB:
+        return False
+    w_end, bound = prev_words[-1]["end"], start - NEXT_LINE_GAP_S
+    return bound - w_end >= MIN_SHIFT_S and _voiced_until(env, w_end, ref, bound) == bound
+
+
+def _move_off_held_notes(
+    lines: list[dict],
+    env: np.ndarray,
+    samples: np.ndarray,
+    heard_words: list[dict],
+    heard_snapped: set[int | None],
+) -> tuple[list[dict], list[dict]]:
+    """Move first words off the previous line's held note; ``(lines, moves)``.
+
+    Line by line in order, so the previous line is already final. The previous
+    line is the last one before that has words. Where lines without words lie
+    between, its voice running on says nothing: they are sung there, unplaced.
+
+    A line whose word 2 is ``guessed`` is left: how far its first word moves is
+    measured from word 2, and a guess is no measure.
+
+    A first word the transcriber does not place is guessed from the sound, but not
+    on a line in ``heard_snapped`` (line ids already moved on its word) nor on one
+    starting over :data:`TOUCH_GAP_S` before the previous line's end: guesses there
+    came out late as often as not.
+    """
+    heard = held_note_onsets.heard_first_words(lines, heard_words)
+    out = list(lines)
+    moves: list[dict] = []
+    prev_words: list[dict] = []
+    after_wordless = False
+    for i, obj in enumerate(lines):
+        words = obj.get("words") or []
+        if not words:
+            after_wordless = True
+            continue
+        start = words[0]["start"]
+        if (
+            len(words) >= 2
+            and prev_words
+            and not words[1].get("guessed")
+            and _starts_on_previous(env, prev_words, start, runs_on=not after_wordless)
+        ):
+            may_guess = (
+                obj.get("line_id") not in heard_snapped
+                and prev_words[-1]["end"] - start <= TOUCH_GAP_S
+            )
+            found = held_note_onsets.sung_start(
+                samples,
+                ENVELOPE_SR,
+                start,
+                words[1]["start"],
+                heard.get(i),
+                may_guess=may_guess,
+            )
+            if found:
+                new_start, by = found
+                out[i] = _moved_line(obj, new_start, words[1]["start"])
+                moves.append(
+                    {
+                        "line_id": obj.get("line_id"),
+                        "shift_s": round(new_start - start, 3),
+                        "by": by,
+                    }
+                )
+        prev_words = out[i]["words"]
+        after_wordless = False
+    return out, moves
+
+
 def snap_line_onsets(
     line_objects: list[dict],
     vocal_path: str | Path,
@@ -340,6 +461,7 @@ def snap_line_onsets(
     doubted_sources: frozenset[str] = frozenset(),
     heard_words: list[dict] | None = None,
     heard_timed_sources: frozenset[str] = frozenset(),
+    samples: np.ndarray | None = None,
 ) -> tuple[list[dict], dict]:
     """Snap each line's first word to the detected vocal onset.
 
@@ -360,7 +482,7 @@ def snap_line_onsets(
     trimmed to the previous line's end, so a loud claimed start there is
     usually that line's held note, not this line's onset.
 
-    A loud start still counts as on time and leaves the line, unless the
+    A loud start still counts as on time and this search leaves the line, unless the
     transcriber heard the line's first word at a later rise: the line is
     then searched as a doubted one is, and moves only when a word in
     ``heard_words`` (``word``, ``start``, in song time) equal to its first
@@ -376,6 +498,19 @@ def snap_line_onsets(
     its first word would agree with itself and it never takes this exit.
     No ``heard_words`` means no on-time line is searched. These moves are
     counted apart from the snaps, in ``heard_snaps`` / ``n_heard_snapped``.
+
+    Where the previous line's note is held there is often no rise at all, so
+    with the stem's ``samples`` (:func:`decode_samples`) a second pass then
+    runs over the snapped lines: a line of two or more words that starts on the
+    previous one has its first word moved to where
+    :func:`~pikaraoke.lib.held_note_onsets.sung_start` puts it, doubted or
+    not, unless its word 2 is marked ``guessed``. Lines in ``heard_snaps`` and
+    lines overlapping the previous one move only on the transcriber's time, never
+    on a guess. Those moves are in
+    ``held_moves`` / ``n_held_moved``, each with the estimate that set it
+    (``by``), and a line can be there as well as in the lists above. No
+    ``samples`` means no such pass: the Chinese route, which was never
+    listened to, gives none.
 
     Returns ``(line_objects, stats)``. Lines are replaced by copies only
     when moved; on decode failure the input is returned unchanged and
@@ -445,6 +580,11 @@ def snap_line_onsets(
         out.append(_moved_line(obj, new_start, bound))
         moves.append({"line_id": obj.get("line_id"), "shift_s": round(new_start - w1s, 3)})
 
+    held_moves: list[dict] = []
+    if samples is not None:
+        heard_snapped = {move["line_id"] for move in heard_snaps}
+        out, held_moves = _move_off_held_notes(out, env, samples, heard_words or [], heard_snapped)
+
     # Invariant: n_fired == n_snapped + n_no_rise + n_below_min_shift.
     # Invariant: n_heard_snapped == len(heard_snaps); those lines are not among n_fired.
     stats = {
@@ -460,6 +600,8 @@ def snap_line_onsets(
         "n_single_word": n_single_word,
         "snaps": snaps,
         "heard_snaps": heard_snaps,
+        "n_held_moved": len(held_moves),
+        "held_moves": held_moves,
     }
     moved = snaps + heard_snaps
     if moved:
@@ -469,6 +611,8 @@ def snap_line_onsets(
             len(line_objects),
             max(s["shift_s"] for s in moved),
         )
+    if held_moves:
+        logger.info("onset snap: %d line starts moved off a held note", len(held_moves))
     return out, stats
 
 
@@ -484,6 +628,29 @@ def _run_last_indices(words: list[dict]) -> list[int]:
     return [
         k for k in range(len(words) - 1) if words[k + 1]["start"] - words[k]["end"] >= RUN_GAP_S
     ] + [len(words) - 1]
+
+
+def _voiced_until(env: np.ndarray, w_end: float, ref: float, bound: float) -> float | None:
+    """How long the voice holds a word past its claimed end, no further than ``bound``.
+
+    None when the level has already fallen away at ``w_end``: the end is
+    plausibly right, so a correctly ended staccato word is never touched.
+    Otherwise the first point where the level stays below the sung reference
+    for :data:`RELEASE_SUSTAIN_S` (a tremolo dip recovers within a couple
+    frames and does not qualify), or ``bound`` itself when there is none: the
+    voice runs on into it (a melisma). Only full-length windows count -- near
+    the bound or the envelope end a truncated window would let a single quiet
+    frame (or the next run's audio) pass for a sustained fall.
+    """
+    e = min(max(int(w_end / HOP_S), 0), max(len(env) - EDGE_FRAMES, 0))
+    if env[e : e + EDGE_FRAMES].mean() < ref - NEAR_SUNG_DB:
+        return None
+    release_frames = int(RELEASE_SUSTAIN_S / HOP_S)
+    b = min(int(bound / HOP_S), len(env))
+    for i in range(e, b - release_frames + 1):
+        if env[i : i + release_frames].mean() < ref - SUSTAIN_NEAR_DB:
+            return i * HOP_S
+    return bound
 
 
 def snap_line_ends(
@@ -515,7 +682,6 @@ def snap_line_ends(
         if env is None:
             return line_objects, {"bailed": "decode_failed"}
 
-    release_frames = int(RELEASE_SUSTAIN_S / HOP_S)
     extends: list[dict] = []
     n_fired = n_low_ref = n_below_min_shift = n_single_word = n_runs = 0
     out: list[dict] = []
@@ -571,29 +737,10 @@ def snap_line_ends(
             w_end = words[j]["end"]
             bound = bounds[j]
 
-            # Clip evidence: the voice must still be near sung level at
-            # the claimed end. If it has already fallen away the end is
-            # plausibly right, so a correctly ended staccato word is never
-            # touched.
-            e = min(max(int(w_end / HOP_S), 0), max(len(env) - EDGE_FRAMES, 0))
-            if env[e : e + EDGE_FRAMES].mean() < ref - NEAR_SUNG_DB:
+            new_end = _voiced_until(env, w_end, ref, bound)
+            if new_end is None:
                 continue
             n_fired += 1
-
-            # Trace the voiced run to its release: the first point where
-            # the level stays below the sung reference for
-            # RELEASE_SUSTAIN_S. A tremolo dip recovers within a couple
-            # frames and does not qualify. Only full-length windows count
-            # — near the bound or the envelope end a truncated window
-            # would let a single quiet frame (or the next run's audio)
-            # pass for a sustained fall. No release before the bound means
-            # the voice runs on into it (a melisma): extend to the bound.
-            b = min(int(bound / HOP_S), len(env))
-            new_end = bound
-            for i in range(e, b - release_frames + 1):
-                if env[i : i + release_frames].mean() < ref - SUSTAIN_NEAR_DB:
-                    new_end = i * HOP_S
-                    break
             if new_end - w_end < MIN_SHIFT_S:
                 n_below_min_shift += 1
                 continue
@@ -646,6 +793,7 @@ def snap_line_edges(
     doubted_sources: frozenset[str] = frozenset(),
     heard_words: list[dict] | None = None,
     heard_timed_sources: frozenset[str] = frozenset(),
+    samples: np.ndarray | None = None,
 ) -> tuple[list[dict], dict]:
     """Run the onset and end snaps sharing a single envelope decode.
 
@@ -653,15 +801,16 @@ def snap_line_edges(
     previous line's end may legitimately extend into. ``env`` reuses a
     precomputed :func:`rms_envelope_db` envelope instead of decoding
     ``vocal_path`` (the stage shares it with the evidence veto).
-    ``doubted_sources``, ``heard_words`` and ``heard_timed_sources`` as in
-    :func:`snap_line_onsets`.
+    ``doubted_sources``, ``heard_words``, ``heard_timed_sources`` and ``samples``
+    as in :func:`snap_line_onsets`; the previous line's last word then follows its
+    held note into whatever room a moved start opened.
     """
     if env is None:
         env = decode_env_db(vocal_path, "edge snap")
         if env is None:
             return line_objects, {"bailed": "decode_failed"}
     out, onset_stats = snap_line_onsets(
-        line_objects, vocal_path, env, doubted_sources, heard_words, heard_timed_sources
+        line_objects, vocal_path, env, doubted_sources, heard_words, heard_timed_sources, samples
     )
     out, end_stats = snap_line_ends(out, vocal_path, env)
     return out, {"onset": onset_stats, "end": end_stats}

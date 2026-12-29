@@ -64,9 +64,10 @@ from pikaraoke.lib.joint_match import (
 )
 from pikaraoke.lib.lrc_auto_pick import Entry
 from pikaraoke.lib.lyric_origins import LRC_AUTO_ORIGIN
-from pikaraoke.lib.onset_snap import decode_env_db, snap_line_edges
+from pikaraoke.lib.onset_snap import Stem, decode_stem, snap_line_edges
 from pikaraoke.lib.srt_cues import ParenCue, cue_spans_from_srt, sheet_parens
 from pikaraoke.lib.srt_provenance import is_generated, mark_generated
+from pikaraoke.lib.stem_loudness import stem_paths
 from pikaraoke.lib.tv.fonts import KARAOKE_PLAYBACK_PX, W_BOLD
 from pikaraoke.lib.tv.text_fit import text_width
 from pikaraoke.lib.windowed_realign import (
@@ -224,7 +225,7 @@ class LyricAlignStage(BaseStage):
                 line_objects,
                 capture_transcribe_words,
                 capture_joint_stats,
-                env,
+                stem,
                 capture_cue_inputs,
                 (lyrics_lines, align_lines),
             ) = self._run_cue_align(
@@ -268,10 +269,11 @@ class LyricAlignStage(BaseStage):
         # energy envelope (one decode, onsets then ends). Snap against the
         # stem alignment used — the de-reverb gate may have adopted a dry
         # stem, and without one it is vocal_wav.
-        snap_stem = ctx.artifacts.get("aligned_stem", vocal_wav)
+        snap_stem = self._kept_stem(ctx, ctx.artifacts.get("aligned_stem", vocal_wav))
         if capture_method_used != "cue_align":
             # The cue route already decoded this stem to place its windows.
-            env = decode_env_db(snap_stem, "edge snap")
+            stem = decode_stem(snap_stem, "edge snap")
+        env = stem.env
 
         # Joint route only, gated: plan LRCLIB fills for matcher-unplaced
         # lines (E1) on PRE-veto, PRE-snap line objects -- a veto-demoted
@@ -348,7 +350,8 @@ class LyricAlignStage(BaseStage):
         # which reads as on time; onset snap searches those lines regardless. Any
         # other loud start is searched too, and moves when the heard words put the
         # first word at the rise -- except on a line timed from those words, which
-        # would agree with itself.
+        # would agree with itself. With the samples, a start on the previous line's
+        # held note is moved to where the first word is sung.
         line_objects, edge_stats = snap_line_edges(
             line_objects,
             snap_stem,
@@ -356,6 +359,7 @@ class LyricAlignStage(BaseStage):
             doubted_sources=frozenset({SOURCE_REALIGN}),
             heard_words=capture_transcribe_words,
             heard_timed_sources=frozenset({SOURCE_TRANSCRIBE}),
+            samples=stem.samples,
         )
         if capture_joint_stats is not None:
             capture_joint_stats["edge_snap"] = edge_stats
@@ -894,7 +898,7 @@ class LyricAlignStage(BaseStage):
         parens: list[ParenCue],
         *,
         keep_all_parens: bool,
-    ) -> tuple[list[dict], list[dict], dict, np.ndarray | None, dict, tuple[list[str], list[str]]]:
+    ) -> tuple[list[dict], list[dict], dict, Stem, dict, tuple[list[str], list[str]]]:
         """Cue-anchored windowed align for SRT songs — uploader cues drive it.
 
         Takes the transcribe-first de-reverb gate's result, shared with the joint
@@ -907,16 +911,16 @@ class LyricAlignStage(BaseStage):
         sung, and those join the song's lines, as do all of them with ``keep_all_parens``,
         for an edited sheet (:func:`cue_align.align_song`).
 
-        Returns ``(line_objects, transcribe_words, stats, env, cue_inputs, lines)`` — the
+        Returns ``(line_objects, transcribe_words, stats, stem, cue_inputs, lines)`` — the
         gate's transcribe words, which the rescue weighs against the cues, the edge snap
         checks a loud start against, and the debug bundle keeps as the song's heard words
         (the reference a movie-subtitle slice
         is checked against), the cue-align telemetry (section count, offset,
-        re-pace + de-reverb sub-stats), the aligned stem's envelope (None
-        if it can't be decoded), which places the rescue windows' ends here and
-        is reused by the edge snap, the rescue's inputs for the bundle
-        (:func:`cue_align.align_song`), and the ``(display_lines, align_lines)`` the line
-        objects were timed against: the sheet's, plus any backing vocals kept.
+        re-pace + de-reverb sub-stats), the aligned stem's decode (its envelope
+        places the rescue windows' ends here, and the edge snap reuses all of it),
+        the rescue's inputs for the bundle (:func:`cue_align.align_song`), and the
+        ``(display_lines, align_lines)`` the line objects were timed against: the
+        sheet's, plus any backing vocals kept.
         """
         vocal_wav, transcribe_words, dereverb_stats = gate
         try:
@@ -927,7 +931,7 @@ class LyricAlignStage(BaseStage):
             logger.warning("[%s] cue-align: vocal duration unreadable; cue-pacing", self.name)
             duration = None
         # None keeps the caption windows for the line rescue; the decode logs why.
-        env = decode_env_db(vocal_wav, "cue-align rescue windows")
+        stem = decode_stem(self._kept_stem(ctx, vocal_wav), "cue-align rescue windows")
 
         slice_counter = itertools.count()
 
@@ -958,7 +962,7 @@ class LyricAlignStage(BaseStage):
             align_lines,
             duration,
             slice_align,
-            env=env,
+            env=stem.env,
             progress=progress,
             heard_words=transcribe_words,
             parens=parens,
@@ -966,7 +970,22 @@ class LyricAlignStage(BaseStage):
         )
         if dereverb_stats is not None:
             stats["dereverb"] = dereverb_stats
-        return line_objects, transcribe_words, stats, env, cue_inputs, lines
+        return line_objects, transcribe_words, stats, stem, cue_inputs, lines
+
+    def _kept_stem(self, ctx: StageContext, stem_wav: Path) -> Path:
+        """The saved ``.m4a`` of the stem in ``stem_wav``, for its envelope and samples.
+
+        The WAV is thrown away and the AAC copy differs from it, so timing against the
+        copy is what a later run can repeat. ``stem_wav`` when there is no copy.
+        """
+        if stem_wav == ctx.artifacts["vocal_wav"]:
+            kept = stem_paths(ctx.song_path)[0]
+        elif self._config.cache_dereverb_stem:
+            kept = self._dereverb_cache_path(ctx)
+        else:
+            # This run does not save its dry stem: a file there is an older run's.
+            return stem_wav
+        return kept if kept.is_file() else stem_wav
 
     def _ytasr_words(self, ctx: StageContext) -> list[dict] | None:
         """Words from the adopted YouTube ASR caption, for the joint 3rd source.

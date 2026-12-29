@@ -23,7 +23,7 @@ from pikaraoke.lib.lrc_auto_timing import (
     SEARCH_FAILED,
     AutoCheck,
 )
-from pikaraoke.lib.onset_snap import HOP_S
+from pikaraoke.lib.onset_snap import HOP_S, Stem
 from pikaraoke.lib.srt_provenance import is_generated, mark_generated
 from pikaraoke.lib.srt_slice_fit import FITS, REFUSED, SliceFit
 from pikaraoke.lib.tv.fonts import KARAOKE_PLAYBACK_PX, W_BOLD
@@ -354,7 +354,13 @@ def _pass_through_snap() -> MagicMock:
     """A ``snap_line_edges`` stand-in that returns its lines as given and records the call."""
 
     def snap(
-        objs, _path, env=None, doubted_sources=None, heard_words=None, heard_timed_sources=None
+        objs,
+        _path,
+        env=None,
+        doubted_sources=None,
+        heard_words=None,
+        heard_timed_sources=None,
+        samples=None,
     ):
         return objs, {}
 
@@ -812,10 +818,11 @@ class TestCueAlignRoute:
     def test_one_decode_places_the_windows_and_feeds_the_edge_snap(self, tmp_path, monkeypatch):
         stage, ctx, _worker, la_mod = self._make_srt(tmp_path, monkeypatch)
         env = np.full(1201, -20.0)  # 30 s, sung throughout
-        decode = MagicMock(return_value=env)
+        samples = np.zeros(16000, dtype=np.float32)
+        decode = MagicMock(return_value=Stem(samples, env))
         align = MagicMock(wraps=la_mod.align_song)
         snap = _pass_through_snap()
-        monkeypatch.setattr(la_mod, "decode_env_db", decode)
+        monkeypatch.setattr(la_mod, "decode_stem", decode)
         monkeypatch.setattr(la_mod, "align_song", align)
         monkeypatch.setattr(la_mod, "snap_line_edges", snap)
 
@@ -825,6 +832,7 @@ class TestCueAlignRoute:
         assert decode.call_args.args[0] == ctx.artifacts["aligned_stem"]
         assert align.call_args.kwargs["env"] is env
         assert snap.call_args.kwargs["env"] is env
+        assert snap.call_args.kwargs["samples"] is samples
 
     def test_the_edge_snap_doubts_re_aligned_starts(self, tmp_path, monkeypatch):
         stage, ctx, _worker, la_mod = self._make_srt(tmp_path, monkeypatch)
@@ -838,7 +846,7 @@ class TestCueAlignRoute:
     def test_a_failed_decode_keeps_the_caption_windows(self, tmp_path, monkeypatch):
         stage, ctx, _worker, la_mod = self._make_srt(tmp_path, monkeypatch)
         align = MagicMock(wraps=la_mod.align_song)
-        monkeypatch.setattr(la_mod, "decode_env_db", MagicMock(return_value=None))
+        monkeypatch.setattr(la_mod, "decode_stem", MagicMock(return_value=Stem(None, None)))
         monkeypatch.setattr(la_mod, "align_song", align)
 
         stage.run(ctx)
@@ -1110,7 +1118,7 @@ class TestAutoLrcTiming:
         worker.transcribe_words.return_value = self.HEARD
         monkeypatch.setattr(la_mod, "run_ffmpeg", ffmpeg)
         monkeypatch.setattr(la_mod, "_wav_duration", lambda _p: 30.0)
-        monkeypatch.setattr(la_mod, "decode_env_db", lambda *_a, **_k: None)
+        monkeypatch.setattr(la_mod, "decode_stem", lambda *_a, **_k: Stem(None, None))
         check = MagicMock(return_value=self.result(outcome))
         monkeypatch.setattr(la_mod.lrc_auto_timing, "check", check)
         return stage, ctx, worker, check
@@ -1325,13 +1333,92 @@ class TestEdgeSnapHeardWords:
 
         stage, ctx, worker = _make_stage_and_ctx(tmp_path)
         snap = _pass_through_snap()
-        monkeypatch.setattr(la_mod, "decode_env_db", MagicMock(return_value=np.full(100, -30.0)))
+        samples = np.zeros(16000, dtype=np.float32)
+        stem = Stem(samples, np.full(100, -30.0))
+        monkeypatch.setattr(la_mod, "decode_stem", MagicMock(return_value=stem))
         monkeypatch.setattr(la_mod, "snap_line_edges", snap)
 
         stage.run(ctx)
 
         assert snap.call_args.kwargs["heard_words"] == worker.transcribe_words.return_value
         assert snap.call_args.kwargs["heard_timed_sources"] == frozenset({"transcribe"})
+        assert snap.call_args.kwargs["samples"] is samples
+
+
+class TestKeptStem:
+    """The envelope and samples come from the saved ``.m4a``, which a later run can read
+    again; whisper stays on the WAV."""
+
+    @staticmethod
+    def _save(ctx, folder):
+        path = ctx.song_path.parent / folder / f"{ctx.song_path.stem}---{folder}.m4a"
+        path.parent.mkdir()
+        path.write_bytes(b"")
+        return path
+
+    @staticmethod
+    def _spy(monkeypatch):
+        import pikaraoke.pipeline.stages.lyric_align as la_mod
+
+        decode = MagicMock(return_value=Stem(None, None))
+        snap = _pass_through_snap()
+        monkeypatch.setattr(la_mod, "decode_stem", decode)
+        monkeypatch.setattr(la_mod, "snap_line_edges", snap)
+        return decode, snap
+
+    def test_the_joint_route_decodes_the_saved_stem(self, tmp_path, monkeypatch):
+        stage, ctx, worker = _make_stage_and_ctx(tmp_path)
+        saved = self._save(ctx, "vocal")
+        decode, snap = self._spy(monkeypatch)
+
+        stage.run(ctx)
+
+        assert decode.call_args.args[0] == saved
+        assert snap.call_args.args[1] == saved
+        wav = ctx.artifacts["vocal_wav"]
+        assert worker.transcribe_words.call_args.kwargs["vocal_path"] == wav
+        assert worker.align_refine.call_args.kwargs["vocal_path"] == wav
+
+    def test_the_cue_route_decodes_the_saved_stem(self, tmp_path, monkeypatch):
+        stage, ctx, _worker, _ = TestCueAlignRoute()._make_srt(tmp_path, monkeypatch)
+        saved = self._save(ctx, "vocal")
+        decode, snap = self._spy(monkeypatch)
+
+        stage.run(ctx)
+
+        decode.assert_called_once()
+        assert decode.call_args.args[0] == saved
+        assert snap.call_args.args[1] == saved
+
+    def test_without_a_saved_stem_the_wav_is_decoded(self, tmp_path, monkeypatch):
+        stage, ctx, _worker = _make_stage_and_ctx(tmp_path)
+        decode, _snap = self._spy(monkeypatch)
+
+        stage.run(ctx)
+
+        assert decode.call_args.args[0] == ctx.artifacts["vocal_wav"]
+
+    @pytest.mark.parametrize("saves_dry_stem", [True, False])
+    def test_an_adopted_dry_stem(self, tmp_path, monkeypatch, saves_dry_stem):
+        """A run that does not save the dry stem must not read an older run's file."""
+        import pikaraoke.pipeline.stages.lyric_align as la_mod
+
+        stage, ctx, _worker = _make_stage_and_ctx(tmp_path, dereverb_yield_wpm=30.0)
+        stage._config.cache_dereverb_stem = saves_dry_stem
+        monkeypatch.setattr(la_mod, "_wav_duration", lambda _p: 60.0)
+        # The cache hit's decode to WAV.
+        monkeypatch.setattr(
+            la_mod, "run_ffmpeg", lambda cmd, _ctx, _phase: Path(cmd[-1]).write_bytes(b"")
+        )
+        dry_wav = ctx.tmp_dir / "dry.wav"
+        stage._stem_worker.separate.return_value = (dry_wav, ctx.tmp_dir / "tail.wav")
+        self._save(ctx, "vocal")
+        saved_dry = self._save(ctx, "dereverb")
+        decode, _snap = self._spy(monkeypatch)
+
+        stage.run(ctx)
+
+        assert decode.call_args.args[0] == (saved_dry if saves_dry_stem else dry_wav)
 
 
 class TestEvidenceVetoWiring:
@@ -1343,10 +1430,10 @@ class TestEvidenceVetoWiring:
 
         stage, ctx, _ = _make_stage_and_ctx(tmp_path)
         env = np.array([-30.0, -30.0], dtype=np.float32)
-        decode = MagicMock(return_value=env)
+        decode = MagicMock(return_value=Stem(np.zeros(16, dtype=np.float32), env))
         veto = MagicMock(side_effect=lambda objs, _env: (objs, {"n_vetoed": 0}))
         snap = _pass_through_snap()
-        monkeypatch.setattr(la_mod, "decode_env_db", decode)
+        monkeypatch.setattr(la_mod, "decode_stem", decode)
         monkeypatch.setattr(la_mod, "veto_uncorroborated_lines", veto)
         monkeypatch.setattr(la_mod, "snap_line_edges", snap)
 
@@ -1370,7 +1457,7 @@ class TestEvidenceVetoWiring:
         import pikaraoke.pipeline.stages.lyric_align as la_mod
 
         stage, ctx, _ = _make_stage_and_ctx(tmp_path)
-        monkeypatch.setattr(la_mod, "decode_env_db", MagicMock(return_value=None))
+        monkeypatch.setattr(la_mod, "decode_stem", MagicMock(return_value=Stem(None, None)))
         veto = MagicMock()
         monkeypatch.setattr(la_mod, "veto_uncorroborated_lines", veto)
 
@@ -1474,7 +1561,8 @@ class TestLrclibFillWiring:
             )
 
         env = np.full(3000, -20.0, dtype=np.float32)  # constant sung level throughout
-        monkeypatch.setattr(la_mod, "decode_env_db", lambda *_a, **_k: env)
+        stem = Stem(np.zeros(16, dtype=np.float32), env)
+        monkeypatch.setattr(la_mod, "decode_stem", lambda *_a, **_k: stem)
         return stage, ctx, worker
 
     @staticmethod
@@ -1959,6 +2047,7 @@ class TestChineseRoute:
         [call] = pass_through_onset_snap.call_args_list
         assert [o["source"] for o in call.args[0]] == ["ctc", "ctc"]
         assert call.args[1] == ctx.artifacts["vocal_wav"]
+        assert "samples" not in call.kwargs  # the held-note rule was never heard on Chinese
 
     def test_the_bundle_records_both_snaps(self, tmp_path, pass_through_onset_snap):
         stage, ctx, *_ = _chinese_stage_and_ctx(tmp_path)
