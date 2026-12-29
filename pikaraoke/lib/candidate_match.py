@@ -192,8 +192,9 @@ def _fill_unmatched_runs(
     ``tw`` holds one timed-word dict per lyric token (None where the token
     matched no word). Each None-run is paced evenly between its bracketing
     matched anchors — the window edges at the line's ends — clamped so a
-    run never starts before the preceding anchor's end. Fills in place and
-    returns the fully-populated list.
+    run never starts before the preceding anchor's end. A paced word carries
+    ``"guessed": True``, so a later pass does not measure from it. Fills in
+    place and returns the fully-populated list.
     """
     n = len(line_toks)
     k = 0
@@ -218,6 +219,7 @@ def _fill_unmatched_runs(
                 "word": raw,
                 "start": s,
                 "end": e,
+                "guessed": True,
             }
         k = run_end
     return tw

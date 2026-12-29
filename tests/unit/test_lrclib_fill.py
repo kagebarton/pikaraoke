@@ -28,8 +28,8 @@ class TestFillLine:
         assert obj["line_id"] == 3
         assert obj["source"] == "lrclib_fill"
         assert obj["words"] == [
-            {"word": "hello", "start": 10.0, "end": 10.5},
-            {"word": "world", "start": 10.5, "end": 11.0},
+            {"word": "hello", "start": 10.0, "end": 10.5, "guessed": True},
+            {"word": "world", "start": 10.5, "end": 11.0, "guessed": True},
         ]
         assert obj["start"] == 10.0
         assert obj["end"] == 11.0
