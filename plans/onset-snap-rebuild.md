@@ -6,8 +6,8 @@ Size: Large. Branch `onset_snap_rebuild`, off `dev` at `9ba403cd`. Log: `onset-s
 **Goal.** A line that starts on the previous line's held note lights up early. Move its first word to
 where it is sung, and let the previous line's last word sweep for as long as the note is held.
 
-**Status:** Phase 1 built 2026-12-29 (`b47e3dbd`, `f83aa568`), replay check in log section 9. Next: the
-Opus review of that range, then Phase 2.
+**Status:** Phase 1 built and reviewed 2026-12-29 (`b47e3dbd`, `f83aa568`; fixes `9b0830a2`), replay
+check in log section 10. Next: Phase 2.
 
 ## The fault
 
@@ -31,6 +31,18 @@ starts have no such rise.
    group with 2 or more worse is dropped and the rest ships.
 9. **The library is re-timed once, by hand, from saved data**, with a schema bump. No new regen mode.
 
+## Rulings (Ken, 2026-12-29, after the Opus review)
+
+10. **Guessed times are not moved from.** A filled line (`cue_align_fill`), or a line whose word 2 was
+    guessed, is left alone (18 and 41 moves).
+11. **After a line without words, only the touching test counts**, not "voice runs on" (Over The Moon
+    line 32: the voice "ran on" 7 s across two unplaced lines).
+12. **Lines today's snap moved on a heard word (`heard_snaps`) are not skipped.** Their 21 moves stay and
+    are a fourth doubtful group in GATE N, 4 spots (36 in all), taken out of main and ahead of the other
+    groups. 2 or more worse drops it.
+13. **No sung-level floor** on the line being moved: it would undo round 2 spot 13.
+14. **GATE N's listen sheet is a private artifact, not a `LISTEN.md`** (Phase 2).
+
 Assumed; Ken can overrule:
 
 - The end snap's own code does not change what it does; it only has more room.
@@ -50,11 +62,14 @@ had its say. The previous line is the last one before it that has words, already
 
 - two or more words, and a previous line exists;
 - word 2 starts at least 0.8 s after the line's start;
+- word 2's time is not a guess (2026-12-29). The cue route marks `guessed` on every word whose start is
+  not the aligner's, filled lines' words among them;
 - the line starts where the previous one ends: no more than 0.15 s after its end (before its end
   counts), **or** the previous line's voice runs on to this start. "Runs on" is the end snap's own test
   for a last word stretched to its bound (still near sung level at its claimed end, no release before
   `NEXT_LINE_GAP_S` short of this start, and at least `MIN_SHIFT_S` of room, without which the end snap
-  stretches nothing). Share that code; do not copy it.
+  stretches nothing). Share that code; do not copy it. When lines without words lie between the two,
+  "runs on" is not tried (2026-12-29): only the 0.15 s test.
 
 The second half matters: about 1 in 5 of the lines touch only because the end snap later stretches the
 previous one, GATE L spots 1 and 13 among them.
@@ -113,26 +128,33 @@ replay check.
 
 ## Phase 2: GATE N, the final listen
 
-Sonnet builds `~/pikaraoke-handmade/early-lines/final/LISTEN.md` in the shape of round 3's: 32 spots,
-shuffled A/B, one spot a song, `KEY.json` beside it. Songs from rounds 1 to 3 are out (43; the seeds and keys
-are in `round2.py` and `round3.py`).
+Sonnet builds the files in `~/pikaraoke-handmade/early-lines/final/` (the `.ass` pairs and `KEY.json`) and
+the listen sheet: 36 spots, shuffled A/B, one spot a song. Songs from rounds 1 to 3 are out (43; the seeds
+and keys are in `round2.py` and `round3.py`). Draw only from the 237 songs.
 
-| Group | Spots | Unjudged songs (before leaving out the 11 that do not replay) |
-|---|---|---|
-| main: none of the three below | 20 | 177 |
-| whisper does not hear the first word | 4 | 130 |
-| starts over 0.15 s before the previous line's end | 4 | 81 |
-| whisper hears the first word over 0.25 s before the line's start | 4 | 51 |
+A move counts in the first group it matches, top down (2026-12-29; `work/groups.py` counts them):
 
-An overlapping line counts as overlapping whatever whisper says. Draw only from the 237 songs.
+| Group | Spots | Moves | Songs not judged yet |
+|---|---|---|---|
+| today's snap moved the line on a heard word (`heard_snaps`) | 4 | 21 | 17 |
+| starts over 0.15 s before the previous line's end | 4 | 113 | 69 |
+| whisper does not hear the first word | 4 | 333 | 120 |
+| whisper hears the first word over 0.25 s before the line's start | 4 | 75 | 48 |
+| main: none of these | 20 | 855 | 170 |
 
 - A and B are whole files: today's `.ass`, and the build's from the replay. Both changes play together.
 - Quote the line and the one before it. Start the clip 3 s before the earlier line's last word.
-- Ask, for each letter: how the first word starts (early, on time, late) and whether the word held before
-  it ends too soon, right or too late. Then "Better": A, B or same.
-- Do not name the groups in the file.
 
-**Reading it** (Opus, once all 32 are in; "same" is not worse):
+**The sheet** (ruling 14) is a private artifact:
+
+- A card per spot, with copy buttons for the A and the B VLC command.
+- Answer buttons, saved in the artifact's database. For each letter: how the first word starts (early, on
+  time, late) and whether the word held before it ends too soon, right or too late. Then "Better": A, B or
+  same.
+- **No key, group or A/B hint anywhere in the page or its data.** The `.ass` files and `KEY.json` stay on
+  disk.
+
+**Reading it** (Opus, once all 36 are answered; "same" is not worse):
 
 - Main: at most 1 worse passes. 2 or more: stop and take it to Ken; nothing lands.
 - Each group of 4: 2 or more worse drops that group from the rule.
@@ -165,4 +187,5 @@ An overlapping line counts as overlapping whatever whisper says. Draw only from 
   and Ken's round 1 verdicts are in `listen.py`'s.
 - The rule as tested is `rule()` in `round2.py`, which calls `one()` in `noctc.py`. `replay.py` was the
   spec's replay; `replay_build.py` is the build's, and writes `build.json` with both `.ass` texts for GATE N.
+  The build before the review's fixes is kept as `build_f83aa568.json`; `diff_builds.py` compares the two.
 - Counts are from 2026-12-28 and the library grows: recount, don't trust them.

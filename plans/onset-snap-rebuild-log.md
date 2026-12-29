@@ -334,3 +334,80 @@ section 8 on the shipped `.ass`). One song line, The Last Five Years "Climbing U
 - `held_moves[].by` is `heard` or `sound`; `shift_s` is measured from where the other onset moves left
   the line.
 - A search that falls past the stem's end moves nothing.
+
+## 10. Review fixes and second replay (2026-12-29)
+
+Opus reviewed `4f6bedc2..f83aa568`; Ken's rulings are 10-14 in the spec. Commit `9b0830a2`. Full suite:
+6762 passed.
+
+Scripts in `work/`, against this worktree at `9b0830a2`: `replay_build.py off`, `replay_build.py on`,
+`compare.py` (in `compare.txt`), `stats.py`, `diff_builds.py` (against `build_f83aa568.json`),
+`groups.py`. The library was read only. `explain.py` was not rerun: it calls `_starts_on_previous`, whose
+arguments changed.
+
+**Rule off:** 237 identical, 10 not identical, 1 pinned not identical, as at section 9. No `.ass` with the
+rule off differs from the f83aa568 build's.
+
+**Rule on, against the f83aa568 build:**
+
+| | |
+|---|---|
+| Moves | 1456 to 1397 |
+| Gone: the line is a fill | 18 |
+| Gone: word 2 guessed | 41 |
+| Gone: other | 0 |
+| Moves added / changed in size or estimate | 0 / 0 |
+| Songs whose `.ass` differs | 45 |
+| Lines changed: its move went | 59 |
+| Lines changed: only the line before a gone move | 46 |
+| Lines changed: neither | 0 |
+| `heard_snaps` lines still moved | 21 |
+
+On the replayed songs no move followed a line without words, so ruling 11 changes none of them. Over The
+Moon (joint route) is not replayed; from its bundle, line 29 ends at 160.49 before the end snap, lines 30
+and 31 have no words, and line 32 starts at 167.51.
+
+| Rule on, 237 songs | |
+|---|---|
+| Songs with a move | 227 |
+| Moves per song, median / max | 5 / 19 |
+| By whisper's time / change of sound | 393 / 1004 |
+| Shift, 5th / 25th / 50th / 75th / 95th (s) | 0.56 / 0.72 / 0.98 / 1.49 / 2.52 |
+| Also moved by today's snap | 42 |
+| Raw gap over 0.15 s, picked by the voice running on | 288 |
+| Lines changed against rule off | 2353 |
+| of them only the line before a move | 956 |
+| changed lines that are neither | 0 |
+
+Last word of the line before each move, end against rule off: longer by 0.1 s or more 1115 (5th to 95th
+percentile of that 0.23 / 0.52 / 0.74 / 1.10 / 2.13), within 0.1 s 252, shorter 30.
+
+**Against `rule()` in `round2.py`:**
+
+| Tested | Built | Both | Starts within 0.03 s | Farther apart | Tested only | Built only |
+|---|---|---|---|---|---|---|
+| 1464 | 1397 | 1389 | 1351 | 38 | 75 | 8 |
+
+Of the 59 gone moves, 56 were in both and 3 built only.
+
+**GATE N's groups** (judged songs: 43):
+
+| Group, first match wins | Moves | Songs | Not judged yet |
+|---|---|---|---|
+| moved by today's snap on a heard word | 21 | 18 | 17 |
+| starts over 0.15 s before the previous end | 113 | 83 | 69 |
+| whisper unheard | 333 | 146 | 120 |
+| whisper over 0.25 s earlier | 75 | 59 | 48 |
+| main | 855 | 208 | 170 |
+
+"Previous end" is the shipped one (rule off); whisper's time is against the line's start before the rule.
+
+**Guessed:**
+- A word is marked `guessed` when its start is not the aligner's: a word it never timed, and a timed word
+  moved to make room for guessed neighbours. A timed word that keeps its start is not marked.
+- Fills mark every word in `_repace_line`, so the one check on word 2 covers both halves of ruling 10.
+- "After a line without words" means any such line between the previous worded line and this one.
+- **Not covered by ruling 10:** the joint route's own paced words (`lrclib_fill` lines, and unmatched runs
+  interpolated in `candidate_match`) carry no mark, so the rule still moves those lines. None of the 237
+  is on that route. The library has 17 joint bundles.
+
