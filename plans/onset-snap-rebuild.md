@@ -8,7 +8,7 @@ where it is sung, and let the previous line's last word sweep for as long as the
 
 **Status:** Phase 1 built and reviewed 2026-12-29 (`b47e3dbd`, `f83aa568`; fixes `9b0830a2`, `18ca914a`),
 replay check in log sections 10 and 11. GATE N read 2026-12-29 (log section 13): main 5 worse of 20, so
-nothing lands as built. Waiting for Ken's ruling on keeping only the moves whisper's word sets.
+nothing lands as built. Next: Phase 2b, a narrower guess and GATE P. Nothing of it is built yet.
 
 ## The fault
 
@@ -45,6 +45,19 @@ starts have no such rise.
 13. **No sung-level floor** on the line being moved: it would undo round 2 spot 13.
 14. **GATE N's listen sheet is a private artifact, not a `LISTEN.md`** (Phase 2).
 
+## Rulings (Ken, 2026-12-29, after GATE N)
+
+All 11 losses were guessed moves that came out late; the 11 whisper-timed moves all won.
+
+15. **Whisper-timed moves stay as built**, and land whatever GATE P says.
+16. **Guessed moves are kept only where they are big**: the guess is 1 s or more after the start, and the word
+    is placed 0.25 s before the guess (log section 14). None on the kinds of line that failed GATE N or were
+    never heard with a guess: moved by today's snap on a heard word, overlapping, or heard by whisper over
+    0.25 s early. Narrows rulings 3, 4, 5 and 12 for guesses only.
+17. **GATE P**: 16 new spots, all guessed moves, blind. At most 3 worse than today passes. 4 or more: the
+    guess is deleted and the whisper-timed moves land alone. No third try without Ken.
+18. **When both starts are wrong, the early one is better.**
+
 Assumed; Ken can overrule:
 
 - The end snap's own code does not change what it does; it only has more room.
@@ -79,10 +92,11 @@ previous one, GATE L spots 1 and 13 among them.
 **Where to.** Seconds after the line's start; D is word 2's.
 
 1. Whisper's time for the first word, if whisper heard it and D minus that time is at most 0.8.
-2. Otherwise the strongest change of sound between max(0.15, D - 1.0) and D - 0.1, weighted by a bell
-   curve centred on D - 0.35 with a 0.25 s width.
+2. Otherwise the guess: the strongest change of sound between max(0.15, D - 1.0) and D - 0.1, weighted by a
+   bell curve centred on D - 0.35 with a 0.25 s width. Phase 2b adds: only on the lines ruling 16 allows,
+   only if it is at least 1.0, and the word goes 0.25 s before it.
 
-**Move only if** the result is at least 0.5 and at most D - 0.1. Anything else leaves the line as today's
+**Move only if** whisper's time is at least 0.5, or the guess at least 1.0, and either is at most D - 0.1. Anything else leaves the line as today's
 snap had it. Word 1's end follows `_moved_line`.
 
 **Whisper's time** comes from matching the whole song's shown words to the heard words in order, penalised
@@ -162,11 +176,40 @@ A move counts in the first group it matches, top down (2026-12-29; `work/groups.
 - Each group of 4: 2 or more worse drops that group from the rule.
 - If first words are right but held words run too long, that is ruling 7 failing, not the rule: ask Ken.
 
+## Phase 2b: the narrower guess, and GATE P (Sonnet)
+
+1. **Code**, one commit with its tests, in `held_note_onsets.py` and `_move_off_held_notes`. The guess is
+   tried only when all hold; otherwise the line stays as today's snap had it:
+   - the line is not in `heard_snaps`;
+   - it starts no more than 0.15 s before the previous line's end;
+   - whisper did not hear its first word more than 0.25 s before the start (unheard is fine);
+   - the raw guess is at least 1.0 s after the start. The 0.25 s comes off after this test.
+
+   Whisper-timed moves do not change. `by` and `shift_s` keep their meaning; `shift_s` is the real move, so a
+   guessed one is at least 0.75. Update the schema 13 header entry; 13 has not shipped, so no new number.
+   Tests: each condition on both sides of its limit, and the 0.25 s placement.
+2. **Replay**: `replay_build.py on` overwrites `build.json`; the GATE N build is kept as
+   `build_18ca914a.json`. Expect the same 237 songs with the rule off, 393 whisper-timed moves with unchanged
+   times, and about 483 guessed ones (314 main, 169 unheard), each 0.25 s earlier than in the old build.
+   Explain every line outside that; a dropped move can change the line after it.
+3. **GATE P files**: a new `work/gate_p.py` from `gate_n.py`, writing to `final2/`. Never write to `final/`.
+   Draw 10 main and 6 unheard spots, all `by` sound, one a song, none from songs judged in rounds 1 to 3 or
+   GATE N (`final/KEY.json`). About 113 songs qualify. A and B as before.
+4. **Sheet**: a new private artifact from `gate_sheet.html`, same answers, plus an optional note per spot. No
+   key, group or hint in it. Leave the GATE N sheet alone.
+5. Log it with the Guessed line, commit, stop. Self-Review covers the code commit.
+
+**Reading it** (Opus, all 16 answered). First, without telling Ken which side is the build, list the spots
+whose answers clash with each other or with the two files' times, and let him redo them. Then score by
+ruling 17; "same" is not worse.
+
 ## Phase 3: land, then re-time the library
 
-1. Drop failed groups, with a test each, and rerun the replay check.
+1. If GATE P failed, delete the guess: the change of sound, its constants and tests, `by`, and the `samples`
+   plumbing if nothing else uses it. Rerun the replay check: only the 393 whisper-timed moves remain.
 2. Open issues, `alignment.md`: one-word lines that start on the previous line's end (286 in 109 songs, 68
-   in 44 songs called early by the scan; no word 2 to measure from). Check the early-line entries in
+   in 44 songs called early by the scan; no word 2 to measure from). Add the early lines the final rule leaves, with
+   counts from `work/cover.py`. Check the early-line entries in
    `alignment-parked.md` against the replay and note the ones fixed.
 3. Land on `dev` per `feature-process`.
 4. **Re-time once, on Ken's go**, with nothing processing. A script in `work/`, not committed, dry run first:
@@ -185,7 +228,7 @@ A move counts in the first group it matches, top down (2026-12-29; `work/groups.
 
 - **Read-only on `~/pikaraoke-songs`** until Phase 3 step 4. Outputs go to `~/pikaraoke-handmade/early-lines/`.
 - `work/` there holds the scratch scripts and their data (lyric text, never committed). Run them from
-  inside `work/` with the `pik` env. Do not rerun `listen.py` or `sheet.py`: they overwrite their outputs,
+  inside `work/` with the `pik` env. Do not rerun `listen.py`, `sheet.py` or `gate_n.py`: they overwrite their outputs,
   and Ken's round 1 verdicts are in `listen.py`'s.
 - The rule as tested is `rule()` in `round2.py`, which calls `one()` in `noctc.py`. `replay.py` was the
   spec's replay; `replay_build.py` is the build's, and writes `build.json` with both `.ass` texts for GATE N.

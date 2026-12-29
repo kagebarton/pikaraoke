@@ -580,3 +580,60 @@ sound 5 0.54 1.11 1.53 0.42 better 12
 sound 5 0.55 1.3 1.43 0.13 better 15
 sound 5 1.02 1.53 1.92 0.39 better 34
 ```
+
+## 14. What each part covers, and how late the guess lands (2026-12-29)
+
+Asked by Ken after GATE N. `work/cover.py` and `work/cal.py`, on the build at `18ca914a` (237 songs).
+
+Moves by size of the move, in seconds. For guesses the size is itself the guess.
+
+| Group | By | 0.5+ | 0.7+ | 1.0+ | 1.5+ | 2.0+ |
+|---|---|---|---|---|---|---|
+| all | heard | 393 | 269 | 128 | 54 | 23 |
+| all | sound | 1004 | 814 | 548 | 292 | 163 |
+| 1 | sound | 21 | 10 | 4 | 0 | 0 |
+| 2 | heard | 59 | 34 | 8 | 2 | 1 |
+| 2 | sound | 54 | 42 | 25 | 16 | 9 |
+| 3 | sound | 333 | 262 | 169 | 94 | 51 |
+| 4 | sound | 75 | 55 | 36 | 16 | 8 |
+| 5 | heard | 334 | 235 | 120 | 52 | 22 |
+| 5 | sound | 521 | 445 | 314 | 166 | 95 |
+
+The section 1 scan's 905 spots by what the build does with them, by the scan's own size:
+
+| Build | 0.4+ | 0.7+ | 1.0+ | 1.5+ | 2.0+ |
+|---|---|---|---|---|---|
+| moved, heard | 321 | 221 | 111 | 43 | 23 |
+| moved, sound | 214 | 142 | 89 | 41 | 18 |
+| not moved: one word | 86 | 55 | 34 | 12 | 3 |
+| not moved: guessed word 2 | 45 | 32 | 21 | 5 | 1 |
+| not moved: after a pause | 58 | 27 | 12 | 4 | 1 |
+| not moved: word 2 under 0.8 s | 98 | 16 | 3 | 1 | 0 |
+| not moved: other | 35 | 22 | 9 | 5 | 3 |
+| song not in the 237 | 48 | 32 | 15 | 7 | 2 |
+| total | 905 | 547 | 294 | 118 | 51 |
+
+790 of the 1004 guessed moves and 72 of the 393 heard ones are not on the scan's list.
+
+GATE N spots whose move was 1.0 s or more, build better of played: heard 1 of 1; guessed main 4 of 5, unheard
+2 of 3, group 4 0 of 3, group 1 0 of 1, group 2 none played.
+
+**How late the guess lands.** The guess run on the heard moves, against whisper's time. Moves of 1.0 s or more,
+n = 128; median +0.05 s, 5th to 95th percentile -0.26 to +0.52.
+
+| Placed before the guess by | Late over 0.15 s | Late over 0.3 s | Within 0.3 s | Early over 0.3 s | Early over 0.5 s |
+|---|---|---|---|---|---|
+| 0 | 38% | 28% | 67% | 5% | 0% |
+| 0.10 | 34% | 16% | 76% | 8% | 1% |
+| 0.15 | 28% | 11% | 76% | 13% | 1% |
+| 0.20 | 23% | 9% | 74% | 17% | 5% |
+| 0.25 | 16% | 3% | 76% | 21% | 6% |
+| 0.30 | 11% | 2% | 61% | 37% | 8% |
+| 0.40 | 3% | 0% | 44% | 56% | 17% |
+
+These lines all have whisper's first word within 0.8 s of word 2, which the guessed lines do not, so a guessed
+line whose first word is held longer can land later than this shows.
+
+Guessed moves of 1.0 s or more in groups 3 and 5: 483, in 178 songs, 113 of them not judged in any round.
+
+**Guessed:** 0.25 s, read off the table; 1.0 s as "gross"; 10 main and 6 unheard spots, by their share of moves.
