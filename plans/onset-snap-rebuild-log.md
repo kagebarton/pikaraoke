@@ -796,3 +796,47 @@ spots by what the build does with them:
 
 **Guessed:** the new open-issues entries went under `alignment.md` as the spec says, with no size or triage line;
 the parked late entries got one shared note, since the move only goes later.
+
+## 18. Phase 3 step 4: library re-time (2026-12-29)
+
+Script `work/retime.py` (`python retime.py` dry, `python retime.py run`), code from `dev` at `aee4b643`. Outputs:
+`work/retime_dry.txt`, `work/retime_run.txt`. No app or regen process running.
+
+**First dry run stopped:** 20 to re-time, 227 "differs". The script compared bytes; 217 of the 237 `.ass` are CRLF
+(written on Windows) and otherwise equal to the rule-off replay, 20 are LF. Changed to compare text, as
+`replay_build.py` does; the `.ass` is rewritten only when its text changes.
+
+**Dry run and run, same counts:**
+
+| | |
+|---|---|
+| bundles | 293, all schema 12 |
+| re-timed | 237 |
+| `.ass` text changes | 216 (199 of them were CRLF, now LF) |
+| moves | 876: 393 heard, 483 sound, in 216 songs |
+| line starts / ends changed | 876 / 832 |
+| skipped: pinned | 37 (28 ctc, 8 joint, 1 cue) |
+| skipped: joint route | 9 |
+| skipped: replay differs from `.ass` | 10 |
+| `.ass` identical to `build.json` (GATE P's) | 237 of 237 |
+
+Rule-off replay against the bundle's recorded `output_line_timings` and `output_summary`: 234 equal, 3 differ on the
+last line by under 1 ms (S Club 7 Natural; The Last Five Years, A Miracle Would Happen and Climbing Uphill), `.ass`
+equal. Every bundle round-trips byte for byte through `json` as text.
+
+**Checks after the run:** backup `regen_backups/20261229T200630Z` (39 MB, verified equal before writing).
+`captured_at` `2026-12-29T20:06:30+00:00`. Pin, `.ass` and bundle of the 37 pinned songs byte-identical. 237
+bundles at 13. Files changed under `karaoke`, `alignment_debug`, `subtitles`, `lyrics`: 453, exactly the 237
+bundles and 216 `.ass`. Bundle fields changed: only `schema_version`, `captured_at`, `joint_stats.edge_snap`,
+`output_line_timings`, `output_summary`. `library_regen.scan_folder` afterwards: 19 behind (10 cue, 9 joint),
+293 videos, 37 pinned. Full suite: 6771 passed.
+
+**10 that do not replay:** High School Musical 2 Gotta Go My Own Way; High School Musical 3 Can I Have This Dance;
+Jessie J Who You Are; Matchbox Twenty 3AM; Rent Today 4 U; Rent Will I; TLC Waterfalls; The Greatest Showman
+Rewrite the Stars; The Last Five Years Moving Too Fast; Whitney Houston I Wanna Dance with Somebody.
+
+**Guessed:** 92 of the 237 have a pipeline-written `subtitles/<stem>.srt` (the player's second subtitle mode). The
+spec lists only `.ass` and bundle, so they keep the old line times; a normal regen would rewrite them.
+
+**Stopped before step 5** (GPU regen of the 19) and step 6. `nvidia-smi` reports a driver/library version mismatch
+(NVML 580.196) on this box today.
