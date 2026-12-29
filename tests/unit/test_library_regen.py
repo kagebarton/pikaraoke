@@ -315,6 +315,28 @@ class TestResolvePlanDefault:
         assert "ytasr" not in plan.seed
         assert "missing" in plan.label
 
+    def test_genius_with_ytasr_finds_a_renamed_songs_caption(self, tmp_path, monkeypatch):
+        monkeypatch.setattr(lr.ytasr, "probe_duration", MagicMock(return_value=60.0))
+        subs = tmp_path / "subtitles"
+        subs.mkdir()
+        asr_rel = f"subtitles/new name{ASR_JSON3_SUFFIX}"
+        segs = [{"utf8": f" w{i}", "tOffsetMs": i * 400} for i in range(30)]
+        caption = json.dumps({"events": [{"tStartMs": 0, "segs": segs}]})
+        (tmp_path / asr_rel).write_text(caption, encoding="utf-8")
+        bundle = {
+            "lyrics": {
+                "origin": "genius",
+                "lines": ["hello"],
+                "genius": {"id": 9, "title": "H", "artist": "W"},
+                "ytasr": {"asr_file": f"subtitles/old name{ASR_JSON3_SUFFIX}", "n_words": 30},
+            },
+        }
+
+        plan = lr.resolve_plan(_job(tmp_path, "new name", bundle), reset=False)
+
+        assert plan.seed["ytasr"] == {"asr_file": asr_rel, "n_words": 30, "wpm": 30.0}
+        assert plan.label == "reuse genius+ytasr"
+
     def test_genius_with_identity_only_seeds_without_source(self, tmp_path):
         bundle = {
             "lyrics": {
