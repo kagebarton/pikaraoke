@@ -75,23 +75,13 @@ def _tv_screen_index() -> int | None:
     return next((int(m.group(1)) for m in rows if not m.group(2)), None)
 
 
-# ── Rubberband filter presets (from mpv/ prototype) ─────────────────────────
-_RB_VOCAL = (
-    "pitchq=quality:transients=mixed:detector=compound"
-    ":phase=laminar:window=long:formant=preserved"
-    ":channels=together:smoothing=off"
-)
-_RB_NONVOCAL = (
-    "pitchq=quality:transients=crisp:detector=percussive"
-    ":phase=laminar:window=short:formant=shifted"
-    ":channels=together:smoothing=off"
-)
-# Full mix (single-stem): standard window balances vocal smoothness against drum tightness.
-_RB_FULLMIX = (
-    "pitchq=quality:transients=mixed:detector=compound"
-    ":phase=laminar:window=standard:formant=preserved"
-    ":channels=together:smoothing=off"
-)
+# ── Rubberband filter presets ───────────────────────────────────────────────
+# smoothing=536870912 is 0x20000000, RubberBandOptionEngineFiner: the R3 engine. FFmpeg's
+# filter has no engine option, but ORs the raw smoothing int into the flags it passes on.
+# Needs librubberband 3+; an older one ignores the bit and silently stays on R2.
+_RB_R3 = "pitchq=quality:channels=together:smoothing=536870912"
+_RB_PRESERVED = f"{_RB_R3}:formant=preserved"  # vocal stem and full mix
+_RB_SHIFTED = f"{_RB_R3}:formant=shifted"  # nonvocal stem
 
 
 def _semiround(val: float, decimals: int = 4) -> float:
@@ -820,9 +810,9 @@ class MpvController:
     ) -> str:
         """Build the lavfi-complex string for single-stem or dual-stem playback.
 
-        Single-stem: [aid1] -> rubberband(_RB_FULLMIX) -> [ao]
-        Dual-stem:   [aid2] -> volume(vocal) -> rubberband(_RB_VOCAL) -> [vocal];
-                     [aid3] -> volume(1.0) -> rubberband(_RB_NONVOCAL) -> [nonvocal];
+        Single-stem: [aid1] -> rubberband(_RB_PRESERVED) -> [ao]
+        Dual-stem:   [aid2] -> volume(vocal) -> rubberband(_RB_PRESERVED) -> [vocal];
+                     [aid3] -> volume(1.0) -> rubberband(_RB_SHIFTED) -> [nonvocal];
                      amix -> volume(norm) -> [ao]
 
         ``normalization_db`` is the stem remix's gain (see stem_loudness.gain_db); a
@@ -845,13 +835,13 @@ class MpvController:
             )
             return (
                 f"[aid2]volume={vocal_volume}"
-                f",rubberband@vocalrb=pitch={pitch}:{_RB_VOCAL}[vocal];"
+                f",rubberband@vocalrb=pitch={pitch}:{_RB_PRESERVED}[vocal];"
                 f"[aid3]volume={nonvocal_vol}"
-                f",rubberband@nonvocalrb=pitch={pitch}:{_RB_NONVOCAL}[nonvocal];"
+                f",rubberband@nonvocalrb=pitch={pitch}:{_RB_SHIFTED}[nonvocal];"
                 f"{amix_out}"
             )
 
-        return f"[aid1]rubberband@rb=pitch={pitch}:{_RB_FULLMIX}[ao]"
+        return f"[aid1]rubberband@rb=pitch={pitch}:{_RB_PRESERVED}[ao]"
 
     # ── Volume (Audio Server Abstraction) ──────────────────────────────────────
 

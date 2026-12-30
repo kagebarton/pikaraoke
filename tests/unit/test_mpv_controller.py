@@ -15,9 +15,8 @@ import mpv
 import pytest
 
 from pikaraoke.lib.mpv_controller import (
-    _RB_FULLMIX,
-    _RB_NONVOCAL,
-    _RB_VOCAL,
+    _RB_PRESERVED,
+    _RB_SHIFTED,
     KARAOKE_SWEEP_LEAD_S,
     MpvController,
     _tv_screen_index,
@@ -368,21 +367,21 @@ def test_osd_size_reflects_observed_dimensions(controller):
 
 
 def test_build_filter_single_stem_no_normalization():
-    assert MpvController.build_filter(1.0) == f"[aid1]rubberband@rb=pitch=1.0:{_RB_FULLMIX}[ao]"
+    assert MpvController.build_filter(1.0) == f"[aid1]rubberband@rb=pitch=1.0:{_RB_PRESERVED}[ao]"
 
 
 def test_build_filter_single_stem_ignores_normalization():
     """Only the stem remix is normalized; a song without stems plays as it is."""
     f = MpvController.build_filter(1.0, normalization_db=-3.5)
-    assert f == f"[aid1]rubberband@rb=pitch=1.0:{_RB_FULLMIX}[ao]"
+    assert f == f"[aid1]rubberband@rb=pitch=1.0:{_RB_PRESERVED}[ao]"
 
 
 def test_build_filter_dual_stem_graph():
     f = MpvController.build_filter(1.0, dual_stem=True, vocal_volume=0.8)
     assert "[aid2]volume=0.8" in f
     assert "azmq" not in f  # no ZMQ filter: graph is portable to builds without it
-    assert f"rubberband@vocalrb=pitch=1.0:{_RB_VOCAL}[vocal]" in f
-    assert f"rubberband@nonvocalrb=pitch=1.0:{_RB_NONVOCAL}[nonvocal]" in f
+    assert f"rubberband@vocalrb=pitch=1.0:{_RB_PRESERVED}[vocal]" in f
+    assert f"rubberband@nonvocalrb=pitch=1.0:{_RB_SHIFTED}[nonvocal]" in f
     assert f.endswith("[vocal][nonvocal]amix=inputs=2:normalize=0[ao]")
 
 
