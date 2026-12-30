@@ -14,6 +14,7 @@ if not hasattr(werkzeug, "__version__"):
     werkzeug.__version__ = "3.0.0"
 
 from pikaraoke.lib.events import EventSystem
+from pikaraoke.lib.library_regen import Plan, RegenJob, SongJob
 from pikaraoke.lib.pipeline_tracker import PipelineItem, PipelineTracker
 from pikaraoke.lib.preference_manager import PreferenceManager
 from pikaraoke.lib.processing_manager import ProcessingManager
@@ -1193,6 +1194,85 @@ class TestRetry:
         tracker._processing_manager.enqueue_regen.return_value = False
 
         assert tracker.retry(item.id) is False
+
+
+RENAMED_FROM = "/songs/Old Name---abcdefghijk.mp4"
+RENAMED_TO = "/songs/New Name---abcdefghijk.mp4"
+
+
+class TestARenamedSong:
+    @pytest.mark.parametrize("status", ["complete", "error"])
+    @patch(f"{ROUTE_PREFIX}.is_admin", return_value=True)
+    @patch(f"{ROUTE_PREFIX}.get_karaoke_instance")
+    def test_remove_deletes_the_song_under_its_new_name(
+        self, mock_get_instance, _admin, client, status
+    ):
+        k, item, deleted_while_held = TestAdminRemoveEndpoint().finished_row(status)
+        k.library_tools.is_waiting_for_pick.return_value = False
+        mock_get_instance.return_value = k
+        k.pipeline_tracker.song_renamed(item.song_path, RENAMED_TO)
+
+        data = json.loads(client.post(f"/processing/{item.id}/remove").data)
+
+        assert data["success"] is True
+        k.song_manager.delete.assert_called_once_with(RENAMED_TO)
+        assert deleted_while_held == [True]
+        assert k.pipeline_tracker.get_status() == []
+
+    @pytest.mark.parametrize("kind", ["download", "process"])
+    def test_retry_queues_the_song_under_its_new_name(self, kind):
+        tracker = _make_tracker()
+        item = _finished(tracker, "process", "error", path=RENAMED_FROM)
+        item.kind = kind
+
+        tracker.song_renamed(RENAMED_FROM, RENAMED_TO)
+
+        [row] = tracker.get_status()
+        assert (row["song_path"], row["title"]) == (RENAMED_TO, "New Name")
+        assert tracker.retry(item.id) is True
+        tracker._processing_manager.enqueue.assert_called_once_with(RENAMED_TO)
+
+    def test_retry_of_a_failed_regen_reads_and_writes_the_renamed_files(self):
+        tracker = _make_tracker()
+        item, _ = _queue_regen(tracker, RENAMED_FROM)
+        item.processing_status = "error"
+        plan = Plan(
+            kind="seed",
+            lyrics_path=Path("/songs/lyrics/Old Name---abcdefghijk.custom.txt"),
+            seed={
+                "lyrics_origin": "custom",
+                "ytasr": {
+                    "asr_file": "subtitles/Old Name---abcdefghijk.en.asr.json3",
+                    "n_words": 9,
+                },
+            },
+            custom_text="words",
+        )
+        song = SongJob(Path(RENAMED_FROM), bundle=None, stale_reason="selected", plan=plan)
+        item.regen_job = RegenJob(song, reset=True, label="Repair", keeps_pin=True)
+
+        tracker.song_renamed(RENAMED_FROM, RENAMED_TO)
+        tracker.retry(item.id)
+
+        [job] = tracker._processing_manager.enqueue_regen.call_args.args
+        assert job.song.song_path == Path(RENAMED_TO)
+        assert job.song.plan.lyrics_path == Path("/songs/lyrics/New Name---abcdefghijk.custom.txt")
+        assert job.song.plan.seed == {
+            "lyrics_origin": "custom",
+            "ytasr": {"asr_file": "subtitles/New Name---abcdefghijk.en.asr.json3", "n_words": 9},
+        }
+        assert (job.song.plan.custom_text, job.reset, job.keeps_pin) == ("words", True, True)
+
+    def test_other_songs_rows_stay(self):
+        calls = []
+        tracker = _make_tracker()
+        other = _finished(tracker, "process", "error", path="/songs/Other---xyz789.mp4")
+        tracker._on_change = lambda: calls.append(1)
+
+        tracker.song_renamed(RENAMED_FROM, RENAMED_TO)
+
+        assert other.song_path == "/songs/Other---xyz789.mp4"
+        assert calls == []
 
 
 class TestAStatusReadBeforeTheQueue:
