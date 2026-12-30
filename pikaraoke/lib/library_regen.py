@@ -1181,6 +1181,22 @@ class RegenJob:
     label: str
     keeps_pin: bool = False
 
+    def renamed(self, song: Path) -> RegenJob:
+        """This job for its song renamed to ``song``: a kept job's retry must find the files."""
+        plan = self.song.plan
+        old_stem = self.song.song_path.stem
+
+        def moved(path: Path) -> Path:
+            return path.with_name(song.stem + path.name.removeprefix(old_stem))
+
+        lyrics_path = None if plan.lyrics_path is None else moved(plan.lyrics_path)
+        seed = plan.seed
+        if ytasr_record := seed.get("ytasr"):
+            asr_file = moved(Path(ytasr_record["asr_file"])).as_posix()
+            seed = {**seed, "ytasr": {**ytasr_record, "asr_file": asr_file}}
+        plan = replace(plan, lyrics_path=lyrics_path, seed=seed)
+        return replace(self, song=replace(self.song, song_path=song, plan=plan))
+
 
 class RegenError(Exception):
     """A regen job can't start; the message is for the admin."""

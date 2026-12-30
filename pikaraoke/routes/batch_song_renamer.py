@@ -247,6 +247,7 @@ def _rename(k, old_name: str, new_name: str):
         )
 
     k.library_tools.song_renamed(old_name, new_path)
+    k.pipeline_tracker.song_renamed(old_name, new_path)
     return _renamed(k, new_path)
 
 

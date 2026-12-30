@@ -421,6 +421,19 @@ class PipelineTracker:
         if moved:
             self._notify_change()
 
+    def song_renamed(self, old_path: str, new_path: str) -> None:
+        """Move a renamed song's rows to its new path, so their actions still reach it."""
+        title = SongManager.filename_from_path(new_path)
+        with self._lock:
+            moved = [item for item in self._items if item.song_path == old_path]
+            for item in moved:
+                item.song_path = new_path
+                item.title = title
+                if item.regen_job is not None:
+                    item.regen_job = item.regen_job.renamed(Path(new_path))
+        if moved:
+            self._notify_change()
+
     def tracked_paths(self) -> set[str]:
         """Song paths that have a row, finished or not."""
         with self._lock:

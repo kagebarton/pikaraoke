@@ -263,6 +263,9 @@ def test_a_rename_moves_the_songs_pick_listing_to_the_new_path(mock_get, _admin,
     k.library_tools.song_renamed.assert_called_once_with(
         SONG, "/songs/Musicals/Better---abc123def45.mp4"
     )
+    k.pipeline_tracker.song_renamed.assert_called_once_with(
+        SONG, "/songs/Musicals/Better---abc123def45.mp4"
+    )
 
 
 @patch("pikaraoke.routes.batch_song_renamer.is_admin", return_value=True)

@@ -4,15 +4,6 @@ Part of `plans/open-issues.md`; the rules for entries are there.
 
 ## Library tools: small, unruled
 
-- **A rename leaves the song's Processing row on the old path.** `_rename`
-  (`routes/batch_song_renamer.py`) tells `LibraryTools` (`song_renamed`) but not
-  `PipelineTracker`, so a finished or failed row keeps the old path until it is dismissed or the
-  app restarts. Remove on it then reports success and drops the row, but the song stays in the library
-  under its new name. Retry on a failed one queues a file that no longer exists. Song Info says
-  the song was not found. Fix shape: the tracker moves its rows to the new path and title,
-  a kept regen job's path included. Checked 2026-12-30 in a throwaway library (Remove and Retry run,
-  Song Info read from the code). Not ruled. Record: `plans/app-redesign.md` on branch
-  `app_redesign`, part 1, whose redesign would remove the cause.
 - **A rename only a library scan sees drops the song from the needs-a-pick
   list.** The list (`~/.pikaraoke/library_tools/state.json`) is keyed by path;
   app renames and deletes update it (`song_renamed`, `song_deleted`), but a
