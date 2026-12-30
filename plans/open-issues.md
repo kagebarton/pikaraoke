@@ -119,7 +119,9 @@ that queued them is already closed; 7.1f).
 
 ## Open branches (on origin)
 
-(none on origin)
+- `pipeline_rebuild` (`5ea53f26`): findings only, a likely 2027 item (Ken 2026-12-30). How the
+  processing pipeline would be built today, with questions for Ken before any plan:
+  `plans/pipeline-rebuild.md` on the branch. No code, nothing ruled.
 
 ## Test suite (Windows box)
 
