@@ -119,9 +119,10 @@ that queued them is already closed; 7.1f).
 
 ## Open branches (on origin)
 
-- `pipeline_rebuild` (`5ea53f26`): findings only, a likely 2027 item (Ken 2026-12-30). How the
+- `pipeline_rebuild` (`2dddaf7f`): findings only, a likely 2027 item (Ken 2026-12-30). How the
   processing pipeline would be built today, with questions for Ken before any plan:
-  `plans/pipeline-rebuild.md` on the branch. No code, nothing ruled.
+  `plans/pipeline-rebuild.md` on the branch. Includes a probe of pasted choruses the app times
+  differently (`plans/pipeline-rebuild/repeats-probe.md`). No app code, nothing ruled.
 - `app_redesign` (`4103f292`): findings only (2026-12-30). What outside karaoke processing could use
   a redesign (song progress, phone page loading, title reading), with questions for Ken before
   any plan: `plans/app-redesign.md` on the branch. No code, nothing ruled.
