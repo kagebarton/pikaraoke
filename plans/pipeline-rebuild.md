@@ -10,12 +10,14 @@ built, and it is not a plan: the questions at the end come first.
 processing pipeline be built today?
 
 **The answer:** mostly as it is. Heard words choose the lyrics, line times anchor the song, and whisper
-times the words inside short windows. Four things would change, and two pieces of groundwork are worth
-doing before any rebuild.
+times the words inside short windows. Four things would change, a fifth (timing a repeated recording once)
+is worth a listen, and some groundwork is worth doing before any rebuild.
 
 **How this was made:** read from the code on `dev`, the open issues, the notes and the archive tags.
-Nothing was run and the song library was not read. Each point below says whether it was measured or is a
-judgement. Read a record with `git show archive/<tag>:plans/<file>.md`.
+For those, nothing was run and the song library was not read. The points marked "repeats probe" were added
+later the same day from the hand-timing notes (`~/pikaraoke-handmade/tools/NOTES.md`) and a read-only
+probe of the library: tables, limits and scripts are in `pipeline-rebuild/repeats-probe.md`. Each point
+below says whether it was measured or is a judgement. Read a record with `git show archive/<tag>:plans/<file>.md`.
 
 ## Today's pipeline
 
@@ -92,6 +94,48 @@ would do the rest.
 - **Judgement, not measured:** weigh the aligner, heard word, level, change of sound and line time once.
 - **Risk:** those limits were tuned by Ken's ear. Do not attempt this without the replay test below.
 
+### A repeated recording is timed once
+
+Produced songs often paste the same vocal into several choruses. Today every copy is timed from scratch.
+`cue_align.py` looks for repeats in the words only (`_repeat_detection_slacks`), never in the sound. The
+songs Ken had fixed by hand on 2026-12-30 used the sound: time the clearest copy, find the others by
+matching the waveform, and reuse the times.
+
+- **Measured (repeats probe):** of 124 app-timed songs, about half the library, 43 hold a sung line that is
+  the same recording twice. In 30 of them (1 in 4 of the 124) the app starts two copies more than 0.3 s
+  apart, so at least one is wrong.
+- **Checked on SexyBack and Bloodstream:** 14 of 15 pairs flagged that way had a line the hand timing moved.
+- **It misses a lot:** it caught 12 of the 30 wrong lines that had a copy. SexyBack often makes the same
+  mistake in every chorus, and copies that agree on a wrong time look fine.
+- **It does not say which copy is right.** Judgement, not measured: choose by the heard words and the rise
+  in level, pooled over the copies. Agreement between copies told more than any one model score in the hand
+  work.
+- **Not heard:** Ken has not listened to any flagged spot.
+- **No new model:** it is a waveform match on the CPU, about 2 s a song, so the 2026-12-28 ruling stands.
+- **Touches parked issues:** late repeats and SexyBack's blocks (`open-issues/alignment-parked.md`). This is
+  new evidence for both.
+
+### Rows for repeated and overlapping lines
+
+Neither needs new timing, so both can be done without a rebuild. They live in `generate_ass`
+(`lyric_align.py`).
+
+- **Same words back to back.** Every line comes up 0.8 s early, so a repeat shows as two identical rows.
+  Counted: 414 times in 110 of 257 app-timed songs. The hand-timed SexyBack gives a repeat no early start and
+  ends the one before exactly where it begins, so one row refills in place. Ken passed that song.
+- **Two singers at once.** Every line is written with no fixed row, and the player can reorder rows after a
+  seek. The hand-timed Bloodstream and For Good give each part its own row (the event's MarginV).
+
+### Other information the hand timing used
+
+| Source | Used by hand for | Use in the pipeline (judgement) |
+|---|---|---|
+| Beat or bar spacing | one line per bar in SexyBack, crowd chants on a grid in KICK BACK | a check on repeated lines |
+| Pitch | telling an echo from a new line, splitting the two For Good singers | crowd noise against a held note (measured in `alignment-parked.md`, the last-line crawl) |
+| Another upload of the song | studio audio for 4am, the music video's captions for KICK BACK | case by case |
+| Singing with no lyric line | Bloodstream's extra line, the missing bridge and choruses of 龍捲風 | belongs to the lyrics check above; a copy with no line showed in 1 of the 124 songs, but Chinese songs were not in the probe |
+| A second alignment model (MMS_FA) | windows of 2-3 s, trusted when several passes agreed | none: closed by ear, see below |
+
 ### Smaller changes
 
 - **One input for whisper.** A fresh add hears the separator's WAV and a regen hears the saved AAC, and the
@@ -116,6 +160,7 @@ would do the rest.
 | Coarser refine | the typical word kept none of refine's correction | `refine_ablation` |
 | Tuning the joint matcher's weights | 7 lines moved over the whole grid | `edge_snap_refine` GATE T |
 | Loudness for word times inside a line | no pause for it to see | `edge_snap_refine` Phase 6 |
+| MMS_FA on the full mix, or its scores averaged over the copies | full mix scored near zero; averaging placed some words, no better than short windows | `~/pikaraoke-handmade/tools/NOTES.md` |
 | Two GPU jobs at once | 3 to 11 times slower | note `concurrent-gpu-inference-rejected` |
 
 Whisper large-v3 was abandoned, not answered. Its align kept 3 of 470 words on Defying Gravity; the
@@ -150,6 +195,10 @@ unknown. Bundles from before a code change may not replay.
 | LRCLIB picks | `lrclib_fit_pick`, `regen_lrclib_auto` | shift-check "Set E verdicts"; Results rows 7-8 |
 | Chinese | `chinese_build` | GATE K, GATE H |
 
+**Hand-timed songs are a stronger check.** Bloodstream, SexyBack and For Good were timed by hand and passed
+by Ken on 2026-12-30. For those the test can say a new time is right, not only that it moved. The masters are
+in `~/pikaraoke-handmade/`, and what the app made is in its `app-versions/`.
+
 The listening files and keys were in `~/pikaraoke-handmade/` on the Linux box, outside git, and were not
 checked for this record. So were notes on re-timing from saved data without the GPU:
 `early-lines/work/cpu_retime_notes.md`. Copy what matters into git before that folder is cleaned.
@@ -164,6 +213,12 @@ About six songs, with the new stem used for line edges only, against today's out
 If it fails, the lead-only idea joins the closed table. It touches issues Ken parked on 2026-12-23, so it
 starts only when he reopens them. It is also new evidence for the end-snap entries parked there.
 
+### 3. A listen on the copy check (Small, no code in the app)
+
+About 10 spots where two copies of a recording are timed over 0.5 s apart, starting with Rock Your Body and
+I'm A Slave 4 U. For each, Ken says which copy is on time. If the flags hold up, and the better copy can be
+picked without his ear, "time one copy, reuse it" gets a plan (Large). If not, it joins the closed table.
+
 ## Suggested order
 
 1. The replay test. Everything after it is cheaper and safer with it.
@@ -174,6 +229,9 @@ starts only when he reopens them. It is also new evidence for the end-snap entri
 
 Steps 1 to 3 stand alone, so stopping after any of them leaves nothing half built.
 
+The copy listen (groundwork 3) and the row changes depend on none of these and can go first. Building the
+copy timing should wait for the replay test.
+
 ## Questions for Ken before any plan
 
 1. What is the rebuild for: better timing, less code to look after, or faster processing? The order
@@ -183,6 +241,9 @@ Steps 1 to 3 stand alone, so stopping after any of them leaves nothing half buil
    timed with the unsung lines hidden?
 4. May existing songs change, or does a rebuild apply to new downloads only?
 5. Do the alignment issues parked on 2026-12-23 reopen for this?
+6. May the row changes go ahead on their own, before any rebuild? They are in the alignment stage, so they
+   count as Large unless Ken waives it.
+7. Should Ken get the 10-spot listen on the copy check now?
 
 ## Check again before using this
 
