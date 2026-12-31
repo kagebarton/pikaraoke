@@ -57,3 +57,32 @@ listening sheets are in its `plans/backing-vocal-lines/probes/`).
   that returns the lines, spans and groups from a single parse (stage 2
   review, finding 8).
   Parked 2026-12-23 with the entry above.
+
+## First words on a held note (on `dev`)
+
+Landed 2026-12-29 (schema 13): a line that starts on the previous line's held note has
+its first word moved to where it is sung. Record: `plans/onset-snap-rebuild.md` and its
+`-log.md` on `archive/onset_snap_rebuild`.
+
+- **A one-word line that starts on the previous line's end is left alone** (Ken
+  2026-12-28). The rule places a first word from word 2, and there is none. 286 such
+  lines in 109 songs; the library scan calls 68 of them, in 44 songs, early (counted
+  2026-12-28, `~/pikaraoke-handmade/early-lines/work/`).
+  Seen in: none named by ear.
+
+- **Lines the rule leaves early.** The library scan (an automatic check, not Ken's ear)
+  calls 857 lines early by 0.4 s or more in the 237 songs the build was replayed on. It
+  moves 492 of them (321 timed by whisper, 171 guessed). Of the 365 left (counted
+  2026-12-29 with `work/cover.py` on the build at `dce5d697`):
+
+  | Left because | 0.4 s or more early | 1.0 s or more early |
+  |---|---|---|
+  | the line follows a pause (ruled: keeps today's start) | 58 | 12 |
+  | word 2's time is itself a guess (ruled: not moved from) | 45 | 21 |
+  | one word (entry above) | 86 | 34 |
+  | word 2 starts within 0.8 s (ruled reach) | 98 | 3 |
+  | other: no estimate the rule accepts | 78 | 16 |
+
+  48 more of the scan's lines are in songs the replay could not reproduce. A guessed move
+  can also land a little late (4 of 16 at GATE P).
+  Seen in: none named by ear.

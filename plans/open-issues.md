@@ -100,7 +100,7 @@ Entries live in one file per area under `plans/open-issues/`. Read only the file
 - [`library.md`](open-issues/library.md) — Library tools, files, renames and downloads: Library tools: small, unruled; Library tools: rare races and timing windows; Movie splits; Bilibili downloads; Downloads: extra YouTube calls
 - [`search.md`](open-issues/search.md) — Search: Search results
 - [`pipeline.md`](open-issues/pipeline.md) — Pipeline and lyric sources: Pipeline and Chinese lyrics (the cancel entry); Chinese timing
-- [`alignment.md`](open-issues/alignment.md) — Lyric alignment and timing: Edit words; Backing vocal lines (the two group-parsing entries)
+- [`alignment.md`](open-issues/alignment.md) — Lyric alignment and timing: Edit words; Backing vocal lines (the two group-parsing entries); First words on a held note
 - [`alignment-parked.md`](open-issues/alignment-parked.md) — Alignment issues, parked 2026-12-23 (Large; reopen only when Ken says): late repeats; words before a pause; last line and endings; missing or stacked lines; lines early, late or re-paced; echoes
 - [`phone-ui.md`](open-issues/phone-ui.md) — Phone and admin web pages: Web pages
 - [`tv.md`](open-issues/tv.md) — TV screens: TV screens
@@ -119,7 +119,13 @@ that queued them is already closed; 7.1f).
 
 ## Open branches (on origin)
 
-(none)
+- `pipeline_rebuild` (`2dddaf7f`): findings only, a likely 2027 item (Ken 2026-12-30). How the
+  processing pipeline would be built today, with questions for Ken before any plan:
+  `plans/pipeline-rebuild.md` on the branch. Includes a probe of pasted choruses the app times
+  differently (`plans/pipeline-rebuild/repeats-probe.md`). No app code, nothing ruled.
+- `app_redesign` (`4103f292`): findings only (2026-12-30). What outside karaoke processing could use
+  a redesign (song progress, phone page loading, title reading), with questions for Ken before
+  any plan: `plans/app-redesign.md` on the branch. No code, nothing ruled.
 
 ## Test suite (Windows box)
 

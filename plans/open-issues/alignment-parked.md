@@ -97,6 +97,9 @@ Heard at GATE B, not fixed:
 
   Open for the plan: how near a stem start must be to count (Price Tag needs 0.87 s), what counts
   as a clear start, and the lines that mix "oh" with real words. No branch or plan yet.
+  Replay 2026-12-29 (held-note move): Price Tag and the timestamps above are unchanged. Into
+  the Unknown lines 44 and 45 ("Ah-ah", 2:50 and 2:54) start 0.83 and 1.46 s later, both
+  guesses, not heard.
   Seen in (A): King of Anything (0:00, 2:19); Into the Unknown (0:25, 1:43, about 3:00);
   Price Tag (3:35).
   Seen in (B): Baby One More Time (0:28, 0:38, 2:22); Can't Stop the Feeling (measured; 1:02,
@@ -235,10 +238,17 @@ Stacked lines (found in the onset snap's replay):
 
 ## Lines early, late or re-paced
 
+The held-note move (landed 2026-12-29, schema 13) only moves a start later, so it helps
+none of the late entries here. "Replay" below is that build run over saved data on
+2026-12-29, not heard by Ken; the library is not re-timed yet.
+
 - **The guard does not see the previous line's held note** (row 44, finding 7).
   A re-aligned line may not start before the previous line's last word ends,
   but it can still start on that word's note past its timed end. How often is
   not measured (Decision 16).
+  Partly fixed 2026-12-29: the held-note move takes such a line's first word off the note
+  when word 2 starts 0.8 s or more after it and is not a guess. The rest: alignment.md,
+  "First words on a held note".
   Seen in: none named.
 
 - **The `\kf10` floor's added time is never taken back.** `generate_ass` gives
@@ -251,6 +261,7 @@ Stacked lines (found in the onset snap's replay):
   hears nothing there, and the line's cue-aimed retry timed three of five words
   before its window ended. Lines 35 to 37 are word for word the same in the old
   and new `.ass`.
+  Replay 2026-12-29: not fixed, no move near 3:11.
   Seen in: Reflection (line 36, 3:11).
 
 - **Quit Playing Games line 1 is still 4 s late.** The first pass was right;
@@ -263,6 +274,7 @@ Stacked lines (found in the onset snap's replay):
   word runs on from the line before ("lone first": it starts 2 s or more before
   the second), the heard start is not the line's start. Before You Go 27 now
   shows its first word about 2.5 s early (Ken: a little early).
+  Replay 2026-12-29: not fixed, line 27 keeps its start (132.42 s).
   Seen in: Before You Go (line 27).
 
 - **Tangled line 30 stays late.** It is heard 1.47 s before its cue, 0.03 s
@@ -281,6 +293,8 @@ Stacked lines (found in the onset snap's replay):
   alignment.md's "A re-paced line can start before the previous line's end" was dropped
   2026-12-18 as accepted for single fill lines; these are whole blocks. Not ruled beyond
   shipping. Record: `plans/lrclib-fit-pick.md` on tag `archive/lrclib_fit_pick`, Results rows 21-24.
+  Replay 2026-12-29: not fixed, the three blocks keep their starts (the song's four moves
+  are elsewhere).
   One case: 21 of 79 lines re-paced, against at most 10 of
   119 in the 150 cue songs of the 2026-11-20 log.
   Seen in: SexyBack (1:25, 2:31, 3:20).
@@ -321,6 +335,9 @@ Stacked lines (found in the onset snap's replay):
   such a retry on the lead's words when only the echo overruns; or give a
   clean line a retry when it sits seconds off its cue and the transcript hears
   it on the cue, which fixes the line on `dev` too.
+  Replay 2026-12-29: not fixed, the line keeps its start (162.01 s). The next line moves
+  from 167.24 to 169.49 s (a guess), so this line's last word now runs on to 169.39 s.
+  Not heard.
   Seen in: Takedown (2:46).
 
 - **An echo on its cue can show over the next line's early first word.** The
@@ -335,6 +352,7 @@ Stacked lines (found in the onset snap's replay):
   candidate: the line after an added line starts no earlier than the echo's
   end, or is a doubted start for the onset snap; either moves an old line's
   first word and needs a replay.
+  Replay 2026-12-29: not fixed, both pairs unchanged.
   Seen in: Can't Stop The Feeling (3:29, 3:34).
 
 - **An edited sheet's row over its lead cuts the lead's held last word short.** A
