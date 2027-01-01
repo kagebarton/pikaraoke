@@ -1,0 +1,48 @@
+# Wi-Fi join code on the TV
+
+Model: Claude Sonnet 5.6. Size: Medium (one small polling thread). Branch `wifi_qr`, cut from `Dev2027` at `1f184613`. Every code commit ends `Feature: wifi_qr`.
+
+Guests need the host's Wi-Fi before the remote's QR code is any use. The corner QR takes turns: join the Wi-Fi, then open the remote. This does not fix the Android 17 block (`plans/open-issues/future.md`).
+
+## Rulings (Ken, 2027-01-01)
+
+- Never two QR codes on screen: one place, two codes, 15 s each, during songs as well as between them.
+- An admin switch turns it on and off by hand, with no timer. It is remembered across restarts.
+- Label only: no network name and no password as text.
+- Both codes and the address on the TV follow the network when the laptop changes Wi-Fi.
+
+## Assumed (Ken can overrule)
+
+- The switch is off until first turned on. With it off, the TV looks as it does today, without a label.
+- The swap is instant, no fade. Labels under the code: "1. Join Wi-Fi", "2. Add a song".
+- "Hide the URL and QR code" hides both codes and the labels.
+- No Wi-Fi code for a wired-only laptop, a login-per-person network, or a password that can't be read: the remote's code stays up alone, unlabelled.
+- While the codes rotate, the empty screen says "Join the Wi-Fi, then scan the code to add a song."
+- `--url` still wins over the detected address.
+
+## Commits
+
+1. **The address follows the network.**
+   - A daemon thread started by `run()` and ended by `stop()` checks every 5 s, off the overlay and playback threads.
+   - It calls `get_ip()`, not `get_url()` (which can block 30 s on a Pi). On `127.0.0.1` or an error it keeps the last good address.
+   - On a change, update `k.url` and the controller's server URL from one source of truth, and wake the overlay.
+   - `_apply_qr` compares only placement today: it must also redraw when the code's content changes. Make the QR image from the text being shown, in place of the one-time `_generate_qr` file.
+2. **The Wi-Fi code.**
+   - New `lib/wifi.py`, `current_wifi()`: `nmcli` with list arguments, a timeout and `-e no`, one field per call. Find the connected Wi-Fi device, then its connection by UUID; read the SSID from the connection, not its display name.
+   - QR text `WIFI:T:WPA;S:...;P:...;;`, with `\ ; , : "` escaped; `T:nopass` for open networks, `H:true` for hidden ones. WPA-PSK and SAE are both `WPA`. Anything else returns None.
+   - The thread from commit 1 reads it only while the switch is on.
+   - The password must never reach a log, an API response or a page. `log_settings_to_debug` dumps `vars(k)`, so keep it off `Karaoke` and give its dataclass field `repr=False`.
+   - Preference `show_wifi_qr`, default False, in `_OVERLAY_PREFS`; checkbox "Show a Wi-Fi code" beside the QR one on the Info page, with a note: it takes turns with the remote's code, and anyone who can see the TV can join.
+   - `build_overlay_state` picks the code from the monotonic clock, so layers stay a pure function of the state. The label is a corner layer that scales with the overlay.
+   - At scale 1.0 the label must end above the between-songs column (y 260). The QR already runs into that column at large scales; don't solve that here.
+
+Tests ride with each commit: nmcli parsing (mocked), escaping, no password in the logs, address change and network drop, rotation, every fallback above, redraw on content change.
+
+## How Ken checks it
+
+1. Switch on: the codes swap every 15 s, between songs and during one. Is the movement fine while singing?
+2. A phone that is not on the Wi-Fi joins with code 1, then opens the remote with code 2.
+3. Move the laptop to another network (a phone hotspot will do): both codes and the address change within about 10 s.
+4. Switch off: the TV looks as it did before.
+
+Then one `/code-review medium` by Opus in a fresh session, and landing by Sonnet, which also removes the entry from `plans/open-issues/future.md`.
