@@ -17,6 +17,27 @@ From the `library_tools` real-world run, 2026-10-20. Record: `library-tools.md`.
   Triage 2026-12-18: Worthwhile, pipeline concurrency, so Large; the window needs a cancel
   within milliseconds of a job start.
 
+## Film subtitles (on `Dev2027`)
+
+- **A film cue with both singers on the same words shows the phrase twice.** Film subtitles write
+  "- X / - X" when two singers share a line. `srt_cues._clean_cue` strips the dashes and joins the two
+  lines, so the phrase is timed twice; when it is sung once, the second copy is squeezed or stretched
+  and pushes the words after it late (up to 4.9 s in Without You). Found in the overnight run of
+  2026-12-30; measured, not heard.
+  Counted 2027-01-01 over `~/pikaraoke-songs/subtitles`: 91 such cues in 10 songs. 81 are in the four
+  Rent songs below; by the hand timing 75 are sung once and 6 are sung twice, one singer after the
+  other, so always dropping a copy would be wrong. The other 10 cues, in six songs, are not checked.
+  Candidate: when both dashed lines have the same words, keep one copy unless the transcriber hears
+  the phrase twice in the cue's window. In I'll Cover You it heard each phrase once, to about 0.1 s;
+  in I Should Tell You it was no help on the long notes.
+  The four songs are fixed by hand and pinned, so the fault returns only on a regen or a new film song.
+  Not ruled. In the lyric pipeline, so Large unless Ken waives it. Record:
+  `plans/pipeline-rebuild/overnight-run.md` on `pipeline_rebuild`.
+  Seen in: Rent - I Should Tell You (27 cues), I'll Cover You (23), What You Own (22), Without You (9);
+  Take Me Or Leave Me (10 lines in an already cleaned sheet; 3:19-3:37 still shows it).
+  Not checked: Hurt Feelings (3), Foux du Fafa (2), Santa Fe (2), Hiphopopotamus (1), How It's Done (1),
+  Goodbye Until Tomorrow (1, at 6:47; probably the two goodbyes Ken heard on 2026-12-22 as sung at once).
+
 ## Chinese timing (on `Dev2027`; plan on `archive/chinese_build`)
 
 Review findings from `27a30ccd..5ca58bec` (2026-12-09) first, then what the build left
