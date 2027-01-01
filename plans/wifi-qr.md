@@ -46,3 +46,16 @@ Tests ride with each commit: nmcli parsing (mocked), escaping, no password in th
 4. Switch off: the TV looks as it did before.
 
 Then one `/code-review medium` by Opus in a fresh session, and landing by Sonnet, which also removes the entry from `plans/open-issues/future.md`.
+
+## Built (2027-01-01, Sonnet)
+
+Commits `17ed8001` (address) and the `feat: a Wi-Fi join code` commit after it. Suite 6834. ui-check on the Info page: the switch saves, survives a reload and reads this laptop's real network; the password is in neither the page, the log nor config.ini. The TV layout is covered by unit tests only.
+
+Guessed, where the plan was silent:
+
+- The controller's own copy of the URL is gone; `k.url` is the only one and the overlay asks for it each frame.
+- The label pill is as wide as the code, its words in Bold 28.
+- The empty screen says the plan's sentence as written, without "The queue is empty."
+- An "enhanced open" (OWE) network gets no code.
+- `get_ip` runs every 5 s now, so its "selected interface" debug line is gone and its fallback warning is debug.
+- After the switch is turned on, the Wi-Fi code can take up to 20 s to appear (5 s look, then its turn).
