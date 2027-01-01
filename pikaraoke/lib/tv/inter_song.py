@@ -93,7 +93,7 @@ def inter_song_layers(state: OverlayState, *, show_footer: bool) -> list[Layer]:
     elif view.rows:
         layers = [_waiting_layer(view.waiting)]
     else:
-        return [_empty_layer(state.hide_url)]
+        return [_empty_layer(state)]
 
     if view.rows:
         title = "AFTER THAT" if view.up_next is not None else "IN THE QUEUE"
@@ -530,14 +530,15 @@ def _wordmark(
     ]
 
 
-def _empty_layer(hide_url: bool) -> Layer:
+def _empty_layer(state: OverlayState) -> Layer:
     """The big logo, the wordmark and a line on how to add a song, centred on the screen."""
     icon, word_px, message_px, gap, spacing = 240, 120, 48, 40, -3
-    message = (
-        "The queue is empty. Add a song from your phone."
-        if hide_url
-        else "The queue is empty. Scan the code to add a song."
-    )
+    if state.hide_url:
+        message = "The queue is empty. Add a song from your phone."
+    elif state.wifi_qr:
+        message = "Join the Wi-Fi, then scan the code to add a song."
+    else:
+        message = "The queue is empty. Scan the code to add a song."
     gpu_w = text_width("gpu", word_px, W_BLACK, spacing)
     word_w = gpu_w + text_width("karaoke", word_px, W_BLACK, spacing)
     message_w = text_width(message, message_px, W_REGULAR)

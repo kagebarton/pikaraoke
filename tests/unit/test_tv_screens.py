@@ -336,3 +336,45 @@ class TestWhileTheSongStarts:
     @pytest.mark.parametrize("queue", [QueueView(up_next=UP_NEXT), QueueView()])
     def test_before_it_the_inter_song_screen_is_listed(self, queue):
         assert any(key.startswith("inter:") for key in self.keys(queue=queue))
+
+
+WIFI = "WIFI:T:WPA;S:Home;P:s3cret;;"
+
+
+class TestWifiTurns:
+    """Two codes in one place, each under a label that says which it is."""
+
+    def test_the_qr_is_whichever_codes_turn_it_is(self):
+        assert qr_code(state(wifi_qr=WIFI, wifi_turn=True))[0] == WIFI
+        assert qr_code(state(wifi_qr=WIFI, wifi_turn=False))[0] == URL
+
+    @pytest.mark.parametrize(
+        ("wifi_turn", "label"), [(True, "1. Join Wi-Fi"), (False, "2. Add a song")]
+    )
+    def test_the_label_names_the_code_and_not_the_network(self, wifi_turn, label):
+        events = layers_by_key(wifi_qr=WIFI, wifi_turn=wifi_turn)["corner:step"].draw(1.0)
+        assert events[1].endswith(label)
+        assert not any("Home" in event or "s3cret" in event for event in events)
+
+    @pytest.mark.parametrize("margin", [0, 16, 40])
+    def test_at_scale_one_the_label_ends_above_the_column_between_songs(self, margin):
+        pill = layers_by_key(wifi_qr=WIFI, overlay_margin=margin)["corner:step"].draw(1.0)[0]
+        x, y, w, h = pill_box(pill)
+        assert (x, w) == (margin, 180)
+        assert margin + 180 < y and y + h <= 260
+
+    def test_the_label_scales_with_the_overlay(self):
+        pill = layers_by_key(wifi_qr=WIFI, overlay_scale=2.0)["corner:step"].draw(1.0)[0]
+        _, y, w, _ = pill_box(pill)
+        assert w == 360 and y == 16 + 360 + 8
+
+    def test_the_label_leaves_room_for_its_words(self):
+        for label in ("1. Join Wi-Fi", "2. Add a song"):
+            assert text_width(label, 28, BOLD) < 180
+
+    def test_no_label_for_a_lone_code(self):
+        assert "corner:step" not in layers_by_key()
+
+    def test_hiding_the_url_hides_both_codes_and_the_label(self):
+        assert "corner:step" not in layers_by_key(wifi_qr=WIFI, wifi_turn=True, hide_url=True)
+        assert qr_code(state(wifi_qr=WIFI, wifi_turn=True, hide_url=True)) is None

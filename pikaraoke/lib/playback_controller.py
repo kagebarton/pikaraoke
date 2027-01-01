@@ -33,6 +33,8 @@ if TYPE_CHECKING:
 
 # The lyric styles a song can play in: karaoke (the .ass file), srt (the captions) or off.
 SUB_MODES = ("karaoke", "srt", "off")
+# How long each of the TV's two QR codes shows while they take turns (Wi-Fi, then the remote).
+_QR_TURN_S = 15
 
 
 def initial_sub_mode(chosen: str, has_ass: bool, has_srt: bool) -> str:
@@ -114,6 +116,7 @@ class PlaybackController:
         # Injected by Karaoke after queue_manager is available
         self._get_queue_view: Callable[[], QueueView] = QueueView
         self._get_server_url: Callable[[], str] = str
+        self._get_wifi_qr: Callable[[], str | None] = lambda: None
         # Subtitle availability (mutable dict, not class-level default)
         self.now_playing_subs_available: dict[str, bool] = {"ass": False, "srt": False}
 
@@ -474,6 +477,8 @@ class PlaybackController:
             mode = ScreenMode.PAUSED if self.mpv.is_paused else ScreenMode.PLAYING
         else:
             mode = ScreenMode.IDLE
+        # Asked of the preference too, so switching it off shows at once
+        wifi_qr = self._get_wifi_qr() if self.preferences.get_or_default("show_wifi_qr") else None
 
         return OverlayState(
             mode=mode,
@@ -483,6 +488,8 @@ class PlaybackController:
             hide_now_playing=self.preferences.get_or_default("hide_now_playing_overlay"),
             hide_clock=self.preferences.get_or_default("hide_clock"),
             server_url=self._get_server_url(),
+            wifi_qr=wifi_qr,
+            wifi_turn=wifi_qr is not None and int(time.monotonic() // _QR_TURN_S) % 2 == 0,
             overlay_scale=self.preferences.get_number("overlay_scale", 0.5, 2.0),
             overlay_margin=int(self.preferences.get_number("overlay_margin", 0, 40)),
             clock_text=datetime.now().strftime("%I:%M %p").lstrip("0"),

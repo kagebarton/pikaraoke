@@ -84,7 +84,14 @@ class TestChangePreferencesRefreshesTheTv:
 
     @pytest.mark.parametrize(
         "pref",
-        ["hide_url", "hide_now_playing_overlay", "hide_clock", "overlay_scale", "overlay_margin"],
+        [
+            "hide_url",
+            "show_wifi_qr",
+            "hide_now_playing_overlay",
+            "hide_clock",
+            "overlay_scale",
+            "overlay_margin",
+        ],
     )
     def test_overlay_settings_refresh_the_overlay(self, client, route_mocks, pref):
         route_mocks["karaoke"].preferences.set.return_value = (True, "Success")

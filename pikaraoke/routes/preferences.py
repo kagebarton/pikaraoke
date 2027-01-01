@@ -22,6 +22,7 @@ class ChangePreferenceQuery(Schema):
 
 _OVERLAY_PREFS = {
     "hide_url",
+    "show_wifi_qr",
     "hide_now_playing_overlay",
     "hide_clock",
     "overlay_scale",

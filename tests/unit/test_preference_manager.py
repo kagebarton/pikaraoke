@@ -263,6 +263,7 @@ def test_preference_manager_defaults_exist():
     """Test that DEFAULTS dictionary contains all expected preferences."""
     expected_keys = {
         "hide_url",
+        "show_wifi_qr",
         "high_quality",
         "song_countdown",
         "volume",
