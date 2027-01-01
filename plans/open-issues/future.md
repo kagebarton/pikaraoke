@@ -83,14 +83,3 @@ Part of `plans/open-issues.md`; the rules for entries are there.
   fallback when the internet drops. First step: get the Android version and Chrome error from
   a guest whose phone failed. Stopgap: allow "Nearby devices" in Chrome's app permissions, or
   use Firefox. Size: Medium. Not ruled.
-- **A QR code on the TV that joins guests to the host's Wi-Fi.** Ken, 2027-01-01: shown once
-  the laptop is on that Wi-Fi. Its own feature, separate from the internet address above; it
-  does not fix the Android 17 block. Settle the TV layout for both together (1. join the
-  Wi-Fi, 2. open the remote, the local address in small print). Likely shape: the standard
-  Wi-Fi QR text, built from the network name and password Linux has saved; not checked whether
-  the app can read the password without a permission prompt. To settle: the code gives the
-  password to anyone who sees the TV (suggested: an admin switch, off by default); the app
-  works out its address once, at startup (`karaoke.py`, `self.url`), so joining a network later
-  can leave the existing remote QR code wrong, and both codes should follow the network; guest
-  networks that keep devices apart still block the local address; login-page and
-  individual-login networks are not covered. Size: Medium, small. Not ruled.

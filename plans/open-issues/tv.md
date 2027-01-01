@@ -32,4 +32,4 @@ six open-issues commits as `17af9173`..`5fe32977`; 5243 passed). Retired as
   both, the Wi-Fi code joins a guest to the Wi-Fi network, but the remote's code can carry the
   cable's address, which a phone there cannot reach. Fix shape: while the Wi-Fi code is on, use
   the Wi-Fi device's own IPv4 for the remote's address. Not seen. Record: `/code-review medium`
-  of `wifi_qr` (2027-01-01); plan `plans/wifi-qr.md`.
+  of `wifi_qr` (2027-01-01); plan `plans/wifi-qr.md` on tag `archive/wifi_qr`.
