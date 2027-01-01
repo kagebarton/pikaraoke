@@ -158,8 +158,8 @@ def _address_layer(state: OverlayState, pill: _AddressPill) -> Layer:
     return Layer("corner:address", Z_CORNERS, draw)
 
 
-def qr_placement(state: OverlayState) -> tuple[int, int, int] | None:
-    """Where the QR bitmap goes: (x, y, side) in screen px, or None when it is hidden.
+def qr_code(state: OverlayState) -> tuple[str, int, int, int] | None:
+    """The QR bitmap to show: (its text, x, y, side) in screen px, or None when it is hidden.
 
     The bitmap overlay works in screen px, not on the 1920 x 1080 canvas, so canvas sizes are
     multiplied by the screen's height over 1080.
@@ -168,7 +168,7 @@ def qr_placement(state: OverlayState) -> tuple[int, int, int] | None:
         return None
     k = state.screen_h / CANVAS_H
     edge = round(state.overlay_margin * k)
-    return edge, edge, round(_QR_SIZE * state.overlay_scale * k)
+    return state.server_url, edge, edge, round(_QR_SIZE * state.overlay_scale * k)
 
 
 def _black_level(state: OverlayState) -> tuple[float, bool]:

@@ -170,8 +170,6 @@ class MpvController:
             "images",
             "placeholder.png",
         )
-        self._qr_code_path: str | None = None
-        self._server_url: str = ""
 
     # ── Lifecycle ──────────────────────────────────────────────────────────────
 
@@ -280,7 +278,6 @@ class MpvController:
         def _toggle_fullscreen():
             p.fullscreen = not p.fullscreen
 
-        self._generate_qr()
         self.load_placeholder()
         self.apply_srt_style()
 
@@ -773,16 +770,17 @@ class MpvController:
             setattr(self._player, prop.replace("-", "_"), val)
 
     @_safe
-    def send_qr_bitmap(self, x: int, y: int, qr_h: int) -> bool | None:
-        """Send the QR code BGRA bitmap (qr_h px square) to mpv overlay slot 0 at (x, y).
+    def send_qr_bitmap(self, text: str, x: int, y: int, qr_h: int) -> bool | None:
+        """Send ``text`` as a QR code (qr_h px square) to mpv overlay slot 0 at (x, y).
 
-        True once shown; False when there is no QR image yet, None if the call failed.
+        True once shown, None if the call failed.
         """
-        qr_path = self._qr_code_path
-        if not qr_path or not os.path.exists(qr_path):
-            return False
-        with Image.open(qr_path) as qr_src:
-            qr_img = qr_src.convert("RGBA").resize((qr_h, qr_h))
+        # box_size 10 makes a source bigger than it is shown, so it is scaled down and stays crisp
+        qr = qrcode.QRCode(version=1, box_size=10, border=2)
+        qr.add_data(text)
+        qr.make(fit=True)
+        code = qr.make_image(fill_color="black", back_color="white").get_image()
+        qr_img = code.convert("RGBA").resize((qr_h, qr_h))
         r, g, b, a = qr_img.split()
         bgra = Image.merge("RGBA", (b, g, r, a))
         bgra_bytes = bgra.tobytes()
@@ -932,19 +930,3 @@ class MpvController:
                 )
         except Exception as e:
             log.warning("Failed to set system volume: %s", e)
-
-    def _generate_qr(self) -> None:
-        """Generate a high-res QR code for the MPV overlay screen.
-
-        Uses box_size=10 so the source image is large enough that MPV
-        downscales it rather than upscaling, keeping it crisp.
-        """
-        from pikaraoke.lib.get_platform import get_temp_directory
-
-        qr_path = os.path.join(get_temp_directory(), "qrcode_mpv.png")
-        qr = qrcode.QRCode(version=1, box_size=10, border=2)
-        qr.add_data(self._server_url)
-        qr.make(fit=True)
-        img = qr.make_image(fill_color="black", back_color="white")
-        img.save(qr_path)
-        self._qr_code_path = qr_path

@@ -1,6 +1,10 @@
 """Unit tests for Karaoke utility methods."""
 
+from unittest.mock import MagicMock
+
 import pytest
+
+from pikaraoke.karaoke import Karaoke
 
 
 class TestConvertPreferenceValue:
@@ -329,3 +333,28 @@ class TestStop:
         mock_karaoke.stop()
 
         assert mock_karaoke.running is False
+        mock_karaoke.network.stop.assert_called_once_with()
+
+
+class TestAddressChanged:
+    """The host changed network: the address everyone is shown follows."""
+
+    @pytest.fixture
+    def karaoke(self, mock_karaoke):
+        mock_karaoke.port = 5555
+        mock_karaoke.url_override = None
+        mock_karaoke.playback_controller.refresh_overlays = MagicMock()
+        return mock_karaoke
+
+    def test_the_url_follows_and_the_tv_redraws(self, karaoke):
+        Karaoke._address_changed(karaoke, "10.0.0.9")
+
+        assert karaoke.url == "http://10.0.0.9:5555"
+        karaoke.playback_controller.refresh_overlays.assert_called_once_with()
+
+    def test_a_given_url_wins_over_the_detected_address(self, karaoke):
+        karaoke.url_override = "http://karaoke.local"
+
+        Karaoke._address_changed(karaoke, "10.0.0.9")
+
+        assert karaoke.url == "http://karaoke.local"

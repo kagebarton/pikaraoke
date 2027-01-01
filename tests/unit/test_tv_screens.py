@@ -7,7 +7,7 @@ import pytest
 
 from pikaraoke.lib.tv.layer import Z_BLACK, Z_CORNERS, Z_SCREEN
 from pikaraoke.lib.tv.queue_view import NextSong, QueueView
-from pikaraoke.lib.tv.screens import compute_layers, qr_placement
+from pikaraoke.lib.tv.screens import compute_layers, qr_code
 from pikaraoke.lib.tv.state import NowSong, OverlayState, ScreenMode
 from pikaraoke.lib.tv.text_fit import ELLIPSIS, text_width
 from pikaraoke.lib.tv.timeline import TimelineSnapshot
@@ -114,7 +114,7 @@ class TestCornerPlacement:
         assert text_at(label)[1] == text_at(url)[1] == pytest.approx(y + 2 * scale, abs=0.01)
 
     def test_the_margin_is_not_scaled_but_the_qr_is(self, margin, scale):
-        x, y, side = qr_placement(state(overlay_margin=margin, overlay_scale=scale))
+        _, x, y, side = qr_code(state(overlay_margin=margin, overlay_scale=scale))
         assert (x, y) == (margin, margin)
         assert side == 180 * scale
 
@@ -156,7 +156,7 @@ class TestCornerLook:
         assert url.endswith("http://x/(evil)")
 
 
-class TestQrPlacement:
+class TestQrCode:
     @pytest.mark.parametrize(
         ("screen_h", "margin", "scale", "expected"),
         [
@@ -169,11 +169,11 @@ class TestQrPlacement:
         ],
     )
     def test_canvas_units_become_screen_pixels(self, screen_h, margin, scale, expected):
-        placed = qr_placement(state(screen_h=screen_h, overlay_margin=margin, overlay_scale=scale))
-        assert placed == expected
+        placed = qr_code(state(screen_h=screen_h, overlay_margin=margin, overlay_scale=scale))
+        assert placed == (URL, *expected)
 
     def test_none_when_the_url_is_hidden(self):
-        assert qr_placement(state(hide_url=True)) is None
+        assert qr_code(state(hide_url=True)) is None
 
 
 class TestBlackLayer:

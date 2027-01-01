@@ -56,7 +56,6 @@ def mock_mpv():
     mpv.load_placeholder = MagicMock()
     mpv.build_filter = MagicMock(return_value="[aid1]rubberband@rb=pitch=1.0[ao]")
     mpv.osd_size = (1920, 1080)
-    mpv._server_url = "http://127.0.0.1:5555"
     return mpv
 
 
@@ -835,7 +834,14 @@ class TestBuildOverlayState:
         state = pc.build_overlay_state()
         assert state.overlay_scale == 1.0
         assert state.overlay_margin == 16
-        assert state.server_url == "http://127.0.0.1:5555"
+        assert state.server_url == ""
+
+    def test_the_address_is_asked_for_at_every_frame(self, pc):
+        address = {"url": "http://192.168.1.5:5555"}
+        pc._get_server_url = lambda: address["url"]
+        assert pc.build_overlay_state().server_url == "http://192.168.1.5:5555"
+        address["url"] = "http://10.0.0.9:5555"
+        assert pc.build_overlay_state().server_url == "http://10.0.0.9:5555"
 
     @pytest.mark.parametrize(
         ("saved", "expected"), [("3", 2.0), ("2", 2.0), ("1.5", 1.5), ("0.2", 0.5), ("0.5", 0.5)]
