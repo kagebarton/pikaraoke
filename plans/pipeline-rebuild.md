@@ -16,8 +16,11 @@ is worth a listen, and some groundwork is worth doing before any rebuild.
 **How this was made:** read from the code on `dev`, the open issues, the notes and the archive tags.
 For those, nothing was run and the song library was not read. The points marked "repeats probe" were added
 later the same day from the hand-timing notes (`~/pikaraoke-handmade/tools/NOTES.md`) and a read-only
-probe of the library: tables, limits and scripts are in `pipeline-rebuild/repeats-probe.md`. Each point
-below says whether it was measured or is a judgement. Read a record with `git show archive/<tag>:plans/<file>.md`.
+probe of the library: tables, limits and scripts are in `pipeline-rebuild/repeats-probe.md`. The points marked
+"overnight run" were added 2027-01-01 from the run that hand-timed 72 songs on 2026-12-30 and 12-31: faults,
+counts and methods are in `pipeline-rebuild/overnight-run.md`. They are measured, not heard, except Mirrors and
+My Boo, which Ken passed. Each point below says whether it was measured or is a judgement. Read a record with
+`git show archive/<tag>:plans/<file>.md`.
 
 ## Today's pipeline
 
@@ -86,12 +89,26 @@ would do the rest.
   worse (`jointrefine`, `per-span-dereverb.md`). So use this stem for edges only, never for what whisper hears.
 - **Risk:** duets may lose a singer. Crowd noise (Paradise, Prince Ali) is probably not fixed by it.
 - **Cost:** one more separation pass per song.
+- **A cheaper version to try first (overnight run; measured, not heard):** split the saved stem by stereo position.
+  Where the lead is in the middle and the group is wide, what both sides share is the lead and left minus right is
+  the group. The run used one or both in nine songs, two of them passed by Ken (My Boo, Mirrors). It needs no model
+  and no GPU. The app mixes the stem to mono, so it never uses this today. It cannot separate two singers who are
+  both in the middle, which is likely in duets.
 
 ### One decision per line edge
 
 - **Today:** the rescue, the onset snap, its heard-word exit, the held-note move and the end snap run in
   turn, each correcting the one before and each with its own limits.
 - **Judgement, not measured:** weigh the aligner, heard word, level, change of sound and line time once.
+- **First words on held notes are still early after the 12-29 fix (overnight run; measured, not heard except
+  Mirrors):** 23 lines in 21 songs, 1.2 to 2.7 s early. The fix left 14 of them on purpose, by Ken's rulings of
+  2026-12-28 (one-word lines 9, lines after a pause 5). Seven fell outside its limits on how far the heard word may be
+  from word 2, one had a guessed word 2, and one is not explained.
+- **The heard word is often right where the app is wrong (overnight run; measured, not heard):** of the words the
+  hand timing moved that were also heard, `transcribe_words` was within 0.3 s on 69%, and nearer than the app on 84%.
+  In the six songs Ken passed: 76% and 88%.
+- **But not after a long note:** there it was within 0.3 s on 54%, and in the passed songs on 3 of 19 words, mostly
+  about 1 s early. So one decision per edge should trust it less after a held note, which is where it is most wanted.
 - **Risk:** those limits were tuned by Ken's ear. Do not attempt this without the replay test below.
 
 ### A repeated recording is timed once
@@ -111,6 +128,12 @@ matching the waveform, and reuse the times.
   in level, pooled over the copies. Agreement between copies told more than any one model score in the hand
   work.
 - **Not heard:** Ken has not listened to any flagged spot.
+- **Copies can also clean the sound (overnight run; heard only in My Boo and Mirrors):** averaging the copies, or
+  keeping what they share, removes the ad-libs on top; subtracting a clean copy from a later one leaves the other
+  singer nearly alone. This combines the sound, not the model's scores, so it is not the closed averaging below.
+- **The probe's count is probably low (overnight run; measured, not heard):** a voice on top can pull a pasted chorus
+  under its 0.6 limit. We're All In This Together matched at only 0.1-0.3, but with the same shift in every 2 s piece. My
+  Boo's choruses (passed) matched at 0.9 on left minus right, against 0.5 in mono.
 - **No new model:** it is a waveform match on the CPU, about 2 s a song, so the 2026-12-28 ruling stands.
 - **Touches parked issues:** late repeats and SexyBack's blocks (`open-issues/alignment-parked.md`). This is
   new evidence for both.
@@ -199,6 +222,12 @@ unknown. Bundles from before a code change may not replay.
 by Ken on 2026-12-30. For those the test can say a new time is right, not only that it moved. The masters are
 in `~/pikaraoke-handmade/`, and what the app made is in its `app-versions/`.
 
+**Before and after timings (overnight run):** Mirrors and My Boo, passed 2026-12-31, and Will I, passed 2026-12-30 in
+another session, join those three. The six hold 473 words the hand timing moved by 0.3 s or more, each with the
+app's time and the passed one. Use only these. The run's other 70 songs are not heard, and a song joins when Ken
+passes it. Leave out the spots the worklist lists as unsure. In git, keep line and word numbers with times, not
+the `.ass` files or the words.
+
 The listening files and keys were in `~/pikaraoke-handmade/` on the Linux box, outside git, and were not
 checked for this record. So were notes on re-timing from saved data without the GPU:
 `early-lines/work/cpu_retime_notes.md`. Copy what matters into git before that folder is cleaned.
@@ -210,7 +239,11 @@ About six songs, with the new stem used for line edges only, against today's out
 - **Should improve:** Bye Bye Bye (2:23), Into the Unknown (1:43), Domino.
 - **Should not get worse:** one duet and two songs that are fine today.
 
-If it fails, the lead-only idea joins the closed table. It touches issues Ken parked on 2026-12-23, so it
+**Try the stereo split first (overnight run; measured, not heard).** It costs no separation pass, so it can run on the
+same six songs before a new model does. Bye Bye Bye and Domino have a clear wide signal (within 10 dB of the middle in
+43% and 50% of sung half-seconds). Into the Unknown has little (9%), so it probably needs the model.
+
+If both versions fail, the lead-only idea joins the closed table. It touches issues Ken parked on 2026-12-23, so it
 starts only when he reopens them. It is also new evidence for the end-snap entries parked there.
 
 ### 3. A listen on the copy check (Small, no code in the app)
