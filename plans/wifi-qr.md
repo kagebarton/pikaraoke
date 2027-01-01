@@ -75,3 +75,7 @@ Suite 6835.
 Done from Ken's TV look (Small, one commit). The words dissolve only when the turn changes: a new address or network crossfades the code and leaves the words. A failed send during a crossfade ends it and sends the new code whole.
 
 Not seen on the TV. Next: Ken's TV check, then the four checks above.
+
+## Ken's checks (2027-01-01)
+
+Ken ran all four checks of "How Ken checks it" on 2027-01-01, the network change with a phone hotspot. All passed.
