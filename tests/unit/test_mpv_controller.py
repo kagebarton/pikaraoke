@@ -182,7 +182,6 @@ def started(monkeypatch):
     player_cls.return_value.mpv_version_tuple = (0, 42, 0)
     monkeypatch.setattr(mpv, "MPV", player_cls)
     c = MpvController()
-    monkeypatch.setattr(c, "_generate_qr", lambda: None)
     monkeypatch.setattr(c, "load_placeholder", lambda: None)
     monkeypatch.setattr(c, "_detect_audio_backend", lambda: "wpctl")
     c.start()
@@ -207,7 +206,6 @@ def test_start_notes_whether_this_libmpv_can_crop(monkeypatch, version, supporte
     player_cls.return_value.mpv_version_tuple = version
     monkeypatch.setattr(mpv, "MPV", player_cls)
     c = MpvController()
-    monkeypatch.setattr(c, "_generate_qr", lambda: None)
     monkeypatch.setattr(c, "load_placeholder", lambda: None)
     monkeypatch.setattr(c, "_detect_audio_backend", lambda: "wpctl")
     c.start()
@@ -268,33 +266,30 @@ def test_a_resize_resends_the_overlay_once_per_size(controller):
 
 
 def test_the_qr_bitmap_is_placed_at_the_given_corner(controller, tmp_path, monkeypatch):
-    from PIL import Image
-
     monkeypatch.setattr("pikaraoke.lib.get_platform.get_temp_directory", lambda: str(tmp_path))
-    qr = tmp_path / "qr.png"
-    Image.new("RGBA", (50, 50), "white").save(qr)
-    controller._qr_code_path = str(qr)
     controller.overlay_add = MagicMock()
-    controller.send_qr_bitmap(32, 24, 360)
+    controller.send_qr_bitmap("http://192.168.1.5:5555", 32, 24, 360)
     args = controller.overlay_add.call_args.args
     assert args[0] == 0 and args[1:3] == (32, 24)
     assert args[5:] == ("bgra", 360, 360, 1440)
 
 
-def test_the_qr_bitmap_reports_whether_it_was_shown(controller, tmp_path, monkeypatch):
-    from PIL import Image
-
+def test_the_qr_bitmap_is_made_from_the_text_it_is_given(controller, tmp_path, monkeypatch):
     monkeypatch.setattr("pikaraoke.lib.get_platform.get_temp_directory", lambda: str(tmp_path))
-    controller._qr_code_path = str(tmp_path / "missing.png")
-    assert controller.send_qr_bitmap(32, 24, 360) is False
+    controller.overlay_add = MagicMock()
+    bitmap = tmp_path / "qr_overlay.bgra"
+    controller.send_qr_bitmap("http://192.168.1.5:5555", 0, 0, 180)
+    first = bitmap.read_bytes()
+    controller.send_qr_bitmap("http://10.0.0.9:5555", 0, 0, 180)
+    assert bitmap.read_bytes() != first
 
-    qr = tmp_path / "qr.png"
-    Image.new("RGBA", (50, 50), "white").save(qr)
-    controller._qr_code_path = str(qr)
-    assert controller.send_qr_bitmap(32, 24, 360) is True
+
+def test_the_qr_bitmap_reports_whether_it_was_shown(controller, tmp_path, monkeypatch):
+    monkeypatch.setattr("pikaraoke.lib.get_platform.get_temp_directory", lambda: str(tmp_path))
+    assert controller.send_qr_bitmap("http://x", 32, 24, 360) is True
 
     controller._player.command.side_effect = RuntimeError("mpv said no")
-    assert controller.send_qr_bitmap(32, 24, 360) is None
+    assert controller.send_qr_bitmap("http://x", 32, 24, 360) is None
     assert controller.osd_overlay(1, "text") is None
     assert controller.clear_osd(1) is None
     assert controller.remove_qr_bitmap() is None

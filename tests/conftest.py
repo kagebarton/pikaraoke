@@ -116,6 +116,7 @@ class MockKaraoke:
         self.mpv_controller.set_system_volume = MagicMock()
         self.mpv_controller.quit = MagicMock()
         self.mpv_controller.is_running = True
+        self.network = MagicMock()
         self.volume = 0.85
         self.running = True
         self.subtitle_delay = 0
@@ -180,6 +181,7 @@ class MockKaraoke:
     volume_change = Karaoke.volume_change
     restart = Karaoke.restart
     stop = Karaoke.stop
+    _url_for = Karaoke._url_for
     run = Karaoke.run
     _count_down = Karaoke._count_down
     _start_next_song = Karaoke._start_next_song

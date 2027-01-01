@@ -113,6 +113,7 @@ class PlaybackController:
         self.timeline = TvTimeline()
         # Injected by Karaoke after queue_manager is available
         self._get_queue_view: Callable[[], QueueView] = QueueView
+        self._get_server_url: Callable[[], str] = str
         # Subtitle availability (mutable dict, not class-level default)
         self.now_playing_subs_available: dict[str, bool] = {"ass": False, "srt": False}
 
@@ -481,7 +482,7 @@ class PlaybackController:
             hide_url=self.preferences.get_or_default("hide_url"),
             hide_now_playing=self.preferences.get_or_default("hide_now_playing_overlay"),
             hide_clock=self.preferences.get_or_default("hide_clock"),
-            server_url=self.mpv._server_url,
+            server_url=self._get_server_url(),
             overlay_scale=self.preferences.get_number("overlay_scale", 0.5, 2.0),
             overlay_margin=int(self.preferences.get_number("overlay_margin", 0, 40)),
             clock_text=datetime.now().strftime("%I:%M %p").lstrip("0"),

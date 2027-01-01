@@ -20,7 +20,8 @@ def get_ip(platform: str) -> str:
     try:
         return _get_ip_via_psutil()
     except Exception as e:
-        logging.warning(f"psutil method failed: {e}, using platform-specific fallback")
+        # debug: with no network this is every look the watcher takes
+        logging.debug(f"psutil method failed: {e}, using platform-specific fallback")
         # Fall back to platform-specific methods
         if platform == "android":
             return _get_ip_android()
@@ -93,14 +94,11 @@ def _get_ip_via_psutil() -> str:
                 else:
                     priority = 1
 
-                candidates.append((priority, ip, interface_name))
+                candidates.append((priority, ip))
 
     if candidates:
         candidates.sort(reverse=True, key=lambda x: x[0])
-        selected_ip = candidates[0][1]
-        selected_interface = candidates[0][2]
-        logging.debug(f"Selected network interface: {selected_interface} with IP: {selected_ip}")
-        return selected_ip
+        return candidates[0][1]
 
     raise Exception("No suitable network interface found")
 

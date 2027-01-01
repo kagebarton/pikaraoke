@@ -16,7 +16,7 @@ from typing import TYPE_CHECKING, Callable, Sequence
 
 from pikaraoke.lib.tv.layer import STEP_S, Layer
 from pikaraoke.lib.tv.reels import REEL_FRAME_S
-from pikaraoke.lib.tv.screens import compute_layers, qr_placement
+from pikaraoke.lib.tv.screens import compute_layers, qr_code
 from pikaraoke.lib.tv.state import OverlayState
 
 if TYPE_CHECKING:
@@ -32,8 +32,8 @@ OSD_ID = 1
 # A frame comes every STEP_S while something is moving, every REEL_FRAME_S while a reel spins, and
 # every _IDLE_S while nothing moves.
 _IDLE_S = 0.25
-# _qr_placed after a failed send: matches no placement, so the next frame sends again.
-_QR_UNSENT = (-1, -1, -1)
+# _qr_shown after a failed send: matches no code, so the next frame sends again.
+_QR_UNSENT = ("", -1, -1, -1)
 # How long stop() waits for a frame in progress to finish.
 _STOP_WAIT_S = 2.0
 
@@ -143,7 +143,7 @@ class OverlayManager:
         self._invalidated = False
         # What the TV shows, as far as known: None after a failed send, so the next frame resends
         self._last_sent: str | None = ""
-        self._qr_placed: tuple[int, int, int] | None = None
+        self._qr_shown: tuple[str, int, int, int] | None = None
         self._last_error: str | None = None
 
     def set_state_provider(self, provider: Callable[[], OverlayState]) -> None:
@@ -209,16 +209,16 @@ class OverlayManager:
         return STEP_S if frame.animating or fading else _IDLE_S
 
     def _apply_qr(self, state: OverlayState, force: bool) -> None:
-        """Redraw the QR bitmap only when its place, size or visibility changes.
+        """Redraw the QR bitmap only when its text, place, size or visibility changes.
 
         A send that failed is retried on the next frame.
         """
-        placement = qr_placement(state)
-        if placement is None:
-            if self._qr_placed is not None and self._mpv.remove_qr_bitmap():
-                self._qr_placed = None
-        elif force or placement != self._qr_placed:
-            self._qr_placed = placement if self._mpv.send_qr_bitmap(*placement) else _QR_UNSENT
+        code = qr_code(state)
+        if code is None:
+            if self._qr_shown is not None and self._mpv.remove_qr_bitmap():
+                self._qr_shown = None
+        elif force or code != self._qr_shown:
+            self._qr_shown = code if self._mpv.send_qr_bitmap(*code) else _QR_UNSENT
 
     def _run(self) -> None:
         while not self._stopping.is_set():

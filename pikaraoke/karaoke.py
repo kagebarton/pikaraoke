@@ -26,6 +26,7 @@ from pikaraoke.lib.library_scanner import LibraryScanner, ScanPreview, ScanResul
 from pikaraoke.lib.library_tools import LibraryTools
 from pikaraoke.lib.mpv_controller import MpvController
 from pikaraoke.lib.network import get_ip
+from pikaraoke.lib.network_watcher import NetworkWatcher
 from pikaraoke.lib.pipeline_tracker import PipelineTracker
 from pikaraoke.lib.playback_controller import PlaybackController
 from pikaraoke.lib.popularity import PopularityFiller, well_known
@@ -185,6 +186,7 @@ class Karaoke:
         self.socketio = socketio
         self.url_override = url
         self.url = self.get_url()
+        self.network = NetworkWatcher(self.platform, self.ip, self._address_changed)
 
         # Load all preference-driven attributes from config (with CLI overrides as fallback)
         cli_args = {k: v for k, v in locals().items() if k != "self"}
@@ -210,7 +212,6 @@ class Karaoke:
 
         # Initialize MPV controller
         self.mpv_controller = MpvController()
-        self.mpv_controller._server_url = self.url
         self.mpv_controller._preferences = self.preferences
 
         # Initialize playback controller before wiring callbacks (callbacks reference it)
@@ -329,6 +330,7 @@ class Karaoke:
         # Wire the overlay state provider so the overlay thread can render the TV screens
         if self.mpv_controller.is_running:
             self.playback_controller._get_queue_view = self._build_queue_view
+            self.playback_controller._get_server_url = lambda: self.url
             self.mpv_controller.set_overlay_state_provider(
                 self.playback_controller.build_overlay_state
             )
@@ -479,12 +481,22 @@ class Karaoke:
 
         logging.debug("IP address (for QR code and splash screen): " + self.ip)
 
-        if self.url_override != None:
+        if self.url_override is not None:
             logging.debug("Overriding URL with " + self.url_override)
-            url = self.url_override
-        else:
-            url = f"http://{self.ip}:{self.port}"
-        return url
+        return self._url_for(self.ip)
+
+    def _url_for(self, ip: str) -> str:
+        """The address guests open: ``--url`` when given, else this server at ``ip``."""
+        if self.url_override is not None:
+            return self.url_override
+        return f"http://{ip}:{self.port}"
+
+    def _address_changed(self, ip: str) -> None:
+        """Put the host's new address on the TV and the pages (the host changed network)."""
+        self.ip = ip
+        self.url = self._url_for(ip)
+        logging.info("Network address changed: %s", self.url)
+        self.playback_controller.refresh_overlays()
 
     def log_settings_to_debug(self) -> None:
         """Log all current settings at debug level."""
@@ -586,6 +598,7 @@ class Karaoke:
     def stop(self) -> None:
         """Stop the karaoke run loop and shut down MPV."""
         self.running = False
+        self.network.stop()
         self.processing_manager.stop()
         self.mpv_controller.quit()
 
@@ -738,6 +751,7 @@ class Karaoke:
         logging.debug("Starting PiKaraoke run loop")
         logging.info(f"PiKaraoke started at: {self.url}")
         self.running = True
+        self.network.start()
         while self.running:
             try:
                 # Clean up if playback ended but state wasn't reset

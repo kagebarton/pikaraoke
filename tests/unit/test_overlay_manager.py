@@ -451,7 +451,7 @@ class TestQr:
     def test_sent_at_the_margin_on_the_first_frame(self):
         manager, mpv = manager_for(lambda: state(overlay_margin=16))
         manager.render_frame()
-        mpv.send_qr_bitmap.assert_called_once_with(16, 16, 180)
+        mpv.send_qr_bitmap.assert_called_once_with("http://pikaraoke.local:5555", 16, 16, 180)
 
     def test_not_resent_when_nothing_changed(self):
         manager, mpv = manager_for(state)
@@ -466,12 +466,21 @@ class TestQr:
         manager.render_frame()
         current["state"] = state(overlay_margin=40, overlay_scale=2.0)
         manager.render_frame()
-        assert mpv.send_qr_bitmap.call_args_list[-1].args == (40, 40, 360)
+        assert mpv.send_qr_bitmap.call_args_list[-1].args[1:] == (40, 40, 360)
+
+    def test_resent_when_only_the_address_changes(self):
+        current = {"state": state()}
+        manager, mpv = manager_for(lambda: current["state"])
+        manager.render_frame()
+        current["state"] = state(server_url="http://10.0.0.9:5555")
+        manager.render_frame()
+        assert mpv.send_qr_bitmap.call_count == 2
+        assert mpv.send_qr_bitmap.call_args.args[0] == "http://10.0.0.9:5555"
 
     def test_scales_with_the_screen_height(self):
         manager, mpv = manager_for(lambda: state(screen_h=2160, overlay_margin=16))
         manager.render_frame()
-        mpv.send_qr_bitmap.assert_called_once_with(32, 32, 360)
+        mpv.send_qr_bitmap.assert_called_once_with("http://pikaraoke.local:5555", 32, 32, 360)
 
     def test_never_sent_when_the_url_is_hidden(self):
         manager, mpv = manager_for(lambda: state(hide_url=True))
