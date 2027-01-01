@@ -1,5 +1,6 @@
 """The watcher that follows the host's network: what it reports, and what it ignores."""
 
+import logging
 import threading
 from unittest.mock import MagicMock
 
@@ -7,6 +8,8 @@ import pytest
 
 from pikaraoke.lib import network_watcher
 from pikaraoke.lib.network_watcher import NetworkWatcher
+
+CODE = "WIFI:T:WPA;S:Home;P:s3cret;;"
 
 
 @pytest.fixture
@@ -17,9 +20,25 @@ def seen_ip(monkeypatch):
     return get_ip
 
 
-def watcher_at(ip="192.168.1.5"):
-    on_address = MagicMock()
-    return NetworkWatcher("linux", ip, on_address), on_address
+@pytest.fixture(autouse=True)
+def seen_wifi(monkeypatch):
+    """The join code current_wifi will find next; no test may ask the real nmcli."""
+    current_wifi = MagicMock(return_value=CODE)
+    monkeypatch.setattr(network_watcher, "current_wifi", current_wifi)
+    return current_wifi
+
+
+def watcher_at(ip="192.168.1.5", wanted=lambda: False):
+    on_address, on_wifi = MagicMock(), MagicMock()
+    return NetworkWatcher("linux", ip, on_address, wanted, on_wifi), on_address
+
+
+def wifi_watcher(switch):
+    on_wifi = MagicMock()
+    watcher = NetworkWatcher(
+        "linux", "192.168.1.5", MagicMock(), lambda: switch["on"], on_wifi=on_wifi
+    )
+    return watcher, on_wifi
 
 
 def test_a_new_address_is_reported_once(seen_ip):
@@ -66,7 +85,7 @@ def test_the_thread_outlives_a_failed_look_and_stops(seen_ip, monkeypatch):
         return "10.0.0.9"
 
     seen_ip.side_effect = get_ip
-    watcher = NetworkWatcher("linux", "192.168.1.5", on_address)
+    watcher = NetworkWatcher("linux", "192.168.1.5", on_address, lambda: False, MagicMock())
     watcher.start()
     try:
         assert reported.wait(timeout=2)
@@ -74,3 +93,37 @@ def test_the_thread_outlives_a_failed_look_and_stops(seen_ip, monkeypatch):
         watcher.stop()
     watcher._thread.join(timeout=2)
     assert not watcher._thread.is_alive()
+
+
+def test_the_wifi_is_not_read_while_the_switch_is_off(seen_ip, seen_wifi):
+    watcher, on_wifi = wifi_watcher({"on": False})
+    watcher.check()
+    seen_wifi.assert_not_called()
+    on_wifi.assert_not_called()
+    assert watcher.wifi is None
+
+
+def test_the_code_is_followed_across_networks(seen_ip, seen_wifi):
+    watcher, on_wifi = wifi_watcher({"on": True})
+    watcher.check()
+    watcher.check()
+    assert watcher.wifi == CODE and on_wifi.call_count == 1
+    seen_wifi.return_value = None  # unplugged from the Wi-Fi, or one that has no code
+    watcher.check()
+    assert watcher.wifi is None and on_wifi.call_count == 2
+
+
+def test_switching_off_drops_the_code(seen_ip):
+    switch = {"on": True}
+    watcher, on_wifi = wifi_watcher(switch)
+    watcher.check()
+    switch["on"] = False
+    watcher.check()
+    assert watcher.wifi is None and on_wifi.call_count == 2
+
+
+def test_the_password_is_not_logged(seen_ip, caplog):
+    caplog.set_level(logging.DEBUG)
+    watcher, _ = wifi_watcher({"on": True})
+    watcher.check()
+    assert "s3cret" not in caplog.text

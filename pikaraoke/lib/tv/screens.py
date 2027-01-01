@@ -49,6 +49,10 @@ _CLOCK_PX, _CLOCK_PAD_X = 52, 12
 _ADDRESS_LABEL = "Add a song"
 _ADDRESS_PX, _ADDRESS_PAD_X, _ADDRESS_GAP = 34, 12, 14
 _CORNER_GAP = 16  # the least room between the two bottom pills
+# The pill under the QR code while two codes take turns. At scale 1 it ends above the column
+# between songs, whatever the overlay margin.
+_WIFI_STEP, _REMOTE_STEP = "1. Join Wi-Fi", "2. Add a song"
+_STEP_PX, _STEP_GAP, _STEP_PAD_Y = 28, 4, 1
 
 # The black layer moves in BLACK_STEPS steps, one per frame. Before a natural end the frames speed
 # up this long ahead (a little over the idle cadence of 250 ms), so the first step is not late.
@@ -158,6 +162,34 @@ def _address_layer(state: OverlayState, pill: _AddressPill) -> Layer:
     return Layer("corner:address", Z_CORNERS, draw)
 
 
+def _step_layer(state: OverlayState) -> Layer:
+    """The pill under the QR code that says which of the two codes is up."""
+    s = state.overlay_scale
+    px, pad_y, w = _STEP_PX * s, _STEP_PAD_Y * s, _QR_SIZE * s
+    label = _WIFI_STEP if state.wifi_turn else _REMOTE_STEP
+    x = state.overlay_margin
+    y = state.overlay_margin + w + _STEP_GAP * s
+    h = 2 * pad_y + px * LINE_BOX
+    text_x = x + (w - text_width(label, px, W_BOLD)) / 2
+
+    def draw(opacity: float) -> list[str]:
+        return [
+            _pill(x, y, w, h, s, opacity),
+            text_event(
+                text_x,
+                y + pad_y,
+                label,
+                px=px,
+                color=WHITE,
+                weight=W_BOLD,
+                opacity=opacity,
+                line_height=LINE_BOX,
+            ),
+        ]
+
+    return Layer("corner:step", Z_CORNERS, draw)
+
+
 def qr_code(state: OverlayState) -> tuple[str, int, int, int] | None:
     """The QR bitmap to show: (its text, x, y, side) in screen px, or None when it is hidden.
 
@@ -168,7 +200,8 @@ def qr_code(state: OverlayState) -> tuple[str, int, int, int] | None:
         return None
     k = state.screen_h / CANVAS_H
     edge = round(state.overlay_margin * k)
-    return state.server_url, edge, edge, round(_QR_SIZE * state.overlay_scale * k)
+    text = state.wifi_qr if state.wifi_qr and state.wifi_turn else state.server_url
+    return text, edge, edge, round(_QR_SIZE * state.overlay_scale * k)
 
 
 def _black_level(state: OverlayState) -> tuple[float, bool]:
@@ -229,6 +262,8 @@ def compute_layers(state: OverlayState) -> Frame:
         layers.append(_clock_layer(state))
     if pill is not None:
         layers.append(_address_layer(state, pill))
+        if state.wifi_qr:
+            layers.append(_step_layer(state))
 
     idle = state.mode is ScreenMode.IDLE
     moving = counting(state) if idle else row_moving(state)

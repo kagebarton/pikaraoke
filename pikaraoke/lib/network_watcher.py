@@ -1,4 +1,4 @@
-"""Follows the network the host is on, so the TV shows an address that still works."""
+"""Follows the network the host is on, so the TV's address and codes still work."""
 
 from __future__ import annotations
 
@@ -7,6 +7,7 @@ import threading
 from typing import Callable
 
 from pikaraoke.lib.network import get_ip
+from pikaraoke.lib.wifi import current_wifi
 
 log = logging.getLogger(__name__)
 
@@ -19,10 +20,21 @@ class NetworkWatcher:
     On a thread of its own: neither the overlay nor the playback thread may wait on the system.
     """
 
-    def __init__(self, platform: str, ip: str, on_address: Callable[[str], None]) -> None:
+    def __init__(
+        self,
+        platform: str,
+        ip: str,
+        on_address: Callable[[str], None],
+        wants_wifi: Callable[[], bool],
+        on_wifi: Callable[[], None],
+    ) -> None:
         self._platform = platform
         self._ip = ip
         self._on_address = on_address
+        self._wants_wifi = wants_wifi
+        self._on_wifi = on_wifi
+        # The join code while it is wanted and there is one. It holds the password: never log it.
+        self.wifi: str | None = None
         self._stopping = threading.Event()
         self._thread: threading.Thread | None = None
 
@@ -39,6 +51,11 @@ class NetworkWatcher:
         if not ip.startswith("127.") and ip != self._ip:
             self._ip = ip
             self._on_address(ip)
+        wifi = current_wifi() if self._wants_wifi() else None
+        if wifi != self.wifi:
+            self.wifi = wifi
+            log.info("Wi-Fi join code %s", "ready" if wifi else "gone")
+            self._on_wifi()
 
     def _run(self) -> None:
         while not self._stopping.wait(_POLL_S):

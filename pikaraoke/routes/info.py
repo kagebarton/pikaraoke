@@ -69,6 +69,7 @@ def info():
         hide_clock=k.hide_clock,
         auto_crop_bars=k.preferences.get_or_default("auto_crop_bars"),
         hide_url=k.hide_url,
+        show_wifi_qr=k.preferences.get_or_default("show_wifi_qr"),
         hide_now_playing_overlay=k.hide_now_playing_overlay,
         overlay_scale=k.preferences.get_or_default("overlay_scale"),
         overlay_margin=k.preferences.get_or_default("overlay_margin"),

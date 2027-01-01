@@ -380,6 +380,10 @@
 			{% endcall %}
 			{# MSG: Checkbox label which enable/disables the URL display #}
 			{{ ip_check('pref-qr-code', 'hide_url', _('Hide the URL and QR code'), hide_url) }}
+			{# MSG: Checkbox label for showing a second QR code on the TV, which joins a guest's phone to the Wi-Fi. #}
+			{% call ip_check('pref-wifi-qr', 'show_wifi_qr', _('Show a Wi-Fi code'), show_wifi_qr) %}
+				{# MSG: Note for Show a Wi-Fi code: the TV alternates between the two codes, and the Wi-Fi one lets in anyone who scans it. #}{% trans %}It takes turns with the remote's code. Anyone who can see the TV can join your Wi-Fi.{% endtrans %}
+			{% endcall %}
 			{# MSG: Checkbox label which enable/disables the now playing and up next overlays #}
 			{{ ip_check('pref-overlay', 'hide_now_playing_overlay', _('Hide now playing and up next'), hide_now_playing_overlay) }}
 			{# MSG: Numberbox label for the overlay size multiplier. #}

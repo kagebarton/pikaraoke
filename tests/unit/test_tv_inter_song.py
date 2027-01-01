@@ -553,8 +553,8 @@ class TestFooter:
 
 
 class TestEmptyScreen:
-    def layer(self, hide_url=False):
-        return screen_layers(QueueView(), hide_url=hide_url)["inter:empty"]
+    def layer(self, **overrides):
+        return screen_layers(QueueView(), **overrides)["inter:empty"]
 
     def test_it_says_to_scan_the_code(self):
         assert texts(self.layer())[-1] == "The queue is empty. Scan the code to add a song."
@@ -564,6 +564,11 @@ class TestEmptyScreen:
             texts(self.layer(hide_url=True))[-1]
             == "The queue is empty. Add a song from your phone."
         )
+
+    @pytest.mark.parametrize("wifi_turn", [True, False])
+    def test_it_says_to_join_the_wifi_first_while_the_codes_take_turns(self, wifi_turn):
+        layer = self.layer(wifi_qr="WIFI:T:nopass;S:Home;;", wifi_turn=wifi_turn)
+        assert texts(layer)[-1] == "Join the Wi-Fi, then scan the code to add a song."
 
     def test_the_big_logo_has_five_bars_the_wordmark_is_120_and_all_of_it_is_centred(self):
         layer = self.layer()

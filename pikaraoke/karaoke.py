@@ -186,7 +186,13 @@ class Karaoke:
         self.socketio = socketio
         self.url_override = url
         self.url = self.get_url()
-        self.network = NetworkWatcher(self.platform, self.ip, self._address_changed)
+        self.network = NetworkWatcher(
+            self.platform,
+            self.ip,
+            on_address=self._address_changed,
+            wants_wifi=lambda: self.preferences.get_or_default("show_wifi_qr"),
+            on_wifi=lambda: self.playback_controller.refresh_overlays(),
+        )
 
         # Load all preference-driven attributes from config (with CLI overrides as fallback)
         cli_args = {k: v for k, v in locals().items() if k != "self"}
@@ -331,6 +337,7 @@ class Karaoke:
         if self.mpv_controller.is_running:
             self.playback_controller._get_queue_view = self._build_queue_view
             self.playback_controller._get_server_url = lambda: self.url
+            self.playback_controller._get_wifi_qr = lambda: self.network.wifi
             self.mpv_controller.set_overlay_state_provider(
                 self.playback_controller.build_overlay_state
             )

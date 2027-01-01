@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import math
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from enum import Enum
 
 from pikaraoke.lib.tv.queue_view import QueueView
@@ -51,6 +51,10 @@ class OverlayState:
     hide_clock: bool
     server_url: str
     song_countdown: int  # seconds, as saved: what the screen shows before its countdown starts
+    # the code that joins the host's Wi-Fi, while it takes turns with the remote's; holds the
+    # password, so it is left out of the repr
+    wifi_qr: str | None = field(default=None, repr=False)
+    wifi_turn: bool = False  # the Wi-Fi code's turn; else the remote's
     # the song playing or loading; None between songs
     song: NowSong | None = None
     # user-facing multiplier scaling the corners and the cards (1.0 = default size)

@@ -844,6 +844,32 @@ class TestBuildOverlayState:
         assert pc.build_overlay_state().server_url == "http://10.0.0.9:5555"
 
     @pytest.mark.parametrize(
+        ("seconds", "wifi_turn"), [(0, True), (14.9, True), (15, False), (29.9, False), (30, True)]
+    )
+    def test_the_two_codes_take_turns(self, pc, monkeypatch, seconds, wifi_turn):
+        pc.preferences.set("show_wifi_qr", True)
+        pc._get_wifi_qr = lambda: "WIFI:T:nopass;S:Home;;"
+        monkeypatch.setattr(pc_module.time, "monotonic", lambda: 3000.0 + seconds)
+        state = pc.build_overlay_state()
+        assert state.wifi_qr == "WIFI:T:nopass;S:Home;;"
+        assert state.wifi_turn is wifi_turn
+
+    def test_no_wifi_code_while_the_switch_is_off(self, pc):
+        pc._get_wifi_qr = lambda: "WIFI:T:nopass;S:Home;;"
+        state = pc.build_overlay_state()
+        assert state.wifi_qr is None and state.wifi_turn is False
+
+    def test_no_turn_without_a_wifi_code(self, pc, monkeypatch):
+        pc.preferences.set("show_wifi_qr", True)
+        monkeypatch.setattr(pc_module.time, "monotonic", lambda: 3000.0)
+        assert pc.build_overlay_state().wifi_turn is False
+
+    def test_the_password_is_not_in_the_state_as_printed(self, pc):
+        pc.preferences.set("show_wifi_qr", True)
+        pc._get_wifi_qr = lambda: "WIFI:T:WPA;S:Home;P:s3cret;;"
+        assert "s3cret" not in repr(pc.build_overlay_state())
+
+    @pytest.mark.parametrize(
         ("saved", "expected"), [("3", 2.0), ("2", 2.0), ("1.5", 1.5), ("0.2", 0.5), ("0.5", 0.5)]
     )
     def test_overlay_scale_is_held_to_half_to_double(self, pc, saved, expected):
