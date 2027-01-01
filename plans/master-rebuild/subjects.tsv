@@ -77,3 +77,6 @@ regen-versions	feat(history): restore a backed-up version	regen_versions
 failed-download-rows	feat(queue): a failed download keeps its row and can be retried	-
 sweep-early	feat(player): run the karaoke sweep 0.1 s early	-
 phone-page-tests	test(phone): run the phone pages' scripts in Chromium	phone_page_tests
+song-info-timeline	feat(song-info): show a song's doubtful lines on a timeline	song_info_timeline
+held-note-onsets	feat(alignment): move a first word off the previous line's held note	onset_snap_rebuild
+pitch-r3	feat(playback): pitch shift with Rubber Band's R3 engine	-

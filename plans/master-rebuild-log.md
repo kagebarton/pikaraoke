@@ -163,3 +163,21 @@ processing job queue; all six subjects and bodies.
 
 Next: Ken's yes on the log, then push master (fast-forward), steps 2-6, and moving
 chinese_second_pass, pipeline_rebuild and app_redesign onto Dev2027.
+
+## Phase 4 done (2027-01-01, Sonnet 5.6)
+
+Ken approved the log and the listed steps ("yes").
+
+| Step | Result |
+|---|---|
+| Push master | dd711757..c0fb91e4, fast-forward |
+| `archive/dev2026` | e96644b6, confirmed by ls-remote |
+| `Dev2027` | from c0fb91e4; first commit 330886ae (rules) |
+| chinese_second_pass | 6dda3aa8 -> 879bb693, first push |
+| pipeline_rebuild | 2dddaf7f -> 0ffd22fe, force-with-lease |
+| app_redesign | 4103f292 -> b545a440, force-with-lease |
+| `dev` | deleted locally and on origin |
+
+Each moved branch's diff against its base equals its diff against Dev2027. `subjects.tsv` gains
+rows for the three features new since GATE A, as the name list the `Feature:` rule points at.
+Next: tag this branch `archive/master_rebuild`, delete it and local `master_new`.
