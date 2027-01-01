@@ -11,7 +11,7 @@ import logging
 import threading
 import time
 import traceback
-from dataclasses import dataclass
+from dataclasses import dataclass, field, replace
 from typing import TYPE_CHECKING, Callable, Sequence
 
 from pikaraoke.lib.tv.layer import STEP_S, Layer
@@ -32,10 +32,21 @@ OSD_ID = 1
 # A frame comes every STEP_S while something is moving, every REEL_FRAME_S while a reel spins, and
 # every _IDLE_S while nothing moves.
 _IDLE_S = 0.25
+# The corner code takes this many STEP_S steps (0.6 s) to dissolve into a new one.
+_SWAP_STEPS = round(0.6 / STEP_S)
 # _qr_shown after a failed send: matches no code, so the next frame sends again.
 _QR_UNSENT = ("", -1, -1, -1)
 # How long stop() waits for a frame in progress to finish.
 _STOP_WAIT_S = 2.0
+
+
+@dataclass(frozen=True)
+class _Swap:
+    """A crossfade of the corner code under way."""
+
+    from_text: str = field(repr=False)  # can hold the Wi-Fi password
+    turned: bool  # from one kind of code to the other, so the labels' words dissolve too
+    start: float
 
 
 @dataclass
@@ -144,6 +155,9 @@ class OverlayManager:
         # What the TV shows, as far as known: None after a failed send, so the next frame resends
         self._last_sent: str | None = ""
         self._qr_shown: tuple[str, int, int, int] | None = None
+        self._qr_mix_shown = 1.0  # how far into its crossfade _qr_shown was sent
+        self._wifi_shown = False  # the last frame's code was the Wi-Fi one
+        self._swap: _Swap | None = None
         self._last_error: str | None = None
 
     def set_state_provider(self, provider: Callable[[], OverlayState]) -> None:
@@ -190,6 +204,10 @@ class OverlayManager:
             return _IDLE_S
         started = self._clock()
         state = self._provider()
+        code = qr_code(state)
+        mix = self._follow_swap(state, code)
+        if self._swap is not None and self._swap.turned:
+            state = replace(state, swap_mix=mix)
         frame = compute_layers(state)
         text, fading = self._animator.frame(frame.layers)
         with self._lock:
@@ -202,23 +220,50 @@ class OverlayManager:
             if self._mpv.clear_osd(OSD_ID):
                 self._last_sent = ""
 
-        self._apply_qr(state, force)
+        self._apply_qr(code, mix, force)
         if frame.spinning:
             # Less what this frame took, which on top of the wait would hold the reels under 30
             return max(0.0, REEL_FRAME_S - (self._clock() - started))
-        return STEP_S if frame.animating or fading else _IDLE_S
+        return STEP_S if frame.animating or fading or self._swap else _IDLE_S
 
-    def _apply_qr(self, state: OverlayState, force: bool) -> None:
-        """Redraw the QR bitmap only when its text, place, size or visibility changes.
+    def _follow_swap(self, state: OverlayState, code: tuple[str, int, int, int] | None) -> float:
+        """Start, keep or end the crossfade of the corner code.
+
+        Returns how far it has come, 0-1, and 1 when none is running. Only a change of the text
+        alone crossfades: a code that appears, moves or resizes does so at once, and so does the
+        one sent again after a failed send.
+        """
+        now = self._clock()
+        shown = self._qr_shown
+        is_wifi = code is not None and code[0] == state.wifi_qr
+        if code is None or shown is None or code[1:] != shown[1:]:
+            self._swap = None
+        elif code[0] != shown[0]:
+            # A new address or network changes the text without changing which code is up
+            self._swap = _Swap(shown[0], is_wifi != self._wifi_shown, now)
+        self._wifi_shown = is_wifi
+
+        if self._swap is None:
+            return 1.0
+        # Steps as a layer's fade takes them: the first on the frame it starts
+        mix = (int((now - self._swap.start) / STEP_S + 1e-9) + 1) / _SWAP_STEPS
+        if mix < 1:
+            return mix
+        self._swap = None
+        return 1.0
+
+    def _apply_qr(self, code: tuple[str, int, int, int] | None, mix: float, force: bool) -> None:
+        """Redraw the QR bitmap only when its text, place, size, blend or visibility changes.
 
         A send that failed is retried on the next frame.
         """
-        code = qr_code(state)
         if code is None:
             if self._qr_shown is not None and self._mpv.remove_qr_bitmap():
                 self._qr_shown = None
-        elif force or code != self._qr_shown:
-            self._qr_shown = code if self._mpv.send_qr_bitmap(*code) else _QR_UNSENT
+        elif force or (code, mix) != (self._qr_shown, self._qr_mix_shown):
+            fade = None if self._swap is None else (self._swap.from_text, mix)
+            sent = self._mpv.send_qr_bitmap(*code, fade=fade)
+            self._qr_shown, self._qr_mix_shown = code if sent else _QR_UNSENT, mix
 
     def _run(self) -> None:
         while not self._stopping.is_set():

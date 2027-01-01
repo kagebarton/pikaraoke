@@ -55,6 +55,9 @@ class OverlayState:
     # password, so it is left out of the repr
     wifi_qr: str | None = field(default=None, repr=False)
     wifi_turn: bool = False  # the Wi-Fi code's turn; else the remote's
+    # how far the labels under the code have dissolved into this turn's words, 0-1; the overlay
+    # thread sets it while it crossfades the codes
+    swap_mix: float = 1.0
     # the song playing or loading; None between songs
     song: NowSong | None = None
     # user-facing multiplier scaling the corners and the cards (1.0 = default size)

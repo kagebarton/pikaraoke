@@ -113,6 +113,16 @@ def _safe(method):
     return wrapper
 
 
+def _qr_image(text: str, side: int) -> Image.Image:
+    """``text`` as an RGBA QR code ``side`` px square."""
+    # box_size 10 makes a source bigger than it is shown, so it is scaled down and stays crisp
+    qr = qrcode.QRCode(version=1, box_size=10, border=2)
+    qr.add_data(text)
+    qr.make(fit=True)
+    code = qr.make_image(fill_color="black", back_color="white").get_image()
+    return code.convert("RGBA").resize((side, side))
+
+
 class MpvController:
     """Thin wrapper around a libmpv instance and its property observers.
 
@@ -771,17 +781,21 @@ class MpvController:
             setattr(self._player, prop.replace("-", "_"), val)
 
     @_safe
-    def send_qr_bitmap(self, text: str, x: int, y: int, qr_h: int) -> bool | None:
+    def send_qr_bitmap(
+        self, text: str, x: int, y: int, qr_h: int, fade: tuple[str, float] | None = None
+    ) -> bool | None:
         """Send ``text`` as a QR code (qr_h px square) to mpv overlay slot 0 at (x, y).
+
+        ``fade`` is (the text of the code being replaced, how far the new one has come in, 0-1),
+        for one frame of a crossfade. The two are blended here because one slot holds one bitmap,
+        and the result stays opaque, so the video never shows through.
 
         True once shown, None if the call failed.
         """
-        # box_size 10 makes a source bigger than it is shown, so it is scaled down and stays crisp
-        qr = qrcode.QRCode(version=1, box_size=10, border=2)
-        qr.add_data(text)
-        qr.make(fit=True)
-        code = qr.make_image(fill_color="black", back_color="white").get_image()
-        qr_img = code.convert("RGBA").resize((qr_h, qr_h))
+        qr_img = _qr_image(text, qr_h)
+        if fade is not None:
+            from_text, mix = fade
+            qr_img = Image.blend(_qr_image(from_text, qr_h), qr_img, mix)
         r, g, b, a = qr_img.split()
         bgra = Image.merge("RGBA", (b, g, r, a))
         bgra_bytes = bgra.tobytes()

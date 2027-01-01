@@ -349,28 +349,47 @@ class TestWifiTurns:
         assert qr_code(state(wifi_qr=WIFI, wifi_turn=False))[0] == URL
 
     @pytest.mark.parametrize(
-        ("wifi_turn", "label"), [(True, "1. Join Wi-Fi"), (False, "2. Add a song")]
+        ("wifi_turn", "words"),
+        [(True, ("Join Wi-Fi", "Add a song")), (False, ("Add a song", "Join Wi-Fi"))],
     )
-    def test_the_label_names_the_code_and_not_the_network(self, wifi_turn, label):
+    def test_the_top_box_names_the_code_that_is_up(self, wifi_turn, words):
         events = layers_by_key(wifi_qr=WIFI, wifi_turn=wifi_turn)["corner:step"].draw(1.0)
-        assert events[1].endswith(label)
+        top_box, top, low_box, low = events
+        assert (top.split("}")[-1], low.split("}")[-1]) == words
+        assert "\\c&HFFFFFF&" in top_box and "\\1a&H00&" in top_box  # solid white
+        assert "\\c&H000000&" in top and "\\1a&H00&" in top  # black words
+        assert "\\c&H000000&" in low_box and "\\1a&H99&" in low_box  # 40% black
+        assert "\\c&HFFFFFF&" in low and "\\1a&H4D&" in low  # 70% white words
         assert not any("Home" in event or "s3cret" in event for event in events)
 
+    def test_the_words_dissolve_while_the_boxes_stay_solid(self):
+        steps = layers_by_key(wifi_qr=WIFI, wifi_turn=True, swap_mix=0.25)["corner:step"]
+        top_box, old_top, new_top, low_box, old_low, new_low = steps.draw(1.0)
+        assert "\\1a&H00&" in top_box and "\\1a&H99&" in low_box
+        assert old_top.endswith("Add a song") and new_top.endswith("Join Wi-Fi")
+        assert old_low.endswith("Join Wi-Fi") and new_low.endswith("Add a song")
+        assert "\\1a&H40&" in old_top and "\\1a&HBF&" in new_top  # 75% and 25%
+
     @pytest.mark.parametrize("margin", [0, 16, 40])
-    def test_at_scale_one_the_label_ends_above_the_column_between_songs(self, margin):
-        pill = layers_by_key(wifi_qr=WIFI, overlay_margin=margin)["corner:step"].draw(1.0)[0]
-        x, y, w, h = pill_box(pill)
-        assert (x, w) == (margin, 180)
-        assert margin + 180 < y and y + h <= 260
+    def test_two_boxes_under_the_code(self, margin):
+        events = layers_by_key(wifi_qr=WIFI, overlay_margin=margin)["corner:step"].draw(1.0)
+        top, low = pill_box(events[0]), pill_box(events[2])
+        assert top == (margin, margin + 180 + 4, 180, 28)
+        assert low == (margin, margin + 180 + 4 + 28 + 2, 180, 28)
 
-    def test_the_label_scales_with_the_overlay(self):
-        pill = layers_by_key(wifi_qr=WIFI, overlay_scale=2.0)["corner:step"].draw(1.0)[0]
-        _, y, w, _ = pill_box(pill)
-        assert w == 360 and y == 16 + 360 + 8
+    def test_at_the_default_margin_they_end_above_the_column_between_songs(self):
+        _, y, _, h = pill_box(layers_by_key(wifi_qr=WIFI)["corner:step"].draw(1.0)[2])
+        assert y + h <= 260
 
-    def test_the_label_leaves_room_for_its_words(self):
-        for label in ("1. Join Wi-Fi", "2. Add a song"):
-            assert text_width(label, 28, BOLD) < 180
+    def test_the_labels_scale_with_the_overlay(self):
+        events = layers_by_key(wifi_qr=WIFI, overlay_scale=2.0)["corner:step"].draw(1.0)
+        assert pill_box(events[0]) == (16, 16 + 360 + 8, 360, 56)
+        assert pill_box(events[2]) == (16, 16 + 360 + 8 + 56 + 4, 360, 56)
+        assert font_size(events[1]) == pytest.approx(48 * 1.2)
+
+    def test_the_boxes_leave_room_for_their_words(self):
+        for label in ("Join Wi-Fi", "Add a song"):
+            assert text_width(label, 24, BOLD) < 180
 
     def test_no_label_for_a_lone_code(self):
         assert "corner:step" not in layers_by_key()

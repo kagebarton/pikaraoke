@@ -451,7 +451,9 @@ class TestQr:
     def test_sent_at_the_margin_on_the_first_frame(self):
         manager, mpv = manager_for(lambda: state(overlay_margin=16))
         manager.render_frame()
-        mpv.send_qr_bitmap.assert_called_once_with("http://pikaraoke.local:5555", 16, 16, 180)
+        mpv.send_qr_bitmap.assert_called_once_with(
+            "http://pikaraoke.local:5555", 16, 16, 180, fade=None
+        )
 
     def test_not_resent_when_nothing_changed(self):
         manager, mpv = manager_for(state)
@@ -480,7 +482,9 @@ class TestQr:
     def test_scales_with_the_screen_height(self):
         manager, mpv = manager_for(lambda: state(screen_h=2160, overlay_margin=16))
         manager.render_frame()
-        mpv.send_qr_bitmap.assert_called_once_with("http://pikaraoke.local:5555", 32, 32, 360)
+        mpv.send_qr_bitmap.assert_called_once_with(
+            "http://pikaraoke.local:5555", 32, 32, 360, fade=None
+        )
 
     def test_never_sent_when_the_url_is_hidden(self):
         manager, mpv = manager_for(lambda: state(hide_url=True))
@@ -496,6 +500,105 @@ class TestQr:
         manager.render_frame()
         manager.render_frame()
         mpv.remove_qr_bitmap.assert_called_once_with()
+
+
+URL = "http://pikaraoke.local:5555"
+WIFI = "WIFI:T:WPA;S:Home;P:s3cret;;"
+
+
+class TestQrSwap:
+    """A code whose text alone changes dissolves into the new one."""
+
+    @staticmethod
+    def running(**first):
+        """A manager one frame in, its clock, and the state to change."""
+        clock = FakeClock()
+        current = {"state": state(**first)}
+        manager, mpv = manager_for(lambda: current["state"], clock)
+        manager.render_frame()
+        clock.advance(1.0)
+        mpv.send_qr_bitmap.reset_mock()
+        return manager, mpv, clock, current
+
+    @staticmethod
+    def frames(manager, clock, count):
+        waits = []
+        for _ in range(count):
+            waits.append(manager.render_frame())
+            clock.advance(STEP_S)
+        return waits
+
+    def test_twelve_steps_and_then_the_new_code_alone(self):
+        manager, mpv, clock, current = self.running(wifi_qr=WIFI, wifi_turn=False)
+        current["state"] = state(wifi_qr=WIFI, wifi_turn=True)
+        waits = self.frames(manager, clock, 14)
+
+        sent = mpv.send_qr_bitmap.call_args_list
+        assert [c.args[0] for c in sent] == [WIFI] * 12
+        assert [c.kwargs["fade"][0] for c in sent[:-1]] == [URL] * 11
+        assert [c.kwargs["fade"][1] for c in sent[:-1]] == pytest.approx(
+            [n / 12 for n in range(1, 12)]
+        )
+        assert sent[-1].kwargs["fade"] is None
+        assert waits[:11] == [STEP_S] * 11 and waits[-1] == overlay_manager._IDLE_S
+
+    @pytest.mark.parametrize(
+        ("before", "after", "dissolves"),
+        [
+            ({"wifi_turn": False}, {"wifi_turn": True}, True),
+            ({"wifi_turn": True}, {"wifi_turn": False}, True),
+            # the laptop changes network: a new code of the same kind
+            ({"wifi_turn": False}, {"server_url": "http://10.0.0.9:5555"}, False),
+            ({"wifi_turn": True}, {"wifi_turn": True, "wifi_qr": "WIFI:S:Other;;"}, False),
+        ],
+    )
+    def test_the_words_dissolve_only_when_the_turn_does(
+        self, monkeypatch, before, after, dissolves
+    ):
+        mixes = []
+        real = overlay_manager.compute_layers
+        monkeypatch.setattr(
+            overlay_manager, "compute_layers", lambda s: mixes.append(s.swap_mix) or real(s)
+        )
+        manager, mpv, clock, current = self.running(**{"wifi_qr": WIFI, **before})
+        current["state"] = state(**{"wifi_qr": WIFI, **after})
+        self.frames(manager, clock, 1)
+
+        assert mpv.send_qr_bitmap.call_args.kwargs["fade"] is not None
+        assert mixes[-1] == pytest.approx(1 / 12 if dissolves else 1.0)
+
+    def test_a_move_in_the_middle_of_it_is_at_once(self):
+        manager, mpv, clock, current = self.running(wifi_qr=WIFI, wifi_turn=False)
+        current["state"] = state(wifi_qr=WIFI, wifi_turn=True)
+        self.frames(manager, clock, 3)
+        current["state"] = state(wifi_qr=WIFI, wifi_turn=True, overlay_margin=40)
+        self.frames(manager, clock, 2)
+
+        assert mpv.send_qr_bitmap.call_count == 4
+        assert mpv.send_qr_bitmap.call_args.args == (WIFI, 40, 40, 180)
+        assert mpv.send_qr_bitmap.call_args.kwargs["fade"] is None
+
+    def test_a_failed_step_sends_the_whole_new_code_again(self):
+        manager, mpv, clock, current = self.running(wifi_qr=WIFI, wifi_turn=False)
+        current["state"] = state(wifi_qr=WIFI, wifi_turn=True)
+        mpv.send_qr_bitmap.return_value = None
+        self.frames(manager, clock, 1)
+        mpv.send_qr_bitmap.return_value = True
+        self.frames(manager, clock, 3)
+
+        assert mpv.send_qr_bitmap.call_count == 2
+        assert mpv.send_qr_bitmap.call_args.args[0] == WIFI
+        assert mpv.send_qr_bitmap.call_args.kwargs["fade"] is None
+
+    def test_a_resize_of_the_osd_resends_the_step_it_is_on(self):
+        manager, mpv, clock, current = self.running(wifi_qr=WIFI, wifi_turn=False)
+        current["state"] = state(wifi_qr=WIFI, wifi_turn=True)
+        manager.render_frame()
+        manager.invalidate()
+        manager.render_frame()
+
+        assert mpv.send_qr_bitmap.call_count == 2
+        assert mpv.send_qr_bitmap.call_args.kwargs["fade"] == (URL, pytest.approx(1 / 12))
 
 
 # ── The thread ─────────────────────────────────────────────────────────────────

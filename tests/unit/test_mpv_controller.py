@@ -284,6 +284,21 @@ def test_the_qr_bitmap_is_made_from_the_text_it_is_given(controller, tmp_path, m
     assert sent[0] != sent[1]
 
 
+def test_a_crossfade_frame_is_an_opaque_mix_of_the_two_codes(controller, tmp_path, monkeypatch):
+    monkeypatch.setattr("pikaraoke.lib.get_platform.get_temp_directory", lambda: str(tmp_path))
+    sent = []
+    controller.overlay_add = MagicMock(side_effect=lambda *a: sent.append(Path(a[3]).read_bytes()))
+    old, new = "http://192.168.1.5:5555", "WIFI:T:WPA;S:home;P:secret;;"
+    controller.send_qr_bitmap(old, 0, 0, 180)
+    controller.send_qr_bitmap(new, 0, 0, 180)
+    controller.send_qr_bitmap(new, 0, 0, 180, fade=(old, 0.5))
+
+    before, after, half = sent
+    assert half[3::4] == b"\xff" * (180 * 180)
+    assert all(abs(h - (a + b) / 2) <= 1 for a, b, h in zip(before, after, half))
+    assert half not in (before, after)
+
+
 def test_the_qr_bitmap_file_is_gone_once_mpv_has_been_given_it(controller, tmp_path, monkeypatch):
     monkeypatch.setattr("pikaraoke.lib.get_platform.get_temp_directory", lambda: str(tmp_path))
     bitmap = tmp_path / "qr_overlay.bgra"

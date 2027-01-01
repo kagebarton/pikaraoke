@@ -49,10 +49,14 @@ _CLOCK_PX, _CLOCK_PAD_X = 52, 12
 _ADDRESS_LABEL = "Add a song"
 _ADDRESS_PX, _ADDRESS_PAD_X, _ADDRESS_GAP = 34, 12, 14
 _CORNER_GAP = 16  # the least room between the two bottom pills
-# The pill under the QR code while two codes take turns. At scale 1 it ends above the column
-# between songs, whatever the overlay margin.
-_WIFI_STEP, _REMOTE_STEP = "1. Join Wi-Fi", "2. Add a song"
-_STEP_PX, _STEP_GAP, _STEP_PAD_Y = 28, 4, 1
+# The two boxes under the QR code while two codes take turns: the top one names the code that
+# is up, the lower one the other. At scale 1 they end above the column between songs up to an
+# overlay margin of 18; past that, and at larger scales, they overlap it, which is accepted.
+_WIFI_STEP = "Join Wi-Fi"  # the other step is _ADDRESS_LABEL
+_STEP_PX, _STEP_H, _STEP_RADIUS = 24, 28, 8
+_STEP_GAP, _STEP_SPLIT = 4, 2  # under the code, and between the two boxes
+# (box colour, box opacity, word colour, word opacity), the top box first
+_STEP_LOOKS = ((WHITE, 1.0, BLACK, 1.0), (BLACK, _PILL_OPACITY, WHITE, 0.7))
 
 # The black layer moves in BLACK_STEPS steps, one per frame. Before a natural end the frames speed
 # up this long ahead (a little over the idle cadence of 250 ms), so the first step is not late.
@@ -163,29 +167,39 @@ def _address_layer(state: OverlayState, pill: _AddressPill) -> Layer:
 
 
 def _step_layer(state: OverlayState) -> Layer:
-    """The pill under the QR code that says which of the two codes is up."""
+    """The two boxes under the QR code that say which of the codes is up, and which is next.
+
+    The boxes stay put and only their words change places, dissolving by ``state.swap_mix``.
+    """
     s = state.overlay_scale
-    px, pad_y, w = _STEP_PX * s, _STEP_PAD_Y * s, _QR_SIZE * s
-    label = _WIFI_STEP if state.wifi_turn else _REMOTE_STEP
+    px, w, h = _STEP_PX * s, _QR_SIZE * s, _STEP_H * s
     x = state.overlay_margin
-    y = state.overlay_margin + w + _STEP_GAP * s
-    h = 2 * pad_y + px * LINE_BOX
-    text_x = x + (w - text_width(label, px, W_BOLD)) / 2
+    top = state.overlay_margin + w + _STEP_GAP * s
+    box = rrect_path(w, h, _STEP_RADIUS * s)
+    words = (_WIFI_STEP, _ADDRESS_LABEL) if state.wifi_turn else (_ADDRESS_LABEL, _WIFI_STEP)
+    mix = state.swap_mix
 
     def draw(opacity: float) -> list[str]:
-        return [
-            _pill(x, y, w, h, s, opacity),
-            text_event(
-                text_x,
-                y + pad_y,
-                label,
-                px=px,
-                color=WHITE,
-                weight=W_BOLD,
-                opacity=opacity,
-                line_height=LINE_BOX,
-            ),
-        ]
+        events = []
+        for i, (box_color, box_opacity, color, word_opacity) in enumerate(_STEP_LOOKS):
+            y = top + i * (h + _STEP_SPLIT * s)
+            events.append(shape_event(x, y, box, box_color, box_opacity * opacity))
+            # This box's words, and before the swap they were the other box's
+            for word, share in ((words[1 - i], 1 - mix), (words[i], mix)):
+                if share > 0:
+                    events.append(
+                        text_event(
+                            x + (w - text_width(word, px, W_BOLD)) / 2,
+                            y,
+                            word,
+                            px=px,
+                            color=color,
+                            weight=W_BOLD,
+                            opacity=word_opacity * share * opacity,
+                            line_height=_STEP_H / _STEP_PX,
+                        )
+                    )
+        return events
 
     return Layer("corner:step", Z_CORNERS, draw)
 

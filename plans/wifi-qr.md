@@ -14,7 +14,8 @@ Guests need the host's Wi-Fi before the remote's QR code is any use. The corner 
 ## Assumed (Ken can overrule)
 
 - The switch is off until first turned on. With it off, the TV looks as it does today, without a label.
-- The swap is instant, no fade. Labels under the code: "1. Join Wi-Fi", "2. Add a song".
+- The codes crossfade over 0.6 s; a code that appears, hides, moves or resizes does so at once. Two boxes under the code, 4 px down and 2 px apart, no numbers: the top one (white) names the code that is up, the lower one (40% black) the other. The boxes stay solid and only their words dissolve. (Ken, 2027-01-01, from https://claude.ai/artifact/9fVGmc3FBJPLndUfstiXNs; replaces the instant swap and one numbered label.)
+- The boxes may overlap the between-songs column at large margins and scales.
 - "Hide the URL and QR code" hides both codes and the labels.
 - No Wi-Fi code for a wired-only laptop, a login-per-person network, or a password that can't be read: the remote's code stays up alone, unlabelled.
 - While the codes rotate, the empty screen says "Join the Wi-Fi, then scan the code to add a song."
@@ -67,4 +68,10 @@ Guessed, where the plan was silent:
 - Fixed in `5ab78fc8`: the QR bitmap file, which can hold the Wi-Fi password, stayed on disk; the address-change log line printed the `--url` override instead of the new address.
 - Logged in `plans/open-issues/tv.md`: cable and Wi-Fi on different networks.
 
-Suite 6835. Next: Ken's four checks above.
+Suite 6835.
+
+## Built: crossfade and stacked labels (2027-01-01, Sonnet)
+
+Done from Ken's TV look (Small, one commit). The words dissolve only when the turn changes: a new address or network crossfades the code and leaves the words. A failed send during a crossfade ends it and sends the new code whole.
+
+Not seen on the TV. Next: Ken's TV check, then the four checks above.
