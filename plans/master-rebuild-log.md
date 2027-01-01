@@ -139,3 +139,27 @@ Next: Phase 4, at the new year.
 
 The push started no workflow run: `gh api .../actions/runs` total_count 0, checked after the push.
 The CI table above is untested. Cause not confirmed (the repo is a fork).
+
+## Phase 4 step 1, built (2027-01-01, Sonnet 5.6)
+
+`dev` e96644b6, origin/master dd711757. 19 commits in 469722aa..dev. Each squash takes the files of
+its last dev commit, with plans, CLAUDE.md and .claude held at dd711757 until the notes commit.
+Full suite, browser tests included, on an export of each commit (`pytest -q -p no:cacheprovider
+-rs`):
+
+| Commit | From dev | Suite |
+|---|---|---|
+| 5e8f52f8 song-info timeline | e91a2f13 a2085121 9336f8a3 9ba403cd | 6719 passed |
+| c8a0f5ed held-note onsets | 182dbdee b42fdcb4 600c41d5 911f3c7f 86d58dda 3b799963 | 6776 passed |
+| d73f95ba renamed song's caption | fa3c7ef9 | 6777 passed |
+| b70ffdc8 pitch shift R3 | 92a01928 | 6777 passed |
+| 0b25e770 renamed song's rows | dea8c7e3 | 6783 passed |
+| c0fb91e4 notes | aee4b643 db51df01 3e06cbbe c8eb8a32 b38adada e96644b6 | 6783 passed |
+
+Local `master` moved to c0fb91e4; `git diff dev master` empty. Nothing pushed.
+
+**Guessed:** the caption fix is named as a fix to regen jobs, the rows fix as a fix to the
+processing job queue; all six subjects and bodies.
+
+Next: Ken's yes on the log, then push master (fast-forward), steps 2-6, and moving
+chinese_second_pass, pipeline_rebuild and app_redesign onto Dev2027.
