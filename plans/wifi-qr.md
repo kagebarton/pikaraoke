@@ -59,3 +59,12 @@ Guessed, where the plan was silent:
 - An "enhanced open" (OWE) network gets no code.
 - `get_ip` runs every 5 s now, so its "selected interface" debug line is gone and its fallback warning is debug.
 - After the switch is turned on, the Wi-Fi code can take up to 20 s to appear (5 s look, then its turn).
+
+## Review (2027-01-01)
+
+`/code-review medium` of the branch at `016d5f9a`.
+
+- Fixed in `5ab78fc8`: the QR bitmap file, which can hold the Wi-Fi password, stayed on disk; the address-change log line printed the `--url` override instead of the new address.
+- Logged in `plans/open-issues/tv.md`: cable and Wi-Fi on different networks.
+
+Suite 6835. Next: Ken's four checks above.
