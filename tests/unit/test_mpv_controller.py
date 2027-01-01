@@ -8,6 +8,7 @@ interaction is mocked; MpvController.__init__ does no I/O.
 
 import subprocess
 import time
+from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import MagicMock
 
@@ -276,12 +277,24 @@ def test_the_qr_bitmap_is_placed_at_the_given_corner(controller, tmp_path, monke
 
 def test_the_qr_bitmap_is_made_from_the_text_it_is_given(controller, tmp_path, monkeypatch):
     monkeypatch.setattr("pikaraoke.lib.get_platform.get_temp_directory", lambda: str(tmp_path))
-    controller.overlay_add = MagicMock()
-    bitmap = tmp_path / "qr_overlay.bgra"
+    sent = []
+    controller.overlay_add = MagicMock(side_effect=lambda *a: sent.append(Path(a[3]).read_bytes()))
     controller.send_qr_bitmap("http://192.168.1.5:5555", 0, 0, 180)
-    first = bitmap.read_bytes()
     controller.send_qr_bitmap("http://10.0.0.9:5555", 0, 0, 180)
-    assert bitmap.read_bytes() != first
+    assert sent[0] != sent[1]
+
+
+def test_the_qr_bitmap_file_is_gone_once_mpv_has_been_given_it(controller, tmp_path, monkeypatch):
+    monkeypatch.setattr("pikaraoke.lib.get_platform.get_temp_directory", lambda: str(tmp_path))
+    bitmap = tmp_path / "qr_overlay.bgra"
+    there_for_mpv = []
+    controller._player.command.side_effect = lambda *a: there_for_mpv.append(bitmap.exists())
+    assert controller.send_qr_bitmap("WIFI:T:WPA;S:home;P:secret;;", 0, 0, 180) is True
+    assert there_for_mpv == [True] and not bitmap.exists()
+
+    controller._player.command.side_effect = RuntimeError("mpv said no")
+    assert controller.send_qr_bitmap("WIFI:T:WPA;S:home;P:secret;;", 0, 0, 180) is None
+    assert not bitmap.exists()
 
 
 def test_the_qr_bitmap_reports_whether_it_was_shown(controller, tmp_path, monkeypatch):

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import contextlib
 import logging
 import os
 import re
@@ -788,10 +789,14 @@ class MpvController:
         from pikaraoke.lib.get_platform import get_temp_directory
 
         overlay_path = os.path.join(get_temp_directory(), "qr_overlay.bgra")
-        with open(overlay_path, "wb") as f:
-            f.write(bgra_bytes)
-
-        return self.overlay_add(0, x, y, overlay_path, 0, "bgra", qr_h, qr_h, qr_h * 4)
+        try:
+            with open(overlay_path, "wb") as f:
+                f.write(bgra_bytes)
+            return self.overlay_add(0, x, y, overlay_path, 0, "bgra", qr_h, qr_h, qr_h * 4)
+        finally:
+            # The code can hold the Wi-Fi password, and mpv is done with the file by now
+            with contextlib.suppress(FileNotFoundError):
+                os.remove(overlay_path)
 
     def remove_qr_bitmap(self) -> bool | None:
         """Remove the QR bitmap overlay from mpv (overlay slot 0). True once removed."""
