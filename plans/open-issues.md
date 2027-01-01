@@ -8,6 +8,11 @@ point. Delete an entry when it is fixed or ruled closed; the commit is in git an
 full record is on its tag. Plans live on their own branches, so a
 "record" path names the branch.
 
+Work is on `Dev2027`, cut from `master` on 2027-01-01. Every commit there ends with
+`Feature: <name>`, and `Dev2027` is squashed onto `master` by feature at year end
+(`CLAUDE.md`, Commits). Where an entry cites `dev` with a date or hashes, it means the old
+branch, now tag `archive/dev2026`.
+
 Sources gathered on 2026-10-26:
 
 - `plans/web-library-tools.md` on tag `archive/web_library_tools` (its "Not fixed" sections
@@ -27,7 +32,7 @@ Agreed with Ken 2026-12-15.
    size (Small, Medium, Large). Ken approves the cuts before any entry changes. Kept
    entries get a `Triage:` line with their size and wave.
 3. **Fix by area, not across the whole list.** One Sonnet session takes one area file's
-   Small entries, a few commits on `dev`; each commit deletes the entries it fixes.
+   Small entries, a few commits on `Dev2027`; each commit deletes the entries it fixes.
 4. **Order:** data loss first, whatever the area; then Small bugs Ken hits, by area;
    then cleanup a third copy has earned; then the research clusters, each as one themed
    Large plan (cue align, cue rescue, stacked lines, backing vocals, search ranking,
@@ -70,7 +75,7 @@ LRCLIB timing on 2026-11-26. Today's bundles were not read.
 
 ### Small runs (triage done 2026-12-15)
 
-Each run is one Sonnet session on `dev`, one commit per fix (entries tagged "one fix with" or
+Each run is one Sonnet session on `Dev2027`, one commit per fix (entries tagged "one fix with" or
 "folded into" share a commit), each commit deleting the entries it fixes. Run them in order;
 tick a run here when it is done. Not in any run: entries tagged Medium, Large, a cluster,
 parked, "Ken's decision", "Ken's chore", or "Small only if Ken waives the pipeline rule".
@@ -119,11 +124,13 @@ that queued them is already closed; 7.1f).
 
 ## Open branches (on origin)
 
-- `pipeline_rebuild` (`2dddaf7f`): findings only, a likely 2027 item (Ken 2026-12-30). How the
+- `chinese_second_pass` (`879bb693`): Large, specified 2026-12-27, nothing built; next is Phase 0.
+  Times Chinese songs inside LRCLIB line windows: `plans/chinese-line-windows.md` on the branch.
+- `pipeline_rebuild` (`0ffd22fe`): findings only, a likely 2027 item (Ken 2026-12-30). How the
   processing pipeline would be built today, with questions for Ken before any plan:
   `plans/pipeline-rebuild.md` on the branch. Includes a probe of pasted choruses the app times
   differently (`plans/pipeline-rebuild/repeats-probe.md`). No app code, nothing ruled.
-- `app_redesign` (`4103f292`): findings only (2026-12-30). What outside karaoke processing could use
+- `app_redesign` (`b545a440`): findings only (2026-12-30). What outside karaoke processing could use
   a redesign (song progress, phone page loading, title reading), with questions for Ken before
   any plan: `plans/app-redesign.md` on the branch. No code, nothing ruled.
 

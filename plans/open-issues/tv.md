@@ -2,7 +2,7 @@
 
 Part of `plans/open-issues.md`; the rules for entries are there.
 
-## TV screens (on `dev`)
+## TV screens (on `Dev2027`)
 
 Landed on `dev` 2026-11-29 (`a53ca6b3`..`be0af289`, sixteen code commits as copies, then the
 six open-issues commits as `17af9173`..`5fe32977`; 5243 passed). Retired as

@@ -2,7 +2,7 @@
 
 Part of `plans/open-issues.md`; the rules for entries are there.
 
-## Search results (on `dev`)
+## Search results (on `Dev2027`)
 
 Found in the `search_official_first` review and its live checks, 2026-11-08. Ken left the
 review's other findings for now. Record: `plans/search-official-first.md` on tag

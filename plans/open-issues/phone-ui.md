@@ -2,7 +2,7 @@
 
 Part of `plans/open-issues.md`; the rules for entries are there.
 
-## Web pages (pre-existing on `dev`)
+## Web pages (pre-existing on `Dev2027`)
 
 - **On an SPA move the new page shows before its own styles arrive.** `navigateTo`
   (`static/spa-navigation.js`) swaps in the new page's markup first, then waits for

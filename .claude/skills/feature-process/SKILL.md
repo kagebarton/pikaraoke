@@ -1,6 +1,6 @@
 ---
 name: feature-process
-description: PiKaraoke's process for a Medium or Large feature (per CLAUDE.md Work Sizes) - questioning Ken before planning, the spec/log plan layout, review lines, landing on dev and retiring the branch as an archive tag. Load it before the first question or plan line of such a feature, when resuming one from its plan, and before any landing or retiring.
+description: PiKaraoke's process for a Medium or Large feature (per CLAUDE.md Work Sizes) - questioning Ken before planning, the spec/log plan layout, review lines, landing on Dev2027 and retiring the branch as an archive tag. Load it before the first question or plan line of such a feature, when resuming one from its plan, and before any landing or retiring.
 ---
 
 # Feature process (Medium and Large)
@@ -39,11 +39,13 @@ Always include the production profile from CLAUDE.md Review Triage in the prompt
 - **Medium:** one `/code-review medium <base>..<head>` over the branch, run by Opus in a fresh session.
 - **Large**, for commits that add or rewrite complex logic (multi-file, new algorithm, core pipeline/concurrency): `/code-review high <range>` naming the files, the spec section the commits build, the log's Guessed lines, and 3 finder angles, one per Self-Review axis. A simple commit: say Self-Review covers it.
 
-## 4. Landing on dev
+## 4. Landing on Dev2027
 
-Sonnet's job, never Haiku's. Copy the code commits onto `dev` one by one, in order, with their messages: no merges, no squash, no plan-only commits. Strip `plans/<feature>*` edits from mixed commits. Of the plans, `dev` carries only open issues (`plans/open-issues.md` and `plans/open-issues/`).
+Sonnet's job, never Haiku's. Copy the code commits onto `Dev2027` one by one, in order, with their messages (each already ending with its `Feature:` line, CLAUDE.md Commits): no merges, no squash, no plan-only commits. Strip `plans/<feature>*` edits from mixed commits. Of the plans, `Dev2027` carries only open issues (`plans/open-issues.md` and `plans/open-issues/`).
 
-Recipe that works: `git cherry-pick --no-commit <sha>`, `git rm --cached -f plans/<feature>*` and delete those files, check for unmerged paths, `git commit -C <sha>`. Check after every commit; don't loop blind. For a long branch, rehearse on a throwaway worktree of `dev` first.
+Recipe that works: `git cherry-pick --no-commit <sha>`, `git rm --cached -f plans/<feature>*` and delete those files, check for unmerged paths, `git commit -C <sha>`. Check after every commit; don't loop blind. For a long branch, rehearse on a throwaway worktree of `Dev2027` first.
+
+Landing does not touch `master`: `Dev2027` is squashed onto it once, at year end, by `Feature:` line.
 
 ## 5. Retiring the branch
 

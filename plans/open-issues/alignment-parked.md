@@ -334,7 +334,7 @@ none of the late entries here. "Replay" below is that build run over saved data 
   each a change to what the rescue keeps and needing its own replay: judge
   such a retry on the lead's words when only the echo overruns; or give a
   clean line a retry when it sits seconds off its cue and the transcript hears
-  it on the cue, which fixes the line on `dev` too.
+  it on the cue, which fixes the line on `Dev2027` too.
   Replay 2026-12-29: not fixed, the line keeps its start (162.01 s). The next line moves
   from 167.24 to 169.49 s (a guess), so this line's last word now runs on to 169.39 s.
   Not heard.

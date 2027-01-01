@@ -2,7 +2,7 @@
 
 Part of `plans/open-issues.md`; the rules for entries are there.
 
-## Edit words (on `dev`)
+## Edit words (on `Dev2027`)
 
 Landed 2026-11-03 as `90c37f2`..`03dff3a`. Record: `plans/edit-words.md` on tag
 `archive/edit_words`, its "Later (not scheduled)" list. GATE R ruled stop (row
@@ -21,7 +21,7 @@ Cleaned flow. Record: `plans/edit-words-backing.md` on tag `archive/edit_words_b
 Since 2026-12-22 an edited sheet's regen keeps every group, heard or not:
 `plans/backing-hand-edit.md` on `archive/backing_hand_edit`.
 
-## Backing vocal lines (on `dev`)
+## Backing vocal lines (on `Dev2027`)
 
 Landed 2026-11-16 from branch `backing_vocal_lines`: a parenthetical group in a
 caption or LRCLIB sheet ("(oh, oh)") is shown when the transcriber heard it in
@@ -58,7 +58,7 @@ listening sheets are in its `plans/backing-vocal-lines/probes/`).
   review, finding 8).
   Parked 2026-12-23 with the entry above.
 
-## First words on a held note (on `dev`)
+## First words on a held note (on `Dev2027`)
 
 Landed 2026-12-29 (schema 13): a line that starts on the previous line's held note has
 its first word moved to where it is sung. Record: `plans/onset-snap-rebuild.md` and its

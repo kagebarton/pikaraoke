@@ -38,7 +38,7 @@ Before calling a change done, review your own diff:
 
 Size every change before starting and say which size you picked; Ken can overrule. Anything touching the alignment pipeline or concurrency is Large unless Ken says otherwise.
 
-- **Small** (1-2 commits, no design question: a UI tweak, an open-issues fix): **Sonnet**, on `dev` or a short branch, Self-Review only. No plan, no gate, no archive tag.
+- **Small** (1-2 commits, no design question: a UI tweak, an open-issues fix): **Sonnet**, on `Dev2027` or a short branch, Self-Review only. No plan, no gate, no archive tag.
 - **Medium** (a few commits in one area: a new phone page, a search tweak): **Opus** questions Ken and writes a plan of a page or less; **Sonnet** builds; **Opus**, in a fresh session, runs one `/code-review medium`.
 - **Large** (multi-phase; core pipeline or concurrency; research judged by ear or eye): **Opus** questions Ken, specs, reads gates, reviews; **Sonnet** builds, fixes findings, lands and retires; **Fable** gives a second read only when Ken asks.
 - **Chores** (catalog regen, moving or rewording open-issues entries): **Haiku**. Tagging, landing and retiring push and delete on origin: Sonnet, never Haiku.
@@ -76,6 +76,8 @@ For the rest, propose an open-issues entry for any real one not worth fixing now
 
 ## Commits
 
+- Work lands on `Dev2027`, cut from `master`. `master` changes at year end, when `Dev2027` is squashed onto it, one commit per feature; never per landing.
+- Every commit on `Dev2027` ends with `Feature: <name>`, below any co-author lines; a later fix names the feature it fixes, and commits touching only `plans/`, `CLAUDE.md` or `.claude/` are `notes`. Reuse a name: `git log --format='%(trailers:key=Feature,valueonly)'`, or for features from before 2027 `git show archive/master_rebuild:plans/master-rebuild/subjects.tsv`.
 - Group by feature, not file—each commit coherent and self-contained. Tests ride with the code they exercise.
 - Before committing: compile/import-smoke the changed code, strip debug prints, and read `git diff --cached` against what you intended.
 
@@ -85,4 +87,4 @@ Conda env `pik` (not uv). Run tests: `/home/ken/miniconda3/envs/pik/bin/python -
 
 ## Plans and Open Issues
 
-Plans live in `plans/` on their feature branch; layout and landing are in `feature-process`. `dev` carries only open issues: `plans/open-issues.md` is the index (area files, ruled items, out of scope, open branches) and entries live in `plans/open-issues/<area>.md`. Read only the area files for the code at hand. When an area file passes ~20 KB, split it and update the index.
+Plans live in `plans/` on their feature branch; layout and landing are in `feature-process`. `Dev2027` carries only open issues: `plans/open-issues.md` is the index (area files, ruled items, out of scope, open branches) and entries live in `plans/open-issues/<area>.md`. Read only the area files for the code at hand. When an area file passes ~20 KB, split it and update the index.

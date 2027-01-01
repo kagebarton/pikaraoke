@@ -46,7 +46,7 @@ section named.
   Triage 2026-12-15: Large, later (rename and sync share a lock: concurrency). One admin can
   cause it alone (a rename during the startup sync), and it loses the row's pipeline state.
 
-## Movie splits (on `dev`)
+## Movie splits (on `Dev2027`)
 
 Found in the `scripts/split_songs.py` code review, 2026-11-08 (`c6be664` on `dev`; the
 fixes Ken took landed as `5cbc495`..`c350c40`). Ken left these for now. No plan file: the
@@ -62,7 +62,7 @@ script's rules and workflow are in `scripts/movie_split.md`, and this entry is t
   and pulls in a silent stretch. Words inside other words ("heartbeat") no longer match.
   Record: this entry. Not ruled.
 
-## Bilibili downloads (on `dev`)
+## Bilibili downloads (on `Dev2027`)
 
 Landed on `dev` 2026-12-14 (`eb34c149`..`1a3c3d51`, with the Phase 4 pick-page work); retired as
 `archive/bilibili_download`. Record: `plans/bilibili-download.md` on that tag, S11, S12 and

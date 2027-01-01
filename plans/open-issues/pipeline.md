@@ -2,7 +2,7 @@
 
 Part of `plans/open-issues.md`; the rules for entries are there.
 
-## Pipeline and Chinese lyrics (pre-existing on `dev`)
+## Pipeline and Chinese lyrics (pre-existing on `Dev2027`)
 
 From the `library_tools` real-world run, 2026-10-20. Record: `library-tools.md`.
 
@@ -17,7 +17,7 @@ From the `library_tools` real-world run, 2026-10-20. Record: `library-tools.md`.
   Triage 2026-12-18: Worthwhile, pipeline concurrency, so Large; the window needs a cancel
   within milliseconds of a job start.
 
-## Chinese timing (on `dev`; plan on `archive/chinese_build`)
+## Chinese timing (on `Dev2027`; plan on `archive/chinese_build`)
 
 Review findings from `27a30ccd..5ca58bec` (2026-12-09) first, then what the build left
 unbuilt on purpose. Record: `plans/chinese-timing-build.md` on `archive/chinese_build`.
