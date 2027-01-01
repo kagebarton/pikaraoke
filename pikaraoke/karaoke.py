@@ -502,7 +502,7 @@ class Karaoke:
         """Put the host's new address on the TV and the pages (the host changed network)."""
         self.ip = ip
         self.url = self._url_for(ip)
-        logging.info("Network address changed: %s", self.url)
+        logging.info("Network address changed: %s", ip)
         self.playback_controller.refresh_overlays()
 
     def log_settings_to_debug(self) -> None:
